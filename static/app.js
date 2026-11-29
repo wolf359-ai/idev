@@ -6340,7 +6340,7 @@
     { id: "unshared", label: "Not shared" },
   ];
   const VIDEO_EXTS = ["mp4", "m4v", "mov", "webm"];
-  const res = { items: [], loaded: false, cat: "all", status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null };
+  const res = { items: [], loaded: false, cat: "all", status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null, deleted: [], retention: 30, bin: false, undo: null };
   const resourceModal = document.getElementById("resource-modal");
   const resourceForm = document.getElementById("resource-form");
   const resourceFile = document.getElementById("resource-file");
@@ -6384,9 +6384,24 @@
     } catch (_error) {
       res.items = [];
     }
+    await loadDeletedResources();
     res.loaded = true;
     if (shell.view === "resources") renderResources();
     else renderSide();
+  }
+
+  async function loadDeletedResources() {
+    if (!canContent()) {
+      res.deleted = [];
+      return;
+    }
+    try {
+      const data = await request("/api/resources/deleted");
+      res.deleted = data.resources || [];
+      res.retention = data.retention_days || 30;
+    } catch (_error) {
+      res.deleted = [];
+    }
   }
 
   function replaceResource(item) {
@@ -6584,6 +6599,10 @@
     renderSide();
     const player = isPlayerView();
     const content = canContent();
+    if (res.bin && content) {
+      renderResourceBin();
+      return;
+    }
     const scoped = res.items.filter(resourceInScope);
     const counts = { all: scoped.length };
     RESOURCE_CATEGORIES.forEach((c) => {
@@ -6674,6 +6693,23 @@
               el("span", { className: "chip-count" }, String(statusCounts[s.id])),
             ),
           ),
+          content
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  className: "chip res-bin-chip",
+                  title: `Deleted items are kept for ${res.retention} days`,
+                  onClick: () => {
+                    res.bin = true;
+                    renderResources();
+                  },
+                },
+                menuIcon("delete"),
+                "Recently deleted",
+                el("span", { className: "chip-count" }, String(res.deleted.filter(resourceInScope).length)),
+              )
+            : null,
         );
 
     const summary = el("p", { className: "meta res-summary", role: "status" });
@@ -6683,10 +6719,11 @@
       const parts = [`Showing ${plural(n, "resource")}${n !== scoped.length ? ` of ${scoped.length}` : ""}`];
       if (!player && statusCounts.review) parts.push(`${statusCounts.review} flagged for review`);
       if (player && unseenResources()) parts.push(`${unseenResources()} new`);
-      fill(summary, parts.join(" · "), res.note ? el("span", { className: "res-note" }, ` · ${res.note}`) : null);
+      fill(summary, parts.join(" · "), resourceNote());
     }
     updateSummary();
     res.note = "";
+    res.undo = null;
 
     fill(
       pageView,
@@ -7062,17 +7099,152 @@
     }
   }
 
+  function resourceNote() {
+    if (!res.note) return null;
+    const undo = res.undo;
+    return el(
+      "span",
+      { className: "res-note" },
+      ` · ${res.note}`,
+      undo
+        ? el("button", { type: "button", className: "link-btn res-undo", onClick: () => restoreResource(undo) }, "Undo")
+        : null,
+    );
+  }
+
   async function deleteResource(item) {
-    const what = item.kind === "file" ? "This removes the file from the app" : "This removes the link";
-    if (!window.confirm(`Delete "${item.title}"? ${what}, and players can no longer open it.`)) return;
     try {
-      await request(`/api/resources/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      const deleted = await request(`/api/resources/${encodeURIComponent(item.id)}`, { method: "DELETE" });
       res.items = res.items.filter((r) => r.id !== item.id);
-      res.note = `Deleted "${item.title}".`;
+      res.deleted = [deleted, ...res.deleted.filter((r) => r.id !== item.id)];
+      res.note = `Moved "${item.title}" to Recently deleted.`;
+      res.undo = deleted;
       renderResources();
     } catch (error) {
       showError(error.message);
     }
+  }
+
+  async function restoreResource(item) {
+    try {
+      const restored = await request(`/api/resources/${encodeURIComponent(item.id)}/restore`, { method: "POST", body: "{}" });
+      res.deleted = res.deleted.filter((r) => r.id !== item.id);
+      res.note = `Restored "${restored.title}".`;
+      replaceResource(restored);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function purgeResource(item) {
+    const what = item.kind === "file" ? `the file ${item.file_name || ""}`.trim() : "the link";
+    if (!window.confirm(`Delete "${item.title}" forever? This removes ${what} from the app and can't be undone.`)) return;
+    try {
+      await request(`/api/resources/${encodeURIComponent(item.id)}/permanent`, { method: "DELETE" });
+      res.deleted = res.deleted.filter((r) => r.id !== item.id);
+      res.note = `Deleted "${item.title}" forever.`;
+      renderResources();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function emptyResourceBin() {
+    const count = res.deleted.filter(resourceInScope).length;
+    if (!count) return;
+    if (!window.confirm(`Delete all ${plural(count, "item")} in Recently deleted forever? This can't be undone.`)) return;
+    try {
+      await request("/api/resources/deleted", { method: "DELETE" });
+      await loadDeletedResources();
+      res.note = `Emptied Recently deleted.`;
+      renderResources();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function daysLeft(iso) {
+    const ms = new Date(iso).getTime() - Date.now();
+    return Math.max(0, Math.ceil(ms / 86400000));
+  }
+
+  function renderResourceBin() {
+    const items = res.deleted.filter(resourceInScope);
+    const back = el(
+      "button",
+      {
+        type: "button",
+        className: "btn",
+        onClick: () => {
+          res.bin = false;
+          renderResources();
+        },
+      },
+      shellIcon("chevL", "ico"),
+      "Back to resources",
+    );
+    const rows = items.map((item) => {
+      const left = item.purge_at ? daysLeft(item.purge_at) : res.retention;
+      const facts = [
+        item.kind === "link" ? resourceHost(item.url) : [String(item.file_ext || "").toUpperCase(), fmtBytes(item.file_size)].filter(Boolean).join(" · "),
+        resourceCategory(item.category).one,
+        `Deleted ${formatDay(item.deleted_at)}${item.deleted_by ? ` by ${item.deleted_by}` : ""}`,
+      ].filter(Boolean);
+      return el(
+        "li",
+        { className: "res-row res-row-deleted" },
+        resourceBadge(item),
+        el(
+          "div",
+          { className: "res-main" },
+          el("p", { className: "res-title res-title-static" }, item.title),
+          el("p", { className: "res-meta" }, facts.join(" · ")),
+        ),
+        el(
+          "span",
+          { className: "res-expiry" + (left <= 3 ? " soon" : "") },
+          left ? `Removed for good in ${plural(left, "day")}` : "Removed for good today",
+        ),
+        el(
+          "div",
+          { className: "res-actions" },
+          el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => restoreResource(item) }, menuIcon("resetLogin"), "Restore"),
+          el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => purgeResource(item) }, menuIcon("delete"), "Delete forever"),
+        ),
+      );
+    });
+    const summary = el(
+      "p",
+      { className: "meta res-summary", role: "status" },
+      items.length ? plural(items.length, "deleted item") : "Nothing here",
+      resourceNote(),
+    );
+    res.note = "";
+    res.undo = null;
+    fill(
+      pageView,
+      pageTop("Recently deleted", [back]),
+      el(
+        "section",
+        { className: "card res-card" },
+        el(
+          "div",
+          { className: "res-bin-head" },
+          el(
+            "p",
+            { className: "res-bin-intro" },
+            `Deleted resources stay here for ${res.retention} days so you can restore them, then they and their files are removed for good. Players can't see anything in here.`,
+          ),
+          items.length
+            ? el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: emptyResourceBin }, "Empty Recently deleted")
+            : null,
+        ),
+        summary,
+        items.length
+          ? el("ul", { className: "res-list" }, rows)
+          : el("p", { className: "empty res-empty" }, `Nothing has been deleted in the last ${res.retention} days.`),
+      ),
+    );
   }
 
   // ----- team pickers in the admin forms -----

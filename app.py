@@ -62,6 +62,9 @@ RESOURCE_CATEGORY_LABELS = {
     "other": "Other",
 }
 MAX_RESOURCES = 500
+# Deleted resources sit in "Recently deleted" this long before they (and their
+# files) are removed for good.
+RESOURCE_RETENTION_DAYS = 30
 # Added once to every install; each key is remembered in data["seeded"] so a
 # coach who deletes one doesn't see it come back.
 STARTER_RESOURCES = (
@@ -442,6 +445,17 @@ POSITION_ALIASES = {
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def parse_utc(value: object) -> datetime | None:
+    """A stored utc_now() timestamp back as an aware datetime, or None."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def new_id(prefix: str) -> str:
@@ -1760,6 +1774,8 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
+        if path == "/api/resources/deleted":
+            return PERM_CONTENT
         if path == "/api/resources" or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
             # Players get only what was shared with them (checked in the store).
             return PERM_AUTHED
@@ -1789,7 +1805,7 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/resources/{ID_RE}/seen", path):
             return PERM_AUTHED
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
-            rf"/api/resources/{ID_RE}/(?:share|flag|pin)", path
+            rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
         ):
             return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
@@ -1806,6 +1822,8 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/players/{ID_RE}/drills/{ID_RE}", path):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/(?:alarms|messages|events|resources)/{ID_RE}", path):
+            return PERM_CONTENT
+        if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
             return PERM_CONTENT
         return PERM_ADMIN
     if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources)/{ID_RE}", path):
@@ -3432,9 +3450,13 @@ class Store:
     def resource_dir(self) -> Path:
         return self.path.parent / "resource_files"
 
-    def _resource_unlocked(self, resource_id: str, scope: set | None) -> dict:
+    def _resource_unlocked(self, resource_id: str, scope: set | None, deleted: bool | None = False) -> dict:
+        """Find a resource. By default only live ones; deleted=True finds only
+        ones in Recently deleted, deleted=None either."""
         for item in self.data["resources"]:
             if item.get("id") == resource_id:
+                if deleted is not None and bool(item.get("deleted_at")) != deleted:
+                    break
                 if scope is not None and item.get("team_id") and item.get("team_id") not in scope:
                     break
                 return item
@@ -3462,6 +3484,8 @@ class Store:
         ]
 
     def _resource_reaches_player(self, item: dict, player: dict) -> bool:
+        if item.get("deleted_at"):
+            return False
         shared = item.get("shared")
         if shared == "team":
             return not item.get("team_id") or item.get("team_id") == player.get("team_id")
@@ -3491,7 +3515,54 @@ class Store:
         view["seen"] = player_id in (item.get("seen_by") or [])
         return view
 
+    def _active_resource_count(self) -> int:
+        return sum(1 for r in self.data["resources"] if not r.get("deleted_at"))
+
+    def purge_expired_resources(self, now: datetime | None = None) -> int:
+        """Permanently remove resources deleted more than the retention window ago."""
+        cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=RESOURCE_RETENTION_DAYS)
+        with self.lock:
+            expired = []
+            for item in self.data["resources"]:
+                when = parse_utc(item.get("deleted_at"))
+                if when and when <= cutoff:
+                    expired.append(item)
+            if not expired:
+                return 0
+            gone = {r.get("id") for r in expired}
+            self.data["resources"] = [r for r in self.data["resources"] if r.get("id") not in gone]
+            self._save()
+        for item in expired:
+            self._remove_resource_file(item)
+        return len(expired)
+
+    def _remove_resource_file(self, item: dict) -> None:
+        stored = item.get("stored")
+        if stored:
+            (self.resource_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def list_deleted_resources(self, session: dict | None) -> list[dict]:
+        """Recently deleted, newest first, with the date each will be removed."""
+        self.purge_expired_resources()
+        scope = self.team_scope(session)
+        with self.lock:
+            items = []
+            for item in self.data["resources"]:
+                if not item.get("deleted_at"):
+                    continue
+                if scope is not None and item.get("team_id") and item.get("team_id") not in scope:
+                    continue
+                view = self._resource_view(item, scope)
+                when = parse_utc(item.get("deleted_at"))
+                if when:
+                    view["purge_at"] = (when + timedelta(days=RESOURCE_RETENTION_DAYS)).replace(microsecond=0).isoformat()
+                items.append(view)
+        items.sort(key=lambda r: r.get("deleted_at", ""), reverse=True)
+        return items
+
     def list_resources(self, session: dict | None) -> list[dict]:
+        if not session or session.get("role") != "player":
+            self.purge_expired_resources()
         scope = self.team_scope(session)
         with self.lock:
             if session and session.get("role") == "player":
@@ -3508,7 +3579,8 @@ class Store:
                 items = [
                     self._resource_view(item, scope)
                     for item in self.data["resources"]
-                    if scope is None or not item.get("team_id") or item.get("team_id") in scope
+                    if not item.get("deleted_at")
+                    and (scope is None or not item.get("team_id") or item.get("team_id") in scope)
                 ]
         items.sort(key=lambda r: (not r.get("pinned"), r.get("title", "").casefold()))
         return items
@@ -3525,7 +3597,7 @@ class Store:
         }
 
     def _new_resource_unlocked(self, fields: dict, by: str) -> dict:
-        if len(self.data["resources"]) >= MAX_RESOURCES:
+        if self._active_resource_count() >= MAX_RESOURCES:
             raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete old ones first")
         now = utc_now()
         return {
@@ -3554,7 +3626,7 @@ class Store:
             for seed in STARTER_RESOURCES:
                 if seed["seed"] in done:
                     continue
-                if len(self.data["resources"]) >= MAX_RESOURCES:
+                if self._active_resource_count() >= MAX_RESOURCES:
                     break
                 fields = {
                     "title": seed["title"],
@@ -3601,7 +3673,7 @@ class Store:
         payload = {**meta, "title": meta.get("title") or Path(name).stem}
         with self.lock:
             fields = self._resource_fields(payload, scope)
-            if len(self.data["resources"]) >= MAX_RESOURCES:
+            if self._active_resource_count() >= MAX_RESOURCES:
                 raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete old ones first")
         self.resource_dir.mkdir(parents=True, exist_ok=True)
         stored = f"{uuid.uuid4().hex}{ext}"
@@ -3749,20 +3821,57 @@ class Store:
                 seen.append(player_id)
                 self._save()
 
-    def delete_resource(self, resource_id: str, scope: set | None) -> None:
+    def delete_resource(self, resource_id: str, scope: set | None, by: str = "") -> dict:
+        """Move a resource to Recently deleted. Players lose access at once; the
+        file stays on disk until it's removed for good."""
         with self.lock:
             item = self._resource_unlocked(resource_id, scope)
+            item["deleted_at"] = utc_now()
+            item["deleted_by"] = by
+            self._save()
+            return self._resource_view(item, scope)
+
+    def restore_resource(self, resource_id: str, scope: set | None) -> dict:
+        with self.lock:
+            item = self._resource_unlocked(resource_id, scope, deleted=True)
+            if self._active_resource_count() >= MAX_RESOURCES:
+                raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete one before restoring")
+            item.pop("deleted_at", None)
+            item.pop("deleted_by", None)
+            self._save()
+            return self._resource_view(item, scope)
+
+    def purge_resource(self, resource_id: str, scope: set | None) -> None:
+        """Delete forever; only for something already in Recently deleted."""
+        with self.lock:
+            item = self._resource_unlocked(resource_id, scope, deleted=True)
             self.data["resources"] = [r for r in self.data["resources"] if r.get("id") != resource_id]
             self._save()
-        stored = item.get("stored")
-        if stored:
-            (self.resource_dir / Path(stored).name).unlink(missing_ok=True)
+        self._remove_resource_file(item)
+
+    def empty_deleted_resources(self, scope: set | None) -> int:
+        with self.lock:
+            gone = [
+                r for r in self.data["resources"]
+                if r.get("deleted_at") and (scope is None or not r.get("team_id") or r.get("team_id") in scope)
+            ]
+            if not gone:
+                return 0
+            ids = {r.get("id") for r in gone}
+            self.data["resources"] = [r for r in self.data["resources"] if r.get("id") not in ids]
+            self._save()
+        for item in gone:
+            self._remove_resource_file(item)
+        return len(gone)
 
     def resource_file(self, resource_id: str, session: dict | None) -> tuple[Path, dict]:
         """The stored file for a download, if this viewer may open it."""
         scope = self.team_scope(session)
         with self.lock:
-            item = self._resource_unlocked(resource_id, None if session and session.get("role") == "player" else scope)
+            if session and session.get("role") == "player":
+                item = self._resource_unlocked(resource_id, None)
+            else:
+                item = self._resource_unlocked(resource_id, scope, deleted=None)
             if session and session.get("role") == "player":
                 player = next((p for p in self.data["players"] if p.get("id") == session.get("player_id")), None)
                 if not player or not self._resource_reaches_player(item, player):
@@ -4367,6 +4476,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources":
                 send_json(self, 200, {"resources": self.store.list_resources(session)})
                 return
+            if path == "/api/resources/deleted":
+                send_json(
+                    self, 200,
+                    {"resources": self.store.list_deleted_resources(session), "retention_days": RESOURCE_RETENTION_DAYS},
+                )
+                return
             file_match = re.fullmatch(rf"/api/resources/({ID_RE})/file", path)
             if file_match:
                 self._send_resource_file(file_match.group(1), session, "download" in parse_qs(parsed.query))
@@ -4457,6 +4572,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self, 201,
                     self.store.add_resource_link(payload, self.store.team_scope(session), self._actor(session)),
                 )
+                return
+            restore_match = re.fullmatch(rf"/api/resources/({ID_RE})/restore", path)
+            if restore_match:
+                send_json(self, 200, self.store.restore_resource(restore_match.group(1), self.store.team_scope(session)))
                 return
             res_match = re.fullmatch(rf"/api/resources/({ID_RE})/(share|flag|pin|seen)", path)
             if res_match:
@@ -4729,10 +4848,20 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self.store.delete_event(event_match.group(1), self.store.team_scope(session))
                 send_json(self, 200, {"ok": True})
                 return
+            if path == "/api/resources/deleted":
+                send_json(self, 200, {"removed": self.store.empty_deleted_resources(self.store.team_scope(session))})
+                return
+            purge_match = re.fullmatch(rf"/api/resources/({ID_RE})/permanent", path)
+            if purge_match:
+                self.store.purge_resource(purge_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
+                return
             res_match = re.fullmatch(rf"/api/resources/({ID_RE})", path)
             if res_match:
-                self.store.delete_resource(res_match.group(1), self.store.team_scope(session))
-                send_json(self, 200, {"ok": True})
+                send_json(
+                    self, 200,
+                    self.store.delete_resource(res_match.group(1), self.store.team_scope(session), self._actor(session)),
+                )
                 return
             send_json(self, 404, {"error": "Not found"})
         except PermissionError as exc:
@@ -4783,6 +4912,7 @@ def main() -> None:
     store = Store(DATA_PATH)
     store.seed_demo_if_empty()
     store.seed_starter_resources()
+    store.purge_expired_resources()
     generated_password = store.ensure_admin_password(ADMIN_PASSWORD_ENV)
     server = make_server(store, HOST, PORT)
     start_calendar_sync(store)

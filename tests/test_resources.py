@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+from datetime import datetime, timedelta, timezone
 import sys
 import tempfile
 import unittest
@@ -57,9 +58,50 @@ class ResourceStoreTests(unittest.TestCase):
             link["id"], {"title": "Pitching drills (new)", "category": "training", "url": "https://example.com/v"}, None
         )
         self.assertEqual((edited["title"], edited["url"]), ("Pitching drills (new)", "https://example.com/v"))
-        self.store.delete_resource(doc["id"], None)
-        self.assertFalse(path.exists())
+        self.store.delete_resource(doc["id"], None, "Coach")
+        self.assertTrue(path.exists())
         self.assertEqual([r["id"] for r in self.store.list_resources({"role": "coach"})], [link["id"]])
+        self.store.purge_resource(doc["id"], None)
+        self.assertFalse(path.exists())
+
+    def test_recently_deleted_restore_purge_and_expiry(self) -> None:
+        doc = self.upload(category="waiver", name="Waiver.pdf")
+        self.store.share_resource(doc["id"], {"audience": "team", "notify": False}, None, "Coach")
+        path, _info = self.store.resource_file(doc["id"], {"role": "coach"})
+        deleted = self.store.delete_resource(doc["id"], None, "Robin")
+        self.assertEqual(deleted["deleted_by"], "Robin")
+        # Players lose access straight away; staff can still open it from the bin.
+        self.assertEqual(self.store.list_resources(self.player_session(self.ava)), [])
+        with self.assertRaises(KeyError):
+            self.store.resource_file(doc["id"], self.player_session(self.ava))
+        self.store.resource_file(doc["id"], {"role": "coach"})
+        with self.assertRaises(KeyError):
+            self.store.flag_resource(doc["id"], {"flagged": True}, None, "Coach")
+        with self.assertRaises(KeyError):
+            self.store.purge_resource(self.upload()["id"], None)
+        bin_ = self.store.list_deleted_resources({"role": "coach"})
+        self.assertEqual([r["id"] for r in bin_], [doc["id"]])
+        self.assertTrue(bin_[0]["purge_at"] > bin_[0]["deleted_at"])
+
+        restored = self.store.restore_resource(doc["id"], None)
+        self.assertNotIn("deleted_at", restored)
+        self.assertEqual(restored["shared"], "team")
+        self.assertEqual(len(self.store.list_resources(self.player_session(self.ava))), 1)
+        with self.assertRaises(KeyError):
+            self.store.restore_resource(doc["id"], None)
+
+        self.store.delete_resource(doc["id"], None, "Coach")
+        later = datetime.now(timezone.utc) + timedelta(days=app.RESOURCE_RETENTION_DAYS - 1)
+        self.assertEqual(self.store.purge_expired_resources(later), 0)
+        later = datetime.now(timezone.utc) + timedelta(days=app.RESOURCE_RETENTION_DAYS, minutes=1)
+        self.assertEqual(self.store.purge_expired_resources(later), 1)
+        self.assertFalse(path.exists())
+        self.assertEqual(self.store.list_deleted_resources({"role": "coach"}), [])
+
+        other = self.upload(name="Other.pdf")
+        self.store.delete_resource(other["id"], None, "Coach")
+        self.assertEqual(self.store.empty_deleted_resources(None), 1)
+        self.assertEqual(self.store.list_deleted_resources({"role": "coach"}), [])
 
     def test_validation(self) -> None:
         for name in ("page.html", "logo.svg", "script.js", "noext"):
@@ -214,6 +256,17 @@ class ResourceHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _ = self.call("DELETE", f"/api/resources/{doc['id']}")
         self.assertEqual(status, 200)
+        status, trash = self.call("GET", "/api/resources/deleted")
+        self.assertEqual((status, [r["id"] for r in trash["resources"]], trash["retention_days"]), (200, [doc["id"]], 30))
+        status, restored = self.call("POST", f"/api/resources/{doc['id']}/restore", {})
+        self.assertEqual((status, restored["id"]), (200, doc["id"]))
+        self.call("DELETE", f"/api/resources/{doc['id']}")
+        status, _ = self.call("DELETE", f"/api/resources/{doc['id']}/permanent")
+        self.assertEqual(status, 200)
+        status, _ = self.call("POST", f"/api/resources/{doc['id']}/restore", {})
+        self.assertEqual(status, 404)
+        status, emptied = self.call("DELETE", "/api/resources/deleted")
+        self.assertEqual((status, emptied["removed"]), (200, 0))
 
     def test_page_has_resource_dialogs(self) -> None:
         status, html = self.call("GET", "/")
