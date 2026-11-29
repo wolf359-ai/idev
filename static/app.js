@@ -7330,7 +7330,8 @@
               el("input", { type: "checkbox", checked: rep.notify && anyChannel, disabled: !anyChannel, onChange: (e) => (rep.notify = e.target.checked) }),
               el("span", {}, "Also email or text it to families", el("span", { className: "meta msg-notify-note" }, anyChannel ? "Goes to family contacts who opted in." : "Email and texting aren't set up yet. The README explains the settings.")),
             ),
-            el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", disabled: !count, onClick: sendReports }, menuIcon("send"), count ? `Send ${plural(count, "report")}` : "Pick players to send")),
+            el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", disabled: !count || rep.sending, onClick: sendReports }, menuIcon("send"), rep.sending ? "Sending…" : count ? `Send ${plural(count, "report")}` : "Pick players to send")),
+            rep.sent ? el("p", { className: "rep-send-result" + (rep.sent.ok ? " ok" : " bad"), role: rep.sent.ok ? "status" : "alert" }, rep.sent.text) : null,
           ),
         )
       : null;
@@ -7671,16 +7672,30 @@
     const ids = reportPlayers().filter((p) => rep.picked.has(p.id)).map((p) => p.id);
     if (!ids.length) return;
     if (!window.confirm(`Send ${plural(ids.length, "progress report")} to ${ids.length === 1 ? "this family" : "these families"}?`)) return;
+    const names = reportPlayers().filter((p) => rep.picked.has(p.id)).map((p) => p.name);
+    const delivery = state.delivery || { email: false, text: false };
+    rep.sending = true;
+    rep.sent = null;
+    renderReports();
     try {
-      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: rep.notify, summary: rep.summary }) });
-      rep.status = `Sent ${plural(out.sent, "report")}.${out.email || out.text ? ` Emailing ${out.email} and texting ${out.text} family contacts.` : ""}`;
+      const notify = rep.notify && (delivery.email || delivery.text);
+      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: notify, summary: rep.summary }) });
+      const who = names.length <= 3 ? names.map((n) => `${n}'s`).join(", ").replace(/, ([^,]*)$/, " and $1") + (names.length === 1 ? " family" : " families") : `${out.sent} families`;
+      let how = "";
+      if (out.email || out.text) how = ` Also emailing ${plural(out.email, "contact")} and texting ${plural(out.text, "contact")}.`;
+      else if (notify) how = " None of their family contacts are set to get email or texts, so it's only in Messages.";
+      else if (!delivery.email && !delivery.text) how = " Email and texting aren't set up, so families see it when they sign in.";
+      rep.sent = { ok: true, text: `Sent to ${who} in Messages.${how}` };
       rep.note = "";
       rep.picked = new Set();
       loadMessages();
     } catch (error) {
-      rep.status = error.message;
+      rep.sent = { ok: false, text: `Not sent: ${error.message}` };
     }
+    rep.sending = false;
     renderReports();
+    const result = document.querySelector(".rep-send-result");
+    if (result) result.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   function reportCard(r, opts = {}) {
