@@ -172,6 +172,7 @@ marked `Secure`.
 - **Notes** — short coaching notes for a player
 - **Contacts** — one directory of families, coaches and staff, and outside contacts like umpires and league officials, with tap-to-call, copy emails, a printable emergency sheet and a phone contacts export
 - **Progress** — see how a rating changed from the first score to the latest one
+- **Reports** — ready-made reports for management, coaching and staff, plus a progress report for each player to print or send home
 - **Ratings colors** — the 1–5 dots shift from red (needs work) to green (strong) as a skill improves
 
 ## Import a GameChanger roster
@@ -215,6 +216,54 @@ lists a player twice (two team profiles), both rows are added together, just as
 its Totals row does. Stats the file doesn't include keep their current values.
 Each import replaces the imported totals, so import the full-season export
 rather than a single game.
+
+## Reports
+
+**Reports** in the sidebar opens a catalog of ready-made reports. Every report
+follows the team switcher, covers the last 7, 30, 60 or 90 days, 6 months or a
+year, sorts by any column, prints, and downloads each table as a CSV file for
+Excel or Google Sheets. "Change" always compares a player's latest ratings with
+where the same skills stood at the start of the period.
+
+**Management**
+- **Program overview**: each team's players, average rating and change, how
+  many were rated this period, who can sign in, family contact coverage,
+  events held, the share of yes answers, and what's coming in the next 14 days.
+- **Attendance**: each player's yes, no and unanswered events (from the
+  Schedule), lowest first.
+- **Forms & waivers**: shared waivers and league documents, who has opened each
+  one, and the players to follow up with.
+- **Fundraising**: goal, raised, percent of goal and what's left.
+- **Family contacts & logins** (coach, *Full*, *Manager* and *Assistant*
+  staff): players missing a family contact, an emergency contact, a phone
+  number or any login.
+
+**Coaching**
+- **Team skill averages**: every skill by team, with the change this period.
+- **Most improved**: who climbed the most (and their biggest gain), and who
+  slipped.
+- **Needs attention**: not rated in 21 days, an average under 2.5, a drop of
+  0.25 or more, or saying yes to fewer than 60% of events.
+- **Stats leaders**: hitting (AVG, OBP, SLG, OPS and counts) and fielding.
+- **Measurables & records**: exit velo, pitching and infield velocity, distance
+  and running speed, plus personal records set this period.
+- **Depth chart**: players at each position, with backups who list it second.
+
+**Staff**
+- **Coaching activity**: ratings and notes logged for each player this period.
+- **Messages & replies**: messages sent, the share read, and family replies
+  still waiting for an answer.
+
+**Families: player progress reports.** A one-page report card for each
+player: overall rating and change, events attended, batting, new personal
+records, strengths and what they're working on, every skill's start and
+current rating, season stats, measurables, assigned drills, recent coach notes
+and what's coming up. **Preview** any player, tick players to **Print** their
+reports (one per page), or **Send** them. Coaches, *Full* and *Manager* staff
+can send: each family gets only their own player's report in Messages, with an
+optional note, and it can also go by email or text to family contacts who
+opted in. Players and parents see their own report any time under **My
+report**, and a sent report has an **Open full report** button.
 
 ## Resources
 
