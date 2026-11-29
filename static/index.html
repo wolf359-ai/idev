@@ -687,13 +687,34 @@
           Details for players and families <span class="meta">(optional)</span>
           <textarea id="store-notes" rows="3" maxlength="1000" placeholder="Sizes, how to order, pickup, who to contact"></textarea>
         </label>
-        <label class="check-row" id="store-notify-row">
-          <input type="checkbox" id="store-notify" checked>
-          <span>Notify the players who can see it (sends to their Messages inbox)</span>
-        </label>
+        <fieldset class="store-fieldset">
+          <legend>Tell players</legend>
+          <div class="store-tell">
+            <label class="check-row"><input type="radio" name="store-tell" value="now" checked> <span id="store-tell-now">Right away</span></label>
+            <label class="check-row store-tell-later"><input type="radio" name="store-tell" value="later"> <span>Later, at</span>
+              <input type="datetime-local" id="store-notify-at" aria-label="Date and time to notify players"></label>
+            <label class="check-row"><input type="radio" name="store-tell" value="none"> <span>Don't send a message</span></label>
+          </div>
+          <p class="meta" id="store-tell-hint"></p>
+        </fieldset>
+        <fieldset class="store-fieldset">
+          <legend>Reminders <span class="meta">(optional)</span></legend>
+          <div class="store-reminder-list" id="store-reminder-list"></div>
+          <div class="store-reminder-add">
+            <button type="button" class="btn btn-sm" data-before="3"></button>
+            <button type="button" class="btn btn-sm" data-before="1"></button>
+            <span class="store-reminder-custom">
+              <input type="datetime-local" id="store-reminder-at" aria-label="Reminder date and time">
+              <button type="button" class="btn btn-sm" id="store-reminder-add">Add</button>
+            </span>
+          </div>
+          <input id="store-reminder-note" maxlength="300" aria-label="Reminder note" placeholder="Reminder note (optional), e.g. Turn in order forms at practice">
+          <p class="meta">Reminders go to each player's Reminders inbox at the times you set.</p>
+        </fieldset>
         <p class="form-error hidden" id="store-error" role="alert"></p>
         <div class="row modal-actions">
-          <button type="submit" class="btn btn-primary" id="store-save">Add to store</button>
+          <button type="submit" class="btn btn-primary" id="store-save" data-status="posted">Post</button>
+          <button type="submit" class="btn" id="store-save-draft" data-status="draft">Save draft</button>
           <button type="button" id="cancel-store" class="btn">Cancel</button>
         </div>
       </form>
@@ -703,6 +724,11 @@
       <form id="store-notify-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="store-notify-title">Notify players</h3>
         <p class="meta" id="store-notify-intro"></p>
+        <div class="store-tell">
+          <label class="check-row"><input type="radio" name="store-notify-when" value="now" checked> <span>Send now</span></label>
+          <label class="check-row store-tell-later"><input type="radio" name="store-notify-when" value="later"> <span>Schedule for</span>
+            <input type="datetime-local" id="store-notify-when-at" aria-label="Date and time to send"></label>
+        </div>
         <label>
           Add a note <span class="meta">(optional)</span>
           <textarea id="store-notify-message" rows="3" maxlength="1500" placeholder="e.g. Orders are due Friday so they arrive before the tournament"></textarea>
