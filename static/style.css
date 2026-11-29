@@ -6069,13 +6069,12 @@ html {
 .store-banner {
   display: block;
   flex: none;
-  height: 150px;
-  margin: -0.75rem -0.85rem 0.2rem;
+  height: 120px;
+  margin: 0.1rem 0 0.15rem;
   padding: 0;
   overflow: hidden;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 11px 11px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
 }
 
@@ -6087,7 +6086,7 @@ button.store-banner {
   display: block;
   width: 100%;
   height: 100%;
-  padding: 0.5rem;
+  padding: 0.4rem;
   box-sizing: border-box;
   object-fit: contain;
 }
