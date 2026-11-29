@@ -182,6 +182,33 @@
       <div class="radar-modal-body" id="radar-modal-body"></div>
     </dialog>
 
+    <dialog id="player-skills-modal" class="modal modal-player-skills" aria-labelledby="player-skills-title">
+      <form id="player-skills-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="player-skills-title">Skills</h3>
+        <p class="meta">Checked skills appear on this player's Performance Profile. Unchecking one hides it but keeps its rating history, so you can bring it back later.</p>
+        <div class="promote-check-tools">
+          <button type="button" class="btn btn-sm" id="player-skills-all">Select all</button>
+          <button type="button" class="btn btn-sm" id="player-skills-none">Select none</button>
+        </div>
+        <div id="player-skills-list" class="team-check-list player-skills-list"></div>
+        <fieldset class="team-checks">
+          <legend>Add a new skill</legend>
+          <label>
+            Skill name
+            <input id="player-skills-new" maxlength="40" placeholder="e.g. Slap hitting">
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="player-skills-new-all">
+            <span>Also add it for every other player</span>
+          </label>
+        </fieldset>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="player-skills-save">Save skills</button>
+          <button type="button" id="cancel-player-skills" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="kpi-modal" class="modal modal-kpi" aria-labelledby="kpi-modal-title">
       <div class="admin-modal-head">
         <h3 class="modal-title" id="kpi-modal-title">Stat details</h3>
@@ -509,6 +536,35 @@
         <div class="row modal-actions">
           <button type="submit" class="btn btn-primary" id="promote-submit">Create new season</button>
           <button type="button" id="cancel-promote" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="gc-schedule-modal" class="modal modal-gc-schedule" aria-labelledby="gc-schedule-title">
+      <form id="gc-schedule-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="gc-schedule-title">GameChanger schedule</h3>
+        <p class="meta">Games, times and fields come in from GameChanger and stay up to date. Change a game in GameChanger and it updates here; games removed there are marked Cancelled.</p>
+        <label>
+          Calendar link
+          <input id="gc-schedule-url" name="url" type="url" inputmode="url" maxlength="2000" placeholder="webcal://…">
+        </label>
+        <p class="meta gc-help">In the GameChanger app, open the team's Schedule, choose the option to sync or subscribe to your calendar, and copy the link it gives you.</p>
+        <p class="gc-status" id="gc-schedule-status" role="status"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="gc-schedule-save">Save and sync</button>
+          <button type="button" class="btn" id="gc-schedule-sync">Sync now</button>
+          <button type="button" class="btn btn-danger" id="gc-schedule-unlink">Remove link</button>
+        </div>
+        <fieldset class="gc-upload">
+          <legend>Or upload a calendar file</legend>
+          <p class="meta">A one-time copy from a downloaded .ics file. Upload again if games change.</p>
+          <div class="row">
+            <input id="gc-schedule-file" type="file" accept=".ics,text/calendar">
+            <button type="button" class="btn" id="gc-schedule-import">Import file</button>
+          </div>
+        </fieldset>
+        <div class="row modal-actions">
+          <button type="button" id="close-gc-schedule" class="btn">Done</button>
         </div>
       </form>
     </dialog>
