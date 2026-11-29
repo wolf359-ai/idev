@@ -10,3 +10,4 @@ venv/
 .DS_Store
 .idev_version
 data.json.moved
+store_files/
