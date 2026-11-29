@@ -16,6 +16,7 @@ import hmac
 import io
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
@@ -62,6 +63,17 @@ RESOURCE_CATEGORY_LABELS = {
     "other": "Other",
 }
 MAX_RESOURCES = 500
+STORE_KINDS = ("item", "fundraiser")
+STORE_CATEGORIES = ("uniforms", "equipment", "workout", "other")
+STORE_CATEGORY_LABELS = {
+    "uniforms": "Uniforms & spirit wear",
+    "equipment": "Equipment",
+    "workout": "Workout & training gear",
+    "other": "Other",
+}
+MAX_STORE_ENTRIES = 300
+MAX_STORE_PRICE_LEN = 40
+MAX_STORE_MONEY = 10_000_000
 # Deleted resources sit in "Recently deleted" this long before they (and their
 # files) are removed for good.
 RESOURCE_RETENTION_DAYS = 30
@@ -836,6 +848,36 @@ def parse_calendar_url(value: object) -> str:
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError("Paste the calendar link from GameChanger (it starts with webcal:// or https://)")
     return text
+
+
+def parse_optional_date(value: object, field: str) -> str:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return ""
+    return parse_event_date(value, field)
+
+
+def parse_optional_money(value: object, field: str) -> float | None:
+    """Dollars like 1500, "1,500" or "$1,500.50"; blank means not set."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be an amount in dollars")
+    text = str(value).strip().replace("$", "").replace(",", "")
+    try:
+        amount = float(text)
+    except ValueError:
+        raise ValueError(f"{field} must be an amount in dollars") from None
+    if not math.isfinite(amount) or amount < 0 or amount > MAX_STORE_MONEY:
+        raise ValueError(f"{field} must be between $0 and ${MAX_STORE_MONEY:,}")
+    return round(amount, 2)
+
+
+def short_day(iso: str) -> str:
+    try:
+        day = datetime.strptime(iso, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return iso or ""
+    return f"{day:%a %b} {day.day}"
 
 
 def parse_resource_url(value: object) -> str:
@@ -1774,6 +1816,8 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
+        if path == "/api/store":
+            return PERM_AUTHED
         if path == "/api/resources/deleted":
             return PERM_CONTENT
         if path == "/api/resources" or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
@@ -1802,8 +1846,10 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/events":
             return PERM_CONTENT
-        if re.fullmatch(rf"/api/resources/{ID_RE}/seen", path):
+        if re.fullmatch(rf"/api/(?:resources|store)/{ID_RE}/seen", path):
             return PERM_AUTHED
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/notify", path):
+            return PERM_CONTENT
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
         ):
@@ -1821,12 +1867,12 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/players/{ID_RE}/drills/{ID_RE}", path):
             return PERM_CONTENT
-        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources)/{ID_RE}", path):
+        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store)/{ID_RE}", path):
             return PERM_CONTENT
         if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
             return PERM_CONTENT
         return PERM_ADMIN
-    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources)/{ID_RE}", path):
+    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store)/{ID_RE}", path):
         return PERM_CONTENT
     # PUT (player profile/stats, staff passwords, team) and any other method.
     return PERM_ADMIN
@@ -1859,6 +1905,7 @@ class Store:
             "teams": [],
             "events": [],
             "resources": [],
+            "store": [],
             "seeded": [],
             "team": {},
             "auth": {},
@@ -1881,6 +1928,7 @@ class Store:
             "teams",
             "events",
             "resources",
+            "store",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -3884,6 +3932,235 @@ class Store:
             raise KeyError("The file is missing from the resources folder")
         return path, info
 
+    # -- team store & fundraising ------------------------------------------
+    def _team_sports_unlocked(self) -> dict:
+        return {t.get("id"): t.get("sport") or DEFAULT_SPORT for t in self.data["teams"]}
+
+    def _store_reaches_player(self, entry: dict, player: dict, sports: dict) -> bool:
+        """Team entries reach that team; otherwise every team of the entry's
+        sport, or everyone when no sport is set."""
+        if entry.get("team_id"):
+            return entry.get("team_id") == player.get("team_id")
+        sport = entry.get("sport")
+        return not sport or sports.get(player.get("team_id")) == sport
+
+    def _store_players_unlocked(self, entry: dict) -> list[dict]:
+        sports = self._team_sports_unlocked()
+        return [p for p in self.data["players"] if self._store_reaches_player(entry, p, sports)]
+
+    def _store_visible_to_staff(self, entry: dict, scope: set | None) -> bool:
+        if scope is None or not entry.get("team_id"):
+            return True
+        return entry.get("team_id") in scope
+
+    def _store_entry_unlocked(self, entry_id: str, scope: set | None) -> dict:
+        for entry in self.data["store"]:
+            if entry.get("id") == entry_id:
+                if not self._store_visible_to_staff(entry, scope):
+                    break
+                if scope is not None and not entry.get("team_id"):
+                    raise PermissionError("Only a coach or full-access staff can change items for every team")
+                return entry
+        raise KeyError("Item not found")
+
+    def _store_audience_unlocked(self, payload: dict, scope: set | None, kind: str) -> tuple[str, str]:
+        team_id = str(payload.get("team_id") or "").strip()
+        if team_id:
+            team = self._team_unlocked(team_id)
+            if scope is not None and team_id not in scope:
+                raise PermissionError("You can only post for your teams")
+            return team_id, team.get("sport") or DEFAULT_SPORT
+        if kind == "fundraiser":
+            raise ValueError("Choose the team this fundraiser is for")
+        if scope is not None:
+            raise PermissionError("Choose one of your teams")
+        sport = " ".join(str(payload.get("sport") or "").split())
+        if not sport:
+            return "", ""
+        for known in SPORTS:
+            if sport.casefold() == known.casefold():
+                return "", known
+        raise ValueError("Choose softball, baseball, or every sport")
+
+    def _store_fields_unlocked(self, payload: object, scope: set | None, kind: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the details in the request body")
+        team_id, sport = self._store_audience_unlocked(payload, scope, kind)
+        fields = {
+            "title": clean_text(payload.get("title"), "Title", MAX_RESOURCE_TITLE_LEN),
+            "notes": parse_optional_notes(payload.get("notes"))[:MAX_RESOURCE_NOTES_LEN],
+            "team_id": team_id,
+            "sport": sport,
+        }
+        if kind == "item":
+            category = str(payload.get("category") or "").strip().casefold()
+            if category not in STORE_CATEGORIES:
+                raise ValueError("Choose a category")
+            fields.update(
+                category=category,
+                url=parse_resource_url(payload.get("url")),
+                price=" ".join(str(payload.get("price") or "").split())[:MAX_STORE_PRICE_LEN],
+                deadline=parse_optional_date(payload.get("deadline"), "Order by"),
+            )
+        else:
+            url = str(payload.get("url") or "").strip()
+            goal = parse_optional_money(payload.get("goal"), "Goal")
+            raised = parse_optional_money(payload.get("raised"), "Raised so far")
+            starts = parse_optional_date(payload.get("starts"), "Start date")
+            ends = parse_optional_date(payload.get("ends"), "End date")
+            if starts and ends and ends < starts:
+                raise ValueError("The end date must be on or after the start date")
+            fields.update(
+                url=parse_resource_url(url) if url else "",
+                goal=goal,
+                raised=raised or 0,
+                starts=starts,
+                ends=ends,
+            )
+        return fields
+
+    def _store_audience_label_unlocked(self, entry: dict) -> str:
+        if entry.get("team_id"):
+            team = next((t for t in self.data["teams"] if t.get("id") == entry.get("team_id")), None)
+            return team.get("name", "Team") if team else "Team"
+        return f"{entry['sport']} players" if entry.get("sport") else "Everyone"
+
+    def _store_view(self, entry: dict) -> dict:
+        view = {k: v for k, v in entry.items() if k != "seen_by"}
+        reached = {p.get("id") for p in self._store_players_unlocked(entry)}
+        seen = set(entry.get("seen_by") or [])
+        view["audience"] = self._store_audience_label_unlocked(entry)
+        view["audience_count"] = len(reached)
+        view["seen_count"] = len(reached & seen)
+        return view
+
+    def _store_player_view(self, entry: dict, player_id: str) -> dict:
+        view = {k: v for k, v in entry.items() if k not in ("seen_by", "created_by", "notified_at", "notified_count")}
+        view["audience"] = self._store_audience_label_unlocked(entry)
+        view["seen"] = player_id in (entry.get("seen_by") or [])
+        return view
+
+    def list_store(self, session: dict | None) -> list[dict]:
+        scope = self.team_scope(session)
+        with self.lock:
+            if session and session.get("role") == "player":
+                pid = session.get("player_id", "")
+                player = next((p for p in self.data["players"] if p.get("id") == pid), None)
+                if not player:
+                    return []
+                sports = self._team_sports_unlocked()
+                items = [
+                    self._store_player_view(e, pid)
+                    for e in self.data["store"]
+                    if self._store_reaches_player(e, player, sports)
+                ]
+            else:
+                items = [self._store_view(e) for e in self.data["store"] if self._store_visible_to_staff(e, scope)]
+        items.sort(key=lambda e: e.get("created_at", ""), reverse=True)
+        return items
+
+    def _notify_store_unlocked(self, entry: dict, note: str, by: str) -> int:
+        recipients = [p.get("id") for p in self._store_players_unlocked(entry)]
+        if not recipients:
+            return 0
+        title = entry.get("title", "")
+        if entry.get("kind") == "fundraiser":
+            body = f'{by} posted a fundraiser for {self._store_audience_label_unlocked(entry)}: "{title}"'
+            if entry.get("goal"):
+                body += f" (goal ${entry['goal']:,.0f})"
+            if entry.get("ends"):
+                body += f", running until {short_day(entry['ends'])}"
+        else:
+            body = f'{by} added to the Team store: "{title}"'
+            if entry.get("price"):
+                body += f" ({entry['price']})"
+            if entry.get("deadline"):
+                body += f". Order by {short_day(entry['deadline'])}"
+        body += ". Open it on the Team store page."
+        if note:
+            body += f"\n\n{note}"
+        self.data["messages"].append(
+            {
+                "id": new_id("msg"),
+                "body": body[:MAX_MESSAGE_LEN],
+                "audience": "players",
+                "recipient_id": None,
+                "recipient_ids": recipients,
+                "recipient_name": self._store_audience_label_unlocked(entry),
+                "store_id": entry.get("id"),
+                "created_at": utc_now(),
+                "reads": [],
+            }
+        )
+        if len(self.data["messages"]) > MAX_BROADCASTS:
+            self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
+        entry["notified_at"] = utc_now()
+        entry["notified_count"] = len(recipients)
+        return len(recipients)
+
+    def _store_note(self, payload: dict) -> str:
+        return parse_optional_notes(payload.get("message"))[: MAX_MESSAGE_LEN - 400]
+
+    def _store_notify_flag(self, payload: dict, default: bool) -> bool:
+        notify = payload.get("notify", default)
+        if not isinstance(notify, bool):
+            raise ValueError("Notify must be true or false")
+        return notify
+
+    def add_store_entry(self, payload: object, scope: set | None, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the details in the request body")
+        kind = payload.get("kind")
+        if kind not in STORE_KINDS:
+            raise ValueError("Choose a store item or a fundraiser")
+        notify = self._store_notify_flag(payload, False)
+        with self.lock:
+            if len(self.data["store"]) >= MAX_STORE_ENTRIES:
+                raise ValueError(f"You can keep at most {MAX_STORE_ENTRIES} store items and fundraisers")
+            fields = self._store_fields_unlocked(payload, scope, kind)
+            now = utc_now()
+            entry = {"id": new_id("shop"), "kind": kind, **fields, "created_at": now, "updated_at": now,
+                     "created_by": by, "seen_by": []}
+            self.data["store"].append(entry)
+            notified = self._notify_store_unlocked(entry, self._store_note(payload), by) if notify else 0
+            self._save()
+            return {**self._store_view(entry), "notified": notified}
+
+    def update_store_entry(self, entry_id: str, payload: object, scope: set | None) -> dict:
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            entry.update(self._store_fields_unlocked(payload, scope, entry.get("kind")))
+            entry["updated_at"] = utc_now()
+            self._save()
+            return self._store_view(entry)
+
+    def delete_store_entry(self, entry_id: str, scope: set | None) -> None:
+        with self.lock:
+            self._store_entry_unlocked(entry_id, scope)
+            self.data["store"] = [e for e in self.data["store"] if e.get("id") != entry_id]
+            self._save()
+
+    def notify_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
+        payload = payload if isinstance(payload, dict) else {}
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            notified = self._notify_store_unlocked(entry, self._store_note(payload), by)
+            if not notified:
+                raise ValueError("No players can see this yet")
+            self._save()
+            return {**self._store_view(entry), "notified": notified}
+
+    def mark_store_seen(self, entry_id: str, player_id: str) -> None:
+        with self.lock:
+            player = next((p for p in self.data["players"] if p.get("id") == player_id), None)
+            entry = next((e for e in self.data["store"] if e.get("id") == entry_id), None)
+            if not entry or not player or not self._store_reaches_player(entry, player, self._team_sports_unlocked()):
+                raise KeyError("Item not found")
+            seen = entry.setdefault("seen_by", [])
+            if player_id not in seen:
+                seen.append(player_id)
+                self._save()
+
     # -- authentication ----------------------------------------------------
     def ensure_admin_password(self, env_password: str | None = None) -> str | None:
         """Ensure a coach password hash exists.
@@ -4476,6 +4753,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources":
                 send_json(self, 200, {"resources": self.store.list_resources(session)})
                 return
+            if path == "/api/store":
+                send_json(self, 200, {"store": self.store.list_store(session)})
+                return
             if path == "/api/resources/deleted":
                 send_json(
                     self, 200,
@@ -4572,6 +4852,22 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self, 201,
                     self.store.add_resource_link(payload, self.store.team_scope(session), self._actor(session)),
                 )
+                return
+            if path == "/api/store":
+                send_json(self, 201, self.store.add_store_entry(payload, self.store.team_scope(session), self._actor(session)))
+                return
+            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen)", path)
+            if shop_match:
+                sid, action = shop_match.groups()
+                if action == "seen":
+                    if session.get("role") == "player":
+                        self.store.mark_store_seen(sid, session.get("player_id", ""))
+                    send_json(self, 200, {"ok": True})
+                else:
+                    send_json(
+                        self, 200,
+                        self.store.notify_store_entry(sid, payload, self.store.team_scope(session), self._actor(session)),
+                    )
                 return
             restore_match = re.fullmatch(rf"/api/resources/({ID_RE})/restore", path)
             if restore_match:
@@ -4760,6 +5056,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if cal_match:
                 send_json(self, 200, self.store.set_team_calendar(cal_match.group(1), payload))
                 return
+            shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
+            if shop_match:
+                send_json(self, 200, self.store.update_store_entry(shop_match.group(1), payload, self.store.team_scope(session)))
+                return
             res_match = re.fullmatch(rf"/api/resources/({ID_RE})", path)
             if res_match:
                 send_json(
@@ -4850,6 +5150,11 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/resources/deleted":
                 send_json(self, 200, {"removed": self.store.empty_deleted_resources(self.store.team_scope(session))})
+                return
+            shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
+            if shop_match:
+                self.store.delete_store_entry(shop_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
                 return
             purge_match = re.fullmatch(rf"/api/resources/({ID_RE})/permanent", path)
             if purge_match:
