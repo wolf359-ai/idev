@@ -90,6 +90,84 @@
     <section id="home-view" class="view" aria-label="Home"></section>
     <section id="schedule-view" class="view hidden" aria-label="Schedule"></section>
     <section id="page-view" class="view hidden"></section>
+    <section id="roster-view" class="view roster-page hidden" aria-label="Roster &amp; Logins">
+      <div id="roster-top"></div>
+      <div class="admin-tabs roster-tabs" role="tablist" aria-label="Roster sections">
+        <button type="button" class="admin-tab" role="tab" id="roster-tab-players" data-tab="players" aria-controls="admin-panel-players" aria-selected="true">Players</button>
+        <button type="button" class="admin-tab" role="tab" id="roster-tab-logins" data-tab="logins" aria-controls="admin-panel-logins" aria-selected="false" tabindex="-1">Logins</button>
+      </div>
+      <section class="admin-panel" id="admin-panel-players" role="tabpanel" aria-labelledby="roster-tab-players">
+        <div class="admin-section">
+          <div class="admin-section-head">
+            <div>
+              <h4>Add a player</h4>
+              <p class="meta">Enter one player's name, position, and jersey number.</p>
+            </div>
+            <button type="button" id="open-add-player" class="btn btn-primary">Add player</button>
+          </div>
+        </div>
+        <div class="admin-section">
+          <div>
+            <h4>Manage players</h4>
+            <p class="meta">
+              Right-click a player (or click ⋯) to edit them, set their login, or delete them.
+              Click a column heading to sort.
+            </p>
+          </div>
+          <div class="manage-toolbar" hidden>
+            <span id="manage-player-count" class="manage-count"></span>
+            <span class="manage-hint">Right-click a row for options</span>
+          </div>
+          <div id="manage-player-list" class="table-wrap"></div>
+        </div>
+        <div class="admin-section">
+          <h4>Import roster</h4>
+          <form id="import-roster-form" class="form" autocomplete="off">
+        <p class="meta">
+          In GameChanger, open Stats and choose Export Stats. Select that CSV here;
+          the importer reads the Number, First, and Last columns. You can also paste
+          one player per line.
+        </p>
+        <label>
+          Add to team
+          <select id="import-team" name="team_id" class="team-select"></select>
+        </label>
+        <label>
+          GameChanger CSV
+          <input id="roster-file" type="file" accept=".csv,text/csv">
+        </label>
+        <label>
+          Or paste roster
+          <textarea
+            id="roster-text"
+            name="text"
+            maxlength="204800"
+            placeholder="#,Roster&#10;7,Alex Rivera&#10;21,Jordan Blake"
+          ></textarea>
+        </label>
+        <div id="roster-preview" class="import-preview hidden" aria-live="polite"></div>
+        <div class="row">
+          <button type="submit" id="preview-roster" class="btn btn-primary">Preview roster</button>
+          <button type="button" id="cancel-import-roster" class="btn">Clear</button>
+        </div>
+      </form>
+        </div>
+      </section>
+
+      <section class="admin-panel hidden" id="admin-panel-logins" role="tabpanel" aria-labelledby="roster-tab-logins">
+        <div class="admin-section">
+          <div>
+            <h4>Player logins</h4>
+            <p class="meta">
+              Give a player a username and password so they can sign in and see only their
+              own development. Resetting replaces the old login; removing turns off access.
+            </p>
+          </div>
+          <ul id="player-login-list" class="login-list"></ul>
+        </div>
+      </section>
+
+    </section>
 
     <div id="dev-view" class="dev-view hidden">
     <aside class="roster" aria-labelledby="roster-title">
@@ -223,85 +301,12 @@
         <button type="button" id="close-admin" class="btn">Close</button>
       </div>
       <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-        <button type="button" class="admin-tab" role="tab" id="admin-tab-players" data-tab="players" aria-controls="admin-panel-players" aria-selected="true">Players</button>
-        <button type="button" class="admin-tab" role="tab" id="admin-tab-logins" data-tab="logins" aria-controls="admin-panel-logins" aria-selected="false" tabindex="-1">Logins</button>
-        <button type="button" class="admin-tab" role="tab" id="admin-tab-stats" data-tab="stats" aria-controls="admin-panel-stats" aria-selected="false" tabindex="-1">Stats</button>
+        <button type="button" class="admin-tab" role="tab" id="admin-tab-stats" data-tab="stats" aria-controls="admin-panel-stats" aria-selected="true">Stats</button>
         <button type="button" class="admin-tab" role="tab" id="admin-tab-staff" data-tab="staff" aria-controls="admin-panel-staff" aria-selected="false" tabindex="-1">Staff</button>
         <button type="button" class="admin-tab" role="tab" id="admin-tab-team" data-tab="team" aria-controls="admin-panel-team" aria-selected="false" tabindex="-1">Team</button>
       </div>
 
-      <section class="admin-panel" id="admin-panel-players" role="tabpanel" aria-labelledby="admin-tab-players">
-        <div class="admin-section">
-          <div class="admin-section-head">
-            <div>
-              <h4>Add a player</h4>
-              <p class="meta">Enter one player's name, position, and jersey number.</p>
-            </div>
-            <button type="button" id="open-add-player" class="btn btn-primary">Add player</button>
-          </div>
-        </div>
-        <div class="admin-section">
-          <div>
-            <h4>Manage players</h4>
-            <p class="meta">
-              Right-click a player (or click ⋯) to edit them, set their login, or delete them.
-              Click a column heading to sort.
-            </p>
-          </div>
-          <div class="manage-toolbar" hidden>
-            <span id="manage-player-count" class="manage-count"></span>
-            <span class="manage-hint">Right-click a row for options</span>
-          </div>
-          <div id="manage-player-list" class="table-wrap"></div>
-        </div>
-        <div class="admin-section">
-          <h4>Import roster</h4>
-          <form id="import-roster-form" class="form" autocomplete="off">
-        <p class="meta">
-          In GameChanger, open Stats and choose Export Stats. Select that CSV here;
-          the importer reads the Number, First, and Last columns. You can also paste
-          one player per line.
-        </p>
-        <label>
-          Add to team
-          <select id="import-team" name="team_id" class="team-select"></select>
-        </label>
-        <label>
-          GameChanger CSV
-          <input id="roster-file" type="file" accept=".csv,text/csv">
-        </label>
-        <label>
-          Or paste roster
-          <textarea
-            id="roster-text"
-            name="text"
-            maxlength="204800"
-            placeholder="#,Roster&#10;7,Alex Rivera&#10;21,Jordan Blake"
-          ></textarea>
-        </label>
-        <div id="roster-preview" class="import-preview hidden" aria-live="polite"></div>
-        <div class="row">
-          <button type="submit" id="preview-roster" class="btn btn-primary">Preview roster</button>
-          <button type="button" id="cancel-import-roster" class="btn">Clear</button>
-        </div>
-      </form>
-        </div>
-      </section>
-
-      <section class="admin-panel hidden" id="admin-panel-logins" role="tabpanel" aria-labelledby="admin-tab-logins">
-        <div class="admin-section">
-          <div>
-            <h4>Player logins</h4>
-            <p class="meta">
-              Give a player a username and password so they can sign in and see only their
-              own development. Resetting replaces the old login; removing turns off access.
-            </p>
-          </div>
-          <ul id="player-login-list" class="login-list"></ul>
-        </div>
-      </section>
-
-      <section class="admin-panel hidden" id="admin-panel-stats" role="tabpanel" aria-labelledby="admin-tab-stats">
+      <section class="admin-panel" id="admin-panel-stats" role="tabpanel" aria-labelledby="admin-tab-stats">
         <div class="admin-section">
           <h4>Import GameChanger stats</h4>
           <form id="import-stats-form" class="form" autocomplete="off">
