@@ -7238,7 +7238,7 @@
     { id: "workout", label: "Workout & training gear" },
     { id: "other", label: "Other" },
   ];
-  const shop = { items: [], loaded: false, cat: "all", editing: null, kind: "item", notifying: null, note: "" };
+  const shop = { items: [], loaded: false, cat: "all", editing: null, kind: "item", notifying: null, note: "", reminders: [], photo: { file: null, remove: false, url: "" } };
   const storeModal = document.getElementById("store-modal");
   const storeForm = document.getElementById("store-form");
   const storeNotifyModal = document.getElementById("store-notify-modal");
@@ -7322,8 +7322,17 @@
       });
     }
     if (canContent()) {
+      const draft = entry.status === "draft";
       groups.push(
-        { label: "Players", items: [{ label: "Notify players", icon: "send", action: () => openStoreNotify(entry) }] },
+        {
+          label: "Players",
+          items: [
+            draft
+              ? { label: "Post now", icon: "upload", action: () => publishStoreEntry(entry) }
+              : { label: "Notify players", icon: "send", action: () => openStoreNotify(entry) },
+            entry.notify_at ? { label: "Cancel scheduled notice", icon: "clear", action: () => cancelStoreNotice(entry) } : null,
+          ].filter(Boolean),
+        },
         { label: "Organize", items: [{ label: "Edit details", icon: "edit", action: () => openStoreModal(entry) }] },
         { label: "Remove", items: [{ label: "Delete", icon: "delete", danger: true, action: () => deleteStoreEntry(entry) }] },
       );
@@ -7358,6 +7367,17 @@
     return node;
   }
 
+  function storeImageUrl(entry) {
+    return `/api/store/${encodeURIComponent(entry.id)}/image?v=${encodeURIComponent(entry.image_version || "")}`;
+  }
+
+  function storeBanner(entry) {
+    if (!entry.has_image) return null;
+    const img = el("img", { src: storeImageUrl(entry), alt: entry.title, loading: "lazy", decoding: "async" });
+    if (!entry.url) return el("div", { className: "store-banner" }, img);
+    return el("button", { type: "button", className: "store-banner", tabIndex: -1, onClick: () => openStoreEntry(entry) }, img);
+  }
+
   function storeMoreBtn(entry, getNode) {
     if (!canContent() && !entry.url) return null;
     return el(
@@ -7377,7 +7397,46 @@
     );
   }
 
+  function fmtWhen(iso) {
+    return new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function storeSchedule(entry, content) {
+    if (!content) return null;
+    const lines = [];
+    if (entry.notify_at) {
+      lines.push(
+        el(
+          "p",
+          { className: "store-sched" },
+          menuIcon("send"),
+          el("span", {}, `${entry.status === "draft" ? "Posts and notifies" : "Notice scheduled"} ${fmtWhen(entry.notify_at)}`),
+          el("button", { type: "button", className: "link-btn", onClick: () => cancelStoreNotice(entry) }, "Cancel"),
+        ),
+      );
+    }
+    const reminders = entry.reminders || [];
+    const pending = reminders.filter((r) => !r.sent_at);
+    const sent = reminders.length - pending.length;
+    if (reminders.length) {
+      const parts = [];
+      if (pending.length) parts.push(`${plural(pending.length, "reminder")} · next ${fmtWhen(pending[0].at)}`);
+      if (sent) parts.push(`${sent} sent`);
+      lines.push(el("p", { className: "store-sched" }, shellIcon("bell", "ico ico-sm"), el("span", {}, parts.join(" · "))));
+    }
+    return lines.length ? el("div", { className: "store-scheds" }, lines) : null;
+  }
+
   function storeFoot(entry, content, primaryLabel) {
+    if (content && entry.status === "draft") {
+      return el(
+        "div",
+        { className: "store-foot" },
+        el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => publishStoreEntry(entry) }, menuIcon("upload"), "Post now"),
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => openStoreModal(entry) }, menuIcon("edit"), "Edit"),
+        el("span", { className: "store-seen" }, "Players can't see drafts"),
+      );
+    }
     return el(
       "div",
       { className: "store-foot" },
@@ -7414,11 +7473,13 @@
     let node = null;
     const bar = el("span", { className: "fund-fill" });
     bar.style.width = `${pct}%`;
-    node = storeCardShell(entry, "fund-card" + (when.cls === "ended" ? " ended" : ""), player, [
+    node = storeCardShell(entry, "fund-card" + (when.cls === "ended" ? " ended" : "") + (entry.status === "draft" ? " draft" : ""), player, [
+      storeBanner(entry),
       el(
         "div",
         { className: "store-top" },
         el("span", { className: "store-aud" }, shellIcon("users", "ico ico-sm"), entry.audience),
+        entry.status === "draft" ? el("span", { className: "store-draft" }, "Draft") : null,
         player && !entry.seen ? el("span", { className: "res-new" }, "New") : null,
         storeMoreBtn(entry, () => node),
       ),
@@ -7439,6 +7500,7 @@
           ? el("p", { className: "fund-amounts" }, el("strong", {}, money(raised)), " raised so far")
           : null,
       entry.notes ? el("p", { className: "store-notes" }, entry.notes) : null,
+      storeSchedule(entry, content),
       storeFoot(entry, content, "Support the team"),
     ]);
     return node;
@@ -7453,11 +7515,13 @@
       deadline = el("p", { className: "store-when" + (left < 0 ? " ended" : left <= 7 ? " soon" : "") }, shellIcon("clock", "ico ico-sm"), text);
     }
     let node = null;
-    node = storeCardShell(entry, "item-card" + (left !== null && left < 0 ? " ended" : ""), player, [
+    node = storeCardShell(entry, "item-card" + (left !== null && left < 0 ? " ended" : "") + (entry.status === "draft" ? " draft" : ""), player, [
+      storeBanner(entry),
       el(
         "div",
         { className: "store-top" },
         el("span", { className: `store-cat c-${entry.category}` }, el("span", { className: `type-dot c-${entry.category}` }), storeCategoryLabel(entry.category)),
+        entry.status === "draft" ? el("span", { className: "store-draft" }, "Draft") : null,
         player && !entry.seen ? el("span", { className: "res-new" }, "New") : null,
         storeMoreBtn(entry, () => node),
       ),
@@ -7465,6 +7529,7 @@
       el("p", { className: "store-meta" }, [entry.price, resourceHost(entry.url), player ? "" : entry.audience].filter(Boolean).join(" · ")),
       deadline,
       entry.notes ? el("p", { className: "store-notes" }, entry.notes) : null,
+      storeSchedule(entry, content),
       storeFoot(entry, content, "Open store"),
     ]);
     return node;
@@ -7592,6 +7657,86 @@
     box.classList.toggle("hidden", !message);
   }
 
+  const STORE_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  const MAX_STORE_PHOTO = 8 * 1024 * 1024;
+
+  function setStorePhoto(file, remove) {
+    if (shop.photo.url) URL.revokeObjectURL(shop.photo.url);
+    shop.photo = { file, remove, url: file ? URL.createObjectURL(file) : "" };
+    const entry = shop.editing;
+    const src = file ? shop.photo.url : entry && entry.has_image && !remove ? storeImageUrl(entry) : "";
+    const preview = document.getElementById("store-photo-preview");
+    if (src) preview.src = src;
+    else preview.removeAttribute("src");
+    preview.classList.toggle("hidden", !src);
+    document.getElementById("store-photo-remove").classList.toggle("hidden", !src);
+    document.getElementById("store-photo-pick").textContent = src ? "Replace photo" : "Choose photo";
+    document.getElementById("store-photo-input").value = "";
+  }
+
+  document.getElementById("store-photo-pick").addEventListener("click", () => document.getElementById("store-photo-input").click());
+  document.getElementById("store-photo-input").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    storeError("");
+    if (!STORE_PHOTO_TYPES.includes(file.type) && !(file.type === "" && /\.(jpe?g|png|webp|gif)$/i.test(file.name))) {
+      e.target.value = "";
+      storeError("Use a JPEG, PNG, WebP or GIF photo.");
+      return;
+    }
+    if (file.size > MAX_STORE_PHOTO) {
+      e.target.value = "";
+      storeError("Photos can be at most 8 MB.");
+      return;
+    }
+    setStorePhoto(file, false);
+  });
+  document.getElementById("store-photo-remove").addEventListener("click", () => {
+    setStorePhoto(null, Boolean(shop.editing && shop.editing.has_image));
+  });
+
+  function uploadStoreImage(entryId, file) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/store/${encodeURIComponent(entryId)}/image`);
+      xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
+      xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.addEventListener("load", () => {
+        let payload = {};
+        try {
+          payload = JSON.parse(xhr.responseText || "{}");
+        } catch (_error) {
+          payload = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The photo didn't upload. Try again."));
+      });
+      xhr.addEventListener("error", () => reject(new Error("The photo upload was interrupted. Check the connection and try again.")));
+      xhr.send(file);
+    });
+  }
+
+  function storePhotoFailed(entry, error) {
+    // The details are saved; keep the dialog open as an edit of that entry so
+    // trying again doesn't add a second copy or message players twice.
+    shop.editing = entry;
+    replaceStoreEntry(entry);
+    if (storeTell() === "now") storeForm.querySelector('input[name="store-tell"][value="none"]').checked = true;
+    updateStoreTellHint();
+    const draft = entry.status === "draft";
+    document.getElementById("store-modal-title").textContent = entry.kind === "fundraiser" ? "Edit fundraiser" : "Edit store link";
+    document.getElementById("store-save").textContent = draft ? "Post now" : "Save changes";
+    document.getElementById("store-save-draft").classList.toggle("hidden", !draft);
+    storeError(`Saved "${entry.title}", but the photo didn't upload: ${error.message}`);
+  }
+
+  async function saveStorePhoto(entry) {
+    if (shop.photo.file) return uploadStoreImage(entry.id, shop.photo.file);
+    if (shop.photo.remove && entry.has_image) return request(`/api/store/${encodeURIComponent(entry.id)}/image`, { method: "DELETE" });
+    return entry;
+  }
+
   function storeAudienceValue(entry) {
     if (entry.team_id) return `team:${entry.team_id}`;
     return entry.sport ? `sport:${entry.sport}` : "";
@@ -7618,15 +7763,29 @@
     const fund = shop.kind === "fundraiser";
     storeForm.reset();
     storeError("");
+    setStorePhoto(null, false);
     storeForm.querySelectorAll(".store-item-only").forEach((n) => n.classList.toggle("hidden", fund));
     storeForm.querySelectorAll(".store-fund-only").forEach((n) => n.classList.toggle("hidden", !fund));
     document.getElementById("store-modal-title").textContent = entry ? (fund ? "Edit fundraiser" : "Edit store link") : fund ? "Start a fundraiser" : "Add a store link";
-    document.getElementById("store-save").textContent = entry ? "Save changes" : fund ? "Post fundraiser" : "Add to store";
     document.getElementById("store-url-text").textContent = fund ? "Donation or order page (optional)" : "Store link";
     const url = document.getElementById("store-url");
     url.required = !fund;
     document.getElementById("store-title").placeholder = fund ? "e.g. Cookie dough sale for spring travel" : "e.g. 2027 team jersey";
-    document.getElementById("store-notify-row").classList.toggle("hidden", Boolean(entry));
+    const draftEdit = !entry || entry.status === "draft";
+    const saveBtn = document.getElementById("store-save");
+    saveBtn.textContent = !entry ? (fund ? "Post fundraiser" : "Post to store") : draftEdit ? "Post now" : "Save changes";
+    document.getElementById("store-save-draft").classList.toggle("hidden", !draftEdit);
+    document.getElementById("store-tell-now").textContent = entry && !draftEdit ? "Send a message now" : "Right away, when it's posted";
+    const tell = entry ? (entry.notify_at ? "later" : draftEdit && entry.notify_on_post ? "now" : "none") : "now";
+    storeForm.querySelector(`input[name="store-tell"][value="${tell}"]`).checked = true;
+    document.getElementById("store-notify-at").value = entry && entry.notify_at ? toLocalInput(entry.notify_at) : "";
+    shop.reminders = entry ? (entry.reminders || []).filter((r) => !r.sent_at).map((r) => r.at) : [];
+    document.getElementById("store-reminder-note").value = (entry && entry.reminder_note) || "";
+    const endWord = fund ? "it ends" : "the order date";
+    storeForm.querySelector('[data-before="3"]').textContent = `3 days before ${endWord}`;
+    storeForm.querySelector('[data-before="1"]').textContent = `1 day before ${endWord}`;
+    renderStoreReminders();
+    updateStoreTellHint();
 
     const limited = state.role === "staff" && !canAdmin();
     const teams = shell.teams.filter((t) => !t.archived || (entry && entry.team_id === t.id));
@@ -7665,6 +7824,122 @@
     document.getElementById("store-title").focus();
   }
 
+  function toLocalInput(iso) {
+    const d = new Date(iso);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fromLocalInput(value) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+  }
+
+  function renderStoreReminders() {
+    const list = document.getElementById("store-reminder-list");
+    shop.reminders.sort();
+    fill(
+      list,
+      shop.reminders.length
+        ? shop.reminders.map((at) =>
+            el(
+              "span",
+              { className: "store-reminder" },
+              shellIcon("bell", "ico ico-sm"),
+              fmtWhen(at),
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "store-reminder-x",
+                  "aria-label": `Remove the reminder for ${fmtWhen(at)}`,
+                  onClick: () => {
+                    shop.reminders = shop.reminders.filter((r) => r !== at);
+                    renderStoreReminders();
+                  },
+                },
+                shellIcon("x", "ico ico-sm"),
+              ),
+            ),
+          )
+        : el("span", { className: "meta" }, "No reminders set."),
+    );
+  }
+
+  function addStoreReminder(iso) {
+    storeError("");
+    if (!iso) return storeError("Pick a date and time for the reminder.");
+    if (new Date(iso) <= new Date()) return storeError("That reminder time has already passed.");
+    if (shop.reminders.length >= 10) return storeError("You can set up to 10 reminders.");
+    if (!shop.reminders.includes(iso)) shop.reminders.push(iso);
+    renderStoreReminders();
+  }
+
+  storeForm.querySelectorAll("[data-before]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const end = document.getElementById(shop.kind === "fundraiser" ? "store-ends" : "store-deadline").value;
+      if (!end) {
+        storeError(shop.kind === "fundraiser" ? "Set an end date first." : "Set an order-by date first.");
+        return;
+      }
+      const day = addDays(parseYmd(end), -Number(button.dataset.before));
+      day.setHours(9, 0, 0, 0);
+      addStoreReminder(day.toISOString());
+    }),
+  );
+  document.getElementById("store-reminder-add").addEventListener("click", () => {
+    const input = document.getElementById("store-reminder-at");
+    addStoreReminder(fromLocalInput(input.value));
+    if (!document.getElementById("store-error").textContent) input.value = "";
+  });
+
+  function storeTell() {
+    const picked = storeForm.querySelector('input[name="store-tell"]:checked');
+    return picked ? picked.value : "none";
+  }
+
+  function updateStoreTellHint() {
+    const hints = {
+      now: shop.editing && shop.editing.status !== "draft"
+        ? "Sends a message to their Messages inbox when you save."
+        : "Players get a message when it's posted. Saving a draft holds the message until you post it.",
+      later: "At that time it's posted (if it's still a draft) and players get a message.",
+      none: "Players still see it on the Team store page with a New badge.",
+    };
+    document.getElementById("store-tell-hint").textContent = hints[storeTell()];
+  }
+
+  storeForm.querySelectorAll('input[name="store-tell"]').forEach((r) => r.addEventListener("change", updateStoreTellHint));
+  document.getElementById("store-notify-at").addEventListener("focus", () => {
+    storeForm.querySelector('input[name="store-tell"][value="later"]').checked = true;
+    updateStoreTellHint();
+  });
+
+  async function publishStoreEntry(entry) {
+    closePlayerMenu();
+    const notify = Boolean(entry.notify_on_post);
+    const count = plural(entry.audience_count || 0, "player");
+    if (!window.confirm(`Post "${entry.title}" now? ${count} will see it${notify ? " and get a message" : ""}.`)) return;
+    try {
+      const posted = await request(`/api/store/${encodeURIComponent(entry.id)}/publish`, { method: "POST", body: JSON.stringify({ notify }) });
+      shop.note = `Posted "${posted.title}".` + (posted.notified ? ` Notified ${plural(posted.notified, "player")}.` : "");
+      replaceStoreEntry(posted);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function cancelStoreNotice(entry) {
+    closePlayerMenu();
+    try {
+      const updated = await request(`/api/store/${encodeURIComponent(entry.id)}/notify`, { method: "DELETE" });
+      shop.note = `Cancelled the scheduled notice for "${updated.title}".`;
+      replaceStoreEntry(updated);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
   document.getElementById("store-audience").addEventListener("change", updateStoreAudienceHint);
   document.getElementById("cancel-store").addEventListener("click", () => hideDialog(storeModal));
 
@@ -7694,16 +7969,38 @@
         deadline: document.getElementById("store-deadline").value,
       });
     }
-    if (!shop.editing) body.notify = document.getElementById("store-notify").checked;
-    const save = document.getElementById("store-save");
+    const status = (event.submitter && event.submitter.dataset.status) || "posted";
+    const tell = storeTell();
+    if (!shop.editing || shop.editing.status === "draft") body.status = status;
+    body.notify = tell === "now";
+    body.notify_at = "";
+    if (tell === "later") {
+      body.notify_at = fromLocalInput(document.getElementById("store-notify-at").value);
+      if (!body.notify_at) {
+        storeError("Pick a date and time to notify players.");
+        return;
+      }
+    }
+    body.reminders = shop.reminders;
+    body.reminder_note = document.getElementById("store-reminder-note").value.trim();
+    const save = event.submitter || document.getElementById("store-save");
     save.disabled = true;
     try {
-      const entry = shop.editing
+      let entry = shop.editing
         ? await request(`/api/store/${encodeURIComponent(shop.editing.id)}`, { method: "PUT", body: JSON.stringify(body) })
         : await request("/api/store", { method: "POST", body: JSON.stringify(body) });
+      try {
+        entry = { ...entry, ...(await saveStorePhoto(entry)) };
+      } catch (error) {
+        storePhotoFailed(entry, error);
+        return;
+      }
       hideDialog(storeModal);
-      shop.note = shop.editing ? `Saved "${entry.title}".` : `Added "${entry.title}".`;
+      const wasDraft = !shop.editing || shop.editing.status === "draft";
+      shop.note =
+        entry.status === "draft" ? `Saved "${entry.title}" as a draft.` : wasDraft ? `Posted "${entry.title}".` : `Saved "${entry.title}".`;
       if (entry.notified) shop.note += ` Notified ${plural(entry.notified, "player")}.`;
+      if (entry.notify_at) shop.note += ` Message scheduled for ${fmtWhen(entry.notify_at)}.`;
       replaceStoreEntry(entry);
     } catch (error) {
       storeError(error.message);
@@ -7722,11 +8019,15 @@
     errorBox.textContent = count ? "" : "No players can see this yet. Add players to the team first.";
     document.getElementById("store-notify-send").disabled = !count;
     document.getElementById("store-notify-intro").textContent = `This sends "${entry.title}" to the Messages inbox of ${plural(count, "player")} (${entry.audience}).`;
+    storeNotifyForm.querySelector('input[name="store-notify-when"][value="now"]').checked = true;
     showDialog(storeNotifyModal);
     document.getElementById("store-notify-message").focus();
   }
 
   document.getElementById("cancel-store-notify").addEventListener("click", () => hideDialog(storeNotifyModal));
+  document.getElementById("store-notify-when-at").addEventListener("focus", () => {
+    storeNotifyForm.querySelector('input[name="store-notify-when"][value="later"]').checked = true;
+  });
   storeNotifyForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const entry = shop.notifying;
@@ -7734,12 +8035,17 @@
     const send = document.getElementById("store-notify-send");
     send.disabled = true;
     try {
-      const updated = await request(`/api/store/${encodeURIComponent(entry.id)}/notify`, {
-        method: "POST",
-        body: JSON.stringify({ message: document.getElementById("store-notify-message").value }),
-      });
+      const later = storeNotifyForm.querySelector('input[name="store-notify-when"]:checked').value === "later";
+      const body = { message: document.getElementById("store-notify-message").value };
+      if (later) {
+        body.at = fromLocalInput(document.getElementById("store-notify-when-at").value);
+        if (!body.at) throw new Error("Pick a date and time to send it.");
+      }
+      const updated = await request(`/api/store/${encodeURIComponent(entry.id)}/notify`, { method: "POST", body: JSON.stringify(body) });
       hideDialog(storeNotifyModal);
-      shop.note = `Notified ${plural(updated.notified, "player")} about "${updated.title}".`;
+      shop.note = later
+        ? `Message about "${updated.title}" scheduled for ${fmtWhen(updated.notify_at)}.`
+        : `Notified ${plural(updated.notified, "player")} about "${updated.title}".`;
       replaceStoreEntry(updated);
     } catch (error) {
       const errorBox = document.getElementById("store-notify-error");

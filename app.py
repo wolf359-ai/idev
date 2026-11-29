@@ -74,6 +74,13 @@ STORE_CATEGORY_LABELS = {
 MAX_STORE_ENTRIES = 300
 MAX_STORE_PRICE_LEN = 40
 MAX_STORE_MONEY = 10_000_000
+# One photo per store item or fundraiser, kept beside the data file in
+# store_files/. Raster formats only: SVG can carry script.
+MAX_STORE_IMAGE_BYTES = 8 * 1024 * 1024
+STORE_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
+STORE_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+MAX_STORE_REMINDERS = 10
+STORE_SCHEDULER_SECONDS = 60
 # Deleted resources sit in "Recently deleted" this long before they (and their
 # files) are removed for good.
 RESOURCE_RETENTION_DAYS = 30
@@ -872,6 +879,18 @@ def parse_optional_money(value: object, field: str) -> float | None:
     return round(amount, 2)
 
 
+def parse_future_time(value: object, field: str, now: datetime) -> str:
+    """An ISO date-time from the browser, which must be in the coming year."""
+    when = parse_utc(value) if isinstance(value, str) else None
+    if not when:
+        raise ValueError(f"{field} needs a date and time")
+    if when < now - timedelta(minutes=1):
+        raise ValueError(f"{field} must be in the future")
+    if when > now + timedelta(days=366):
+        raise ValueError(f"{field} must be within the next year")
+    return when.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+
+
 def short_day(iso: str) -> str:
     try:
         day = datetime.strptime(iso, "%Y-%m-%d")
@@ -892,6 +911,19 @@ def parse_resource_url(value: object) -> str:
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError("Links must be web addresses starting with http:// or https://")
     return text
+
+
+def sniff_image_type(data: bytes) -> str | None:
+    """The image type from the file's first bytes, for the formats we accept."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 
 def _ics_unescape(value: str) -> str:
@@ -1816,7 +1848,7 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
-        if path == "/api/store":
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/image", path):
             return PERM_AUTHED
         if path == "/api/resources/deleted":
             return PERM_CONTENT
@@ -1848,7 +1880,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/(?:resources|store)/{ID_RE}/seen", path):
             return PERM_AUTHED
-        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/notify", path):
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish|image)", path):
             return PERM_CONTENT
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
@@ -1870,6 +1902,8 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store)/{ID_RE}", path):
             return PERM_CONTENT
         if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
+            return PERM_CONTENT
+        if re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|image)", path):
             return PERM_CONTENT
         return PERM_ADMIN
     if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store)/{ID_RE}", path):
@@ -3341,6 +3375,8 @@ class Store:
             self._save()
 
     def _alarm_targets_player(self, alarm: dict, player_id: str) -> bool:
+        if alarm.get("target") == "players":
+            return player_id in (alarm.get("target_ids") or [])
         return alarm.get("target") == "all" or alarm.get("target") == player_id
 
     def alarms_for_player(self, player_id: str) -> list[dict]:
@@ -4026,19 +4062,114 @@ class Store:
         return f"{entry['sport']} players" if entry.get("sport") else "Everyone"
 
     def _store_view(self, entry: dict) -> dict:
-        view = {k: v for k, v in entry.items() if k != "seen_by"}
+        view = {k: v for k, v in entry.items() if k not in ("seen_by", "image")}
         reached = {p.get("id") for p in self._store_players_unlocked(entry)}
         seen = set(entry.get("seen_by") or [])
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["audience_count"] = len(reached)
         view["seen_count"] = len(reached & seen)
+        view.update(self._store_image_view(entry))
+        if entry.get("image"):
+            view["image_name"] = entry["image"].get("name", "")
         return view
 
+    STORE_STAFF_ONLY = (
+        "seen_by", "created_by", "notified_at", "notified_count", "status", "notify_at",
+        "notify_note", "notify_on_post", "reminders", "reminder_note", "image",
+    )
+
     def _store_player_view(self, entry: dict, player_id: str) -> dict:
-        view = {k: v for k, v in entry.items() if k not in ("seen_by", "created_by", "notified_at", "notified_count")}
+        view = {k: v for k, v in entry.items() if k not in self.STORE_STAFF_ONLY}
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["seen"] = player_id in (entry.get("seen_by") or [])
+        view.update(self._store_image_view(entry))
         return view
+
+    def _store_image_view(self, entry: dict) -> dict:
+        image = entry.get("image") or {}
+        return {"has_image": bool(image.get("stored")), "image_version": image.get("version", "")}
+
+    @property
+    def store_image_dir(self) -> Path:
+        return self.path.parent / "store_files"
+
+    def _remove_store_image(self, image: dict | None) -> None:
+        stored = (image or {}).get("stored")
+        if stored:
+            (self.store_image_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def set_store_image(self, entry_id: str, file_name: object, data: bytes, scope: set | None) -> dict:
+        """Attach (or replace) the photo on a store item or fundraiser."""
+        name = Path(str(file_name or "")).name.strip()
+        if Path(name).suffix.lower() not in STORE_IMAGE_EXTS:
+            raise ValueError("Use a JPEG, PNG, WebP or GIF photo")
+        if not data:
+            raise ValueError("The file is empty")
+        if len(data) > MAX_STORE_IMAGE_BYTES:
+            raise ValueError(f"Photos can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        kind = sniff_image_type(data[:16])
+        if not kind:
+            raise ValueError("That file isn't a JPEG, PNG, WebP or GIF image")
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            self.store_image_dir.mkdir(parents=True, exist_ok=True)
+            stored = f"{uuid.uuid4().hex}{STORE_IMAGE_TYPES[kind]}"
+            tmp = self.store_image_dir / f"{stored}.part"
+            try:
+                tmp.write_bytes(data)
+                os.replace(tmp, self.store_image_dir / stored)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
+            old = entry.get("image")
+            entry["image"] = {
+                "stored": stored,
+                "name": name[:200],
+                "type": kind,
+                "size": len(data),
+                "version": uuid.uuid4().hex[:12],
+            }
+            entry["updated_at"] = utc_now()
+            self._save()
+            view = self._store_view(entry)
+        self._remove_store_image(old)
+        return view
+
+    def remove_store_image(self, entry_id: str, scope: set | None) -> dict:
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            old = entry.pop("image", None)
+            if old:
+                entry["updated_at"] = utc_now()
+                self._save()
+            view = self._store_view(entry)
+        self._remove_store_image(old)
+        return view
+
+    def store_image(self, entry_id: str, session: dict | None) -> tuple[Path, dict]:
+        """The photo file for a store entry, if this viewer may see the entry."""
+        scope = self.team_scope(session)
+        with self.lock:
+            entry = next((e for e in self.data["store"] if e.get("id") == entry_id), None)
+            if not entry:
+                raise KeyError("Item not found")
+            if session and session.get("role") == "player":
+                player = next((p for p in self.data["players"] if p.get("id") == session.get("player_id")), None)
+                if (
+                    not player
+                    or entry.get("status") == "draft"
+                    or not self._store_reaches_player(entry, player, self._team_sports_unlocked())
+                ):
+                    raise KeyError("Item not found")
+            elif not self._store_visible_to_staff(entry, scope):
+                raise KeyError("Item not found")
+            image = dict(entry.get("image") or {})
+        if not image.get("stored"):
+            raise KeyError("This item has no photo")
+        path = self.store_image_dir / Path(image["stored"]).name
+        if not path.is_file():
+            raise KeyError("The photo is missing from the store folder")
+        return path, image
 
     def list_store(self, session: dict | None) -> list[dict]:
         scope = self.team_scope(session)
@@ -4052,7 +4183,7 @@ class Store:
                 items = [
                     self._store_player_view(e, pid)
                     for e in self.data["store"]
-                    if self._store_reaches_player(e, player, sports)
+                    if e.get("status") != "draft" and self._store_reaches_player(e, player, sports)
                 ]
             else:
                 items = [self._store_view(e) for e in self.data["store"] if self._store_visible_to_staff(e, scope)]
@@ -4107,6 +4238,39 @@ class Store:
             raise ValueError("Notify must be true or false")
         return notify
 
+    def _store_status(self, payload: dict, current: str) -> str:
+        status = payload.get("status", current)
+        if status not in ("draft", "posted"):
+            raise ValueError("Status must be draft or posted")
+        return status
+
+    def _store_schedule_unlocked(self, entry: dict, payload: dict) -> None:
+        """Apply the optional notify-later time and reminder times."""
+        now = datetime.now(timezone.utc)
+        if "notify_at" in payload:
+            raw = payload.get("notify_at")
+            entry["notify_at"] = parse_future_time(raw, "Notify later", now) if raw else ""
+        if "notify_note" in payload:
+            entry["notify_note"] = parse_optional_notes(payload.get("notify_note"))[: MAX_MESSAGE_LEN - 400]
+        if "reminders" in payload:
+            raw = payload.get("reminders")
+            if not isinstance(raw, list):
+                raise ValueError("Send reminders as a list of times")
+            times = sorted({parse_future_time(t, "Each reminder", now) for t in raw})
+            sent = [r for r in entry.get("reminders") or [] if r.get("sent_at")]
+            if len(times) > MAX_STORE_REMINDERS:
+                raise ValueError(f"Set at most {MAX_STORE_REMINDERS} reminders")
+            entry["reminders"] = sent + [{"id": new_id("rem"), "at": t, "sent_at": ""} for t in times]
+        if "reminder_note" in payload:
+            entry["reminder_note"] = parse_optional_notes(payload.get("reminder_note"))[:300]
+
+    def _post_store_unlocked(self, entry: dict, notify: bool, note: str, by: str) -> int:
+        """Make a draft visible to players, notifying them if asked."""
+        entry["status"] = "posted"
+        entry["posted_at"] = utc_now()
+        entry.pop("notify_on_post", None)
+        return self._notify_store_unlocked(entry, note, by) if notify else 0
+
     def add_store_entry(self, payload: object, scope: set | None, by: str) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Send the details in the request body")
@@ -4114,36 +4278,155 @@ class Store:
         if kind not in STORE_KINDS:
             raise ValueError("Choose a store item or a fundraiser")
         notify = self._store_notify_flag(payload, False)
+        status = self._store_status(payload, "posted")
         with self.lock:
             if len(self.data["store"]) >= MAX_STORE_ENTRIES:
                 raise ValueError(f"You can keep at most {MAX_STORE_ENTRIES} store items and fundraisers")
             fields = self._store_fields_unlocked(payload, scope, kind)
             now = utc_now()
-            entry = {"id": new_id("shop"), "kind": kind, **fields, "created_at": now, "updated_at": now,
-                     "created_by": by, "seen_by": []}
+            entry = {"id": new_id("shop"), "kind": kind, **fields, "status": "draft", "created_at": now,
+                     "updated_at": now, "created_by": by, "seen_by": []}
+            self._store_schedule_unlocked(entry, payload)
+            notified = 0
+            if status == "posted":
+                notified = self._post_store_unlocked(entry, notify, self._store_note(payload), by)
+            elif notify:
+                entry["notify_on_post"] = True
             self.data["store"].append(entry)
-            notified = self._notify_store_unlocked(entry, self._store_note(payload), by) if notify else 0
             self._save()
             return {**self._store_view(entry), "notified": notified}
 
-    def update_store_entry(self, entry_id: str, payload: object, scope: set | None) -> dict:
+    def update_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str = "Coach") -> dict:
+        payload = payload if isinstance(payload, dict) else {}
         with self.lock:
             entry = self._store_entry_unlocked(entry_id, scope)
-            entry.update(self._store_fields_unlocked(payload, scope, entry.get("kind")))
+            fields = self._store_fields_unlocked(payload, scope, entry.get("kind"))
+            was = entry.get("status", "posted")
+            status = self._store_status(payload, was)
+            notify = self._store_notify_flag(payload, False)
+            staged = dict(entry)
+            self._store_schedule_unlocked(staged, payload)
+            entry.clear()
+            entry.update(staged)
+            entry.update(fields)
             entry["updated_at"] = utc_now()
+            notified = 0
+            if status == "posted" and was == "draft":
+                notified = self._post_store_unlocked(entry, notify, self._store_note(payload), by)
+            elif status == "posted" and notify:
+                notified = self._notify_store_unlocked(entry, self._store_note(payload), by)
+            elif status == "draft":
+                entry["status"] = "draft"
+                if "notify" in payload:
+                    entry["notify_on_post"] = notify
+            self._save()
+            return {**self._store_view(entry), "notified": notified}
+
+    def publish_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
+        payload = payload if isinstance(payload, dict) else {}
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            if entry.get("status") != "draft":
+                raise ValueError("This is already posted")
+            notify = self._store_notify_flag(payload, bool(entry.get("notify_on_post")))
+            notified = self._post_store_unlocked(entry, notify, self._store_note(payload), by)
+            self._save()
+            return {**self._store_view(entry), "notified": notified}
+
+    def cancel_store_notice(self, entry_id: str, scope: set | None) -> dict:
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            entry["notify_at"] = ""
+            entry["notify_note"] = ""
             self._save()
             return self._store_view(entry)
 
+    def _store_reminder_text(self, entry: dict) -> str:
+        title = entry.get("title", "")
+        if entry.get("kind") == "fundraiser":
+            text = f'Reminder: the "{title}" fundraiser'
+            text += f" ends {short_day(entry['ends'])}" if entry.get("ends") else " is running now"
+            if entry.get("goal"):
+                text += f". ${entry.get('raised') or 0:,.0f} raised of ${entry['goal']:,.0f} so far"
+        else:
+            text = f'Reminder: order "{title}"'
+            text += f" by {short_day(entry['deadline'])}" if entry.get("deadline") else " from the Team store"
+        text += ". It's on the Team store page."
+        if entry.get("reminder_note"):
+            text += f" {entry['reminder_note']}"
+        return text[:MAX_ALARM_LEN]
+
+    def _store_finished(self, entry: dict, today: str) -> bool:
+        end = entry.get("ends") if entry.get("kind") == "fundraiser" else entry.get("deadline")
+        return bool(end) and end < today
+
+    def deliver_due_store_notices(self, now: datetime | None = None) -> int:
+        """Send notify-later notices and reminders whose time has come."""
+        now = now or datetime.now(timezone.utc)
+        today = now.astimezone().date().isoformat()
+        sent = 0
+        with self.lock:
+            changed = False
+            for entry in self.data["store"]:
+                when = parse_utc(entry.get("notify_at"))
+                if when and when <= now:
+                    if entry.get("status") == "draft":
+                        entry["status"] = "posted"
+                        entry["posted_at"] = utc_now()
+                        entry.pop("notify_on_post", None)
+                    sent += bool(self._notify_store_unlocked(entry, entry.get("notify_note", ""), entry.get("created_by") or "Coach"))
+                    entry["notify_at"] = ""
+                    entry["notify_note"] = ""
+                    changed = True
+                if entry.get("status") == "draft":
+                    continue
+                for reminder in entry.get("reminders") or []:
+                    at = parse_utc(reminder.get("at"))
+                    if reminder.get("sent_at") or not at or at > now:
+                        continue
+                    reminder["sent_at"] = utc_now()
+                    changed = True
+                    recipients = [p.get("id") for p in self._store_players_unlocked(entry)]
+                    if self._store_finished(entry, today) or not recipients:
+                        reminder["skipped"] = True
+                        continue
+                    self.data["alarms"].append(
+                        {
+                            "id": new_id("alarm"),
+                            "text": self._store_reminder_text(entry),
+                            "target": "players",
+                            "target_ids": recipients,
+                            "target_name": self._store_audience_label_unlocked(entry),
+                            "store_id": entry.get("id"),
+                            "created_at": utc_now(),
+                            "reads": [],
+                        }
+                    )
+                    if len(self.data["alarms"]) > MAX_BROADCASTS:
+                        self.data["alarms"] = self.data["alarms"][-MAX_BROADCASTS:]
+                    sent += 1
+            if changed:
+                self._save()
+        return sent
+
     def delete_store_entry(self, entry_id: str, scope: set | None) -> None:
         with self.lock:
-            self._store_entry_unlocked(entry_id, scope)
+            entry = self._store_entry_unlocked(entry_id, scope)
             self.data["store"] = [e for e in self.data["store"] if e.get("id") != entry_id]
             self._save()
+        self._remove_store_image(entry.get("image"))
 
     def notify_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
         payload = payload if isinstance(payload, dict) else {}
         with self.lock:
             entry = self._store_entry_unlocked(entry_id, scope)
+            if payload.get("at"):
+                entry["notify_at"] = parse_future_time(payload.get("at"), "Notify later", datetime.now(timezone.utc))
+                entry["notify_note"] = self._store_note(payload)
+                self._save()
+                return {**self._store_view(entry), "notified": 0}
+            if entry.get("status") == "draft":
+                raise ValueError("Post it first, or schedule the notice for later")
             notified = self._notify_store_unlocked(entry, self._store_note(payload), by)
             if not notified:
                 raise ValueError("No players can see this yet")
@@ -4154,7 +4437,12 @@ class Store:
         with self.lock:
             player = next((p for p in self.data["players"] if p.get("id") == player_id), None)
             entry = next((e for e in self.data["store"] if e.get("id") == entry_id), None)
-            if not entry or not player or not self._store_reaches_player(entry, player, self._team_sports_unlocked()):
+            if (
+                not entry
+                or not player
+                or entry.get("status") == "draft"
+                or not self._store_reaches_player(entry, player, self._team_sports_unlocked())
+            ):
                 raise KeyError("Item not found")
             seen = entry.setdefault("seen_by", [])
             if player_id not in seen:
@@ -4422,7 +4710,7 @@ def send_bytes(
     if content_type.startswith("text/html"):
         handler.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
         )
         handler.send_header("Referrer-Policy", "no-referrer")
     handler.end_headers()
@@ -4733,6 +5021,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"team": self.store.get_team()})
                 return
             if path == "/api/alarms":
+                self.store.deliver_due_store_notices()
                 if session and session.get("role") == "player":
                     pid = session.get("player_id", "")
                     send_json(self, 200, {"alarms": self.store.alarms_for_player(pid)})
@@ -4740,6 +5029,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                     send_json(self, 200, {"alarms": self.store.list_alarms()})
                 return
             if path == "/api/messages":
+                self.store.deliver_due_store_notices()
                 if session and session.get("role") == "player":
                     pid = session.get("player_id", "")
                     send_json(self, 200, {"messages": self.store.messages_for_player(pid)})
@@ -4754,7 +5044,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"resources": self.store.list_resources(session)})
                 return
             if path == "/api/store":
+                self.store.deliver_due_store_notices()
                 send_json(self, 200, {"store": self.store.list_store(session)})
+                return
+            image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
+            if image_match:
+                self._send_store_image(image_match.group(1), session)
                 return
             if path == "/api/resources/deleted":
                 send_json(
@@ -4828,6 +5123,45 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise
         send_json(self, 201, item)
 
+    def _send_store_image(self, entry_id: str, session: dict | None) -> None:
+        path, image = self.store.store_image(entry_id, session)
+        etag = f'"{image.get("version") or Path(image["stored"]).stem}"'
+        if etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, no-cache")
+            self.end_headers()
+            return
+        content_type = image.get("type") if image.get("type") in STORE_IMAGE_TYPES else "application/octet-stream"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(path.stat().st_size))
+        self.send_header("Content-Disposition", "inline")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        # Revalidate each time so a player loses access as soon as the item is hidden from them.
+        self.send_header("Cache-Control", "private, no-cache")
+        self.send_header("ETag", etag)
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        with open(path, "rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
+    def _handle_store_image_upload(self, session: dict | None, entry_id: str) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length > MAX_STORE_IMAGE_BYTES or length < 0:
+            # The body is left unread; don't reuse this connection.
+            self.close_connection = True
+            raise ValueError(f"Photos can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        name = unquote(self.headers.get("X-File-Name", ""))
+        send_json(self, 200, self.store.set_store_image(entry_id, name, data, self.store.team_scope(session)))
+
     def do_POST(self) -> None:
         session, perm, ok = self._guard()
         if not ok:
@@ -4846,6 +5180,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources/upload":
                 self._handle_resource_upload(session, parsed.query)
                 return
+            image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
+            if image_match:
+                self._handle_store_image_upload(session, image_match.group(1))
+                return
             payload = json_body(self)
             if path == "/api/resources":
                 send_json(
@@ -4856,10 +5194,15 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/store":
                 send_json(self, 201, self.store.add_store_entry(payload, self.store.team_scope(session), self._actor(session)))
                 return
-            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen)", path)
+            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen|publish)", path)
             if shop_match:
                 sid, action = shop_match.groups()
-                if action == "seen":
+                if action == "publish":
+                    send_json(
+                        self, 200,
+                        self.store.publish_store_entry(sid, payload, self.store.team_scope(session), self._actor(session)),
+                    )
+                elif action == "seen":
                     if session.get("role") == "player":
                         self.store.mark_store_seen(sid, session.get("player_id", ""))
                     send_json(self, 200, {"ok": True})
@@ -5058,7 +5401,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
             if shop_match:
-                send_json(self, 200, self.store.update_store_entry(shop_match.group(1), payload, self.store.team_scope(session)))
+                send_json(
+                    self, 200,
+                    self.store.update_store_entry(shop_match.group(1), payload, self.store.team_scope(session), self._actor(session)),
+                )
                 return
             res_match = re.fullmatch(rf"/api/resources/({ID_RE})", path)
             if res_match:
@@ -5151,6 +5497,14 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources/deleted":
                 send_json(self, 200, {"removed": self.store.empty_deleted_resources(self.store.team_scope(session))})
                 return
+            notice_match = re.fullmatch(rf"/api/store/({ID_RE})/notify", path)
+            if notice_match:
+                send_json(self, 200, self.store.cancel_store_notice(notice_match.group(1), self.store.team_scope(session)))
+                return
+            image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
+            if image_match:
+                send_json(self, 200, self.store.remove_store_image(image_match.group(1), self.store.team_scope(session)))
+                return
             shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
             if shop_match:
                 self.store.delete_store_entry(shop_match.group(1), self.store.team_scope(session))
@@ -5206,6 +5560,22 @@ def start_calendar_sync(store: Store, hours: float = CALENDAR_SYNC_HOURS) -> thr
     return thread
 
 
+def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS) -> threading.Thread:
+    """Send scheduled Team store notices and reminders when they come due."""
+
+    def loop() -> None:
+        while True:
+            try:
+                store.deliver_due_store_notices()
+            except Exception as exc:  # keep the loop alive; the next pass retries
+                print(f"Team store scheduler: {exc}", flush=True)
+            time.sleep(seconds)
+
+    thread = threading.Thread(target=loop, name="store-scheduler", daemon=True)
+    thread.start()
+    return thread
+
+
 def main() -> None:
     if not DATA_FROM_ENV and migrate_legacy_data(DATA_PATH):
         print(f"Moved your data to {DATA_PATH.parent}", flush=True)
@@ -5221,6 +5591,7 @@ def main() -> None:
     generated_password = store.ensure_admin_password(ADMIN_PASSWORD_ENV)
     server = make_server(store, HOST, PORT)
     start_calendar_sync(store)
+    start_store_scheduler(store)
     print(f"idev is running at http://127.0.0.1:{PORT}", flush=True)
     print(f"Your data is saved in {DATA_PATH}", flush=True)
     if generated_password:

@@ -271,6 +271,21 @@ send a note to the Messages inbox of exactly those players, so families who
 sign in with the player's login see it too. Staff limited to some teams can
 post only for their teams.
 
+**Save, notify later and reminders.** Click **Save draft** to keep an entry
+hidden from players until you click **Post now**. Under **Tell players**,
+choose to message them right away, **later** at a date and time you pick (a
+draft is posted automatically at that time), or not at all. Add **Reminders**
+at any times, or with the *3 days before* and *1 day before* buttons, which use
+the fundraiser's end date or the item's order-by date. Reminders land in each
+player's Reminders inbox. The app checks for due notices every minute while
+it's running. Reminders after a fundraiser has ended are skipped.
+
+**Photos.** Add an optional **Photo** of the item (or of what a fundraiser is
+selling) in the add or edit dialog; it shows across the top of the card for
+coaches and players. JPEG, PNG, WebP and GIF files up to 8 MB are accepted, and
+they are kept in a `store_files` folder next to the data file (not in the
+automatic backups).
+
 ## Sync the GameChanger schedule
 
 GameChanger has no API, but it can share a team's schedule as a calendar
