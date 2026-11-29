@@ -122,6 +122,43 @@ class ReportStoreTests(unittest.TestCase):
         self.assertIn("AVG .500", text)
         self.assertIn("From the coach: Great month!", text)
 
+    def test_summary_paragraph_covers_rating_strengths_bats_and_events(self) -> None:
+        skills = self.store.list_skills()
+        for i, skill in enumerate(skills[:5]):
+            self.rate(self.ava, skill["id"], 1 + i, 2)
+            self.rate(self.ava, skill["id"], 1 + i, 40)
+        self.rate(self.ava, skills[4]["id"], 3, 40)
+        self.store.update_stats(self.ava, {"pa": 10, "ab": 8, "h": 4, "bb": 2, "rbi": 1, "r": 2})
+        for offset in (3, 10):
+            self.store.add_event(
+                {"type": "practice", "title": "Practice", "date": (NOW.date() - timedelta(days=offset)).isoformat(), "all_day": True, "team_id": self.gold},
+                None,
+            )
+            self.store.data["events"][-1]["rsvps"] = {self.ava: "yes"}
+        report = self.store.player_report(self.ava, 30, now=NOW)
+        summary = report["summary"]
+        self.assertTrue(summary.startswith("Ava has had a strong stretch over the last 30 days, raising her overall rating by 0.4 to 3.0 out of 5."))
+        self.assertIn(f"She stands out in {skills[4]['name']} and {skills[3]['name']}.", summary)
+        self.assertIn("At the plate she's hitting .500 with 4 hits and 1 RBI.", summary)
+        self.assertIn("She's said yes to 2 of 2 team events, which shows great commitment.", summary)
+        self.assertIn(f"Next, she's focusing on {skills[0]['name']} and {skills[1]['name']}.", summary)
+        text = app.report_text(report, "Great month!", summary=True)
+        self.assertIn(summary, text)
+        self.assertNotIn("Overall rating:", text)
+        self.assertIn("From the coach: Great month!", text)
+
+    def test_summary_for_unrated_player(self) -> None:
+        summary = self.store.player_report(self.zoe, 365, now=NOW)["summary"]
+        self.assertEqual(summary, "Zoe hasn't had her skills rated yet, so this update looks at her games and time with the team.")
+
+    def test_send_reports_with_summary(self) -> None:
+        self.rate(self.ava, self.hit, 4, 5)
+        self.store.send_progress_reports({"player_ids": [self.ava], "days": 30, "summary": True}, None, "Coach")
+        message = self.store.messages_for_player(self.ava)[0]
+        self.assertTrue(message["report_summary"])
+        self.assertIn("Ava is rated 4.0 out of 5 overall.", message["body"])
+        self.assertNotIn("Overall rating:", message["body"])
+
     def test_send_reports_messages_each_family(self) -> None:
         self.store.add_contact({"kind": "family", "name": "Dana", "email": "dana@example.com", "notify_email": True, "player_ids": [self.ava]})
         result = self.store.send_progress_reports(

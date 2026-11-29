@@ -265,6 +265,14 @@ optional note, and it can also go by email or text to family contacts who
 opted in. Players and parents see their own report any time under **My
 report**, and a sent report has an **Open full report** button.
 
+Tick **Written summary** to swap the rating, events, batting and records boxes
+for a short paragraph about how the player is doing: her rating and change,
+strengths and biggest gain, hitting, new personal bests, events she said yes
+to and what she's working on next. It's written from the report's own numbers,
+so the preview, the printout and the message sent home all match, and a
+report sent this way opens with the summary too. The app remembers your choice
+on that device.
+
 ## Resources
 
 The **Resources** page (book icon in the menu) keeps the team's paperwork in one
