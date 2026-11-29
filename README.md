@@ -303,6 +303,53 @@ that player's contacts. Families can add, fix or remove their own contacts
 *Updated by the family* for coaches. Deleting a player removes them from their
 contacts, and a contact who no longer belongs to any player is deleted.
 
+### Parent logins
+
+A parent can have their own sign-in instead of sharing the player's. Open the
+contact (the coach or *Full* staff), and under **Parent login** choose a
+username and password, then click **Set login**. The parent sees the same pages
+as their player's login, for every child linked to that contact; a **Viewing**
+menu next to their name switches between children. Unlinking a child or
+removing the login signs them out of that child (or out entirely).
+
+## Messages
+
+**Messages** in the sidebar is a full page. The coach, *Full* and *Manager*
+staff can send a message to:
+
+- **Every team** or **One team** (players and their families),
+- **Hand-picked players** (search and tick any players across teams),
+- **All staff** or **One staff member**.
+
+Sent messages show how many recipients have read them. **Pin** keeps a message
+at the top for everyone. Use **With replies**, **Pinned** and the search box to
+find older messages.
+
+**Families can reply.** On a player's (or parent's) login, each message has a
+reply box. Replies are private: only coaches and staff see them, never other
+families. Coaches answer in the same thread, which marks it new again for that
+family.
+
+### Email and text notifications
+
+Tick **Also email or text families** when sending to players to also send the
+message to family contacts who opted in (**By email** and **By text** on each
+contact; only tick texts if the family agreed to get them). This only works
+once you set up a mail server or a Twilio account by setting these before
+starting idev:
+
+| Setting | What it is |
+| --- | --- |
+| `IDEV_SMTP_HOST` | Mail server, e.g. `smtp.gmail.com` |
+| `IDEV_SMTP_PORT` | `587` (default, STARTTLS) or `465` (SSL) |
+| `IDEV_SMTP_USER` / `IDEV_SMTP_PASSWORD` | Mail login (for Gmail, an app password) |
+| `IDEV_SMTP_FROM` | The From address (defaults to the user) |
+| `IDEV_TWILIO_SID` / `IDEV_TWILIO_TOKEN` | Twilio account SID and auth token |
+| `IDEV_TWILIO_FROM` | Your Twilio phone number, e.g. `+15551234567` |
+
+Texts need a mobile number with 10 digits (US) or a `+` country code. The sent
+message shows how many emails and texts went out and any that failed.
+
 ## Team store
 
 The **Team store** page (shopping bag in the sidebar) holds two things:
