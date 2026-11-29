@@ -286,6 +286,13 @@ coaches and players. JPEG, PNG, WebP and GIF files up to 8 MB are accepted, and
 they are kept in a `store_files` folder next to the data file (not in the
 automatic backups).
 
+**Fundraiser logos.** When a fundraiser gets a link, the app looks for the
+organization's logo or icon on that site a few seconds after you save and shows
+it on the card (otherwise the card shows the site's first letter). Logos are
+saved in `store_files/logos` next to `data.json`; use **Refresh logo** in the
+card's ⋯ menu to look again. Only public sites are checked, never addresses on
+your home network.
+
 ## Sync the GameChanger schedule
 
 GameChanger has no API, but it can share a team's schedule as a calendar
