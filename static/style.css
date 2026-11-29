@@ -7729,15 +7729,22 @@ input::-webkit-calendar-picker-indicator:hover {
     padding: 2pt 6pt;
   }
 
+  .rep-card.print .rep-card-skills {
+    background: #f2f2f2;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
   .rep-card.print .rep-card-skills th,
   .rep-card.print .rep-card-skills td {
     border: 0;
-    border-bottom: 1px solid #ddd;
+    border-bottom: 1px solid #d9d9d9;
+    background: transparent;
     color: #000;
   }
 
   .rep-card.print .rep-meter {
-    background: #e5e5e5;
+    background: #d4d4d4;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
