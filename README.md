@@ -223,7 +223,7 @@ place. Coaches and Manager-level staff can:
   audio, up to 100 MB; set `IDEV_MAX_UPLOAD_MB` to change the limit) or **add a
   link** (YouTube, Hudl, the league site, an online waiver form).
 - Give each item a category (Rule book, League document, Waiver or form,
-  Training video, Link, Other) and a team, or leave it for all teams.
+  Uniforms & equipment, Training video, Link, Other) and a team, or leave it for all teams.
 - **Send** an item to the whole team or chosen players. It appears on their
   Resources page marked *New*, and a message lands in their inbox. Each row
   shows how many of them have opened it (hover to see who).
@@ -232,6 +232,13 @@ place. Coaches and Manager-level staff can:
 - **Pin** important items to the top, **edit** details, **copy the link**,
   **stop sharing**, or **delete**. Right-click a row (or use its **⋯** button) for
   every action.
+
+A starter set is added the first time the app runs: the 2026 USA Softball
+rule book, the All Star Tournaments (AST) fastpitch rules, the USA Softball vs
+NFHS vs NCAA rule differences, USA Softball certified bats, a player medical
+release form, CDC HEADS UP concussion training, and Coaching Youth Softball
+drill videos and practice plans. They start unshared; send the ones you want
+players to have. Delete any you don't need and they won't come back.
 
 Players only ever see items that were shared with them. Uploaded files are saved
 in a `resource_files` folder next to your data file; the automatic data backups

@@ -51,16 +51,88 @@ MAX_BROADCASTS = 500
 MESSAGE_AUDIENCES = ("team", "staff", "player", "staff_member")
 # Resources page: rule books, league documents, waivers, training videos and
 # links. Uploaded files live beside the data file in resource_files/.
-RESOURCE_CATEGORIES = ("rulebook", "league", "waiver", "training", "link", "other")
+RESOURCE_CATEGORIES = ("rulebook", "league", "waiver", "equipment", "training", "link", "other")
 RESOURCE_CATEGORY_LABELS = {
     "rulebook": "Rule book",
     "league": "League document",
     "waiver": "Waiver or form",
+    "equipment": "Uniform or equipment item",
     "training": "Training video",
     "link": "Link",
     "other": "Other",
 }
 MAX_RESOURCES = 500
+# Added once to every install; each key is remembered in data["seeded"] so a
+# coach who deletes one doesn't see it come back.
+STARTER_RESOURCES = (
+    {
+        "seed": "usas-rulebook-2026",
+        "title": "2026 USA Softball Official Rule Book",
+        "category": "rulebook",
+        "url": "https://www.usasoftball.com/wp-content/uploads/sites/120/2026/01/1-12-2026-Rule-Book.pdf",
+        "notes": "The official playing rules (dated 1-12-2026), including the 2026 rule changes, field "
+        "dimensions and the Rules Supplement. Older editions and rule-change notes are on "
+        "usasoftball.com/official-rulebook.",
+        "pinned": True,
+    },
+    {
+        "seed": "ast-rules-2026",
+        "title": "All Star Tournaments (AST) Fastpitch Rules 2026",
+        "category": "rulebook",
+        "url": "https://allstartournaments.com/fastpitch/wp-content/uploads/2026/04/Rules-Updated-2026.pdf",
+        "notes": "AST house rules: 75-minute time limit, pool ties stand, bracket ties use the "
+        "International Tiebreaker, run rules 12/3, 10/4, 8/5, mandatory courtesy runner for the "
+        "catcher with two outs, and pool-play seeding tiebreakers.",
+        "pinned": True,
+    },
+    {
+        "seed": "usas-nfhs-ncaa-differences-2026",
+        "title": "2026 Rule Differences: USA Softball vs NFHS vs NCAA",
+        "category": "rulebook",
+        "url": "https://www.usasoftball.com/wp-content/uploads/sites/120/2026/01/Copy-of-Copy-of-2026-USA-NFHS-and-NCAA-Rule-Changes-1-1-2026.pdf",
+        "notes": "Side-by-side chart of where the three rule books differ. Handy because many travel "
+        "tournaments play NFHS (high school) rules instead of USA Softball.",
+        "pinned": False,
+    },
+    {
+        "seed": "usas-certified-bats",
+        "title": "USA Softball Certified Bats & Equipment",
+        "category": "equipment",
+        "url": "https://www.usasoftball.com/certified-equipment/",
+        "notes": "Look up approved bats, balls and grips, and download the Non-Approved Bat List. "
+        "Check new bats here before tournaments that use USA Softball equipment rules.",
+        "pinned": False,
+    },
+    {
+        "seed": "medical-release-form",
+        "title": "Player Medical Release Form (template)",
+        "category": "waiver",
+        "url": "https://www.littleleague.org/downloads/medical-release-form/",
+        "notes": "A standard parent/guardian medical release: emergency contacts, physician, insurance, "
+        "allergies and medications. Collect one per player and keep copies in the team binder for "
+        "every game and tournament. Use your own league's form if it has one.",
+        "pinned": False,
+    },
+    {
+        "seed": "cdc-heads-up-coaches",
+        "title": "CDC HEADS UP: Concussion Training for Youth Coaches",
+        "category": "other",
+        "url": "https://www.cdc.gov/heads-up/training/youth-sports.html",
+        "notes": "Free 30-minute online course (CDC TRAIN account required) on spotting a possible "
+        "concussion, removing a player from play, and safe return to play. Many states and leagues "
+        "require it for coaches.",
+        "pinned": False,
+    },
+    {
+        "seed": "coaching-youth-softball-drills",
+        "title": "Coaching Youth Softball: Drill Videos & 12U Practice Plans",
+        "category": "training",
+        "url": "https://www.coachingyouthsoftball.com/",
+        "notes": "Free drill videos for hitting, throwing, fielding and pitching, plus season-long "
+        "practice plans by age group (including 12U).",
+        "pinned": False,
+    },
+)
 MAX_RESOURCE_TITLE_LEN = 120
 MAX_RESOURCE_NOTES_LEN = 1000
 MAX_RESOURCE_URL_LEN = 2000
@@ -1769,6 +1841,7 @@ class Store:
             "teams": [],
             "events": [],
             "resources": [],
+            "seeded": [],
             "team": {},
             "auth": {},
         }
@@ -1794,6 +1867,9 @@ class Store:
             items = raw.get(key, [])
             if isinstance(items, list):
                 data[key] = [item for item in items if isinstance(item, dict)]
+        seeded = raw.get("seeded")
+        if isinstance(seeded, list):
+            data["seeded"] = [s for s in seeded if isinstance(s, str)]
         auth = raw.get("auth")
         if isinstance(auth, dict):
             data["auth"] = auth
@@ -3469,6 +3545,35 @@ class Store:
             "updated_at": now,
         }
 
+    def seed_starter_resources(self) -> int:
+        """Add the starter links (rule books, forms, safety, drills) not yet
+        offered to this install. Returns how many were added."""
+        with self.lock:
+            done = set(self.data["seeded"])
+            added = 0
+            for seed in STARTER_RESOURCES:
+                if seed["seed"] in done:
+                    continue
+                if len(self.data["resources"]) >= MAX_RESOURCES:
+                    break
+                fields = {
+                    "title": seed["title"],
+                    "category": seed["category"],
+                    "notes": seed["notes"],
+                    "team_id": "",
+                    "kind": "link",
+                    "url": seed["url"],
+                }
+                item = self._new_resource_unlocked(fields, "")
+                item["pinned"] = seed["pinned"]
+                item["seed"] = seed["seed"]
+                self.data["resources"].append(item)
+                self.data["seeded"].append(seed["seed"])
+                added += 1
+            if added:
+                self._save()
+            return added
+
     def add_resource_link(self, payload: object, scope: set | None, by: str) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Send the resource details in the request body")
@@ -4677,6 +4782,7 @@ def main() -> None:
         )
     store = Store(DATA_PATH)
     store.seed_demo_if_empty()
+    store.seed_starter_resources()
     generated_password = store.ensure_admin_password(ADMIN_PASSWORD_ENV)
     server = make_server(store, HOST, PORT)
     start_calendar_sync(store)

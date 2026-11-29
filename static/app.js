@@ -6329,6 +6329,7 @@
     { id: "rulebook", label: "Rule books", one: "Rule book" },
     { id: "league", label: "League documents", one: "League document" },
     { id: "waiver", label: "Waivers & forms", one: "Waiver or form" },
+    { id: "equipment", label: "Uniforms & equipment", one: "Uniforms & equipment" },
     { id: "training", label: "Training videos", one: "Training video" },
     { id: "link", label: "Links", one: "Link" },
     { id: "other", label: "Other", one: "Other" },
@@ -6418,6 +6419,7 @@
     let label = ext ? ext.toUpperCase().slice(0, 4) : "LINK";
     if (VIDEO_EXTS.includes(ext)) label = "VIDEO";
     if (item.kind === "link" && /youtube\.com|youtu\.be|vimeo\.com|hudl\.com/i.test(item.url || "")) label = "VIDEO";
+    if (item.kind === "link" && /\.pdf(?:[?#]|$)/i.test(item.url || "")) label = "PDF";
     return el("span", { className: `res-badge c-${item.category}`, "aria-hidden": "true" }, label);
   }
 
@@ -6825,6 +6827,7 @@
   function guessCategory(name) {
     const lower = name.toLowerCase();
     if (/\.(mp4|m4v|mov|webm)$/.test(lower) || /youtube\.com|youtu\.be|vimeo\.com|hudl\.com/.test(lower)) return "training";
+    if (/uniform|jersey|equipment|helmet|cleat|glove|mitt|\bbats?\b|gear|sizing/.test(lower)) return "equipment";
     if (/waiver|release|consent|medical|form|registration/.test(lower)) return "waiver";
     if (/rule|bylaw|handbook/.test(lower)) return "rulebook";
     if (/league|schedule|standings|tournament/.test(lower)) return "league";
