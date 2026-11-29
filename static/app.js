@@ -5006,6 +5006,7 @@
     contact: '<path d="M16 2v2"/><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/><path d="M8 2v2"/><circle cx="12" cy="11" r="3"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
     chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
     printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
@@ -5054,13 +5055,14 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "family", "roster", "teams", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "family", "contacts", "roster", "teams", "help"];
   const ADMIN_VIEWS = ["roster", "teams"];
 
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
     if (ADMIN_VIEWS.includes(name)) return canAdmin();
-    if (name === "family") return isPlayerView() || canFamilyView();
+    if (name === "family") return isPlayerView();
+    if (name === "contacts") return !isPlayerView();
     return true;
   }
 
@@ -5285,7 +5287,7 @@
         { id: "teams", label: "Team & Staff", icon: "shield" },
       );
     }
-    if (canFamilyView()) manage.push({ id: "family", label: "Family contacts", icon: "contact" });
+    manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
     manage.push(
       { id: "messages", label: "Messages", icon: "mail", action: openMessageModal },
       { id: "alarms", label: "Alarms", icon: "bell", action: openAlarmModal },
@@ -5519,7 +5521,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "family", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "family", "contacts", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -5528,7 +5530,8 @@
       drills: "Drills & plans",
       resources: "Resources",
       store: "Team store",
-      family: isPlayerView() ? "My family" : "Family contacts",
+      family: "My family",
+      contacts: "Contacts",
       roster: "Roster & Logins",
       teams: "Team & Staff",
       help: "Help",
@@ -5551,7 +5554,7 @@
     else if (shell.view === "schedule") renderSchedule();
     else if (shell.view === "resources") renderResources();
     else if (shell.view === "store") renderStore();
-    else if (shell.view === "family") renderFamily();
+    else if (shell.view === "family" || shell.view === "contacts") renderFamily();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
@@ -7767,9 +7770,10 @@
   }
 
   // ----- Family contacts -----
+  const OUTSIDE_CATEGORIES = ["League official", "Umpire", "Field / venue", "Opposing coach", "Tournament director", "Trainer / medical", "Vendor / sponsor", "Other"];
   const CONTACT_RELATIONSHIPS = ["Mom", "Dad", "Stepmom", "Stepdad", "Guardian", "Grandparent", "Aunt", "Uncle", "Sibling", "Other"];
   const PREFERRED_LABELS = { call: "Prefers a call", text: "Prefers a text", email: "Prefers email" };
-  const fam = { contacts: [], mine: [], loaded: false, loading: null, search: "", missing: false, note: "", editing: null, mode: "staff", playerId: null, familyFor: null };
+  const fam = { contacts: [], mine: [], loaded: false, loading: null, search: "", missing: false, note: "", tab: "all", category: "", editing: null, mode: "staff", playerId: null, familyFor: null };
   const contactModal = document.getElementById("contact-modal");
   const contactForm = document.getElementById("contact-form");
   const familyModal = document.getElementById("family-modal");
@@ -7777,12 +7781,16 @@
     document.getElementById("contact-relationships"),
     CONTACT_RELATIONSHIPS.map((r) => el("option", { value: r })),
   );
+  fill(
+    document.getElementById("contact-category"),
+    OUTSIDE_CATEGORIES.map((c) => el("option", { value: c }, c)),
+  );
 
   function loadFamily(force) {
     if (!state.role) return Promise.resolve();
     if (fam.loaded && !force) return Promise.resolve();
     if (fam.loading) return fam.loading;
-    const url = isPlayerView() ? "/api/family" : canFamilyView() ? "/api/contacts" : "";
+    const url = isPlayerView() ? "/api/family" : "/api/contacts";
     if (!url) return Promise.resolve();
     fam.loading = request(url)
       .then((data) => {
@@ -7807,7 +7815,7 @@
 
   function contactsForPlayer(pid) {
     return fam.contacts
-      .filter((c) => (c.player_ids || []).includes(pid))
+      .filter((c) => c.kind !== "outside" && (c.player_ids || []).includes(pid))
       .sort((a, b) => Number(b.primary) - Number(a.primary) || Number(b.emergency) - Number(a.emergency) || a.name.localeCompare(b.name));
   }
 
@@ -7868,10 +7876,11 @@
   }
 
   function renderFamily() {
-    if (shell.view !== "family") return;
+    if (shell.view !== "family" && shell.view !== "contacts") return;
     renderSide();
+    const title = isPlayerView() ? "My family" : "Contacts";
     if (!fam.loaded) {
-      fill(pageView, pageTop(isPlayerView() ? "My family" : "Family contacts", []), el("p", { className: "empty" }, "Loading…"));
+      fill(pageView, pageTop(title, []), el("p", { className: "empty" }, "Loading…"));
       loadFamily().then(renderFamily);
       return;
     }
@@ -7879,20 +7888,38 @@
       renderMyFamily();
       return;
     }
-    const edit = canFamilyEdit();
-    const players = familyPlayersInView();
-    const scoped = (state.players || []).filter((p) => teamSelected(p.team_id));
-    const covered = scoped.filter((p) => contactsForPlayer(p.id).length).length;
-    const actions = [
-      el("button", { type: "button", className: "btn", onClick: () => copyFamilyEmails(players) }, shellIcon("copy", "ico"), "Copy emails"),
-      el("button", { type: "button", className: "btn", onClick: () => printEmergencySheet(players) }, shellIcon("printer", "ico"), "Emergency sheet"),
-    ];
-    if (edit) actions.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => openContactModal(null, { mode: "staff" }) }, shellIcon("plus", "ico"), "Add contact"));
+    if (fam.tab === "families" && !canFamilyView()) fam.tab = "all";
+    const tabs = [
+      ["all", "Everyone"],
+      canFamilyView() ? ["families", "Families"] : null,
+      ["staff", "Coaches & staff"],
+      ["outside", "Outside contacts"],
+    ].filter(Boolean);
+    const tabBar = el(
+      "div",
+      { className: "contact-tabs", role: "tablist", "aria-label": "Contact groups" },
+      tabs.map(([id, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            className: "contact-tab" + (fam.tab === id ? " on" : ""),
+            "aria-selected": String(fam.tab === id),
+            onClick: () => {
+              fam.tab = id;
+              renderFamily();
+            },
+          },
+          label,
+        ),
+      ),
+    );
     const search = el("input", {
       type: "search",
       className: "family-search",
-      placeholder: "Search players, names, phones or emails",
-      "aria-label": "Search family contacts",
+      placeholder: fam.tab === "families" ? "Search players, names, phones or emails" : "Search names, roles, phones or emails",
+      "aria-label": "Search contacts",
       value: fam.search,
       onInput: (e) => {
         fam.search = e.target.value;
@@ -7905,6 +7932,42 @@
         }
       },
     });
+    const note = fam.note ? el("p", { className: "meta store-note", role: "status" }, fam.note) : null;
+    fam.note = "";
+    const body = fam.tab === "families" ? familiesTab(search) : directoryTab(search);
+    fill(
+      pageView,
+      pageTop(title, body.actions),
+      note,
+      tabBar,
+      el("section", { className: "card store-section contact-panel" }, body.nodes),
+      el(
+        "p",
+        { className: "privacy-note" },
+        canFamilyView()
+          ? "Family contacts are visible only to coaches and staff above Read-only. Families can add and fix their own from My family on the player's login."
+          : "Family contacts aren't shown at your access level.",
+      ),
+    );
+  }
+
+  function addContactButtons() {
+    const out = [];
+    if (canFamilyEdit()) out.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => openContactModal(null, { mode: "staff" }) }, shellIcon("plus", "ico"), "Family contact"));
+    if (canContent()) out.push(el("button", { type: "button", className: canFamilyEdit() ? "btn" : "btn btn-primary", onClick: () => openContactModal(null, { mode: "outside" }) }, shellIcon("plus", "ico"), "Outside contact"));
+    return out;
+  }
+
+  function familiesTab(search) {
+    const edit = canFamilyEdit();
+    const players = familyPlayersInView();
+    const scoped = (state.players || []).filter((p) => teamSelected(p.team_id));
+    const covered = scoped.filter((p) => contactsForPlayer(p.id).length).length;
+    const actions = [
+      el("button", { type: "button", className: "btn", onClick: () => copyEmails(familyEmails(players)) }, shellIcon("copy", "ico"), "Copy emails"),
+      el("button", { type: "button", className: "btn", onClick: () => printEmergencySheet(players) }, shellIcon("printer", "ico"), "Emergency sheet"),
+      ...addContactButtons(),
+    ];
     const missingChip = el(
       "button",
       {
@@ -7934,15 +7997,9 @@
           el("div", { className: "family-grid" }, byTeam.get(t.id).map((p) => familyPlayerCard(p, edit))),
         ),
       );
-    const note = fam.note ? el("p", { className: "meta store-note", role: "status" }, fam.note) : null;
-    fam.note = "";
-    fill(
-      pageView,
-      pageTop("Family contacts", actions),
-      note,
-      el(
-        "section",
-        { className: "card store-section" },
+    return {
+      actions,
+      nodes: [
         el(
           "div",
           { className: "card-head" },
@@ -7954,16 +8011,218 @@
           ),
         ),
         el("div", { className: "filters" }, el("div", { className: "chips" }, missingChip), teamChips(renderFamily), search),
-        sections.length ? sections : el("p", { className: "empty" }, scoped.length ? "No players match." : "No players yet."),
-      ),
-      el(
-        "p",
-        { className: "privacy-note" },
-        edit
-          ? "Only coaches and staff above Read-only see this page. Families can add and fix their own contacts from My family on the player's login."
-          : "Only coaches and staff above Read-only see this page. Ask a coach to change a contact.",
-      ),
-    );
+        sections.length ? el("div", {}, sections) : el("p", { className: "empty" }, scoped.length ? "No players match." : "No players yet."),
+      ],
+    };
+  }
+
+  function staffReach(member) {
+    const text = String(member.contact || "");
+    const email = (text.match(/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/) || [""])[0];
+    const rest = email ? text.replace(email, "") : text;
+    const phone = rest.replace(/\D/g, "").length >= 7 ? rest.replace(/[,;]/g, " ").trim() : "";
+    return { phone, email };
+  }
+
+  function teamNames(ids) {
+    if (!ids || !ids.length) return "All teams";
+    return ids.map((id) => (teamById(id) || {}).name).filter(Boolean).join(", ") || "All teams";
+  }
+
+  function directoryEntries() {
+    const out = [];
+    if (canFamilyView()) {
+      fam.contacts
+        .filter((c) => c.kind !== "outside")
+        .forEach((c) => {
+          const kids = (c.player_ids || []).map(playerById).filter(Boolean);
+          out.push({
+            key: c.id,
+            group: "families",
+            type: "Family",
+            name: c.name,
+            role: `${c.relationship || "Contact"} of ${kids.map((k) => k.name).join(", ")}`,
+            org: "",
+            teamIds: [...new Set(kids.map((k) => k.team_id))],
+            phone: c.phone,
+            email: c.email,
+            notes: c.notes,
+            contact: c,
+            edit: canFamilyEdit() ? () => openContactModal(c, { mode: "staff" }) : null,
+          });
+        });
+    }
+    (state.staff || []).forEach((m) => {
+      const reach = staffReach(m);
+      out.push({
+        key: m.id,
+        group: "staff",
+        type: "Staff",
+        name: m.name,
+        role: m.role || "Staff",
+        org: "",
+        teamIds: Array.isArray(m.team_ids) ? m.team_ids : [],
+        phone: reach.phone,
+        email: reach.email,
+        notes: "",
+        edit: null,
+      });
+    });
+    fam.contacts
+      .filter((c) => c.kind === "outside")
+      .forEach((c) => {
+        out.push({
+          key: c.id,
+          group: "outside",
+          type: c.category || "Other",
+          name: c.name,
+          role: c.category || "Other",
+          org: c.organization || "",
+          teamIds: c.team_ids || [],
+          phone: c.phone,
+          email: c.email,
+          notes: c.notes,
+          contact: c,
+          edit: canContent() ? () => openContactModal(c, { mode: "outside" }) : null,
+        });
+      });
+    const q = fam.search.trim().toLowerCase();
+    return out
+      .filter((e) => fam.tab === "all" || e.group === fam.tab)
+      .filter((e) => !e.teamIds.length || e.teamIds.some((id) => teamSelected(id)))
+      .filter((e) => (fam.category ? e.group === "outside" && e.type === fam.category : true))
+      .filter((e) => !q || [e.name, e.role, e.org, e.phone, e.email, e.notes].join(" ").toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function directoryTab(search) {
+    const entries = directoryEntries();
+    const actions = [
+      el("button", { type: "button", className: "btn", onClick: () => copyEmails(entries.map((e) => e.email).filter(Boolean)) }, shellIcon("copy", "ico"), "Copy emails"),
+      el("button", { type: "button", className: "btn", onClick: () => exportVcards(entries) }, shellIcon("download", "ico"), "Save to phone"),
+      ...addContactButtons(),
+    ];
+    const categories = fam.tab === "outside" ? [...new Set(fam.contacts.filter((c) => c.kind === "outside").map((c) => c.category || "Other"))].sort() : [];
+    if (fam.category && !categories.includes(fam.category)) fam.category = "";
+    const catChips = categories.length > 1
+      ? el(
+          "div",
+          { className: "chips", role: "group", "aria-label": "Categories" },
+          categories.map((c) =>
+            el(
+              "button",
+              {
+                type: "button",
+                className: "chip" + (fam.category === c ? " on" : ""),
+                "aria-pressed": String(fam.category === c),
+                onClick: () => {
+                  fam.category = fam.category === c ? "" : c;
+                  renderFamily();
+                },
+              },
+              c,
+            ),
+          ),
+        )
+      : null;
+    const headings = {
+      all: ["Everyone", "Families, coaches and staff, and outside contacts in one list."],
+      staff: ["Coaches & staff", "From Team & Staff. Change these there."],
+      outside: ["Outside contacts", "League officials, umpires, fields, opposing coaches and anyone else the team deals with."],
+    };
+    const [h, sub] = headings[fam.tab] || headings.all;
+    const typeClass = (e) => "contact-type " + e.group;
+    const rows = entries.map((e) => {
+      const digits = phoneDigits(e.phone);
+      return el(
+        "tr",
+        {},
+        el(
+          "td",
+          { className: "dir-name" },
+          el("strong", {}, e.name),
+          el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type),
+        ),
+        el("td", {}, e.role, e.org ? el("div", { className: "meta" }, e.org) : null),
+        el("td", { className: "meta" }, teamNames(e.teamIds)),
+        el(
+          "td",
+          {},
+          digits
+            ? el(
+                "div",
+                { className: "contact-actions" },
+                el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${e.name}` }, shellIcon("phone", "ico ico-sm"), e.phone),
+                el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${e.name}` }, shellIcon("chat", "ico ico-sm"), "Text"),
+              )
+            : el("span", { className: "meta" }, "—"),
+        ),
+        el("td", {}, e.email ? el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email) : el("span", { className: "meta" }, "—")),
+        el("td", { className: "dir-actions" }, e.edit ? el("button", { type: "button", className: "btn btn-sm", "aria-label": `Edit ${e.name}`, onClick: e.edit }, menuIcon("edit"), "Edit") : null),
+      );
+    });
+    return {
+      actions,
+      nodes: [
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, h), el("p", { className: "meta" }, `${sub} ${plural(entries.length, "contact")} shown.`))),
+        el("div", { className: "filters" }, catChips, teamChips(renderFamily), search),
+        entries.length
+          ? el(
+              "div",
+              { className: "table-wrap" },
+              el(
+                "table",
+                { className: "dir-table" },
+                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "Teams"), el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+                el("tbody", {}, rows),
+              ),
+            )
+          : el("p", { className: "empty" }, fam.search || fam.category ? "No contacts match." : fam.tab === "outside" ? "No outside contacts yet. Add league officials, umpires, fields and other people the team works with." : "No contacts yet."),
+      ],
+    };
+  }
+
+  function vcardEscape(text) {
+    return String(text || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  }
+
+  function exportVcards(entries) {
+    const cards = entries
+      .filter((e) => e.phone || e.email)
+      .map((e) =>
+        [
+          "BEGIN:VCARD",
+          "VERSION:3.0",
+          `FN:${vcardEscape(e.name)}`,
+          `N:${vcardEscape(e.name.split(" ").slice(1).join(" "))};${vcardEscape(e.name.split(" ")[0])};;;`,
+          e.org ? `ORG:${vcardEscape(e.org)}` : "",
+          e.role ? `TITLE:${vcardEscape(e.role)}` : "",
+          e.phone ? `TEL;TYPE=CELL:${vcardEscape(e.phone)}` : "",
+          e.email ? `EMAIL;TYPE=INTERNET:${vcardEscape(e.email)}` : "",
+          e.notes ? `NOTE:${vcardEscape(e.notes)}` : "",
+          "END:VCARD",
+        ]
+          .filter(Boolean)
+          .join("\r\n"),
+      );
+    if (!cards.length) {
+      fam.note = "None of these contacts has a phone or email to save.";
+      renderFamily();
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([cards.join("\r\n") + "\r\n"], { type: "text/vcard" }));
+    const a = el("a", { href: url, download: "team-contacts.vcf" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    fam.note = `Saved ${plural(cards.length, "contact")} to team-contacts.vcf. Open it on your phone to add them to your contacts.`;
+    renderFamily();
+  }
+
+  function familyEmails(players) {
+    const ids = new Set(players.map((p) => p.id));
+    return fam.contacts.filter((c) => c.email && (c.player_ids || []).some((id) => ids.has(id))).map((c) => c.email);
   }
 
   function familyPlayerCard(p, edit) {
@@ -7990,11 +8249,10 @@
     );
   }
 
-  async function copyFamilyEmails(players) {
-    const ids = new Set(players.map((p) => p.id));
-    const emails = [...new Set(fam.contacts.filter((c) => c.email && (c.player_ids || []).some((id) => ids.has(id))).map((c) => c.email))];
+  async function copyEmails(list) {
+    const emails = [...new Set(list)];
     if (!emails.length) {
-      fam.note = "No email addresses for these players yet.";
+      fam.note = "No email addresses here yet.";
       renderFamily();
       return;
     }
@@ -8006,7 +8264,7 @@
       copied = false;
     }
     fam.note = copied
-      ? `Copied ${plural(emails.length, "email")}. Paste them into the Bcc line so families don't see each other's addresses.`
+      ? `Copied ${plural(emails.length, "email")}. Paste them into the Bcc line so people don't see each other's addresses.`
       : `Couldn't copy. Here they are: ${emails.join(", ")}`;
     renderFamily();
   }
@@ -8116,7 +8374,7 @@
       const edit = canFamilyEdit();
       const contacts = contactsForPlayer(pid);
       document.getElementById("family-modal-title").textContent = `${p.name}'s family`;
-      const others = fam.contacts.filter((c) => !(c.player_ids || []).includes(pid));
+      const others = fam.contacts.filter((c) => c.kind !== "outside" && !(c.player_ids || []).includes(pid));
       const linkSelect = el(
         "select",
         { "aria-label": "Existing contact" },
@@ -8154,7 +8412,7 @@
                           });
                           replaceContact(saved);
                           draw();
-                          if (shell.view === "family") renderFamily();
+                          if (shell.view === "contacts") renderFamily();
                         } catch (error) {
                           showError(error.message);
                         }
@@ -8223,7 +8481,20 @@
     contactForm.reset();
     contactError("");
     const family = opts.mode === "family";
-    document.getElementById("contact-modal-title").textContent = contact ? "Edit contact" : "Add contact";
+    const outside = opts.mode === "outside";
+    contactForm.classList.toggle("is-outside", outside);
+    document.getElementById("contact-modal-title").textContent = outside
+      ? contact ? "Edit outside contact" : "Add outside contact"
+      : contact ? "Edit contact" : family ? "Add contact" : "Add family contact";
+    document.getElementById("contact-organization").value = contact ? contact.organization || "" : "";
+    document.getElementById("contact-category").value = contact && contact.category ? contact.category : "League official";
+    const teamPick = new Set(contact ? contact.team_ids || [] : []);
+    fill(
+      document.getElementById("contact-teams"),
+      shell.teams.map((t) =>
+        el("label", { className: "check-row" }, el("input", { type: "checkbox", value: t.id, checked: teamPick.has(t.id) }), el("span", {}, t.name, el("span", { className: "meta" }, ` ${t.sport}`))),
+      ),
+    );
     document.getElementById("contact-name").value = contact ? contact.name : "";
     document.getElementById("contact-relationship").value = contact ? contact.relationship || "" : "";
     document.getElementById("contact-phone").value = contact ? contact.phone || "" : "";
@@ -8234,12 +8505,12 @@
     document.getElementById("contact-pickup").checked = Boolean(contact && contact.pickup);
     document.getElementById("contact-notes").value = contact ? contact.notes || "" : "";
     document.getElementById("contact-shared-note").classList.toggle("hidden", !(family && contact && contact.shared));
-    document.getElementById("contact-players-field").classList.toggle("hidden", family);
+    document.getElementById("contact-players-field").classList.toggle("hidden", family || outside);
     const del = document.getElementById("contact-delete");
     del.classList.toggle("hidden", !contact);
     del.textContent = family ? "Remove" : "Delete";
     fam.pickedPlayers = new Set(contact ? contact.player_ids || [] : opts.playerIds || []);
-    if (!family) {
+    if (!family && !outside) {
       document.getElementById("contact-player-search").value = "";
       drawContactPlayers();
     }
@@ -8253,7 +8524,7 @@
     hideDialog(contactModal);
     fam.note = message;
     if (fam.after) fam.after();
-    if (shell.view === "family") renderFamily();
+    if (shell.view === "family" || shell.view === "contacts") renderFamily();
   }
 
   contactForm.addEventListener("submit", async (event) => {
@@ -8274,7 +8545,13 @@
       contactError("Add a phone number or an email so they can be reached.");
       return;
     }
-    if (!family) {
+    const outside = fam.mode === "outside";
+    if (outside) {
+      payload.kind = "outside";
+      payload.organization = document.getElementById("contact-organization").value;
+      payload.category = document.getElementById("contact-category").value;
+      payload.team_ids = Array.from(document.querySelectorAll("#contact-teams input:checked")).map((i) => i.value);
+    } else if (!family) {
       payload.player_ids = (state.players || []).filter((p) => fam.pickedPlayers.has(p.id)).map((p) => p.id);
       const hidden = fam.editing ? (fam.editing.player_ids || []).filter((id) => !playerById(id)) : [];
       payload.player_ids.push(...hidden);
@@ -8307,7 +8584,9 @@
     const family = fam.mode === "family";
     const question = family
       ? `Remove ${c.name} from your family contacts?`
-      : (c.player_ids || []).length > 1
+      : c.kind === "outside"
+        ? `Delete ${c.name}?`
+        : (c.player_ids || []).length > 1
         ? `Delete ${c.name}? They'll be removed from every player they're listed for.`
         : `Delete ${c.name}?`;
     if (!window.confirm(question)) return;
@@ -8844,9 +9123,7 @@
   }
 
   function stopShell() {
-    fam.contacts = [];
-    fam.mine = [];
-    fam.loaded = false;
+    Object.assign(fam, { contacts: [], mine: [], loaded: false, tab: "all", search: "", category: "", missing: false });
     fill(pageView);
     closeEventPop();
     closeTeamMenu();

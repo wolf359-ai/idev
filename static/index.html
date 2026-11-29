@@ -645,7 +645,15 @@
             Name
             <input id="contact-name" maxlength="80" required placeholder="e.g. Dana Lee">
           </label>
-          <label>
+          <label class="contact-outside-only">
+            Organization <span class="meta">(optional)</span>
+            <input id="contact-organization" maxlength="80" placeholder="e.g. County Rec League">
+          </label>
+          <label class="contact-outside-only">
+            Category
+            <select id="contact-category"></select>
+          </label>
+          <label class="contact-family-only">
             Relationship
             <input id="contact-relationship" maxlength="40" list="contact-relationships" placeholder="Mom, Dad, Guardian…">
             <datalist id="contact-relationships"></datalist>
@@ -668,12 +676,17 @@
             </select>
           </label>
         </div>
-        <div class="contact-flags" role="group" aria-label="Contact roles">
+        <fieldset class="store-fieldset contact-outside-only">
+          <legend>Teams</legend>
+          <p class="meta">Leave all unticked if this contact is for every team.</p>
+          <div class="contact-teams" id="contact-teams"></div>
+        </fieldset>
+        <div class="contact-flags contact-family-only" role="group" aria-label="Contact roles">
           <label class="check-row"><input type="checkbox" id="contact-primary"> Primary contact</label>
           <label class="check-row"><input type="checkbox" id="contact-emergency"> Emergency contact</label>
           <label class="check-row"><input type="checkbox" id="contact-pickup"> Approved for pickup</label>
         </div>
-        <fieldset class="store-fieldset" id="contact-players-field">
+        <fieldset class="store-fieldset contact-family-only" id="contact-players-field">
           <legend>Players</legend>
           <p class="meta">Pick every child this person is a contact for, so siblings share one entry.</p>
           <input id="contact-player-search" type="search" placeholder="Search players" aria-label="Search players">

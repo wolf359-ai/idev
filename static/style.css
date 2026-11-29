@@ -6581,3 +6581,130 @@ input::-webkit-calendar-picker-indicator:hover {
   align-items: center;
   gap: 0.35rem;
 }
+
+/* ----- Contacts directory ----- */
+#contact-form.is-outside .contact-family-only,
+#contact-form:not(.is-outside) .contact-outside-only {
+  display: none;
+}
+
+.contact-teams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.75rem;
+}
+
+.contact-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.contact-tab {
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.contact-tab:hover {
+  color: var(--ink);
+}
+
+.contact-tab.on {
+  color: var(--cyan);
+  border-bottom-color: var(--cyan);
+}
+
+.dir-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.dir-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.dir-table td {
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+
+.dir-name strong {
+  display: block;
+}
+
+.contact-type {
+  display: inline-block;
+  margin-top: 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.contact-type.families {
+  color: var(--purple);
+  border-color: rgba(167, 139, 250, 0.4);
+}
+
+.contact-type.staff {
+  color: var(--cyan);
+  border-color: rgba(34, 211, 238, 0.4);
+}
+
+.contact-type.outside {
+  color: var(--orange);
+  border-color: rgba(251, 146, 60, 0.4);
+}
+
+.dir-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dir-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+@media (max-width: 760px) {
+  .dir-table thead {
+    display: none;
+  }
+
+  .dir-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  .dir-table td {
+    border: 0;
+    padding: 0.15rem 0.4rem;
+  }
+
+  .dir-table td.dir-actions {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
