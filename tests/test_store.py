@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+from datetime import date, datetime, timedelta, timezone
 import unittest
 from pathlib import Path
 
@@ -114,6 +115,81 @@ class TeamStoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.store.delete_store_entry(entry["id"], None)
 
+    def soon(self, **delta) -> str:
+        return (datetime.now(timezone.utc) + timedelta(**delta)).isoformat()
+
+    def fund(self, **fields) -> dict:
+        payload = {"kind": "fundraiser", "title": "Cookie dough", "team_id": self.gold, "goal": 1000, **fields}
+        return self.store.add_store_entry(payload, None, "Coach")
+
+    def test_draft_publish_and_notify_on_post(self) -> None:
+        draft = self.fund(status="draft", notify=True)
+        self.assertEqual((draft["status"], draft["notified"], draft["notify_on_post"]), ("draft", 0, True))
+        self.assertEqual(self.titles(self.ava), set())
+        with self.assertRaises(KeyError):
+            self.store.mark_store_seen(draft["id"], self.ava)
+        with self.assertRaisesRegex(ValueError, "Post it first"):
+            self.store.notify_store_entry(draft["id"], {}, None, "Coach")
+        edited = self.store.update_store_entry(draft["id"], {"title": "Cookie dough 2", "team_id": self.gold}, None)
+        self.assertEqual(edited["status"], "draft")
+        posted = self.store.publish_store_entry(draft["id"], {}, None, "Coach")
+        self.assertEqual((posted["status"], posted["notified"]), ("posted", 1))
+        self.assertNotIn("notify_on_post", posted)
+        self.assertEqual(self.titles(self.ava), {"Cookie dough 2"})
+        with self.assertRaisesRegex(ValueError, "already posted"):
+            self.store.publish_store_entry(draft["id"], {}, None, "Coach")
+        quiet = self.fund(title="Quiet", status="draft")
+        posted = self.store.update_store_entry(quiet["id"], {"title": "Quiet", "team_id": self.gold, "status": "posted"}, None)
+        self.assertEqual(posted["notified"], 0)
+        self.assertNotIn("status", self.store.list_store({"role": "player", "player_id": self.ava})[0])
+
+    def test_notify_later_posts_and_sends_when_due(self) -> None:
+        later = self.soon(hours=2)
+        draft = self.fund(status="draft", notify_at=later, notify_note="Order forms due Friday")
+        before = len(self.store.data["messages"])
+        self.assertEqual(self.store.deliver_due_store_notices(), 0)
+        self.assertEqual(self.titles(self.ava), set())
+        self.assertEqual(self.store.deliver_due_store_notices(datetime.now(timezone.utc) + timedelta(hours=3)), 1)
+        self.assertEqual(self.titles(self.ava), {"Cookie dough"})
+        self.assertEqual(len(self.store.data["messages"]), before + 1)
+        self.assertTrue(self.store.data["messages"][-1]["body"].endswith("Order forms due Friday"))
+        entry = next(e for e in self.store.list_store({"role": "coach"}) if e["id"] == draft["id"])
+        self.assertEqual((entry["status"], entry["notify_at"]), ("posted", ""))
+
+        posted = self.fund(title="Raffle")
+        scheduled = self.store.notify_store_entry(posted["id"], {"at": self.soon(days=1), "message": "hi"}, None, "C")
+        self.assertTrue(scheduled["notify_at"])
+        self.assertEqual(self.store.cancel_store_notice(posted["id"], None)["notify_at"], "")
+        with self.assertRaisesRegex(ValueError, "future"):
+            self.fund(notify_at=self.soon(hours=-2))
+        with self.assertRaisesRegex(ValueError, "date and time"):
+            self.fund(notify_at="tomorrow")
+
+    def test_reminders_go_to_reminders_inbox(self) -> None:
+        ends = (date.today() + timedelta(days=10)).isoformat()
+        entry = self.fund(ends=ends, raised=250, reminders=[self.soon(days=2), self.soon(days=5)], reminder_note="Bring order forms.")
+        self.assertEqual([bool(r["sent_at"]) for r in entry["reminders"]], [False, False])
+        self.assertEqual(self.store.deliver_due_store_notices(datetime.now(timezone.utc) + timedelta(days=3)), 1)
+        alarms = self.store.alarms_for_player(self.ava)
+        self.assertEqual(len(alarms), 1)
+        self.assertIn('Reminder: the "Cookie dough" fundraiser ends', alarms[0]["text"])
+        self.assertIn("$250 raised of $1,000 so far", alarms[0]["text"])
+        self.assertTrue(alarms[0]["text"].endswith("Bring order forms."))
+        self.assertEqual(self.store.alarms_for_player(self.zoe), [])
+        # Editing keeps sent reminders and replaces the pending ones.
+        edited = self.store.update_store_entry(
+            entry["id"], {"title": "Cookie dough", "team_id": self.gold, "ends": ends, "reminders": [self.soon(days=8)]}, None
+        )
+        self.assertEqual([bool(r["sent_at"]) for r in edited["reminders"]], [True, False])
+        # A reminder after the fundraiser has ended is skipped.
+        self.assertEqual(self.store.deliver_due_store_notices(datetime.now(timezone.utc) + timedelta(days=20)), 0)
+        self.assertTrue(self.store.list_store({"role": "coach"})[0]["reminders"][-1]["skipped"])
+        with self.assertRaisesRegex(ValueError, "at most"):
+            self.fund(reminders=[self.soon(days=1, minutes=i) for i in range(11)])
+        draft = self.fund(title="Draft", status="draft", reminders=[self.soon(hours=1)])
+        self.assertEqual(self.store.deliver_due_store_notices(datetime.now(timezone.utc) + timedelta(hours=2)), 0)
+        self.assertFalse(next(e for e in self.store.data["store"] if e["id"] == draft["id"])["reminders"][0]["sent_at"])
+
     def test_survives_reload(self) -> None:
         self.item(title="Sliding shorts", category="workout")
         reopened = app.Store(self.store.path)
@@ -144,6 +220,17 @@ class TeamStoreHttpTests(unittest.TestCase):
         self.assertEqual((status, edited["raised"]), (200, 250.0))
         status, sent = self.call("POST", f"/api/store/{fund['id']}/notify", {})
         self.assertEqual((status, sent["notified"]), (200, 1))
+        status, draft = self.call("POST", "/api/store", {"kind": "fundraiser", "title": "Draft", "team_id": team, "status": "draft"})
+        self.assertEqual((status, draft["status"]), (201, "draft"))
+        status, posted = self.call("POST", f"/api/store/{draft['id']}/publish", {"notify": False})
+        self.assertEqual((status, posted["status"], posted["notified"]), (200, "posted", 0))
+        later = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        status, scheduled = self.call("POST", f"/api/store/{draft['id']}/notify", {"at": later})
+        self.assertEqual(status, 200)
+        self.assertTrue(scheduled["notify_at"])
+        status, cancelled = self.call("DELETE", f"/api/store/{draft['id']}/notify")
+        self.assertEqual((status, cancelled["notify_at"]), (200, ""))
+        self.call("DELETE", f"/api/store/{draft['id']}")
 
         self.give_player_login(ava["id"], "ava7", "player-pass")
         self.sign_out()
@@ -157,6 +244,8 @@ class TeamStoreHttpTests(unittest.TestCase):
             ("PUT", f"/api/store/{item['id']}", {}),
             ("DELETE", f"/api/store/{item['id']}", None),
             ("POST", f"/api/store/{item['id']}/notify", {}),
+            ("POST", f"/api/store/{item['id']}/publish", {}),
+            ("DELETE", f"/api/store/{item['id']}/notify", None),
         ):
             status, _ = self.call(method, path, body)
             self.assertEqual(status, 403, (method, path))

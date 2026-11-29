@@ -74,6 +74,8 @@ STORE_CATEGORY_LABELS = {
 MAX_STORE_ENTRIES = 300
 MAX_STORE_PRICE_LEN = 40
 MAX_STORE_MONEY = 10_000_000
+MAX_STORE_REMINDERS = 10
+STORE_SCHEDULER_SECONDS = 60
 # Deleted resources sit in "Recently deleted" this long before they (and their
 # files) are removed for good.
 RESOURCE_RETENTION_DAYS = 30
@@ -870,6 +872,18 @@ def parse_optional_money(value: object, field: str) -> float | None:
     if not math.isfinite(amount) or amount < 0 or amount > MAX_STORE_MONEY:
         raise ValueError(f"{field} must be between $0 and ${MAX_STORE_MONEY:,}")
     return round(amount, 2)
+
+
+def parse_future_time(value: object, field: str, now: datetime) -> str:
+    """An ISO date-time from the browser, which must be in the coming year."""
+    when = parse_utc(value) if isinstance(value, str) else None
+    if not when:
+        raise ValueError(f"{field} needs a date and time")
+    if when < now - timedelta(minutes=1):
+        raise ValueError(f"{field} must be in the future")
+    if when > now + timedelta(days=366):
+        raise ValueError(f"{field} must be within the next year")
+    return when.astimezone(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def short_day(iso: str) -> str:
@@ -1848,7 +1862,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/(?:resources|store)/{ID_RE}/seen", path):
             return PERM_AUTHED
-        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/notify", path):
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish)", path):
             return PERM_CONTENT
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
@@ -1870,6 +1884,8 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store)/{ID_RE}", path):
             return PERM_CONTENT
         if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
+            return PERM_CONTENT
+        if re.fullmatch(rf"/api/store/{ID_RE}/notify", path):
             return PERM_CONTENT
         return PERM_ADMIN
     if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store)/{ID_RE}", path):
@@ -3341,6 +3357,8 @@ class Store:
             self._save()
 
     def _alarm_targets_player(self, alarm: dict, player_id: str) -> bool:
+        if alarm.get("target") == "players":
+            return player_id in (alarm.get("target_ids") or [])
         return alarm.get("target") == "all" or alarm.get("target") == player_id
 
     def alarms_for_player(self, player_id: str) -> list[dict]:
@@ -4034,8 +4052,13 @@ class Store:
         view["seen_count"] = len(reached & seen)
         return view
 
+    STORE_STAFF_ONLY = (
+        "seen_by", "created_by", "notified_at", "notified_count", "status", "notify_at",
+        "notify_note", "notify_on_post", "reminders", "reminder_note",
+    )
+
     def _store_player_view(self, entry: dict, player_id: str) -> dict:
-        view = {k: v for k, v in entry.items() if k not in ("seen_by", "created_by", "notified_at", "notified_count")}
+        view = {k: v for k, v in entry.items() if k not in self.STORE_STAFF_ONLY}
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["seen"] = player_id in (entry.get("seen_by") or [])
         return view
@@ -4052,7 +4075,7 @@ class Store:
                 items = [
                     self._store_player_view(e, pid)
                     for e in self.data["store"]
-                    if self._store_reaches_player(e, player, sports)
+                    if e.get("status") != "draft" and self._store_reaches_player(e, player, sports)
                 ]
             else:
                 items = [self._store_view(e) for e in self.data["store"] if self._store_visible_to_staff(e, scope)]
@@ -4107,6 +4130,39 @@ class Store:
             raise ValueError("Notify must be true or false")
         return notify
 
+    def _store_status(self, payload: dict, current: str) -> str:
+        status = payload.get("status", current)
+        if status not in ("draft", "posted"):
+            raise ValueError("Status must be draft or posted")
+        return status
+
+    def _store_schedule_unlocked(self, entry: dict, payload: dict) -> None:
+        """Apply the optional notify-later time and reminder times."""
+        now = datetime.now(timezone.utc)
+        if "notify_at" in payload:
+            raw = payload.get("notify_at")
+            entry["notify_at"] = parse_future_time(raw, "Notify later", now) if raw else ""
+        if "notify_note" in payload:
+            entry["notify_note"] = parse_optional_notes(payload.get("notify_note"))[: MAX_MESSAGE_LEN - 400]
+        if "reminders" in payload:
+            raw = payload.get("reminders")
+            if not isinstance(raw, list):
+                raise ValueError("Send reminders as a list of times")
+            times = sorted({parse_future_time(t, "Each reminder", now) for t in raw})
+            sent = [r for r in entry.get("reminders") or [] if r.get("sent_at")]
+            if len(times) > MAX_STORE_REMINDERS:
+                raise ValueError(f"Set at most {MAX_STORE_REMINDERS} reminders")
+            entry["reminders"] = sent + [{"id": new_id("rem"), "at": t, "sent_at": ""} for t in times]
+        if "reminder_note" in payload:
+            entry["reminder_note"] = parse_optional_notes(payload.get("reminder_note"))[:300]
+
+    def _post_store_unlocked(self, entry: dict, notify: bool, note: str, by: str) -> int:
+        """Make a draft visible to players, notifying them if asked."""
+        entry["status"] = "posted"
+        entry["posted_at"] = utc_now()
+        entry.pop("notify_on_post", None)
+        return self._notify_store_unlocked(entry, note, by) if notify else 0
+
     def add_store_entry(self, payload: object, scope: set | None, by: str) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Send the details in the request body")
@@ -4114,25 +4170,136 @@ class Store:
         if kind not in STORE_KINDS:
             raise ValueError("Choose a store item or a fundraiser")
         notify = self._store_notify_flag(payload, False)
+        status = self._store_status(payload, "posted")
         with self.lock:
             if len(self.data["store"]) >= MAX_STORE_ENTRIES:
                 raise ValueError(f"You can keep at most {MAX_STORE_ENTRIES} store items and fundraisers")
             fields = self._store_fields_unlocked(payload, scope, kind)
             now = utc_now()
-            entry = {"id": new_id("shop"), "kind": kind, **fields, "created_at": now, "updated_at": now,
-                     "created_by": by, "seen_by": []}
+            entry = {"id": new_id("shop"), "kind": kind, **fields, "status": "draft", "created_at": now,
+                     "updated_at": now, "created_by": by, "seen_by": []}
+            self._store_schedule_unlocked(entry, payload)
+            notified = 0
+            if status == "posted":
+                notified = self._post_store_unlocked(entry, notify, self._store_note(payload), by)
+            elif notify:
+                entry["notify_on_post"] = True
             self.data["store"].append(entry)
-            notified = self._notify_store_unlocked(entry, self._store_note(payload), by) if notify else 0
             self._save()
             return {**self._store_view(entry), "notified": notified}
 
-    def update_store_entry(self, entry_id: str, payload: object, scope: set | None) -> dict:
+    def update_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str = "Coach") -> dict:
+        payload = payload if isinstance(payload, dict) else {}
         with self.lock:
             entry = self._store_entry_unlocked(entry_id, scope)
-            entry.update(self._store_fields_unlocked(payload, scope, entry.get("kind")))
+            fields = self._store_fields_unlocked(payload, scope, entry.get("kind"))
+            was = entry.get("status", "posted")
+            status = self._store_status(payload, was)
+            notify = self._store_notify_flag(payload, False)
+            staged = dict(entry)
+            self._store_schedule_unlocked(staged, payload)
+            entry.clear()
+            entry.update(staged)
+            entry.update(fields)
             entry["updated_at"] = utc_now()
+            notified = 0
+            if status == "posted" and was == "draft":
+                notified = self._post_store_unlocked(entry, notify, self._store_note(payload), by)
+            elif status == "posted" and notify:
+                notified = self._notify_store_unlocked(entry, self._store_note(payload), by)
+            elif status == "draft":
+                entry["status"] = "draft"
+                if "notify" in payload:
+                    entry["notify_on_post"] = notify
+            self._save()
+            return {**self._store_view(entry), "notified": notified}
+
+    def publish_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
+        payload = payload if isinstance(payload, dict) else {}
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            if entry.get("status") != "draft":
+                raise ValueError("This is already posted")
+            notify = self._store_notify_flag(payload, bool(entry.get("notify_on_post")))
+            notified = self._post_store_unlocked(entry, notify, self._store_note(payload), by)
+            self._save()
+            return {**self._store_view(entry), "notified": notified}
+
+    def cancel_store_notice(self, entry_id: str, scope: set | None) -> dict:
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            entry["notify_at"] = ""
+            entry["notify_note"] = ""
             self._save()
             return self._store_view(entry)
+
+    def _store_reminder_text(self, entry: dict) -> str:
+        title = entry.get("title", "")
+        if entry.get("kind") == "fundraiser":
+            text = f'Reminder: the "{title}" fundraiser'
+            text += f" ends {short_day(entry['ends'])}" if entry.get("ends") else " is running now"
+            if entry.get("goal"):
+                text += f". ${entry.get('raised') or 0:,.0f} raised of ${entry['goal']:,.0f} so far"
+        else:
+            text = f'Reminder: order "{title}"'
+            text += f" by {short_day(entry['deadline'])}" if entry.get("deadline") else " from the Team store"
+        text += ". It's on the Team store page."
+        if entry.get("reminder_note"):
+            text += f" {entry['reminder_note']}"
+        return text[:MAX_ALARM_LEN]
+
+    def _store_finished(self, entry: dict, today: str) -> bool:
+        end = entry.get("ends") if entry.get("kind") == "fundraiser" else entry.get("deadline")
+        return bool(end) and end < today
+
+    def deliver_due_store_notices(self, now: datetime | None = None) -> int:
+        """Send notify-later notices and reminders whose time has come."""
+        now = now or datetime.now(timezone.utc)
+        today = now.astimezone().date().isoformat()
+        sent = 0
+        with self.lock:
+            changed = False
+            for entry in self.data["store"]:
+                when = parse_utc(entry.get("notify_at"))
+                if when and when <= now:
+                    if entry.get("status") == "draft":
+                        entry["status"] = "posted"
+                        entry["posted_at"] = utc_now()
+                        entry.pop("notify_on_post", None)
+                    sent += bool(self._notify_store_unlocked(entry, entry.get("notify_note", ""), entry.get("created_by") or "Coach"))
+                    entry["notify_at"] = ""
+                    entry["notify_note"] = ""
+                    changed = True
+                if entry.get("status") == "draft":
+                    continue
+                for reminder in entry.get("reminders") or []:
+                    at = parse_utc(reminder.get("at"))
+                    if reminder.get("sent_at") or not at or at > now:
+                        continue
+                    reminder["sent_at"] = utc_now()
+                    changed = True
+                    recipients = [p.get("id") for p in self._store_players_unlocked(entry)]
+                    if self._store_finished(entry, today) or not recipients:
+                        reminder["skipped"] = True
+                        continue
+                    self.data["alarms"].append(
+                        {
+                            "id": new_id("alarm"),
+                            "text": self._store_reminder_text(entry),
+                            "target": "players",
+                            "target_ids": recipients,
+                            "target_name": self._store_audience_label_unlocked(entry),
+                            "store_id": entry.get("id"),
+                            "created_at": utc_now(),
+                            "reads": [],
+                        }
+                    )
+                    if len(self.data["alarms"]) > MAX_BROADCASTS:
+                        self.data["alarms"] = self.data["alarms"][-MAX_BROADCASTS:]
+                    sent += 1
+            if changed:
+                self._save()
+        return sent
 
     def delete_store_entry(self, entry_id: str, scope: set | None) -> None:
         with self.lock:
@@ -4144,6 +4311,13 @@ class Store:
         payload = payload if isinstance(payload, dict) else {}
         with self.lock:
             entry = self._store_entry_unlocked(entry_id, scope)
+            if payload.get("at"):
+                entry["notify_at"] = parse_future_time(payload.get("at"), "Notify later", datetime.now(timezone.utc))
+                entry["notify_note"] = self._store_note(payload)
+                self._save()
+                return {**self._store_view(entry), "notified": 0}
+            if entry.get("status") == "draft":
+                raise ValueError("Post it first, or schedule the notice for later")
             notified = self._notify_store_unlocked(entry, self._store_note(payload), by)
             if not notified:
                 raise ValueError("No players can see this yet")
@@ -4154,7 +4328,12 @@ class Store:
         with self.lock:
             player = next((p for p in self.data["players"] if p.get("id") == player_id), None)
             entry = next((e for e in self.data["store"] if e.get("id") == entry_id), None)
-            if not entry or not player or not self._store_reaches_player(entry, player, self._team_sports_unlocked()):
+            if (
+                not entry
+                or not player
+                or entry.get("status") == "draft"
+                or not self._store_reaches_player(entry, player, self._team_sports_unlocked())
+            ):
                 raise KeyError("Item not found")
             seen = entry.setdefault("seen_by", [])
             if player_id not in seen:
@@ -4733,6 +4912,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"team": self.store.get_team()})
                 return
             if path == "/api/alarms":
+                self.store.deliver_due_store_notices()
                 if session and session.get("role") == "player":
                     pid = session.get("player_id", "")
                     send_json(self, 200, {"alarms": self.store.alarms_for_player(pid)})
@@ -4740,6 +4920,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                     send_json(self, 200, {"alarms": self.store.list_alarms()})
                 return
             if path == "/api/messages":
+                self.store.deliver_due_store_notices()
                 if session and session.get("role") == "player":
                     pid = session.get("player_id", "")
                     send_json(self, 200, {"messages": self.store.messages_for_player(pid)})
@@ -4754,6 +4935,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"resources": self.store.list_resources(session)})
                 return
             if path == "/api/store":
+                self.store.deliver_due_store_notices()
                 send_json(self, 200, {"store": self.store.list_store(session)})
                 return
             if path == "/api/resources/deleted":
@@ -4856,10 +5038,15 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/store":
                 send_json(self, 201, self.store.add_store_entry(payload, self.store.team_scope(session), self._actor(session)))
                 return
-            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen)", path)
+            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen|publish)", path)
             if shop_match:
                 sid, action = shop_match.groups()
-                if action == "seen":
+                if action == "publish":
+                    send_json(
+                        self, 200,
+                        self.store.publish_store_entry(sid, payload, self.store.team_scope(session), self._actor(session)),
+                    )
+                elif action == "seen":
                     if session.get("role") == "player":
                         self.store.mark_store_seen(sid, session.get("player_id", ""))
                     send_json(self, 200, {"ok": True})
@@ -5058,7 +5245,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
             if shop_match:
-                send_json(self, 200, self.store.update_store_entry(shop_match.group(1), payload, self.store.team_scope(session)))
+                send_json(
+                    self, 200,
+                    self.store.update_store_entry(shop_match.group(1), payload, self.store.team_scope(session), self._actor(session)),
+                )
                 return
             res_match = re.fullmatch(rf"/api/resources/({ID_RE})", path)
             if res_match:
@@ -5151,6 +5341,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources/deleted":
                 send_json(self, 200, {"removed": self.store.empty_deleted_resources(self.store.team_scope(session))})
                 return
+            notice_match = re.fullmatch(rf"/api/store/({ID_RE})/notify", path)
+            if notice_match:
+                send_json(self, 200, self.store.cancel_store_notice(notice_match.group(1), self.store.team_scope(session)))
+                return
             shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
             if shop_match:
                 self.store.delete_store_entry(shop_match.group(1), self.store.team_scope(session))
@@ -5206,6 +5400,22 @@ def start_calendar_sync(store: Store, hours: float = CALENDAR_SYNC_HOURS) -> thr
     return thread
 
 
+def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS) -> threading.Thread:
+    """Send scheduled Team store notices and reminders when they come due."""
+
+    def loop() -> None:
+        while True:
+            try:
+                store.deliver_due_store_notices()
+            except Exception as exc:  # keep the loop alive; the next pass retries
+                print(f"Team store scheduler: {exc}", flush=True)
+            time.sleep(seconds)
+
+    thread = threading.Thread(target=loop, name="store-scheduler", daemon=True)
+    thread.start()
+    return thread
+
+
 def main() -> None:
     if not DATA_FROM_ENV and migrate_legacy_data(DATA_PATH):
         print(f"Moved your data to {DATA_PATH.parent}", flush=True)
@@ -5221,6 +5431,7 @@ def main() -> None:
     generated_password = store.ensure_admin_password(ADMIN_PASSWORD_ENV)
     server = make_server(store, HOST, PORT)
     start_calendar_sync(store)
+    start_store_scheduler(store)
     print(f"idev is running at http://127.0.0.1:{PORT}", flush=True)
     print(f"Your data is saved in {DATA_PATH}", flush=True)
     if generated_password:
