@@ -6076,7 +6076,7 @@ html {
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 11px 11px 0 0;
-  background: var(--panel);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 button.store-banner {
@@ -6087,7 +6087,9 @@ button.store-banner {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  padding: 0.5rem;
+  box-sizing: border-box;
+  object-fit: contain;
 }
 
 .store-photo {
@@ -6107,7 +6109,7 @@ button.store-banner {
   flex: none;
   width: 96px;
   height: 64px;
-  object-fit: cover;
+  object-fit: contain;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel-2);
