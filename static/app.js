@@ -5385,6 +5385,7 @@
           { id: "home", label: "Home", icon: "home" },
           { id: "schedule", label: "Schedule", icon: "calendar" },
           { id: "dev", label: "My Development", icon: "trend" },
+          { id: "reports", label: "My report", icon: "chart" },
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
           { id: "store", label: "Team store", icon: "bag", badge: unseenStore("item") },
           { id: "fundraising", label: "Fundraising", icon: "dollar", badge: unseenStore("fundraiser") },
@@ -5645,7 +5646,7 @@
       home: "Home",
       schedule: "Schedule",
       dev: isPlayerView() ? "My development" : "Player development",
-      reports: "Reports",
+      reports: isPlayerView() ? "My report" : "Reports",
       drills: "Drills & plans",
       resources: "Resources",
       store: "Team store",
@@ -5681,7 +5682,8 @@
     else if (shell.view === "messages") renderMessagesPage();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
-    else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
+    else if (shell.view === "reports") renderReports();
+    else if (["drills", "help"].includes(shell.view)) renderPage(shell.view);
   }
 
   // ----- shared pieces -----
@@ -6011,7 +6013,7 @@
     const list = [
       { icon: "calendar", title: "Schedule", desc: "Practices, games, tournaments, training and scrimmages across every team.", live: `${plural(weekCount, "event")} this week`, action: () => go("schedule") },
       { icon: "trend", title: "Player Development", desc: "Skill ratings, performance profiles and progress tables.", live: improved ? `${improved} improved this week` : "", action: () => go("dev") },
-      { icon: "chart", title: "Reports", desc: "Team skill averages over time, most improved and not rated recently.", live: "Coming next", action: () => go("reports") },
+      { icon: "chart", title: "Reports", desc: "Program overview, attendance, skills, stats leaders, forms and fundraising, plus progress reports for families.", live: `${REPORTS.length} reports`, action: () => go("reports") },
       { icon: "clipboard", title: "Drills & Practice Plans", desc: "A team drill library and practice plans for schedule events.", live: "Coming next", action: () => go("drills") },
       { icon: "book", title: "Resources", desc: "Rule books, league documents, waivers, training videos and links to send to players.", live: res.items.some((r) => r.flagged) ? `${res.items.filter((r) => r.flagged).length} flagged for review` : "", action: () => go("resources") },
     ];
@@ -6462,6 +6464,7 @@
             ["Home", "Your next events, your overall rating, and what changed since your coach last rated you."],
             ["Schedule", "Every practice, game, tournament, training session and scrimmage for your team. Tap an event to say whether you'll be there."],
             ["My Development", "Your skill ratings, performance profile, progress table and notes from your coaches."],
+            ["My report", "A one-page progress report: your overall rating, strengths, what you're working on, stats, records and attendance. Pick a period and print it."],
             ["Messages and reminders", "Messages and reminders from your coaches show a number in the menu until you open them."],
             ["Resources", "Rule books, forms, waivers and training videos your coaches shared with you. New ones are marked until you open them."],
           ]
@@ -6470,6 +6473,7 @@
             ["Team switcher", "The box under the logo picks which team you're looking at. The roster, Home numbers and schedule follow it. Choose All teams to see everything."],
             ["Schedule", "Add practices, games, tournaments, training and scrimmages for a team. Click a day to add an event there. Players only see their own team's events and can answer whether they'll be there."],
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
+            ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
@@ -6486,10 +6490,7 @@
       );
       return;
     }
-    const info =
-      view === "reports"
-        ? ["Reports", "Team skill averages over time, most improved, players not rated recently, and exports. This page is next on the list."]
-        : ["Drills & practice plans", "One drill library for the whole team and practice plans you can attach to schedule events. This page is next on the list. Drills assigned to a single player are still on their Player Development page."];
+    const info = ["Drills & practice plans", "One drill library for the whole team and practice plans you can attach to schedule events. This page is next on the list. Drills assigned to a single player are still on their Player Development page."];
     fill(
       pageView,
       pageTop(info[0], []),
@@ -6500,6 +6501,1035 @@
         el("p", { className: "meta" }, info[1]),
         el("button", { type: "button", className: "btn", onClick: () => go("home") }, "Back to Home"),
       ),
+    );
+  }
+
+  // ----- Reports -----
+  const REPORT_PERIODS = [
+    [7, "7 days"],
+    [30, "30 days"],
+    [60, "60 days"],
+    [90, "90 days"],
+    [180, "6 months"],
+    [365, "Year"],
+  ];
+  const REPORT_GROUPS = [
+    ["Management", "How each team is doing, attendance, paperwork and money."],
+    ["Coaching", "Skills, improvement, stats and who needs a closer look."],
+    ["Staff", "Who's been rated and noted, and families waiting on a reply."],
+    ["Families", "Progress reports to print or send home to each player's family."],
+  ];
+  const REPORTS = [
+    { id: "overview", group: "Management", icon: "chart", title: "Program overview", desc: "Each team at a glance: players, average rating, who's been rated, sign-ins and attendance." },
+    { id: "attendance", group: "Management", icon: "calendar", title: "Attendance", desc: "Who said yes, no, or never answered for past practices, games and events." },
+    { id: "paperwork", group: "Management", icon: "book", title: "Forms & waivers", desc: "Shared waivers and league documents, and which players haven't opened them." },
+    { id: "fundraising", group: "Management", icon: "dollar", title: "Fundraising", desc: "Goal, raised so far and what's left for every fundraiser." },
+    { id: "coverage", group: "Management", icon: "contact", title: "Family contacts & logins", desc: "Players missing a family contact, an emergency contact, a phone number or a login.", family: true },
+    { id: "skills", group: "Coaching", icon: "star", title: "Team skill averages", desc: "Average rating for every skill by team, and how it moved this period." },
+    { id: "improved", group: "Coaching", icon: "trend", title: "Most improved", desc: "Players whose ratings climbed the most this period, and anyone who slipped." },
+    { id: "attention", group: "Coaching", icon: "bell", title: "Needs attention", desc: "Not rated lately, low or falling ratings, or missing a lot of events." },
+    { id: "stats", group: "Coaching", icon: "list", title: "Stats leaders", desc: "Hitting and fielding numbers from GameChanger, sortable by any column." },
+    { id: "measurables", group: "Coaching", icon: "clock", title: "Measurables & records", desc: "Exit velo, pitching and throwing velocity, distance and running speed, plus new personal records." },
+    { id: "depth", group: "Coaching", icon: "users", title: "Depth chart", desc: "Players at each position, starters and backups, ranked by rating." },
+    { id: "activity", group: "Staff", icon: "clipboard", title: "Coaching activity", desc: "Ratings and notes logged for each player this period, and who's been missed." },
+    { id: "messages", group: "Staff", icon: "mail", title: "Messages & replies", desc: "Messages sent, how many were read, and family replies still waiting for an answer." },
+    { id: "progress", group: "Families", icon: "printer", title: "Player progress reports", desc: "A one-page report card for each player: ratings, strengths, stats and attendance. Preview, print or send home." },
+  ];
+  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {} };
+
+  async function loadReports() {
+    const days = rep.days;
+    if (rep.loading && rep.loading.days === days) return rep.loading.promise;
+    const promise = request(`/api/reports?days=${days}`)
+      .then((data) => {
+        if (rep.days !== days) return;
+        rep.data = data;
+        rep.error = "";
+      })
+      .catch((error) => {
+        rep.error = error.message;
+      })
+      .finally(() => {
+        if (rep.loading && rep.loading.days === days) rep.loading = null;
+        if (shell.view === "reports") renderReports();
+      });
+    rep.loading = { days, promise };
+    return promise;
+  }
+
+  function fmtScore(v) {
+    return v === null || v === undefined ? "—" : Number(v).toFixed(1);
+  }
+
+  function fmtChange(v) {
+    if (v === null || v === undefined) return el("span", { className: "meta" }, "—");
+    if (Math.abs(v) < 0.05) return el("span", { className: "rep-flat" }, "0.0");
+    return el("span", { className: v > 0 ? "rep-up" : "rep-down" }, `${v > 0 ? "\u25B2 +" : "\u25BC "}${Number(v).toFixed(1)}`);
+  }
+
+  function fmtRate(v) {
+    if (v === null || v === undefined || Number.isNaN(v)) return "—";
+    return v >= 1 ? v.toFixed(3) : v.toFixed(3).replace(/^0/, "");
+  }
+
+  function pct(part, whole) {
+    return whole ? `${Math.round((100 * part) / whole)}%` : "—";
+  }
+
+  function reportMoney(v) {
+    return v === null || v === undefined || v === "" ? "—" : `$${Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  }
+
+  function isoDay(iso) {
+    if (!iso) return "Never";
+    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function daysSince(iso) {
+    return iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : Infinity;
+  }
+
+  function mean(list) {
+    const nums = list.filter((v) => v !== null && v !== undefined && !Number.isNaN(v));
+    return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+  }
+
+  function periodLabel(days) {
+    return days === 365 ? "the last year" : days === 180 ? "the last 6 months" : `the last ${days} days`;
+  }
+
+  function reportPlayers() {
+    return rep.data ? rep.data.players.filter((p) => teamSelected(p.team_id)) : [];
+  }
+
+  function reportTeams() {
+    return rep.data ? rep.data.teams.filter((t) => teamSelected(t.id)) : [];
+  }
+
+  const playerCol = { key: "name", label: "Player", value: (r) => r.name, fmt: (v, r) => el("span", { className: "rep-name" }, el("strong", {}, r.name), r.number !== null && r.number !== undefined ? el("span", { className: "meta" }, ` #${r.number}`) : null) };
+  const teamCol = { key: "team", label: "Team", value: (r) => teamShort(r.team_id) };
+
+  function attendanceRate(a) {
+    return a && a.events ? a.yes / a.events : null;
+  }
+
+  function buildReport(id) {
+    const d = rep.data;
+    const players = reportPlayers();
+    const teams = reportTeams();
+    const period = periodLabel(d.days);
+    if (id === "overview") {
+      const rows = teams.map((t) => {
+        const list = players.filter((p) => p.team_id === t.id);
+        const events = list.reduce((s, p) => s + p.attendance.events, 0);
+        const yes = list.reduce((s, p) => s + p.attendance.yes, 0);
+        return {
+          ...t,
+          players: list.length,
+          avg: mean(list.map((p) => p.avg)),
+          change: mean(list.map((p) => p.change)),
+          rated: list.filter((p) => p.rated_in_period).length,
+          logins: list.filter((p) => p.login).length,
+          contacts: list.filter((p) => p.contacts && p.contacts.count).length,
+          attendance: events ? yes / events : null,
+        };
+      });
+      const all = players;
+      const events = all.reduce((s, p) => s + p.attendance.events, 0);
+      const yes = all.reduce((s, p) => s + p.attendance.yes, 0);
+      const columns = [
+        { key: "name", label: "Team", fmt: (v, r) => el("span", {}, el("strong", {}, r.name), el("span", { className: "meta" }, ` ${r.sport}`)) },
+        { key: "players", label: "Players", num: true },
+        { key: "avg", label: "Avg rating", num: true, fmt: fmtScore },
+        { key: "change", label: "Change", num: true, fmt: fmtChange },
+        { key: "rated", label: "Rated this period", num: true, value: (r) => (r.players ? r.rated / r.players : 0), fmt: (v, r) => `${r.rated} of ${r.players}` },
+        { key: "logins", label: "Can sign in", num: true, value: (r) => (r.players ? r.logins / r.players : 0), fmt: (v, r) => pct(r.logins, r.players) },
+      ];
+      if (d.family_view) columns.push({ key: "contacts", label: "Family contact", num: true, value: (r) => (r.players ? r.contacts / r.players : 0), fmt: (v, r) => pct(r.contacts, r.players) });
+      columns.push(
+        { key: "events_past", label: "Events held", num: true },
+        { key: "attendance", label: "Said yes", num: true, fmt: (v) => (v === null ? "—" : `${Math.round(v * 100)}%`) },
+        { key: "events_upcoming", label: "Next 14 days", num: true },
+      );
+      return {
+        tiles: [
+          { label: "Players", value: String(all.length), accent: "cyan", foot: plural(teams.length, "team") },
+          { label: "Avg rating", value: fmtScore(mean(all.map((p) => p.avg))), unit: "/ 5", accent: "green", foot: `${all.filter((p) => p.change > 0.04).length} improved in ${period}` },
+          { label: "Rated this period", value: pct(all.filter((p) => p.rated_in_period).length, all.length), accent: "orange", foot: `${all.filter((p) => !p.rated_in_period).length} not rated` },
+          { label: "Said yes", value: events ? pct(yes, events) : "—", accent: "purple", foot: `${teams.reduce((s, t) => s + t.events_past, 0)} events held` },
+        ],
+        sections: [{ key: "overview", title: "Teams", columns, rows, empty: "No teams selected." }],
+      };
+    }
+    if (id === "attendance") {
+      const rows = players.map((p) => ({ ...p, ...p.attendance, rate: attendanceRate(p.attendance) }));
+      const tracked = rows.filter((r) => r.events);
+      return {
+        tiles: [
+          { label: "Said yes", value: pct(tracked.reduce((s, r) => s + r.yes, 0), tracked.reduce((s, r) => s + r.events, 0)), accent: "green", foot: `Past events in ${period}` },
+          { label: "Under 75%", value: String(tracked.filter((r) => r.rate < 0.75).length), unit: "players", accent: "orange", foot: "Said yes to fewer than 3 in 4" },
+          { label: "No answer", value: String(rows.reduce((s, r) => s + r.none, 0)), accent: "red", foot: "Times nobody replied" },
+        ],
+        sections: [
+          {
+            key: "attendance",
+            title: "By player",
+            note: "Based on each player's yes or no answer on the Schedule. Cancelled events don't count.",
+            columns: [playerCol, teamCol, { key: "events", label: "Events", num: true }, { key: "yes", label: "Yes", num: true }, { key: "no", label: "No", num: true }, { key: "none", label: "No answer", num: true }, { key: "rate", label: "Said yes", num: true, fmt: (v) => (v === null ? "—" : `${Math.round(v * 100)}%`) }],
+            rows,
+            sort: { key: "rate", dir: 1 },
+            empty: "No events in this period.",
+          },
+        ],
+      };
+    }
+    if (id === "paperwork") {
+      const byId = new Map(d.players.map((p) => [p.id, p]));
+      const forms = d.paperwork.filter((f) => !f.team_id || teamSelected(f.team_id));
+      const visible = (ids) => ids.filter((pid) => byId.has(pid) && teamSelected(byId.get(pid).team_id));
+      const rows = forms.map((f) => {
+        const reached = visible(f.reached);
+        const seen = new Set(visible(f.seen));
+        const missing = reached.filter((pid) => !seen.has(pid));
+        return { ...f, sent: reached.length, opened: seen.size, missing: missing.map((pid) => byId.get(pid).name).sort(), team: f.team_id ? teamShort(f.team_id) : "All teams" };
+      });
+      const missingBy = new Map();
+      rows.forEach((f) =>
+        visible(f.reached)
+          .filter((pid) => !visible(f.seen).includes(pid))
+          .forEach((pid) => {
+            if (!missingBy.has(pid)) missingBy.set(pid, []);
+            missingBy.get(pid).push(f.title);
+          }),
+      );
+      const playerRows = [...missingBy].map(([pid, list]) => ({ ...byId.get(pid), forms: list.length, list: list.join(", ") }));
+      return {
+        tiles: [
+          { label: "Forms shared", value: String(rows.length), accent: "cyan", foot: "Waivers and league documents" },
+          { label: "Everyone opened", value: String(rows.filter((r) => r.sent && !r.missing.length).length), accent: "green", foot: `of ${plural(rows.length, "form")}` },
+          { label: "Players missing one", value: String(playerRows.length), accent: "red", foot: "Haven't opened a shared form" },
+        ],
+        sections: [
+          {
+            key: "forms",
+            title: "Forms",
+            note: "Opened means the player (or family, on the player's login) opened it in the app. Share forms on the Resources page.",
+            columns: [
+              { key: "title", label: "Form", fmt: (v) => el("strong", {}, v) },
+              { key: "category", label: "Type", fmt: (v) => (v === "waiver" ? "Waiver or form" : "League document") },
+              { key: "team", label: "Team" },
+              { key: "opened", label: "Opened", num: true, value: (r) => (r.sent ? r.opened / r.sent : 0), fmt: (v, r) => `${r.opened} of ${r.sent}` },
+              { key: "missing", label: "Not opened yet", value: (r) => r.missing.join(", "), fmt: (v, r) => (r.missing.length ? r.missing.join(", ") : el("span", { className: "rep-up" }, "Everyone")) },
+            ],
+            rows,
+            empty: "No waivers or league documents have been shared yet.",
+          },
+          { key: "forms-players", title: "Players to follow up with", columns: [playerCol, teamCol, { key: "forms", label: "Missing", num: true }, { key: "list", label: "Forms" }], rows: playerRows, sort: { key: "forms", dir: -1 }, empty: "Everyone has opened every form." },
+        ],
+      };
+    }
+    if (id === "fundraising") {
+      const rows = d.fundraisers
+        .filter((f) => !f.team_id || teamSelected(f.team_id))
+        .map((f) => ({ ...f, team: f.team_id ? teamShort(f.team_id) : f.sport ? `All ${f.sport.toLowerCase()}` : "Everyone", progress: f.goal ? (f.raised || 0) / f.goal : null, left: f.goal ? Math.max(0, f.goal - (f.raised || 0)) : null }));
+      const goal = rows.reduce((s, r) => s + (r.goal || 0), 0);
+      const raised = rows.reduce((s, r) => s + (r.raised || 0), 0);
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        tiles: [
+          { label: "Raised", value: reportMoney(raised), accent: "green", foot: goal ? `${pct(raised, goal)} of ${reportMoney(goal)}` : "No goals set" },
+          { label: "Still to raise", value: reportMoney(Math.max(0, goal - raised)), accent: "orange", foot: "Across fundraisers with a goal" },
+          { label: "Running now", value: String(rows.filter((r) => r.status !== "draft" && (!r.starts || r.starts <= today) && (!r.ends || r.ends >= today)).length), accent: "cyan", foot: plural(rows.length, "fundraiser") },
+        ],
+        sections: [
+          {
+            key: "fundraisers",
+            title: "Fundraisers",
+            note: "Update the amount raised on the Fundraising page.",
+            columns: [
+              { key: "title", label: "Fundraiser", fmt: (v) => el("strong", {}, v) },
+              { key: "team", label: "For" },
+              { key: "starts", label: "Dates", value: (r) => r.starts || r.ends || "", fmt: (v, r) => [r.starts, r.ends].filter(Boolean).map((x) => shortDate(x)).join(" – ") || "—" },
+              { key: "goal", label: "Goal", num: true, fmt: reportMoney },
+              { key: "raised", label: "Raised", num: true, fmt: reportMoney },
+              { key: "progress", label: "Of goal", num: true, fmt: (v) => (v === null ? "—" : `${Math.round(v * 100)}%`) },
+              { key: "left", label: "Left", num: true, fmt: reportMoney },
+              { key: "status", label: "Status", fmt: (v) => (v === "draft" ? "Draft" : "Posted") },
+            ],
+            rows,
+            empty: "No fundraisers yet. Add them on the Fundraising page.",
+          },
+        ],
+      };
+    }
+    if (id === "coverage") {
+      const rows = players.map((p) => {
+        const c = p.contacts || { count: 0, emergency: 0, phone: 0, notify: 0 };
+        const issues = [!c.count && "No family contact", c.count && !c.emergency && "No emergency contact", c.count && !c.phone && "No phone", !p.login && "Can't sign in"].filter(Boolean);
+        return { ...p, ...c, issues: issues.length, issueText: issues.join(", "), loginText: p.login === "parent" ? "Parent" : p.login === "player" ? "Player" : "None" };
+      });
+      return {
+        tiles: [
+          { label: "No family contact", value: String(rows.filter((r) => !r.count).length), accent: "red", foot: "Add on Contacts" },
+          { label: "No emergency contact", value: String(rows.filter((r) => r.count && !r.emergency).length), accent: "orange", foot: "Mark one as Emergency" },
+          { label: "Can't sign in", value: String(rows.filter((r) => !r.login).length), accent: "purple", foot: "No player or parent login" },
+        ],
+        sections: [
+          {
+            key: "coverage",
+            title: "By player",
+            columns: [
+              playerCol,
+              teamCol,
+              { key: "count", label: "Contacts", num: true },
+              { key: "emergency", label: "Emergency", num: true },
+              { key: "notify", label: "Get email or texts", num: true },
+              { key: "loginText", label: "Login" },
+              { key: "issueText", label: "To fix", value: (r) => r.issues, fmt: (v, r) => (r.issues ? el("span", { className: "rep-down" }, r.issueText) : el("span", { className: "rep-up" }, "All set")) },
+            ],
+            rows,
+            sort: { key: "issueText", dir: -1 },
+            empty: "No players.",
+          },
+        ],
+      };
+    }
+    if (id === "skills") {
+      const skillRows = d.skills
+        .map((s) => {
+          const row = { name: s.name, id: s.id };
+          const calc = (list) => {
+            const now = list.map((p) => (p.skills[s.id] ? p.skills[s.id][0] : null));
+            const diffs = list.map((p) => (p.skills[s.id] && p.skills[s.id][1] !== null ? p.skills[s.id][0] - p.skills[s.id][1] : null));
+            return { avg: mean(now), change: mean(diffs), rated: now.filter((v) => v !== null).length };
+          };
+          teams.forEach((t) => (row[t.id] = calc(players.filter((p) => p.team_id === t.id))));
+          row.all = calc(players);
+          return row;
+        })
+        .filter((r) => r.all.rated);
+      const cell = (key) => ({ key, label: key === "all" ? (teams.length > 1 ? "All selected" : "Average") : teamShort(key), num: true, value: (r) => (r[key] ? r[key].avg : null), csv: (r) => (r[key] && r[key].avg !== null ? r[key].avg.toFixed(2) : ""), fmt: (v, r) => (r[key] && r[key].avg !== null ? el("span", { className: "rep-cell" }, el("span", { className: "rep-dot", "data-score": String(Math.round(r[key].avg)) }), fmtScore(r[key].avg), " ", fmtChange(r[key].change)) : "—") });
+      const sorted = [...skillRows].sort((a, b) => b.all.avg - a.all.avg);
+      return {
+        tiles: [
+          { label: "Strongest skill", value: sorted[0] ? sorted[0].name : "—", accent: "green", foot: sorted[0] ? `${fmtScore(sorted[0].all.avg)} / 5` : "Nothing rated" },
+          { label: "Weakest skill", value: sorted.length ? sorted[sorted.length - 1].name : "—", accent: "red", foot: sorted.length ? `${fmtScore(sorted[sorted.length - 1].all.avg)} / 5` : "Nothing rated" },
+          { label: "Overall", value: fmtScore(mean(players.map((p) => p.avg))), unit: "/ 5", accent: "cyan", foot: `Change shown since the start of ${period}` },
+        ],
+        sections: [
+          {
+            key: "skills",
+            title: "Skills by team",
+            note: "Each player's latest rating per skill, averaged. Arrows compare with where the same players stood at the start of the period.",
+            columns: [{ key: "name", label: "Skill", fmt: (v) => el("strong", {}, v) }, ...(teams.length > 1 ? teams.map((t) => cell(t.id)) : []), cell("all"), { key: "rated", label: "Players rated", num: true, value: (r) => r.all.rated }],
+            rows: skillRows,
+            sort: { key: "all", dir: -1 },
+            empty: "No ratings yet.",
+          },
+        ],
+      };
+    }
+    if (id === "improved") {
+      const skillName = new Map(d.skills.map((s) => [s.id, s.name]));
+      const rows = players
+        .filter((p) => p.change !== null)
+        .map((p) => {
+          let best = null;
+          Object.entries(p.skills).forEach(([sid, [now, then]]) => {
+            if (then === null) return;
+            const delta = now - then;
+            if (!best || delta > best.delta) best = { name: skillName.get(sid) || "Skill", delta };
+          });
+          return { ...p, best: best && best.delta > 0 ? `${best.name} (+${best.delta.toFixed(1)})` : "—" };
+        });
+      const up = rows.filter((r) => r.change > 0.04);
+      const down = rows.filter((r) => r.change < -0.04);
+      const cols = [playerCol, teamCol, { key: "avg_then", label: "Start", num: true, fmt: fmtScore }, { key: "avg", label: "Now", num: true, fmt: fmtScore }, { key: "change", label: "Change", num: true, fmt: fmtChange }, { key: "best", label: "Biggest gain" }];
+      return {
+        tiles: [
+          { label: "Improved", value: String(up.length), unit: "players", accent: "green", foot: up.length ? `Top: ${[...up].sort((a, b) => b.change - a.change)[0].name}` : "No gains yet" },
+          { label: "Slipped", value: String(down.length), unit: "players", accent: "red", foot: down.length ? "Worth a conversation" : "Nobody dropped" },
+          { label: "Not comparable", value: String(players.length - rows.length), accent: "purple", foot: "Not rated before this period" },
+        ],
+        sections: [
+          { key: "improved", title: "Climbing", columns: cols, rows: up, sort: { key: "change", dir: -1 }, empty: `No rating gains in ${period}.` },
+          { key: "dropped", title: "Slipping", columns: cols.slice(0, 5), rows: down, sort: { key: "change", dir: 1 }, empty: "Nobody's average dropped." },
+        ],
+      };
+    }
+    if (id === "attention") {
+      const rows = players
+        .map((p) => {
+          const rate = attendanceRate(p.attendance);
+          const reasons = [
+            daysSince(p.last_rated) > d.stale_days && (p.last_rated ? `Not rated in ${daysSince(p.last_rated)} days` : "Never rated"),
+            p.avg !== null && p.avg < 2.5 && `Low average (${fmtScore(p.avg)})`,
+            p.change !== null && p.change <= -0.25 && `Dropped ${Math.abs(p.change).toFixed(1)}`,
+            p.attendance.events >= 3 && rate < 0.6 && `Said yes to ${Math.round(rate * 100)}% of events`,
+          ].filter(Boolean);
+          return { ...p, reasons: reasons.length, reasonText: reasons.join(" · ") };
+        })
+        .filter((r) => r.reasons);
+      return {
+        tiles: [
+          { label: "Need a look", value: String(rows.length), unit: "players", accent: "orange", foot: `of ${players.length}` },
+          { label: "Not rated lately", value: String(players.filter((p) => daysSince(p.last_rated) > d.stale_days).length), accent: "red", foot: `Nothing in ${d.stale_days}+ days` },
+          { label: "Falling", value: String(players.filter((p) => p.change !== null && p.change <= -0.25).length), accent: "purple", foot: "Average down 0.25 or more" },
+        ],
+        sections: [
+          {
+            key: "attention",
+            title: "Players",
+            columns: [playerCol, teamCol, { key: "avg", label: "Avg", num: true, fmt: fmtScore }, { key: "last_rated", label: "Last rated", value: (r) => r.last_rated || "", fmt: (v) => isoDay(v) }, { key: "reasonText", label: "Why", value: (r) => r.reasons }],
+            rows,
+            sort: { key: "reasonText", dir: -1 },
+            empty: "Nobody needs attention right now.",
+          },
+        ],
+      };
+    }
+    if (id === "stats") {
+      const hitters = players.filter((p) => p.stats.pa > 0).map((p) => ({ ...p, ...p.stats }));
+      const fielders = players.filter((p) => p.stats.po + p.stats.a + p.stats.e > 0).map((p) => ({ ...p, ...p.stats }));
+      const qualified = hitters.filter((h) => h.pa >= 10);
+      const pool = qualified.length ? qualified : hitters;
+      const leader = (list, key, fmt) => {
+        const top = [...list].filter((r) => r[key] !== null).sort((a, b) => b[key] - a[key])[0];
+        return top ? { value: fmt(top[key]), foot: top.name } : { value: "—", foot: "No stats yet" };
+      };
+      const avgL = leader(pool, "avg", fmtRate);
+      const opsL = leader(pool, "ops", fmtRate);
+      const rbiL = leader(hitters, "rbi", String);
+      const sbL = leader(hitters, "sb", String);
+      const r3 = (key, label) => ({ key, label, num: true, fmt: fmtRate });
+      const n = (key, label) => ({ key, label, num: true });
+      return {
+        tiles: [
+          { label: "AVG leader", value: avgL.value, accent: "cyan", foot: avgL.foot },
+          { label: "OPS leader", value: opsL.value, accent: "green", foot: opsL.foot },
+          { label: "RBI leader", value: rbiL.value, accent: "orange", foot: rbiL.foot },
+          { label: "Stolen bases", value: sbL.value, accent: "purple", foot: sbL.foot },
+        ],
+        sections: [
+          { key: "hitting", title: "Hitting", note: qualified.length && qualified.length < hitters.length ? "Leader tiles count players with 10 or more plate appearances." : "Season totals from the GameChanger import or the player's stats.", columns: [playerCol, teamCol, n("gp", "GP"), n("pa", "PA"), r3("avg", "AVG"), r3("obp", "OBP"), r3("slg", "SLG"), r3("ops", "OPS"), n("h", "H"), n("doubles", "2B"), n("hr", "HR"), n("rbi", "RBI"), n("r", "R"), n("sb", "SB"), n("bb", "BB"), n("so", "SO")], rows: hitters, sort: { key: "ops", dir: -1 }, empty: "No hitting stats yet. Import them from GameChanger with the Admin button." },
+          { key: "fielding", title: "Fielding", columns: [playerCol, teamCol, n("po", "PO"), n("a", "A"), n("e", "E"), r3("fpct", "FLD%")], rows: fielders, sort: { key: "fpct", dir: -1 }, empty: "No fielding stats yet." },
+        ],
+      };
+    }
+    if (id === "measurables") {
+      const M = [
+        ["exit_velo", "Exit velo", "MPH", -1],
+        ["pitch_velo", "Pitch velo", "MPH", -1],
+        ["throw_speed", "IF velo", "MPH", -1],
+        ["distance", "Distance", "ft", -1],
+        ["base_time", "Running speed", "s", 1],
+      ];
+      const rows = players.filter((p) => M.some(([k]) => typeof p.metrics[k] === "number")).map((p) => ({ ...p, ...p.metrics }));
+      const prs = [];
+      players.forEach((p) => p.prs.forEach((r) => prs.push({ ...r, name: p.name, number: p.number, team_id: p.team_id })));
+      const best = (key, dir) => {
+        const list = rows.filter((r) => typeof r[key] === "number").sort((a, b) => (a[key] - b[key]) * dir);
+        return list[0];
+      };
+      const ev = best("exit_velo", -1);
+      const fast = best("base_time", 1);
+      return {
+        tiles: [
+          { label: "Top exit velo", value: ev ? `${ev.exit_velo}` : "—", unit: ev ? "MPH" : "", accent: "orange", foot: ev ? ev.name : "Not measured" },
+          { label: "Fastest runner", value: fast ? `${fast.base_time}` : "—", unit: fast ? "s" : "", accent: "cyan", foot: fast ? fast.name : "Not measured" },
+          { label: "New records", value: String(prs.length), accent: "green", foot: `Personal records in ${period}` },
+        ],
+        sections: [
+          { key: "measurables", title: "Latest numbers", columns: [playerCol, teamCol, ...M.map(([k, label, unit]) => ({ key: k, label: `${label} (${unit})`, num: true, fmt: (v) => (typeof v === "number" ? String(v) : "—") }))], rows, sort: { key: "exit_velo", dir: -1 }, empty: "No measurables yet. Enter them on a player's page." },
+          { key: "prs", title: "New personal records", columns: [playerCol, teamCol, { key: "label", label: "Measure" }, { key: "value", label: "New best", num: true, fmt: (v, r) => `${v} ${r.unit}` }, { key: "delta", label: "Better by", num: true, value: (r) => Math.abs(r.delta), fmt: (v, r) => `${Math.abs(r.delta)} ${r.unit}` }, { key: "created_at", label: "Date", fmt: (v) => isoDay(v) }], rows: prs, sort: { key: "created_at", dir: -1 }, empty: `No new records in ${period}.` },
+        ],
+      };
+    }
+    if (id === "depth") {
+      const positions = new Map();
+      const add = (pos, p, kind) => {
+        if (!pos) return;
+        if (!positions.has(pos)) positions.set(pos, { name: pos, starters: [], backups: [] });
+        positions.get(pos)[kind].push(p);
+      };
+      players.forEach((p) => {
+        add(p.position, p, "starters");
+        add(p.secondary_position, p, "backups");
+      });
+      const label = (list) => list.sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1)).map((p) => `${p.name}${p.avg !== null ? ` (${fmtScore(p.avg)})` : ""}`).join(", ");
+      const rows = [...positions.values()].map((r) => ({ ...r, count: r.starters.length, backupCount: r.backups.length, starterText: label(r.starters), backupText: label(r.backups) || "—" }));
+      const thin = rows.filter((r) => r.count + r.backupCount < 2);
+      return {
+        tiles: [
+          { label: "Positions", value: String(rows.length), accent: "cyan", foot: `${players.length} players` },
+          { label: "Thin spots", value: String(thin.length), accent: "red", foot: thin.length ? thin.map((r) => r.name).slice(0, 3).join(", ") : "Every position has a backup" },
+        ],
+        sections: [{ key: "depth", title: "By position", note: "Primary position first, then players who list it as their second position. Ratings in brackets.", columns: [{ key: "name", label: "Position", fmt: (v) => el("strong", {}, v) }, { key: "count", label: "Primary", num: true }, { key: "starterText", label: "Players" }, { key: "backupCount", label: "Backup", num: true }, { key: "backupText", label: "Can also play" }], rows, sort: { key: "count", dir: -1 }, empty: "No players." }],
+      };
+    }
+    if (id === "activity") {
+      const rows = players.map((p) => ({ ...p }));
+      return {
+        tiles: [
+          { label: "Ratings logged", value: String(rows.reduce((s, r) => s + r.rated_in_period, 0)), accent: "cyan", foot: `In ${period}` },
+          { label: "Notes written", value: String(rows.reduce((s, r) => s + r.notes_in_period, 0)), accent: "green", foot: `In ${period}` },
+          { label: "Not rated", value: String(rows.filter((r) => !r.rated_in_period).length), unit: "players", accent: "orange", foot: "No rating this period" },
+          { label: "No notes", value: String(rows.filter((r) => !r.notes_in_period).length), unit: "players", accent: "purple", foot: "No note this period" },
+        ],
+        sections: [{ key: "activity", title: "By player", columns: [playerCol, teamCol, { key: "rated_in_period", label: "Ratings", num: true }, { key: "notes_in_period", label: "Notes", num: true }, { key: "last_rated", label: "Last rated", value: (r) => r.last_rated || "", fmt: (v) => isoDay(v) }], rows, sort: { key: "rated_in_period", dir: 1 }, empty: "No players." }],
+      };
+    }
+    if (id === "messages") {
+      const m = d.messages;
+      const byId = new Map(d.players.map((p) => [p.id, p]));
+      const rows = m.waiting.filter((w) => byId.has(w.player_id) && teamSelected(byId.get(w.player_id).team_id)).map((w) => ({ ...w, name: byId.get(w.player_id).name, number: byId.get(w.player_id).number, team_id: byId.get(w.player_id).team_id }));
+      return {
+        tiles: [
+          { label: "Messages sent", value: String(m.sent), accent: "cyan", foot: `To players and families in ${period}` },
+          { label: "Read", value: pct(m.reads, m.recipients), accent: "green", foot: `${m.reads} of ${m.recipients} recipients` },
+          { label: "Waiting on you", value: String(rows.length), unit: "replies", accent: "orange", foot: rows.length ? "Answer on the Messages page" : "All caught up" },
+        ],
+        sections: [{ key: "waiting", title: "Family replies waiting for an answer", note: "The latest word in these threads is from the family. Answer them on the Messages page.", columns: [playerCol, teamCol, { key: "by_name", label: "From" }, { key: "body", label: "Reply" }, { key: "created_at", label: "When", fmt: (v) => isoDay(v) }], rows, sort: { key: "created_at", dir: 1 }, empty: "No replies waiting." }],
+        actions: [el("button", { type: "button", className: "btn", onClick: () => go("messages") }, shellIcon("mail", "ico"), "Open Messages")],
+      };
+    }
+    return { tiles: [], sections: [] };
+  }
+
+  function cellText(col, row) {
+    if (col.csv) return col.csv(row);
+    const raw = row[col.key] !== undefined ? row[col.key] : col.value ? col.value(row) : "";
+    if (col.fmt) {
+      const out = col.fmt(row[col.key], row);
+      if (typeof out === "string") return out;
+      if (out && out.textContent !== undefined) return out.textContent;
+    }
+    return raw === null || raw === undefined ? "" : String(raw);
+  }
+
+  function sortRows(section) {
+    const s = rep.sort[section.key] || section.sort;
+    if (!s) return section.rows;
+    const col = section.columns.find((c) => c.key === s.key);
+    if (!col) return section.rows;
+    const val = (r) => {
+      const v = col.value ? col.value(r) : r[col.key];
+      return v === "" || v === undefined ? null : v;
+    };
+    return [...section.rows].sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      if (x === null && y === null) return 0;
+      if (x === null) return 1;
+      if (y === null) return -1;
+      const cmp = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      return cmp * s.dir || String(a.name || "").localeCompare(String(b.name || ""));
+    });
+  }
+
+  function downloadCsv(name, section) {
+    const esc = (v) => {
+      const text = String(v ?? "");
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const lines = [section.columns.map((c) => esc(c.label)).join(",")].concat(sortRows(section).map((r) => section.columns.map((c) => esc(cellText(c, r))).join(",")));
+    const url = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" }));
+    const a = el("a", { href: url, download: `${name}.csv` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function reportTable(section, slug) {
+    const current = rep.sort[section.key] || section.sort || {};
+    const rows = sortRows(section);
+    return el(
+      "section",
+      { className: "card rep-section" },
+      el(
+        "div",
+        { className: "card-head" },
+        el("div", {}, el("h2", {}, section.title), section.note ? el("p", { className: "meta" }, section.note) : null),
+        rows.length ? el("button", { type: "button", className: "btn btn-sm rep-csv", onClick: () => downloadCsv(`${slug}-${section.key}`, section) }, shellIcon("download", "ico ico-sm"), "CSV") : null,
+      ),
+      rows.length
+        ? el(
+            "div",
+            { className: "rep-scroll" },
+            el(
+              "table",
+              { className: "dir-table rep-table" },
+              el(
+                "thead",
+                {},
+                el(
+                  "tr",
+                  {},
+                  section.columns.map((c) =>
+                    el(
+                      "th",
+                      { className: c.num ? "num" : "", "aria-sort": current.key === c.key ? (current.dir > 0 ? "ascending" : "descending") : "none" },
+                      el(
+                        "button",
+                        {
+                          type: "button",
+                          className: "rep-sort",
+                          onClick: () => {
+                            const same = current.key === c.key;
+                            rep.sort[section.key] = { key: c.key, dir: same ? -current.dir : c.num ? -1 : 1 };
+                            renderReports();
+                          },
+                        },
+                        c.label,
+                        current.key === c.key ? (current.dir > 0 ? " \u25B4" : " \u25BE") : "",
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              el(
+                "tbody",
+                {},
+                rows.map((r) =>
+                  el(
+                    "tr",
+                    {},
+                    section.columns.map((c) => {
+                      const out = c.fmt ? c.fmt(r[c.key], r) : r[c.key] !== undefined ? r[c.key] : c.value ? c.value(r) : "";
+                      return el("td", { className: c.num ? "num" : "" }, out === null || out === undefined || out === "" ? "—" : typeof out === "number" ? String(out) : out);
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : el("p", { className: "empty" }, section.empty || "Nothing to show."),
+    );
+  }
+
+  function periodChips(current, onPick) {
+    return el(
+      "div",
+      { className: "chips", role: "group", "aria-label": "Report period" },
+      REPORT_PERIODS.map(([days, label]) =>
+        el("button", { type: "button", className: "chip" + (current === days ? " on" : ""), "aria-pressed": String(current === days), onClick: () => onPick(days) }, label),
+      ),
+    );
+  }
+
+  function pickReportDays(days) {
+    if (rep.days === days) return;
+    rep.days = days;
+    rep.cache = {};
+    if (rep.preview) rep.preview.report = null;
+    loadReports();
+    renderReports();
+  }
+
+  function renderReports() {
+    if (isPlayerView()) {
+      renderMyReport();
+      return;
+    }
+    if (!rep.data && !rep.loading && !rep.error) loadReports();
+    const def = REPORTS.find((r) => r.id === rep.open);
+    if (def && def.family && rep.data && !rep.data.family_view) rep.open = "";
+    if (!rep.data) {
+      fill(pageView, pageTop("Reports", []), el("section", { className: "card" }, el("p", { className: rep.error ? "form-error" : "empty" }, rep.error || "Loading reports…")));
+      return;
+    }
+    if (!def || rep.open === "") {
+      renderReportCatalog();
+      return;
+    }
+    if (def.id === "progress") {
+      renderProgressReports(def);
+      return;
+    }
+    const built = buildReport(def.id);
+    const slug = def.id;
+    fill(
+      pageView,
+      pageTop(def.title, [
+        el("button", { type: "button", className: "btn", onClick: () => openReport("") }, "All reports"),
+        el("button", { type: "button", className: "btn", onClick: () => printReport(def, built) }, shellIcon("printer", "ico"), "Print"),
+        ...(built.actions || []),
+      ]),
+      el("p", { className: "meta rep-desc" }, def.desc),
+      reportFilters(),
+      built.tiles.length ? el("div", { className: "kpis rep-kpis" }, built.tiles.map(kpiCard)) : null,
+      built.sections.map((s) => reportTable(s, slug)),
+    );
+  }
+
+  function reportFilters() {
+    return el("div", { className: "filters rep-filters" }, periodChips(rep.days, pickReportDays), teamChips(renderReports), rep.loading ? el("span", { className: "meta" }, "Updating…") : null);
+  }
+
+  function openReport(id) {
+    rep.open = id;
+    rep.status = "";
+    renderReports();
+    window.scrollTo(0, 0);
+  }
+
+  function renderReportCatalog() {
+    const famView = rep.data && rep.data.family_view;
+    fill(
+      pageView,
+      pageTop("Reports", []),
+      el("p", { className: "meta rep-desc" }, "Pick a report. Each one follows the team switcher, can cover the last week up to a year, and prints or downloads as a spreadsheet (CSV)."),
+      REPORT_GROUPS.map(([group, blurb]) => {
+        const list = REPORTS.filter((r) => r.group === group && (!r.family || famView));
+        if (!list.length) return null;
+        return el(
+          "section",
+          { className: "rep-group" },
+          el("div", { className: "rep-group-head" }, el("h2", {}, group), el("p", { className: "meta" }, blurb)),
+          el(
+            "div",
+            { className: "rep-catalog" },
+            list.map((r) =>
+              el(
+                "button",
+                { type: "button", className: "rep-tile", onClick: () => openReport(r.id) },
+                el("span", { className: "rep-tile-icon" }, shellIcon(r.icon, "ico")),
+                el("span", { className: "rep-tile-text" }, el("strong", {}, r.title), el("span", { className: "meta" }, r.desc)),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  function printReport(def, built) {
+    const root = document.getElementById("print-root");
+    const teams = reportTeams();
+    fill(
+      root,
+      el(
+        "section",
+        { className: "sheet-team rep-print" },
+        el("h1", {}, def.title),
+        el("p", { className: "sheet-meta" }, `${teams.map((t) => t.name).join(", ") || "All teams"} · ${periodLabel(rep.days)} · Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}`),
+        built.tiles.length ? el("p", { className: "rep-print-tiles" }, built.tiles.map((t) => `${t.label}: ${t.value}${t.unit ? ` ${t.unit}` : ""}`).join("   ·   ")) : null,
+        built.sections.map((s) =>
+          el(
+            "div",
+            {},
+            el("h2", {}, s.title),
+            s.rows.length
+              ? el(
+                  "table",
+                  {},
+                  el("thead", {}, el("tr", {}, s.columns.map((c) => el("th", {}, c.label)))),
+                  el("tbody", {}, sortRows(s).map((r) => el("tr", {}, s.columns.map((c) => el("td", {}, cellText(c, r)))))),
+                )
+              : el("p", {}, s.empty || "Nothing to show."),
+          ),
+        ),
+      ),
+    );
+    runPrint();
+  }
+
+  function runPrint() {
+    document.body.classList.add("printing-sheet");
+    const done = () => {
+      document.body.classList.remove("printing-sheet");
+      fill(document.getElementById("print-root"));
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
+
+  async function fetchPlayerReport(pid, days) {
+    const key = `${pid}:${days}`;
+    if (!rep.cache[key]) rep.cache[key] = request(`/api/players/${encodeURIComponent(pid)}/report?days=${days}`);
+    try {
+      return await rep.cache[key];
+    } catch (error) {
+      delete rep.cache[key];
+      throw error;
+    }
+  }
+
+  function renderProgressReports(def) {
+    const players = reportPlayers();
+    const ids = new Set(players.map((p) => p.id));
+    rep.picked = new Set([...rep.picked].filter((id) => ids.has(id)));
+    const allOn = players.length && players.every((p) => rep.picked.has(p.id));
+    const content = canContent();
+    const delivery = state.delivery || { email: false, text: false };
+    const anyChannel = delivery.email || delivery.text;
+    const count = rep.picked.size;
+    const status = rep.status ? el("p", { className: "meta store-note", role: "status" }, rep.status) : null;
+    rep.status = "";
+    const list = el(
+      "div",
+      { className: "rep-scroll" },
+      el(
+        "table",
+        { className: "dir-table rep-table rep-pick-table" },
+        el(
+          "thead",
+          {},
+          el(
+            "tr",
+            {},
+            el("th", {}, el("input", { type: "checkbox", "aria-label": "Select every player", checked: Boolean(allOn), onChange: (e) => {
+              rep.picked = e.target.checked ? new Set(players.map((p) => p.id)) : new Set();
+              renderReports();
+            } })),
+            el("th", {}, "Player"),
+            el("th", {}, "Team"),
+            el("th", { className: "num" }, "Avg"),
+            el("th", { className: "num" }, "Change"),
+            el("th", {}, "Last rated"),
+            el("th", {}, ""),
+          ),
+        ),
+        el(
+          "tbody",
+          {},
+          players.map((p) =>
+            el(
+              "tr",
+              { className: rep.preview && rep.preview.id === p.id ? "on" : "" },
+              el("td", {}, el("input", { type: "checkbox", "aria-label": `Select ${p.name}`, checked: rep.picked.has(p.id), onChange: (e) => {
+                if (e.target.checked) rep.picked.add(p.id);
+                else rep.picked.delete(p.id);
+                renderReports();
+              } })),
+              el("td", {}, playerCol.fmt(null, p)),
+              el("td", {}, teamShort(p.team_id)),
+              el("td", { className: "num" }, fmtScore(p.avg)),
+              el("td", { className: "num" }, fmtChange(p.change)),
+              el("td", { className: "rep-nowrap" }, p.last_rated ? new Date(p.last_rated).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "Never"),
+              el("td", { className: "dir-actions" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => previewReport(p.id) }, menuIcon("view"), "Preview")),
+            ),
+          ),
+        ),
+      ),
+    );
+    const sendBox = content
+      ? el(
+          "section",
+          { className: "card rep-send" },
+          el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Send to families"), el("p", { className: "meta" }, "Each family gets their own player's report in Messages (players and parents see it when they sign in). Only coaches and staff see other players' reports."))),
+          el(
+            "div",
+            { className: "form" },
+            el("label", {}, "Note from the coach (optional)", el("textarea", { rows: "2", maxlength: "600", placeholder: "e.g. Great first month. Keep working on the drills at home!", value: rep.note, onInput: (e) => (rep.note = e.target.value) })),
+            el(
+              "label",
+              { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") },
+              el("input", { type: "checkbox", checked: rep.notify && anyChannel, disabled: !anyChannel, onChange: (e) => (rep.notify = e.target.checked) }),
+              el("span", {}, "Also email or text it to families", el("span", { className: "meta msg-notify-note" }, anyChannel ? "Goes to family contacts who opted in." : "Email and texting aren't set up yet. The README explains the settings.")),
+            ),
+            el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", disabled: !count, onClick: sendReports }, menuIcon("send"), count ? `Send ${plural(count, "report")}` : "Pick players to send")),
+          ),
+        )
+      : null;
+    fill(
+      pageView,
+      pageTop(def.title, [
+        el("button", { type: "button", className: "btn", onClick: () => openReport("") }, "All reports"),
+        el("button", { type: "button", className: "btn", disabled: !count, onClick: printPicked }, shellIcon("printer", "ico"), count ? `Print ${plural(count, "report")}` : "Print"),
+      ]),
+      el("p", { className: "meta rep-desc" }, def.desc),
+      reportFilters(),
+      status,
+      el(
+        "div",
+        { className: "rep-progress" + (rep.preview ? " has-preview" : "") },
+        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`))), players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
+        rep.preview ? el("div", { className: "rep-preview" }, rep.preview.report ? reportCard(rep.preview.report, { onClose: () => { rep.preview = null; renderReports(); } }) : el("section", { className: "card" }, el("p", { className: "empty" }, rep.preview.error || "Loading report…"))) : null,
+      ),
+    );
+  }
+
+  async function previewReport(pid) {
+    rep.preview = { id: pid, report: null, error: "" };
+    renderReports();
+    try {
+      const report = await fetchPlayerReport(pid, rep.days);
+      if (rep.preview && rep.preview.id === pid) rep.preview.report = report;
+    } catch (error) {
+      if (rep.preview && rep.preview.id === pid) rep.preview.error = error.message;
+    }
+    if (shell.view === "reports") renderReports();
+  }
+
+  async function printPicked() {
+    const ids = reportPlayers().filter((p) => rep.picked.has(p.id)).map((p) => p.id);
+    if (!ids.length) return;
+    try {
+      const reports = await Promise.all(ids.map((id) => fetchPlayerReport(id, rep.days)));
+      printReportCards(reports);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function printReportCards(reports) {
+    fill(document.getElementById("print-root"), reports.map((r) => el("section", { className: "sheet-team rep-card-print" }, reportCard(r, { print: true }))));
+    runPrint();
+  }
+
+  async function sendReports() {
+    const ids = reportPlayers().filter((p) => rep.picked.has(p.id)).map((p) => p.id);
+    if (!ids.length) return;
+    if (!window.confirm(`Send ${plural(ids.length, "progress report")} to ${ids.length === 1 ? "this family" : "these families"}?`)) return;
+    try {
+      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: rep.notify }) });
+      rep.status = `Sent ${plural(out.sent, "report")}.${out.email || out.text ? ` Emailing ${out.email} and texting ${out.text} family contacts.` : ""}`;
+      rep.note = "";
+      rep.picked = new Set();
+      loadMessages();
+    } catch (error) {
+      rep.status = error.message;
+    }
+    renderReports();
+  }
+
+  function reportCard(r, opts = {}) {
+    const p = r.player;
+    const o = r.overall;
+    const att = r.attendance;
+    const stats = r.stats;
+    const hitting = stats.counts.pa > 0;
+    const fielding = stats.counts.po + stats.counts.a + stats.counts.e > 0;
+    const records = r.metrics.filter((m) => m.pr_delta !== null && m.pr_delta !== undefined);
+    const generated = new Date(r.generated_at).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+    const tile = (label, value, foot, cls) => el("div", { className: "rep-card-tile" + (cls ? ` ${cls}` : "") }, el("span", { className: "rep-card-label" }, label), el("strong", {}, value), foot ? el("span", { className: "meta" }, foot) : null);
+    const rated = r.skills.filter((s) => s.now !== null);
+    return el(
+      "article",
+      { className: "card rep-card" + (opts.print ? " print" : "") },
+      el(
+        "header",
+        { className: "rep-card-head" },
+        el(
+          "div",
+          {},
+          el("p", { className: "eyebrow" }, `Progress report · ${r.period_label}`),
+          el("h2", {}, p.name, p.number !== null && p.number !== undefined ? el("span", { className: "rep-card-num" }, ` #${p.number}`) : null),
+          el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),
+        ),
+        opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
+      ),
+      el(
+        "div",
+        { className: "rep-card-tiles" },
+        tile("Overall rating", o.now !== null ? `${fmtScore(o.now)} / 5` : "Not rated", o.change !== null ? (Math.abs(o.change) < 0.05 ? "No change this period" : `${o.change > 0 ? "Up" : "Down"} ${Math.abs(o.change).toFixed(1)} this period`) : o.last_rated ? `Last rated ${isoDay(o.last_rated)}` : "", o.change > 0.04 ? "up" : o.change < -0.04 ? "down" : ""),
+        tile("Events", att.events ? `${att.yes} of ${att.events}` : "—", att.events ? "Said yes" : "No events this period"),
+        hitting ? tile("Batting", `${fmtRate(stats.rates.avg)} AVG`, `${fmtRate(stats.rates.ops)} OPS`) : null,
+        tile("New records", String(records.length), records.length ? records.map((m) => m.label).join(", ") : "Keep pushing!"),
+      ),
+      rated.length
+        ? el(
+            "div",
+            { className: "rep-card-cols" },
+            el("div", { className: "rep-card-box good" }, el("h3", {}, "Strengths"), r.strengths.length ? el("ul", {}, r.strengths.map((s) => el("li", {}, s))) : el("p", { className: "meta" }, "Still building. Every skill is growing.")),
+            el("div", { className: "rep-card-box work" }, el("h3", {}, "Working on"), r.focus.length ? el("ul", {}, r.focus.map((s) => el("li", {}, s))) : el("p", { className: "meta" }, "Nothing flagged.")),
+          )
+        : null,
+      el(
+        "div",
+        { className: "rep-card-section" },
+        el("h3", {}, "Skills"),
+        rated.length
+          ? el(
+              "table",
+              { className: "dir-table rep-card-skills" },
+              el("thead", {}, el("tr", {}, el("th", {}, "Skill"), el("th", { className: "num" }, "Start"), el("th", { className: "num" }, "Now"), el("th", {}, ""), el("th", { className: "num" }, "Change"))),
+              el(
+                "tbody",
+                {},
+                rated.map((s) =>
+                  el(
+                    "tr",
+                    {},
+                    el("td", {}, s.name),
+                    el("td", { className: "num" }, fmtScore(s.then)),
+                    el("td", { className: "num" }, el("strong", {}, fmtScore(s.now))),
+                    el("td", { className: "rep-meter-cell" }, el("span", { className: "rep-meter", "data-score": String(Math.round(s.now)), "data-fill": String(Math.round(s.now * 2)) }, el("span", {}))),
+                    el("td", { className: "num" }, fmtChange(s.change)),
+                  ),
+                ),
+              ),
+            )
+          : el("p", { className: "meta" }, "No skills rated yet."),
+      ),
+      hitting || fielding
+        ? el(
+            "div",
+            { className: "rep-card-section" },
+            el("h3", {}, "Season stats"),
+            el(
+              "div",
+              { className: "rep-card-stats" },
+              hitting
+                ? [
+                    ["AVG", fmtRate(stats.rates.avg)],
+                    ["OBP", fmtRate(stats.rates.obp)],
+                    ["SLG", fmtRate(stats.rates.slg)],
+                    ["OPS", fmtRate(stats.rates.ops)],
+                    ["H", stats.counts.h],
+                    ["R", stats.counts.r],
+                    ["RBI", stats.counts.rbi],
+                    ["SB", stats.counts.sb],
+                  ].map(([k, v]) => el("span", {}, el("small", {}, k), el("strong", {}, String(v))))
+                : null,
+              fielding ? [["PO", stats.counts.po], ["A", stats.counts.a], ["E", stats.counts.e], ["FLD%", fmtRate(stats.rates.fpct)]].map(([k, v]) => el("span", {}, el("small", {}, k), el("strong", {}, String(v)))) : null,
+            ),
+          )
+        : null,
+      r.metrics.length
+        ? el(
+            "div",
+            { className: "rep-card-section" },
+            el("h3", {}, "Measurables"),
+            el("div", { className: "rep-card-stats" }, r.metrics.map((m) => el("span", { className: m.pr_delta !== null && m.pr_delta !== undefined ? "pr" : "" }, el("small", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`), m.pr_delta !== null && m.pr_delta !== undefined ? el("em", {}, "New best") : null))),
+          )
+        : null,
+      r.drills.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "Drills to practice"), el("ul", { className: "rep-card-list" }, r.drills.map((dr) => el("li", {}, dr.name, dr.frequency ? el("span", { className: "meta" }, ` · ${dr.frequency}`) : null)))) : null,
+      r.notes.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "From the coach"), el("ul", { className: "rep-card-list notes" }, r.notes.map((n) => el("li", {}, n.text, el("span", { className: "meta" }, ` · ${isoDay(n.created_at)}`))))) : null,
+      r.upcoming.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "Coming up"), el("ul", { className: "rep-card-list" }, r.upcoming.map((e) => el("li", {}, el("strong", {}, e.title), ` · ${shortDate(e.date)}${e.all_day || !e.start_time ? "" : ` ${fmtTime(e.start_time)}`}${e.location ? ` · ${e.location}` : ""}`)))) : null,
+    );
+  }
+
+  function renderMyReport() {
+    const me = state.player || {};
+    const days = rep.days;
+    const key = `${me.id}:${days}`;
+    if (me.id && (!rep.mine || rep.mine.key !== key)) {
+      rep.mine = { key, report: null, error: "" };
+      fetchPlayerReport(me.id, days)
+        .then((report) => {
+          if (rep.mine && rep.mine.key === key) rep.mine.report = report;
+        })
+        .catch((error) => {
+          if (rep.mine && rep.mine.key === key) rep.mine.error = error.message;
+        })
+        .finally(() => {
+          if (shell.view === "reports") renderMyReport();
+        });
+    }
+    const report = rep.mine && rep.mine.report;
+    fill(
+      pageView,
+      pageTop("My report", [report ? el("button", { type: "button", className: "btn", onClick: () => printReportCards([report]) }, shellIcon("printer", "ico"), "Print") : null].filter(Boolean)),
+      el("div", { className: "filters rep-filters" }, periodChips(days, (d) => {
+        rep.days = d;
+        renderMyReport();
+      })),
+      report ? reportCard(report) : el("section", { className: "card" }, el("p", { className: rep.mine && rep.mine.error ? "form-error" : "empty" }, (rep.mine && rep.mine.error) || "Loading your report…")),
+      el("p", { className: "privacy-note" }, "Your report is private to you, your family and your coaches."),
     );
   }
 
@@ -9694,6 +10724,12 @@
                     el("span", { className: "meta" }, [msgWhen(m.created_at), m.audience === "player" ? "Just for you" : "Team message"].join(" · ")),
                   ),
                   el("p", { className: "msg-body" }, m.body),
+                  m.kind === "report"
+                    ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
+                        rep.days = m.report_days || 30;
+                        go("reports");
+                      } }, shellIcon("chart", "ico ico-sm"), "Open full report"))
+                    : null,
                   replyThread(m, state.player ? state.player.id : "", true),
                 ),
               ),
@@ -10243,6 +11279,7 @@
     state.parent = null;
     renderParentSwitch();
     Object.assign(msgUi, { search: "", filter: "all", draft: "", picked: new Set(), status: "", error: "" });
+    Object.assign(rep, { data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {} });
     Object.assign(fam, { contacts: [], mine: [], loaded: false, tab: "all", search: "", category: "", missing: false });
     fill(pageView);
     closeEventPop();
