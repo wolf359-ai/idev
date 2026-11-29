@@ -120,6 +120,30 @@ X_TEXT_LIMIT = 280
 X_LINK_LEN = 23
 FACEBOOK_GRAPH_VERSION = os.environ.get("IDEV_FACEBOOK_GRAPH_VERSION", "v23.0")
 LINKEDIN_API_VERSION = os.environ.get("IDEV_LINKEDIN_VERSION", "202610")
+# AI-written report summaries. "chat" providers are free websites: the app
+# builds the prompt and the coach pastes the reply back. "api" providers are
+# called by the server with a key saved in AI settings (Ollama needs no key).
+AI_PROVIDERS = {
+    "chatgpt": {"label": "ChatGPT (free website)", "kind": "chat", "group": "free", "url": "https://chatgpt.com/?q={q}"},
+    "claude_web": {"label": "Claude (free website)", "kind": "chat", "group": "free", "url": "https://claude.ai/new?q={q}"},
+    "gemini_web": {"label": "Gemini (free website)", "kind": "chat", "group": "free", "url": "https://gemini.google.com/app"},
+    "copilot": {"label": "Microsoft Copilot (free website)", "kind": "chat", "group": "free", "url": "https://copilot.microsoft.com/?q={q}"},
+    "gemini": {"label": "Google Gemini (free or paid API key)", "kind": "api", "group": "free", "model": "gemini-2.5-flash", "key": True},
+    "groq": {"label": "Groq (free API key)", "kind": "api", "group": "free", "model": "llama-3.3-70b-versatile", "key": True},
+    "ollama": {"label": "Ollama on this computer (free)", "kind": "api", "group": "free", "model": "llama3.2", "key": False},
+    "openai": {"label": "OpenAI ChatGPT (paid API key)", "kind": "api", "group": "paid", "model": "gpt-4.1-mini", "key": True},
+    "anthropic": {"label": "Anthropic Claude (paid API key)", "kind": "api", "group": "paid", "model": "claude-haiku-4-5", "key": True},
+    "xai": {"label": "xAI Grok (paid API key)", "kind": "api", "group": "paid", "model": "grok-3-mini", "key": True},
+    "mistral": {"label": "Mistral (paid API key)", "kind": "api", "group": "paid", "model": "mistral-small-latest", "key": True},
+    "deepseek": {"label": "DeepSeek (paid API key)", "kind": "api", "group": "paid", "model": "deepseek-chat", "key": True},
+}
+AI_DEFAULT_PROVIDER = "chatgpt"
+AI_OLLAMA_URL = "http://127.0.0.1:11434"
+AI_TIMEOUT = 60
+MAX_AI_KEY_LEN = 500
+MAX_REPORT_SUMMARY_LEN = 1500
+MAX_REPORT_SUMMARIES = 5000
+AI_MODEL_RE = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
 MAX_STORE_REMINDERS = 10
 STORE_SCHEDULER_SECONDS = 60
 # Deleted resources sit in "Recently deleted" this long before they (and their
@@ -738,6 +762,94 @@ class SocialPublisher:
         _out, headers = self._send(req)
         urn = headers.get("x-restli-id") or headers.get("x-linkedin-id")
         return f"https://www.linkedin.com/feed/update/{urn}" if urn else "https://www.linkedin.com/feed/"
+
+
+def clean_ai_text(text: object) -> str:
+    """Tidy a model's reply into one plain paragraph."""
+    text = str(text or "").replace("**", "").replace("__", "")
+    text = " ".join(text.split()).strip()
+    if len(text) > 1 and text[0] in "\"'“" and text[-1] in "\"'”":
+        text = text[1:-1].strip()
+    return text[:MAX_REPORT_SUMMARY_LEN]
+
+
+class AiWriter:
+    """Sends a report prompt to the chosen AI service and returns its paragraph,
+    or raises ValueError with the service's reason."""
+
+    def write(self, provider: str, settings: dict, system: str, prompt: str) -> str:
+        meta = AI_PROVIDERS.get(provider) or {}
+        if meta.get("kind") != "api":
+            raise ValueError("Pick an AI service the app can call directly")
+        model = settings.get("model") or meta["model"]
+        key = settings.get("key") or ""
+        if provider == "gemini":
+            text = self._gemini(model, key, system, prompt)
+        elif provider == "anthropic":
+            text = self._anthropic(model, key, system, prompt)
+        else:
+            base = {
+                "openai": "https://api.openai.com/v1",
+                "groq": "https://api.groq.com/openai/v1",
+                "xai": "https://api.x.ai/v1",
+                "mistral": "https://api.mistral.ai/v1",
+                "deepseek": "https://api.deepseek.com/v1",
+                "ollama": (settings.get("url") or AI_OLLAMA_URL).rstrip("/") + "/v1",
+            }[provider]
+            text = self._openai_style(base, model, key, system, prompt)
+        text = clean_ai_text(text)
+        if not text:
+            raise ValueError("the AI sent back an empty reply; try again")
+        return text
+
+    def _post(self, url: str, body: dict, headers: dict) -> dict:
+        req = urllib.request.Request(
+            url, data=json.dumps(body).encode("utf-8"), method="POST",
+            headers={"Content-Type": "application/json", **headers},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=AI_TIMEOUT) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as exc:
+            reason = social_error_text(exc.read() or b"")
+            raise ValueError(reason or f"the AI service answered {exc.code}") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise ValueError("couldn't reach the AI service; check the internet connection (or that Ollama is running)") from exc
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except ValueError as exc:
+            raise ValueError("the AI service sent back something unexpected") from exc
+        return data if isinstance(data, dict) else {}
+
+    def _openai_style(self, base: str, model: str, key: str, system: str, prompt: str) -> str:
+        data = self._post(
+            base + "/chat/completions",
+            {"model": model, "temperature": 0.7, "max_tokens": 500,
+             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]},
+            {"Authorization": f"Bearer {key}"} if key else {},
+        )
+        choices = data.get("choices") or [{}]
+        return ((choices[0] or {}).get("message") or {}).get("content") or ""
+
+    def _gemini(self, model: str, key: str, system: str, prompt: str) -> str:
+        data = self._post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent",
+            {"system_instruction": {"parts": [{"text": system}]},
+             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+             "generationConfig": {"temperature": 0.7, "maxOutputTokens": 2048}},
+            {"x-goog-api-key": key},
+        )
+        candidates = data.get("candidates") or [{}]
+        parts = ((candidates[0] or {}).get("content") or {}).get("parts") or []
+        return " ".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+
+    def _anthropic(self, model: str, key: str, system: str, prompt: str) -> str:
+        data = self._post(
+            "https://api.anthropic.com/v1/messages",
+            {"model": model, "max_tokens": 600, "system": system, "messages": [{"role": "user", "content": prompt}]},
+            {"x-api-key": key, "anthropic-version": "2023-06-01"},
+        )
+        return " ".join(b.get("text", "") for b in data.get("content") or [] if isinstance(b, dict) and b.get("type") == "text")
 
 
 class Notifier:
@@ -2387,6 +2499,8 @@ def required_permission(method: str, path: str):
         if path == "/api/resources" or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
             # Players get only what was shared with them (checked in the store).
             return PERM_AUTHED
+        if path == "/api/ai":
+            return PERM_CONTENT
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report)?", path)
         if match:
             return (PERM_PLAYER_VIEW, match.group(1))
@@ -2395,6 +2509,10 @@ def required_permission(method: str, path: str):
     if method == "POST" and path in ("/api/login", "/api/logout"):
         return PERM_PUBLIC
     if method == "POST" and path == "/api/reports/send":
+        return PERM_CONTENT
+    if method == "POST" and re.fullmatch(rf"/api/players/{ID_RE}/report-summary/(?:prompt|generate)", path):
+        return PERM_CONTENT
+    if method == "PUT" and re.fullmatch(rf"/api/players/{ID_RE}/report-summary", path):
         return PERM_CONTENT
     if method == "POST" and path == "/api/session/player":
         return PERM_AUTHED  # a parent switching between their own players
@@ -2475,6 +2593,7 @@ class Store:
         self.logo_async = True
         self.notifier = Notifier()
         self.social_publisher = SocialPublisher()
+        self.ai_writer = AiWriter()
         self.notify_async = True
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
@@ -2501,6 +2620,8 @@ class Store:
             "social": [],
             "social_accounts": [],
             "contacts": [],
+            "report_summaries": [],
+            "ai": {},
             "seeded": [],
             "team": {},
             "auth": {},
@@ -2527,6 +2648,7 @@ class Store:
             "social",
             "social_accounts",
             "contacts",
+            "report_summaries",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -2540,6 +2662,9 @@ class Store:
         team = raw.get("team")
         if isinstance(team, dict):
             data["team"] = team
+        ai = raw.get("ai")
+        if isinstance(ai, dict):
+            data["ai"] = ai
         return data
 
     def _read_file(self, path: Path) -> dict | None:
@@ -3460,6 +3585,7 @@ class Store:
                 for d in record.get("drills") or [] if isinstance(d, dict)
             ]
             attendance = self._player_attendance_unlocked(record, cutoff.date().isoformat(), today)
+            saved = self._report_summary_unlocked(player_id, days)
         report = {
             "generated_at": now.isoformat(),
             "days": days,
@@ -3490,7 +3616,174 @@ class Store:
             "notes": notes,
         }
         report["summary"] = report_summary(report)
+        if saved and saved.get("text"):
+            report["ai_summary"] = self._report_summary_view(saved)
         return report
+
+    # -- AI report summaries ---------------------------------------------------
+    def _report_summary_unlocked(self, player_id: str, days: int) -> dict | None:
+        return next(
+            (s for s in self.data["report_summaries"] if s.get("player_id") == player_id and s.get("days") == days),
+            None,
+        )
+
+    def _report_summary_view(self, saved: dict) -> dict:
+        provider = saved.get("provider") or ""
+        return {
+            "text": saved.get("text", ""),
+            "provider": provider,
+            "provider_label": (AI_PROVIDERS.get(provider) or {}).get("label", "").split(" (")[0],
+            "edited": bool(saved.get("edited")),
+            "updated_at": saved.get("updated_at", ""),
+        }
+
+    def _report_player_check(self, player_id: str, scope: set | None) -> None:
+        with self.lock:
+            record = self._player_unlocked(player_id)
+            if scope is not None and record.get("team_id") not in scope:
+                raise KeyError("Player not found")
+
+    def _ai_provider_settings_unlocked(self, provider: str) -> dict:
+        ai = self.data["ai"]
+        keys = ai.get("keys") if isinstance(ai.get("keys"), dict) else {}
+        models = ai.get("models") if isinstance(ai.get("models"), dict) else {}
+        return {"key": keys.get(provider, ""), "model": models.get(provider, ""), "url": ai.get("ollama_url") or AI_OLLAMA_URL}
+
+    def _ai_ready_unlocked(self, provider: str) -> bool:
+        meta = AI_PROVIDERS[provider]
+        if meta["kind"] == "chat":
+            return True
+        if provider == "ollama":
+            return bool(self.data["ai"].get("ollama_enabled"))
+        return bool(self._ai_provider_settings_unlocked(provider)["key"])
+
+    def ai_settings(self) -> dict:
+        with self.lock:
+            ai = self.data["ai"]
+            providers = []
+            for pid, meta in AI_PROVIDERS.items():
+                settings = self._ai_provider_settings_unlocked(pid)
+                providers.append({
+                    "id": pid,
+                    "label": meta["label"],
+                    "kind": meta["kind"],
+                    "group": meta["group"],
+                    "url": meta.get("url", ""),
+                    "needs_key": bool(meta.get("key")),
+                    "has_key": bool(settings["key"]),
+                    "model": settings["model"],
+                    "default_model": meta.get("model", ""),
+                    "ready": self._ai_ready_unlocked(pid),
+                })
+            default = ai.get("default") if ai.get("default") in AI_PROVIDERS else AI_DEFAULT_PROVIDER
+            return {
+                "providers": providers,
+                "default": default,
+                "ollama_url": ai.get("ollama_url") or "",
+                "ollama_enabled": bool(ai.get("ollama_enabled")),
+            }
+
+    def update_ai_settings(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the AI settings in the request body")
+        with self.lock:
+            ai = dict(self.data["ai"])
+            keys = dict(ai.get("keys") or {})
+            models = dict(ai.get("models") or {})
+            if "default" in payload:
+                if payload["default"] not in AI_PROVIDERS:
+                    raise ValueError("Pick an AI service")
+                ai["default"] = payload["default"]
+            for pid, item in (payload.get("providers") or {}).items():
+                if pid not in AI_PROVIDERS or AI_PROVIDERS[pid]["kind"] != "api" or not isinstance(item, dict):
+                    raise ValueError("Pick an AI service")
+                if item.get("clear_key"):
+                    keys.pop(pid, None)
+                key = str(item.get("key") or "").strip()
+                if key:
+                    if len(key) > MAX_AI_KEY_LEN or any(ch.isspace() for ch in key):
+                        raise ValueError(f"That {AI_PROVIDERS[pid]['label'].split(' (')[0]} key doesn't look right")
+                    keys[pid] = key
+                if "model" in item:
+                    model = str(item.get("model") or "").strip()
+                    if model and not AI_MODEL_RE.fullmatch(model):
+                        raise ValueError("Model names use letters, numbers, dots, dashes and colons")
+                    if model:
+                        models[pid] = model
+                    else:
+                        models.pop(pid, None)
+            if "ollama_url" in payload:
+                url = str(payload.get("ollama_url") or "").strip().rstrip("/")
+                if url and not re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]+(?:/[\w./-]*)?", url):
+                    raise ValueError("The Ollama address should look like http://127.0.0.1:11434")
+                ai["ollama_url"] = url
+            if "ollama_enabled" in payload:
+                ai["ollama_enabled"] = bool(payload.get("ollama_enabled"))
+            ai["keys"], ai["models"] = keys, models
+            self.data["ai"] = ai
+            self._save()
+        return self.ai_settings()
+
+    def report_summary_prompt(self, player_id: str, payload: object, scope: set | None) -> dict:
+        days = parse_report_days((payload or {}).get("days") if isinstance(payload, dict) else None)
+        self._report_player_check(player_id, scope)
+        report = self.player_report(player_id, days)
+        return {"prompt": ai_chat_prompt(report)}
+
+    def save_report_summary(self, player_id: str, payload: object, scope: set | None, by: str = "",
+                            provider: str = "", generated: bool = False) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the summary in the request body")
+        days = parse_report_days(payload.get("days"))
+        provider = provider or str(payload.get("provider") or "")
+        if provider and provider not in AI_PROVIDERS:
+            raise ValueError("Pick an AI service")
+        text = clean_ai_text(payload.get("text"))
+        self._report_player_check(player_id, scope)
+        with self.lock:
+            saved = self._report_summary_unlocked(player_id, days)
+            if not text:
+                if saved:
+                    self.data["report_summaries"].remove(saved)
+                    self._save()
+                return {"ai_summary": None}
+            if not saved:
+                if len(self.data["report_summaries"]) >= MAX_REPORT_SUMMARIES:
+                    self.data["report_summaries"].sort(key=lambda s: s.get("updated_at", ""))
+                    self.data["report_summaries"].pop(0)
+                saved = {"player_id": player_id, "days": days}
+                self.data["report_summaries"].append(saved)
+            fresh = generated or bool(provider)
+            if not fresh and saved.get("text") == text:
+                return {"ai_summary": self._report_summary_view(saved)}
+            saved.update({
+                "text": text,
+                "provider": provider or saved.get("provider", ""),
+                "edited": not fresh,
+                "updated_at": utc_now(),
+                "updated_by": by,
+            })
+            self._save()
+            return {"ai_summary": self._report_summary_view(saved)}
+
+    def generate_report_summary(self, player_id: str, payload: object, scope: set | None, by: str = "") -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the report period in the request body")
+        days = parse_report_days(payload.get("days"))
+        provider = payload.get("provider")
+        if provider not in AI_PROVIDERS or AI_PROVIDERS[provider]["kind"] != "api":
+            raise ValueError("Pick an AI service the app can call directly")
+        self._report_player_check(player_id, scope)
+        with self.lock:
+            if not self._ai_ready_unlocked(provider):
+                raise ValueError(f"Set up {AI_PROVIDERS[provider]['label'].split(' (')[0]} in AI settings first")
+            settings = self._ai_provider_settings_unlocked(provider)
+        report = self.player_report(player_id, days)
+        try:
+            text = self.ai_writer.write(provider, settings, ai_report_system(report), ai_report_facts(report))
+        except ValueError as exc:
+            raise ValueError(f"{AI_PROVIDERS[provider]['label'].split(' (')[0]} couldn't write it: {exc}") from exc
+        return self.save_report_summary(player_id, {"days": days, "text": text}, scope, by, provider, generated=True)
 
     def send_progress_reports(self, payload: dict, scope: set | None, by: str) -> dict:
         """Send each chosen player's family their progress report as a message."""
@@ -6658,12 +6951,93 @@ def report_summary(report: dict) -> str:
     return " ".join(sentences)
 
 
+def ai_report_system(report: dict) -> str:
+    sport = str(report["player"].get("sport") or DEFAULT_SPORT).lower()
+    return (
+        f"You write short progress updates that youth {sport} coaches send to a player's family. "
+        "Write one paragraph of 4 to 6 sentences in a positive, warm and encouraging voice. "
+        "Celebrate specific progress using the facts given, describe lower ratings as skills she is still developing "
+        "(never as failures or weaknesses), and close by encouraging her to keep working hard as a developing player. "
+        "Use only the facts provided: don't invent numbers, games, plays or events, and skip anything that isn't listed. "
+        "Refer to the player by her first name and she/her. "
+        "Plain text only: no headings, lists, emojis, greetings or sign-off."
+    )
+
+
+def ai_report_facts(report: dict) -> str:
+    """The report as plain facts for an AI model. Only the player's first name
+    is included; her last name is removed from coach notes too."""
+    who = report["player"]
+    parts = str(who.get("name") or "").split()
+    first = parts[0] if parts else "the player"
+
+    def scrub(text: str) -> str:
+        for token in parts[1:]:
+            text = re.sub(rf"\b{re.escape(token)}\b", "", text, flags=re.IGNORECASE)
+        return " ".join(text.split())
+
+    lines = [f"Player: {first}"]
+    role = ", ".join(x for x in (who.get("position"), who.get("sport")) if x)
+    if role:
+        lines[0] += f" ({role})"
+    lines.append(f"Period: {'this year' if report.get('days') == 365 else 'the last %d days' % report.get('days', 30)}")
+    overall = report["overall"]
+    if overall.get("now") is not None:
+        line = f"Overall skill rating: {overall['now']:.1f} out of 5"
+        if overall.get("change") is not None and overall.get("then") is not None:
+            line += f" (was {overall['then']:.1f} at the start of the period, change {overall['change']:+.1f})"
+        lines.append(line)
+    rated = [s for s in report["skills"] if s.get("now") is not None]
+    if rated:
+        lines.append("Skill ratings (1 to 5):")
+        for s in rated:
+            line = f"- {s['name']}: {s['now']:g}"
+            if s.get("then") is not None:
+                line += f" (was {s['then']:g}, change {s['change']:+g})"
+            lines.append(line)
+    else:
+        lines.append("Skill ratings: not rated yet")
+    if report["strengths"]:
+        lines.append("Strongest skills: " + ", ".join(report["strengths"]))
+    if report["focus"]:
+        lines.append("Skills she is developing: " + ", ".join(report["focus"]))
+    stats = report.get("stats") or {"counts": {}, "rates": {}}
+    c, r = stats["counts"], stats["rates"]
+    if c.get("pa"):
+        lines.append(
+            f"Season hitting: {c.get('pa', 0)} plate appearances, AVG {_fmt_rate(r.get('avg'))}, OBP {_fmt_rate(r.get('obp'))}, "
+            f"SLG {_fmt_rate(r.get('slg'))}, {c.get('h', 0)} hits, {c.get('r', 0)} runs, {c.get('rbi', 0)} RBI, {c.get('sb', 0)} stolen bases"
+        )
+    if c.get("po", 0) + c.get("a", 0) + c.get("e", 0):
+        lines.append(f"Season fielding: {c.get('po', 0)} putouts, {c.get('a', 0)} assists, {c.get('e', 0)} errors, fielding % {_fmt_rate(r.get('fpct'))}")
+    for m in report["metrics"]:
+        line = f"Measurable: {m['label']} {m['value']:g} {m['unit']}"
+        if m.get("pr_delta") is not None:
+            line += f" (new personal best this period, up {m['pr_delta']:g})"
+        lines.append(line)
+    att = report["attendance"]
+    if att.get("events"):
+        lines.append(f"Team events this period: said yes to {att['yes']} of {att['events']}")
+    if report["drills"]:
+        lines.append("Drills assigned to practice: " + ", ".join(d["name"] for d in report["drills"] if d.get("name")))
+    notes = [scrub(n["text"]) for n in report["notes"] if n.get("text")]
+    if notes:
+        lines.append("Coach notes:")
+        lines += [f"- {n}" for n in notes]
+    return "\n".join(lines)
+
+
+def ai_chat_prompt(report: dict) -> str:
+    """One self-contained prompt to paste into a free AI chat website."""
+    return f"{ai_report_system(report)}\n\nFacts:\n{ai_report_facts(report)}\n\nWrite the paragraph now."
+
+
 def report_text(report: dict, note: str = "", summary: bool = False) -> str:
     """A plain-text progress report for a family message, email or text."""
     who = report["player"]
     lines = [f"Progress report for {who['name']} ({report['period_label']})"]
     if summary:
-        lines.append(report.get("summary") or report_summary(report))
+        lines.append((report.get("ai_summary") or {}).get("text") or report.get("summary") or report_summary(report))
         if note:
             lines += ["", f"From the coach: {note}"]
         lines += ["", "Open Reports in the team app for the full report."]
@@ -7080,6 +7454,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self, 200,
                     self.store.reports(self.store.team_scope(session), days, session_can_view_family(session)),
                 )
+                return
+            if path == "/api/ai":
+                send_json(self, 200, self.store.ai_settings())
                 return
             report_match = re.fullmatch(rf"/api/players/({ID_RE})/report", path)
             if report_match:
@@ -7548,6 +7925,15 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self.store.send_progress_reports(payload, self.store.team_scope(session), self._actor(session)),
                 )
                 return
+            summary_match = re.fullmatch(rf"/api/players/({ID_RE})/report-summary/(prompt|generate)", path)
+            if summary_match:
+                pid, action = summary_match.groups()
+                scope = self.store.team_scope(session)
+                if action == "prompt":
+                    send_json(self, 200, self.store.report_summary_prompt(pid, payload, scope))
+                else:
+                    send_json(self, 200, self.store.generate_report_summary(pid, payload, scope, self._actor(session)))
+                return
             if path == "/api/alarms/read":
                 pid = session.get("player_id") if session else None
                 if pid:
@@ -7675,6 +8061,16 @@ class IdevHandler(BaseHTTPRequestHandler):
             cal_match = re.fullmatch(rf"/api/teams/({ID_RE})/calendar", path)
             if cal_match:
                 send_json(self, 200, self.store.set_team_calendar(cal_match.group(1), payload))
+                return
+            if path == "/api/ai":
+                send_json(self, 200, self.store.update_ai_settings(payload))
+                return
+            summary_save = re.fullmatch(rf"/api/players/({ID_RE})/report-summary", path)
+            if summary_save:
+                send_json(
+                    self, 200,
+                    self.store.save_report_summary(summary_save.group(1), payload, self.store.team_scope(session), self._actor(session)),
+                )
                 return
             account_match = re.fullmatch(rf"/api/social/accounts/({ID_RE})", path)
             if account_match:

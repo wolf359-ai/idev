@@ -273,6 +273,36 @@ so the preview, the printout and the message sent home all match, and a
 report sent this way opens with the summary too. The app remembers your choice
 on that device.
 
+**AI-written summaries.** In a player's preview, pick an AI and click **Write
+with AI** for a warmer, more thoughtful paragraph that celebrates her progress
+and encourages her to keep working as a developing player. Only her first name
+(her last name is removed from coach notes too), ratings, stats, measurables,
+attendance, assigned drills and recent coach notes are sent. Click **What was
+sent** to see exactly what goes out.
+
+- **Free websites** (ChatGPT, Claude, Gemini, Microsoft Copilot) need no setup
+  or account key. The app opens the site in a new tab with the request filled in
+  (or copied, for Gemini), you send it there, then paste the reply back and
+  click **Save**.
+- **Direct services** write it in one click and can do every picked player at
+  once (**Write N with AI**). An admin adds them under **AI settings**:
+  - Free: Google Gemini and Groq (free API keys), and **Ollama**, which runs a
+    free model on this computer with nothing sent online.
+  - Paid: OpenAI (ChatGPT), Anthropic (Claude), xAI (Grok), Mistral and
+    DeepSeek. Create an API key on the company's developer site and add a few
+    dollars of credit; a report costs well under a cent. A Gemini key also
+    works as paid once billing is turned on in Google AI Studio.
+  - Every AI is listed in the menu. One that isn't set up says "needs setup",
+    and admins get a **Set up** button that jumps to its key. You can change
+    each service's model name if a newer one comes out.
+- **Edit** any summary before it goes out, **Rewrite with AI** for a fresh one,
+  or **Use auto summary** to go back to the one written from the numbers. The
+  saved paragraph is used for that player and period in the preview, the
+  printout, the message sent home and the family's **My report**.
+
+Free websites and free API tiers may use what you send to improve their AI.
+Keys are saved in the data file and never sent back to the browser.
+
 ## Resources
 
 The **Resources** page (book icon in the menu) keeps the team's paperwork in one

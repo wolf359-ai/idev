@@ -797,6 +797,41 @@
       <div id="social-share-body" class="social-share-body"></div>
     </dialog>
 
+    <dialog id="ai-settings-modal" class="modal modal-ai-settings" aria-labelledby="ai-settings-title">
+      <form id="ai-settings-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="ai-settings-title">AI settings</h3>
+        <p class="meta">Choose which AI writes progress report summaries. Only the player's first name, ratings, stats, measurables, attendance, drills and recent coach notes are sent. The free websites need no setup: the app opens the site with the request ready and you paste the reply back. Free websites and free API tiers may use what's sent to improve their AI; Ollama keeps everything on this computer.</p>
+        <label>
+          Default AI
+          <select id="ai-default"></select>
+        </label>
+        <div id="ai-provider-fields"></div>
+        <fieldset class="store-fieldset">
+          <legend>Ollama on this computer <span class="meta">(free, runs offline)</span></legend>
+          <p class="meta">Install Ollama from ollama.com, run <code>ollama pull llama3.2</code>, then turn this on.</p>
+          <label class="check-row">
+            <input type="checkbox" id="ai-ollama-enabled">
+            <span>Use Ollama</span>
+          </label>
+          <div class="store-grid">
+            <label>
+              Address <span class="meta">(optional)</span>
+              <input id="ai-ollama-url" spellcheck="false" maxlength="200" placeholder="http://127.0.0.1:11434">
+            </label>
+            <label>
+              Model <span class="meta">(optional)</span>
+              <input id="ai-ollama-model" spellcheck="false" maxlength="100" placeholder="llama3.2">
+            </label>
+          </div>
+        </fieldset>
+        <p class="form-error hidden" id="ai-settings-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="ai-settings-save">Save</button>
+          <button type="button" class="btn" id="cancel-ai-settings">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="social-account-modal" class="modal modal-social-account" aria-labelledby="social-account-title">
       <form id="social-account-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="social-account-title">Add account</h3>
