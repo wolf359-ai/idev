@@ -4998,6 +4998,7 @@
     grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   };
 
   function shellIcon(name, cls) {
@@ -5031,7 +5032,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "roster", "teams", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "roster", "teams", "help"];
   const ADMIN_VIEWS = ["roster", "teams"];
 
   const shell = {
@@ -5238,7 +5239,8 @@
           { id: "schedule", label: "Schedule", icon: "calendar" },
           { id: "dev", label: "My Development", icon: "trend" },
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
-          { id: "store", label: "Team store", icon: "bag", badge: unseenStore() },
+          { id: "store", label: "Team store", icon: "bag", badge: unseenStore("item") },
+          { id: "fundraising", label: "Fundraising", icon: "heart", badge: unseenStore("fundraiser") },
         ],
         [
           { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge, action: openMessageModal },
@@ -5268,6 +5270,7 @@
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
         { id: "store", label: "Team store", icon: "bag" },
+        { id: "fundraising", label: "Fundraising", icon: "heart" },
       ],
       manage,
     ];
@@ -5487,7 +5490,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -5496,6 +5499,7 @@
       drills: "Drills & plans",
       resources: "Resources",
       store: "Team store",
+      fundraising: "Fundraising",
       roster: "Roster & Logins",
       teams: "Team & Staff",
       help: "Help",
@@ -5517,7 +5521,7 @@
     if (shell.view === "home") renderHome();
     else if (shell.view === "schedule") renderSchedule();
     else if (shell.view === "resources") renderResources();
-    else if (shell.view === "store") renderStore();
+    else if (shell.view === "store" || shell.view === "fundraising") renderStore();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
@@ -7284,8 +7288,8 @@
     return cat ? cat.label : "Other";
   }
 
-  function unseenStore() {
-    return isPlayerView() ? shop.items.filter((e) => !e.seen).length : 0;
+  function unseenStore(kind) {
+    return isPlayerView() ? shop.items.filter((e) => e.kind === kind && !e.seen).length : 0;
   }
 
   async function loadStore() {
@@ -7297,7 +7301,7 @@
       shop.items = [];
     }
     shop.loaded = true;
-    if (shell.view === "store") renderStore();
+    if (shell.view === "store" || shell.view === "fundraising") renderStore();
     else renderSide();
   }
 
@@ -7617,7 +7621,8 @@
   }
 
   function renderStore() {
-    if (shell.view !== "store") return;
+    if (shell.view !== "store" && shell.view !== "fundraising") return;
+    const fundPage = shell.view === "fundraising";
     renderSide();
     const player = isPlayerView();
     const content = canContent();
@@ -7637,12 +7642,11 @@
         return open(a) - open(b) || String(a.deadline || "9").localeCompare(String(b.deadline || "9")) || a.title.localeCompare(b.title);
       });
 
-    const actions = content
-      ? [
-          el("button", { type: "button", className: "btn", onClick: () => openStoreModal(null, "fundraiser") }, shellIcon("plus", "ico"), "Start a fundraiser"),
-          el("button", { type: "button", className: "btn btn-primary", onClick: () => openStoreModal(null, "item") }, menuIcon("link"), "Add store link"),
-        ]
-      : [];
+    const actions = !content
+      ? []
+      : fundPage
+        ? [el("button", { type: "button", className: "btn btn-primary", onClick: () => openStoreModal(null, "fundraiser") }, shellIcon("plus", "ico"), "Start a fundraiser")]
+        : [el("button", { type: "button", className: "btn btn-primary", onClick: () => openStoreModal(null, "item") }, menuIcon("link"), "Add store link")];
 
     const catChips = el(
       "div",
@@ -7692,20 +7696,37 @@
     const note = shop.note ? el("p", { className: "meta store-note", role: "status" }, shop.note) : null;
     shop.note = "";
 
+    if (fundPage) {
+      fill(
+        pageView,
+        pageTop("Fundraising", actions),
+        note,
+        el(
+          "section",
+          { className: "card store-section" },
+          el(
+            "div",
+            { className: "card-head" },
+            el("div", {}, el("h2", {}, "Fundraisers"), el("p", { className: "meta" }, player ? "Fundraisers for your team." : "Each fundraiser is shown only to the players on its team.")),
+          ),
+          player ? null : el("div", { className: "filters" }, teamChips(renderStore)),
+          funds.length ? el("div", { className: "store-cards fund-cards" }, funds.map((e) => fundraiserCard(e, content, player))) : el("p", { className: "empty" }, fundEmpty),
+        ),
+        el(
+          "p",
+          { className: "privacy-note" },
+          player
+            ? "You see the fundraisers for your team."
+            : "Players only see fundraisers for their own team. Notify sends a note to each player's Messages inbox, so families who use the player's login see it too.",
+        ),
+      );
+      return;
+    }
+
     fill(
       pageView,
       pageTop("Team store", actions),
       note,
-      el(
-        "section",
-        { className: "card store-section" },
-        el(
-          "div",
-          { className: "card-head" },
-          el("div", {}, el("h2", {}, "Fundraising"), el("p", { className: "meta" }, player ? "Fundraisers for your team." : "Each fundraiser is shown only to the players on its team.")),
-        ),
-        funds.length ? el("div", { className: "store-cards fund-cards" }, funds.map((e) => fundraiserCard(e, content, player))) : el("p", { className: "empty" }, fundEmpty),
-      ),
       el(
         "section",
         { className: "card store-section" },
@@ -7726,7 +7747,7 @@
         "p",
         { className: "privacy-note" },
         player
-          ? "You see store items and fundraisers for your sport and your team."
+          ? "You see store items for your sport and your team."
           : "Players only see items for their own sport and team. Notify sends a note to each player's Messages inbox, so families who use the player's login see it too.",
       ),
     );

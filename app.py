@@ -4510,7 +4510,7 @@ class Store:
                 body += f" ({entry['price']})"
             if entry.get("deadline"):
                 body += f". Order by {short_day(entry['deadline'])}"
-        body += ". Open it on the Team store page."
+        body += ". Open it on the Fundraising page." if entry.get("kind") == "fundraiser" else ". Open it on the Team store page."
         if note:
             body += f"\n\n{note}"
         self.data["messages"].append(
@@ -4667,7 +4667,7 @@ class Store:
         else:
             text = f'Reminder: order "{title}"'
             text += f" by {short_day(entry['deadline'])}" if entry.get("deadline") else " from the Team store"
-        text += ". It's on the Team store page."
+        text += ". It's on the Fundraising page." if entry.get("kind") == "fundraiser" else ". It's on the Team store page."
         if entry.get("reminder_note"):
             text += f" {entry['reminder_note']}"
         return text[:MAX_ALARM_LEN]
