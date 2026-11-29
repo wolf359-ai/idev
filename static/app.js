@@ -477,37 +477,70 @@
     renderBrandMeta();
   }
 
+  function staffLoginText(member) {
+    if (member.username) return member.username;
+    return member.has_password ? "Their name" : "No login";
+  }
+
+  function staffTable(members) {
+    const head = el("tr", {}, ["Name", "Role", "Contact", "Login", "Access"].map((label) => el("th", { scope: "col" }, label)));
+    const rows = members.map((member) =>
+      el(
+        "tr",
+        {},
+        el("td", { className: "staff-name" }, el("strong", {}, member.name)),
+        el("td", {}, member.role || "—"),
+        el("td", { className: "staff-contact" }, member.contact || "—"),
+        el("td", { className: member.username || member.has_password ? "" : "meta" }, staffLoginText(member)),
+        el("td", {}, member.access_level ? el("span", { className: "staff-access" }, member.access_level) : "—"),
+      ),
+    );
+    return el("div", { className: "table-wrap" }, el("table", { className: "data-table staff-table" }, el("thead", {}, head), el("tbody", {}, rows)));
+  }
+
+  function staffGroup(title, tag, members, emptyText) {
+    return el(
+      "section",
+      { className: "staff-group" },
+      el(
+        "div",
+        { className: "staff-group-head" },
+        el("h5", {}, title),
+        tag ? el("span", { className: "sport-tag" }, tag) : null,
+        el("span", { className: "meta" }, plural(members.length, "staff member")),
+      ),
+      members.length ? staffTable(members) : el("p", { className: "meta staff-empty" }, emptyText),
+    );
+  }
+
+  // One table per team. Staff limited to some teams appear under each of them;
+  // staff with no team limit can see every team, so they get their own table.
   function renderStaff() {
     if (!staffList) {
       return;
     }
-    staffList.replaceChildren();
     if (!state.staff.length) {
-      staffList.append(el("li", { className: "staff-empty meta" }, "No staff added yet."));
+      staffList.replaceChildren(el("p", { className: "staff-empty meta" }, "No staff added yet."));
       return;
     }
-    state.staff.forEach((member) => {
-      const details = [member.role, member.contact].filter(Boolean).join(" · ");
-      // Show how they sign in: their username, or a hint that no login is set.
-      const loginBit = member.username
-        ? `Login: ${member.username}`
-        : member.has_password
-          ? "Login: their name"
-          : "No login";
-      const meta = [details, loginBit, staffTeamsText(member)].filter(Boolean).join(" · ");
-      const info = el(
-        "div",
-        { className: "staff-info" },
-        el(
-          "div",
-          { className: "staff-top" },
-          el("strong", {}, member.name),
-          el("span", { className: "staff-access" }, member.access_level || ""),
-        ),
-        meta ? el("div", { className: "meta staff-meta" }, meta) : null,
-      );
-      staffList.append(el("li", { className: "staff-item" }, info));
-    });
+    const byName = (a, b) => String(a.name).localeCompare(String(b.name));
+    const teamIds = (member) => (Array.isArray(member.team_ids) ? member.team_ids : []).filter((id) => teamById(id));
+    if (shell.teams.length < 2) {
+      const team = shell.teams[0];
+      staffList.replaceChildren(staffGroup(team ? team.name : "Staff", team ? team.sport : "", [...state.staff].sort(byName), ""));
+      return;
+    }
+    const groups = shell.teams.map((team) =>
+      staffGroup(
+        team.name,
+        team.sport,
+        state.staff.filter((member) => teamIds(member).includes(team.id)).sort(byName),
+        "No staff assigned to this team yet.",
+      ),
+    );
+    const everyTeam = state.staff.filter((member) => !teamIds(member).length).sort(byName);
+    if (everyTeam.length) groups.push(staffGroup("All teams", "", everyTeam, ""));
+    staffList.replaceChildren(...groups);
   }
 
   async function removeStaff(member) {
@@ -5170,6 +5203,7 @@
     renderRoster();
     renderBrandMeta();
     renderManagePlayers();
+    if (state.staff) renderStaff();
     renderShell();
   }
 

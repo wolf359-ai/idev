@@ -6290,3 +6290,55 @@ input::-webkit-calendar-picker-indicator:hover {
   padding: 1.1rem 0 0;
   overflow: visible;
 }
+
+.staff-groups {
+  display: grid;
+  gap: 1rem;
+}
+
+.staff-group {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.staff-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.staff-group-head h5 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.staff-group-head .meta {
+  margin-left: auto;
+  font-size: 0.78rem;
+}
+
+.staff-table td {
+  vertical-align: middle;
+}
+
+.staff-table {
+  table-layout: fixed;
+  min-width: 640px;
+}
+
+.staff-table th,
+.staff-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staff-table th:nth-child(1) { width: 24%; }
+.staff-table th:nth-child(2) { width: 20%; }
+.staff-table th:nth-child(3) { width: 30%; }
+.staff-table th:nth-child(4) { width: 14%; }
+
+.staff-table th:last-child,
+.staff-table td:last-child {
+  width: 12%;
+  text-align: right;
+}
