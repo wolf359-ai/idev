@@ -678,6 +678,7 @@
         <fieldset class="store-fieldset">
           <legend>Where it goes</legend>
           <div class="social-channels" id="social-channels"></div>
+          <div class="social-post-as" id="social-post-as"></div>
         </fieldset>
         <fieldset class="store-fieldset" id="social-audience">
           <legend>Who gets it in the app</legend>
@@ -794,6 +795,54 @@
         <button type="button" id="close-social-share" class="btn">Done</button>
       </div>
       <div id="social-share-body" class="social-share-body"></div>
+    </dialog>
+
+    <dialog id="social-account-modal" class="modal modal-social-account" aria-labelledby="social-account-title">
+      <form id="social-account-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="social-account-title">Add account</h3>
+        <div class="store-grid">
+          <label>
+            Site
+            <select id="social-account-platform">
+              <option value="facebook">Facebook Page</option>
+              <option value="instagram">Instagram</option>
+              <option value="tiktok">TikTok</option>
+              <option value="x">X</option>
+              <option value="linkedin">LinkedIn</option>
+            </select>
+          </label>
+          <label>
+            Team
+            <select id="social-account-team"></select>
+          </label>
+          <label>
+            Account name
+            <input id="social-account-name" maxlength="80" required placeholder="e.g. Alpha Softball Club">
+          </label>
+          <label>
+            Handle <span class="meta">(optional)</span>
+            <input id="social-account-handle" maxlength="80" spellcheck="false" placeholder="e.g. @alphasoftball">
+          </label>
+        </div>
+        <label>
+          Profile link <span class="meta">(optional)</span>
+          <input id="social-account-url" type="text" inputmode="url" spellcheck="false" maxlength="2000" placeholder="https://www.facebook.com/alphasoftball">
+        </label>
+        <fieldset class="store-fieldset" id="social-account-connect">
+          <legend>Post directly <span class="meta">(optional)</span></legend>
+          <p class="meta" id="social-account-help"></p>
+          <div class="store-grid" id="social-account-keys"></div>
+          <label class="check-row hidden" id="social-account-disconnect-row">
+            <input type="checkbox" id="social-account-disconnect">
+            <span>Disconnect and share by hand</span>
+          </label>
+        </fieldset>
+        <p class="form-error hidden" id="social-account-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="social-account-save">Save account</button>
+          <button type="button" id="cancel-social-account" class="btn">Cancel</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="family-modal" class="modal modal-family" aria-labelledby="family-modal-title">
