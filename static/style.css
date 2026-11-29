@@ -7512,6 +7512,32 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.35rem;
 }
 
+.rep-ai-panel .rep-ai-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  box-sizing: border-box;
+  height: 1.85rem;
+  min-height: 0;
+  padding: 0 0.6rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.rep-ai-panel .rep-ai-actions .btn .menu-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.rep-ai-panel .rep-ai-actions select {
+  box-sizing: border-box;
+  height: 1.85rem;
+  font-size: 0.74rem;
+}
+
 .rep-ai-actions select {
   width: auto;
   max-width: 20rem;
