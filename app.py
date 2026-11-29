@@ -3286,7 +3286,7 @@ class Store:
                 for d in record.get("drills") or [] if isinstance(d, dict)
             ]
             attendance = self._player_attendance_unlocked(record, cutoff.date().isoformat(), today)
-        return {
+        report = {
             "generated_at": now.isoformat(),
             "days": days,
             "period_label": "this year" if days == 365 else f"last {days} days",
@@ -3315,6 +3315,8 @@ class Store:
             "drills": drills,
             "notes": notes,
         }
+        report["summary"] = report_summary(report)
+        return report
 
     def send_progress_reports(self, payload: dict, scope: set | None, by: str) -> dict:
         """Send each chosen player's family their progress report as a message."""
@@ -3326,6 +3328,7 @@ class Store:
             raise ValueError(f"Send at most {MAX_REPORT_SENDS} reports at a time")
         note = " ".join(str(payload.get("note") or "").split())[:MAX_REPORT_NOTE_LEN]
         notify = bool(payload.get("notify_family"))
+        summary = payload.get("summary") is True
         with self.lock:
             by_id = {p.get("id"): p for p in self.data["players"]}
             for pid in ids:
@@ -3339,8 +3342,8 @@ class Store:
         for pid in dict.fromkeys(ids):
             report = self.player_report(pid, days)
             message = self.add_message(
-                {"audience": "player", "recipient_id": pid, "body": report_text(report, note),
-                 "notify_family": notify, "kind": "report", "report_days": days},
+                {"audience": "player", "recipient_id": pid, "body": report_text(report, note, summary),
+                 "notify_family": notify, "kind": "report", "report_days": days, "report_summary": summary},
                 scope, by,
             )
             delivery = message.get("delivery") or {}
@@ -4475,6 +4478,8 @@ class Store:
             if payload.get("kind") == "report":
                 message["kind"] = "report"
                 message["report_days"] = parse_report_days(payload.get("report_days"))
+                if payload.get("report_summary") is True:
+                    message["report_summary"] = True
             if team_id:
                 message["team_id"] = team_id
             jobs = []
@@ -6267,10 +6272,82 @@ def _fmt_rate(value: object) -> str:
     return "—" if not isinstance(value, (int, float)) else format_rate(value)
 
 
-def report_text(report: dict, note: str = "") -> str:
+def _join_words(items: list[str]) -> str:
+    items = [i for i in items if i]
+    if len(items) < 3:
+        return " and ".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def report_summary(report: dict) -> str:
+    """A short, encouraging paragraph about how the player is doing, built
+    only from the numbers in the report so preview, print and send match."""
+    name = str(report["player"].get("name") or "").split()
+    first = name[0] if name else "She"
+    span = "this year" if report.get("days") == 365 else f"over the last {report.get('days', 30)} days"
+    overall = report["overall"]
+    now, change = overall.get("now"), overall.get("change")
+    stats = report.get("stats") or {"counts": {}, "rates": {}}
+    counts, rates = stats["counts"], stats["rates"]
+    att = report["attendance"]
+    sentences = []
+    if now is None:
+        sentences.append(f"{first} hasn't had her skills rated yet, so this update looks at her games and time with the team.")
+    elif change is not None and change >= 0.05:
+        sentences.append(f"{first} has had a strong stretch {span}, raising her overall rating by {change:.1f} to {now:.1f} out of 5.")
+    elif change is not None and change <= -0.05:
+        sentences.append(
+            f"{first} is rated {now:.1f} out of 5 overall, down {abs(change):.1f} {span}, which is normal while she works on new skills."
+        )
+    elif change is not None:
+        sentences.append(f"{first} is holding steady at {now:.1f} out of 5 overall {span}.")
+    else:
+        sentences.append(f"{first} is rated {now:.1f} out of 5 overall.")
+    improved = sorted((s for s in report["skills"] if s.get("change") and s["change"] >= 0.5), key=lambda s: (-s["change"], s["name"]))
+    gain = improved[0]["name"] if improved else ""
+    strengths = report["strengths"][:2]
+    if strengths and gain and gain not in strengths:
+        sentences.append(f"She stands out in {_join_words(strengths)} and made her biggest gain in {gain}.")
+    elif strengths:
+        sentences.append(f"She stands out in {_join_words(strengths)}.")
+    elif gain:
+        sentences.append(f"Her biggest gain came in {gain}.")
+    if counts.get("pa"):
+        parts = []
+        for key, one, many in (("h", "hit", "hits"), ("rbi", "RBI", "RBI"), ("sb", "stolen base", "stolen bases")):
+            value = counts.get(key) or 0
+            if value:
+                parts.append(f"{value} {one if value == 1 else many}")
+        line = f"At the plate she's hitting {_fmt_rate(rates.get('avg'))}"
+        sentences.append(line + (f" with {_join_words(parts)}." if parts else "."))
+    records = [m["label"] for m in report["metrics"] if m.get("pr_delta") is not None]
+    if records:
+        sentences.append(f"She set new personal bests in {_join_words(records)}.")
+    if att.get("events"):
+        yes, events = att.get("yes", 0), att["events"]
+        if yes / events >= 0.9:
+            sentences.append(f"She's said yes to {yes} of {events} team events, which shows great commitment.")
+        elif yes / events >= 0.6:
+            sentences.append(f"She's said yes to {yes} of {events} team events.")
+        else:
+            sentences.append(f"She's said yes to {yes} of {events} team events, and making more of them will help her keep improving.")
+    if report["focus"]:
+        sentences.append(f"Next, she's focusing on {_join_words(report['focus'][:2])}.")
+    elif now is not None:
+        sentences.append("Keep up the great work!")
+    return " ".join(sentences)
+
+
+def report_text(report: dict, note: str = "", summary: bool = False) -> str:
     """A plain-text progress report for a family message, email or text."""
     who = report["player"]
     lines = [f"Progress report for {who['name']} ({report['period_label']})"]
+    if summary:
+        lines.append(report.get("summary") or report_summary(report))
+        if note:
+            lines += ["", f"From the coach: {note}"]
+        lines += ["", "Open Reports in the team app for the full report."]
+        return "\n".join(lines)
     overall = report["overall"]
     if overall["now"] is not None:
         line = f"Overall rating: {overall['now']:.1f} out of 5"
