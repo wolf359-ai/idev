@@ -55,6 +55,14 @@ MAX_ACTIVITY = 50
 MAX_ALARM_LEN = 500
 MAX_MESSAGE_LEN = 2000
 MAX_BROADCASTS = 500
+# Reports compare each player's ratings now with where they stood at the start
+# of the chosen period. A player not rated for this long needs attention.
+REPORT_PERIODS = (7, 30, 60, 90, 180, 365)
+REPORT_STALE_DAYS = 21
+MAX_REPORT_SENDS = 200
+MAX_REPORT_NOTE_LEN = 600
+REPORT_COUNT_KEYS = ("gp", "pa", "ab", "h", "doubles", "triples", "hr", "r", "rbi", "bb", "so", "sb", "po", "a", "e")
+REPORT_RATE_KEYS = ("avg", "obp", "slg", "ops", "fpct")
 MESSAGE_AUDIENCES = ("team", "staff", "player", "players", "staff_member")
 MAX_REPLY_LEN = 1000
 MAX_REPLIES = 300
@@ -2208,13 +2216,15 @@ def required_permission(method: str, path: str):
         if path == "/api/resources" or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
             # Players get only what was shared with them (checked in the store).
             return PERM_AUTHED
-        match = re.fullmatch(rf"/api/players/({ID_RE})", path)
+        match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report)?", path)
         if match:
             return (PERM_PLAYER_VIEW, match.group(1))
         # Roster/staff/skills listings: any coach or staff member may browse.
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout"):
         return PERM_PUBLIC
+    if method == "POST" and path == "/api/reports/send":
+        return PERM_CONTENT
     if method == "POST" and path == "/api/session/player":
         return PERM_AUTHED  # a parent switching between their own players
     if method in ("POST", "PUT", "DELETE") and (
@@ -3039,6 +3049,305 @@ class Store:
                 if player.get("id") == player_id:
                     return player.get("team_id")
         return None
+
+    # -- reports -------------------------------------------------------------
+    def _visible_ratings_unlocked(self, player: dict, ratings: list[dict]) -> list[dict]:
+        hidden = set(player.get("hidden_skill_ids") or [])
+        known = {skill.get("id") for skill in self.data["skills"]}
+        return [r for r in ratings if r.get("skill_id") in known and r.get("skill_id") not in hidden]
+
+    def _player_attendance_unlocked(self, player: dict, start: str, today: str) -> dict:
+        yes = no = events = 0
+        for event in self.data["events"]:
+            if event.get("team_id") != player.get("team_id") or event.get("cancelled"):
+                continue
+            if not (start <= str(event.get("date") or "") <= today):
+                continue
+            events += 1
+            answer = (event.get("rsvps") or {}).get(player.get("id"))
+            yes += answer == "yes"
+            no += answer == "no"
+        return {"events": events, "yes": yes, "no": no, "none": events - yes - no}
+
+    def _player_login_kind_unlocked(self, player: dict) -> str:
+        if player.get("password_hash"):
+            return "player"
+        for contact in self.data["contacts"]:
+            if contact.get("password_hash") and player.get("id") in (contact.get("player_ids") or []):
+                return "parent"
+        return ""
+
+    def reports(self, scope: set | None, days: int, family_view: bool = False, now: datetime | None = None) -> dict:
+        """Everything the Reports page needs for the viewer's teams."""
+        now = now or datetime.now(timezone.utc)
+        cutoff = now - timedelta(days=days)
+        today = now.date().isoformat()
+        start = cutoff.date().isoformat()
+        soon = (now.date() + timedelta(days=14)).isoformat()
+        with self.lock:
+            teams = [t for t in self.data["teams"] if scope is None or t.get("id") in scope]
+            team_ids = {t.get("id") for t in teams}
+            ratings_by: dict[str, list[dict]] = {}
+            for rating in self.data["ratings"]:
+                ratings_by.setdefault(rating.get("player_id"), []).append(rating)
+            notes_by: dict[str, int] = {}
+            for note in self.data["notes"]:
+                stamp = _parse_timestamp(note.get("created_at"))
+                if stamp and stamp > cutoff:
+                    notes_by[note.get("player_id")] = notes_by.get(note.get("player_id"), 0) + 1
+            players = []
+            for record in self.data["players"]:
+                if record.get("team_id") not in team_ids:
+                    continue
+                snap = rating_snapshot(self._visible_ratings_unlocked(record, ratings_by.get(record.get("id"), [])), cutoff)
+                counts = normalize_stat_counts(record.get("stats"))
+                computed = compute_game_stats(counts)
+                prs = []
+                for item in record.get("records") or []:
+                    stamp = _parse_timestamp(item.get("created_at")) if isinstance(item, dict) else None
+                    if stamp and stamp > cutoff and item.get("delta") is not None:
+                        prs.append({k: item.get(k) for k in ("metric", "label", "unit", "value", "delta", "created_at")})
+                entry = {
+                    "id": record.get("id"),
+                    "name": record.get("name", ""),
+                    "number": record.get("number"),
+                    "position": record.get("position", ""),
+                    "secondary_position": record.get("secondary_position", ""),
+                    "team_id": record.get("team_id"),
+                    "login": self._player_login_kind_unlocked(record),
+                    "avg": snap["avg"],
+                    "avg_then": snap["avg_then"],
+                    "change": snap["change"],
+                    "rated_in_period": snap["recent"],
+                    "last_rated": snap["last_rated"],
+                    "skills": {k: [v, snap["then"].get(k)] for k, v in snap["now"].items()},
+                    "notes_in_period": notes_by.get(record.get("id"), 0),
+                    "stats": {**{k: counts.get(k, 0) for k in REPORT_COUNT_KEYS}, **{k: computed.get(k) for k in REPORT_RATE_KEYS}},
+                    "metrics": {k: record.get(k) for k in PR_METRICS},
+                    "prs": prs,
+                    "attendance": self._player_attendance_unlocked(record, start, today),
+                }
+                if family_view:
+                    linked = [
+                        c for c in self.data["contacts"]
+                        if self._contact_kind(c) == "family" and record.get("id") in (c.get("player_ids") or [])
+                    ]
+                    entry["contacts"] = {
+                        "count": len(linked),
+                        "emergency": sum(1 for c in linked if c.get("emergency")),
+                        "phone": sum(1 for c in linked if c.get("phone")),
+                        "notify": sum(1 for c in linked if c.get("notify_email") or c.get("notify_text")),
+                    }
+                players.append(entry)
+            players.sort(key=lambda p: p["name"].casefold())
+            team_views = []
+            for team in teams:
+                events = [
+                    e for e in self.data["events"]
+                    if e.get("team_id") == team.get("id") and not e.get("cancelled")
+                ]
+                past = [e for e in events if start <= str(e.get("date") or "") <= today]
+                by_type: dict[str, int] = {}
+                for e in past:
+                    by_type[e.get("type", "")] = by_type.get(e.get("type", ""), 0) + 1
+                team_views.append({
+                    "id": team.get("id"),
+                    "name": team.get("name", ""),
+                    "sport": team.get("sport", DEFAULT_SPORT),
+                    "events_past": len(past),
+                    "events_by_type": by_type,
+                    "events_upcoming": sum(1 for e in events if today < str(e.get("date") or "") <= soon),
+                })
+            fundraisers = []
+            for entry in self.data["store"]:
+                if entry.get("kind") != "fundraiser" or not self._store_visible_to_staff(entry, scope):
+                    continue
+                fundraisers.append({k: entry.get(k) for k in ("id", "title", "team_id", "sport", "goal", "raised", "starts", "ends", "status")})
+            paperwork = []
+            for item in self.data["resources"]:
+                if item.get("deleted_at") or item.get("category") not in ("waiver", "league") or item.get("shared") in (None, "", "none"):
+                    continue
+                if scope is not None and item.get("team_id") and item.get("team_id") not in scope:
+                    continue
+                reached = [
+                    p.get("id") for p in self._resource_players_unlocked(item, scope)
+                    if self._resource_reaches_player(item, p)
+                ]
+                seen = set(item.get("seen_by") or [])
+                paperwork.append({
+                    "id": item.get("id"),
+                    "title": item.get("title", ""),
+                    "category": item.get("category"),
+                    "team_id": item.get("team_id") or "",
+                    "shared_at": item.get("shared_at", ""),
+                    "reached": reached,
+                    "seen": [pid for pid in reached if pid in seen],
+                })
+            in_scope = {p["id"] for p in players}
+            sent = recipients_total = reads_total = 0
+            waiting = []
+            for message in self.data["messages"]:
+                if message.get("audience") not in ("team", "player", "players"):
+                    continue
+                recipients = [r for r in self._message_recipients_unlocked(message) if r in in_scope]
+                if not recipients:
+                    continue
+                stamp = _parse_timestamp(message.get("created_at"))
+                if stamp and stamp > cutoff:
+                    sent += 1
+                    recipients_total += len(recipients)
+                    reads_total += sum(1 for r in recipients if r in (message.get("reads") or []))
+                last_by_player: dict[str, dict] = {}
+                for reply in message.get("replies") or []:
+                    if reply.get("player_id") in in_scope:
+                        last_by_player[reply.get("player_id")] = reply
+                for pid, reply in last_by_player.items():
+                    if reply.get("by_role") in ("parent", "player"):
+                        waiting.append({
+                            "message_id": message.get("id"),
+                            "player_id": pid,
+                            "by_name": reply.get("by_name", ""),
+                            "body": str(reply.get("body") or "")[:160],
+                            "created_at": reply.get("created_at", ""),
+                        })
+            waiting.sort(key=lambda w: w["created_at"])
+            skills = [{"id": s.get("id"), "name": s.get("name", "")} for s in self.data["skills"]]
+        return {
+            "generated_at": now.isoformat(),
+            "days": days,
+            "start": start,
+            "stale_days": REPORT_STALE_DAYS,
+            "skills": skills,
+            "teams": team_views,
+            "players": players,
+            "fundraisers": fundraisers,
+            "paperwork": paperwork,
+            "messages": {"sent": sent, "recipients": recipients_total, "reads": reads_total, "waiting": waiting},
+            "family_view": family_view,
+        }
+
+    def player_report(self, player_id: str, days: int, now: datetime | None = None) -> dict:
+        """One player's progress report, written for their family."""
+        now = now or datetime.now(timezone.utc)
+        cutoff = now - timedelta(days=days)
+        today = now.date().isoformat()
+        with self.lock:
+            record = self._player_unlocked(player_id)
+            team = next((t for t in self.data["teams"] if t.get("id") == record.get("team_id")), {})
+            ratings = self._visible_ratings_unlocked(
+                record, [r for r in self.data["ratings"] if r.get("player_id") == player_id]
+            )
+            snap = rating_snapshot(ratings, cutoff)
+            hidden = set(record.get("hidden_skill_ids") or [])
+            skills = []
+            for skill in self.data["skills"]:
+                sid = skill.get("id")
+                if sid in hidden:
+                    continue
+                current = snap["now"].get(sid)
+                before = snap["then"].get(sid)
+                change = None if current is None or before is None else _round_score(current - before)
+                skills.append({"id": sid, "name": skill.get("name", ""), "now": current, "then": before, "change": change})
+            rated = [s for s in skills if s["now"] is not None]
+            by_score = sorted(rated, key=lambda s: (-s["now"], s["name"]))
+            strengths = [s["name"] for s in by_score[:3] if s["now"] >= 3]
+            focus = [s["name"] for s in sorted(rated, key=lambda s: (s["now"], s["name"]))[:3] if s["name"] not in strengths]
+            counts = normalize_stat_counts(record.get("stats"))
+            computed = compute_game_stats(counts)
+            records = {}
+            for item in record.get("records") or []:
+                stamp = _parse_timestamp(item.get("created_at")) if isinstance(item, dict) else None
+                if stamp and stamp > cutoff and item.get("delta") is not None and item.get("metric") not in records:
+                    records[item.get("metric")] = item.get("delta")
+            metrics = []
+            for key, meta in PR_METRICS.items():
+                value = record.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    metrics.append({"key": key, "label": meta["label"], "unit": meta["unit"], "value": value, "pr_delta": records.get(key)})
+            upcoming = sorted(
+                (
+                    e for e in self.data["events"]
+                    if e.get("team_id") == record.get("team_id") and not e.get("cancelled") and str(e.get("date") or "") >= today
+                ),
+                key=lambda e: (e.get("date", ""), e.get("start_time", "")),
+            )[:3]
+            notes = []
+            for note in sorted(
+                (n for n in self.data["notes"] if n.get("player_id") == player_id),
+                key=lambda n: n.get("created_at", ""), reverse=True,
+            ):
+                stamp = _parse_timestamp(note.get("created_at"))
+                if stamp and stamp > cutoff:
+                    notes.append({"text": note.get("text", ""), "created_at": note.get("created_at", "")})
+                if len(notes) >= 3:
+                    break
+            drills = [
+                {"name": d.get("name", ""), "frequency": d.get("frequency", ""), "link": d.get("link", "")}
+                for d in record.get("drills") or [] if isinstance(d, dict)
+            ]
+            attendance = self._player_attendance_unlocked(record, cutoff.date().isoformat(), today)
+        return {
+            "generated_at": now.isoformat(),
+            "days": days,
+            "period_label": "this year" if days == 365 else f"last {days} days",
+            "player": {
+                "id": record.get("id"),
+                "name": record.get("name", ""),
+                "number": record.get("number"),
+                "position": record.get("position", ""),
+                "secondary_position": record.get("secondary_position", ""),
+                "team_name": team.get("name", ""),
+                "sport": team.get("sport", DEFAULT_SPORT),
+            },
+            "overall": {"now": snap["avg"], "then": snap["avg_then"], "change": snap["change"], "last_rated": snap["last_rated"]},
+            "skills": skills,
+            "strengths": strengths,
+            "focus": focus,
+            "stats": {
+                "counts": {k: counts.get(k, 0) for k in REPORT_COUNT_KEYS},
+                "rates": {k: computed.get(k) for k in REPORT_RATE_KEYS},
+            },
+            "metrics": metrics,
+            "attendance": attendance,
+            "upcoming": [
+                {k: e.get(k) for k in ("title", "type", "date", "start_time", "all_day", "location")} for e in upcoming
+            ],
+            "drills": drills,
+            "notes": notes,
+        }
+
+    def send_progress_reports(self, payload: dict, scope: set | None, by: str) -> dict:
+        """Send each chosen player's family their progress report as a message."""
+        days = parse_report_days(payload.get("days"))
+        ids = payload.get("player_ids")
+        if not isinstance(ids, list) or not ids:
+            raise ValueError("Choose at least one player")
+        if len(ids) > MAX_REPORT_SENDS:
+            raise ValueError(f"Send at most {MAX_REPORT_SENDS} reports at a time")
+        note = " ".join(str(payload.get("note") or "").split())[:MAX_REPORT_NOTE_LEN]
+        notify = bool(payload.get("notify_family"))
+        with self.lock:
+            by_id = {p.get("id"): p for p in self.data["players"]}
+            for pid in ids:
+                player = by_id.get(pid) if isinstance(pid, str) else None
+                if not player:
+                    raise ValueError("Choose a valid player")
+                if scope is not None and player.get("team_id") not in scope:
+                    raise PermissionError("Pick players on your own teams")
+        sent = []
+        emails = texts = 0
+        for pid in dict.fromkeys(ids):
+            report = self.player_report(pid, days)
+            message = self.add_message(
+                {"audience": "player", "recipient_id": pid, "body": report_text(report, note),
+                 "notify_family": notify, "kind": "report", "report_days": days},
+                scope, by,
+            )
+            delivery = message.get("delivery") or {}
+            emails += delivery.get("email", 0)
+            texts += delivery.get("text", 0)
+            sent.append(message["id"])
+        return {"sent": len(sent), "email": emails, "text": texts}
 
     # -- schedule ------------------------------------------------------------
     def _event_view(self, event: dict, viewer_player_id: str | None) -> dict:
@@ -4163,6 +4472,9 @@ class Store:
             }
             if recipient_ids:
                 message["recipient_ids"] = recipient_ids
+            if payload.get("kind") == "report":
+                message["kind"] = "report"
+                message["report_days"] = parse_report_days(payload.get("report_days"))
             if team_id:
                 message["team_id"] = team_id
             jobs = []
@@ -5897,6 +6209,103 @@ def week_rating_change(
     return round(change, 1) + 0.0, round(prior_avg, 2)
 
 
+def parse_report_days(value: object) -> int:
+    if value in (None, ""):
+        return 30
+    try:
+        days = int(str(value))
+    except ValueError as exc:
+        raise ValueError("Choose a report period") from exc
+    if days not in REPORT_PERIODS:
+        raise ValueError("Choose a report period")
+    return days
+
+
+def _round_score(value: float | None) -> float | None:
+    return None if value is None else round(value, 2) + 0.0
+
+
+def rating_snapshot(ratings: list[dict], cutoff: datetime) -> dict:
+    """Each skill's latest score, its score as of ``cutoff``, how many ratings
+    came after the cutoff, and when the player was last rated."""
+    now_map: dict[str, tuple[datetime, float]] = {}
+    then_map: dict[str, tuple[datetime, float]] = {}
+    recent = 0
+    last = None
+    for rating in ratings:
+        skill_id = rating.get("skill_id")
+        score = rating.get("score")
+        stamp = _parse_timestamp(rating.get("created_at"))
+        if not isinstance(skill_id, str) or stamp is None:
+            continue
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            continue
+        if skill_id not in now_map or stamp >= now_map[skill_id][0]:
+            now_map[skill_id] = (stamp, float(score))
+        if stamp <= cutoff:
+            if skill_id not in then_map or stamp >= then_map[skill_id][0]:
+                then_map[skill_id] = (stamp, float(score))
+        else:
+            recent += 1
+        if last is None or stamp > last:
+            last = stamp
+    now = {k: v[1] for k, v in now_map.items()}
+    then = {k: v[1] for k, v in then_map.items()}
+    shared = [k for k in then if k in now]
+    return {
+        "now": now,
+        "then": then,
+        "avg": _round_score(sum(now.values()) / len(now)) if now else None,
+        "avg_then": _round_score(sum(then[k] for k in shared) / len(shared)) if shared else None,
+        "change": _round_score(sum(now[k] - then[k] for k in shared) / len(shared)) if shared else None,
+        "recent": recent,
+        "last_rated": last.isoformat() if last else "",
+    }
+
+
+def _fmt_rate(value: object) -> str:
+    return "—" if not isinstance(value, (int, float)) else format_rate(value)
+
+
+def report_text(report: dict, note: str = "") -> str:
+    """A plain-text progress report for a family message, email or text."""
+    who = report["player"]
+    lines = [f"Progress report for {who['name']} ({report['period_label']})"]
+    overall = report["overall"]
+    if overall["now"] is not None:
+        line = f"Overall rating: {overall['now']:.1f} out of 5"
+        if overall["change"]:
+            line += f" ({'up' if overall['change'] > 0 else 'down'} {abs(overall['change']):.1f})"
+        lines.append(line)
+    if report["strengths"]:
+        lines.append("Strengths: " + ", ".join(report["strengths"]))
+    if report["focus"]:
+        lines.append("Working on: " + ", ".join(report["focus"]))
+    improved = [s for s in report["skills"] if s["change"] and s["change"] > 0]
+    if improved:
+        improved.sort(key=lambda s: -s["change"])
+        lines.append("Most improved: " + ", ".join(f"{s['name']} (+{s['change']:g})" for s in improved[:3]))
+    stats = report.get("stats")
+    if stats and stats["counts"].get("pa"):
+        c, r = stats["counts"], stats["rates"]
+        lines.append(
+            f"Season stats: AVG {_fmt_rate(r.get('avg'))} · OBP {_fmt_rate(r.get('obp'))} · OPS {_fmt_rate(r.get('ops'))}"
+            f" · {c.get('h', 0)} H · {c.get('r', 0)} R · {c.get('rbi', 0)} RBI · {c.get('sb', 0)} SB"
+        )
+    records = [m for m in report["metrics"] if m.get("pr_delta") is not None]
+    if records:
+        lines.append("New personal records: " + ", ".join(f"{m['label']} {m['value']:g} {m['unit']}" for m in records))
+    att = report["attendance"]
+    if att["events"]:
+        lines.append(f"Events: said yes to {att['yes']} of {att['events']}")
+    if note:
+        lines.append("")
+        lines.append(f"From the coach: {note}")
+    lines.append("")
+    lines.append("Open Reports in the team app for the full report.")
+    return "\n".join(lines)
+
+
 def json_body(handler: BaseHTTPRequestHandler) -> dict:
     length_header = handler.headers.get("Content-Length", "0")
     try:
@@ -6267,6 +6676,22 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/teams":
                 send_json(self, 200, {"teams": self.store.list_teams(self.store.team_scope(session))})
+                return
+            if path == "/api/reports":
+                days = parse_report_days(parse_qs(parsed.query).get("days", [""])[0])
+                send_json(
+                    self, 200,
+                    self.store.reports(self.store.team_scope(session), days, session_can_view_family(session)),
+                )
+                return
+            report_match = re.fullmatch(rf"/api/players/({ID_RE})/report", path)
+            if report_match:
+                pid = report_match.group(1)
+                scope = self.store.team_scope(session)
+                if session.get("role") != "player" and scope is not None and self.store.player_team_id(pid) not in scope:
+                    raise KeyError("Player not found")
+                days = parse_report_days(parse_qs(parsed.query).get("days", [""])[0])
+                send_json(self, 200, self.store.player_report(pid, days))
                 return
             if path == "/api/events":
                 query = parse_qs(parsed.query)
@@ -6709,6 +7134,13 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self,
                     201,
                     self.store.add_message(payload, self.store.team_scope(session), self._actor(session)),
+                )
+                return
+            if path == "/api/reports/send":
+                send_json(
+                    self,
+                    200,
+                    self.store.send_progress_reports(payload, self.store.team_scope(session), self._actor(session)),
                 )
                 return
             if path == "/api/alarms/read":

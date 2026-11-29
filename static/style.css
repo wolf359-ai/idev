@@ -7237,3 +7237,444 @@ input::-webkit-calendar-picker-indicator:hover {
 #logout-btn {
   white-space: nowrap;
 }
+
+/* ----- Reports ----- */
+.rep-desc {
+  margin: -0.25rem 0 0.75rem;
+  max-width: 72ch;
+}
+
+.rep-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.rep-group {
+  margin-bottom: 1.4rem;
+}
+
+.rep-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.rep-group-head h2 {
+  margin: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rep-catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.65rem;
+}
+
+.rep-tile {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.rep-tile:hover,
+.rep-tile:focus-visible {
+  border-color: rgba(34, 211, 238, 0.5);
+  transform: translateY(-1px);
+}
+
+.rep-tile-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 9px;
+  background: rgba(34, 211, 238, 0.1);
+  color: var(--cyan);
+}
+
+.rep-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.rep-tile-text .meta {
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.rep-section {
+  margin-bottom: 0.9rem;
+}
+
+.rep-section .card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.rep-csv {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+}
+
+.rep-scroll {
+  overflow-x: auto;
+}
+
+.rep-table th.num,
+.rep-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rep-table td {
+  vertical-align: middle;
+}
+
+.rep-sort {
+  all: unset;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rep-sort:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.rep-up { color: var(--green); font-weight: 600; }
+.rep-down { color: var(--red); font-weight: 600; }
+.rep-flat { color: var(--muted); }
+
+.rep-name {
+  white-space: nowrap;
+}
+
+.rep-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.rep-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #3a4757;
+}
+
+[data-score="1"] { --score: hsl(352, 85%, 60%); }
+[data-score="2"] { --score: hsl(28, 90%, 58%); }
+[data-score="3"] { --score: hsl(50, 92%, 56%); }
+[data-score="4"] { --score: hsl(96, 62%, 52%); }
+[data-score="5"] { --score: hsl(150, 72%, 50%); }
+
+.rep-dot[data-score] {
+  background: var(--score, #3a4757);
+}
+
+.rep-pick-table tr.on td {
+  background: rgba(34, 211, 238, 0.06);
+}
+
+.rep-pick-table th:first-child,
+.rep-pick-table td:first-child {
+  width: 2rem;
+}
+
+.rep-progress {
+  display: grid;
+  gap: 0.9rem;
+  align-items: start;
+}
+
+.rep-progress.has-preview {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.rep-preview {
+  position: sticky;
+  top: 0.75rem;
+}
+
+.rep-send .modal-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Report card (shown on screen, in previews and printed). */
+.rep-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.1rem 1.2rem;
+}
+
+.rep-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.rep-card-head h2 {
+  margin: 0.15rem 0;
+  font-size: 1.45rem;
+}
+
+.rep-card-num {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.rep-card-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.5rem;
+}
+
+.rep-card-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.rep-card-tile strong {
+  font-size: 1.15rem;
+}
+
+.rep-card-tile.up strong { color: var(--green); }
+.rep-card-tile.down strong { color: var(--red); }
+
+.rep-card-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rep-card-tile .meta {
+  font-size: 0.74rem;
+}
+
+.rep-card-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.rep-card-box {
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+}
+
+.rep-card-box.good { border-left-color: var(--green); }
+.rep-card-box.work { border-left-color: var(--orange); }
+
+.rep-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rep-card-box ul,
+.rep-card-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  line-height: 1.5;
+}
+
+.rep-card-skills td,
+.rep-card-skills th {
+  padding: 0.35rem 0.5rem;
+}
+
+.rep-card-skills .num {
+  text-align: right;
+  width: 3.5rem;
+}
+
+.rep-meter-cell {
+  width: 35%;
+}
+
+.rep-meter {
+  display: block;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.rep-meter > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--score, var(--cyan));
+}
+
+.rep-meter[data-fill="1"] > span { width: 10%; }
+.rep-meter[data-fill="2"] > span { width: 20%; }
+.rep-meter[data-fill="3"] > span { width: 30%; }
+.rep-meter[data-fill="4"] > span { width: 40%; }
+.rep-meter[data-fill="5"] > span { width: 50%; }
+.rep-meter[data-fill="6"] > span { width: 60%; }
+.rep-meter[data-fill="7"] > span { width: 70%; }
+.rep-meter[data-fill="8"] > span { width: 80%; }
+.rep-meter[data-fill="9"] > span { width: 90%; }
+.rep-meter[data-fill="10"] > span { width: 100%; }
+
+.rep-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.rep-card-stats > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 4.2rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.rep-card-stats small {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.rep-card-stats em {
+  font-style: normal;
+  font-size: 0.66rem;
+  color: var(--green);
+}
+
+.rep-card-stats .pr {
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+@media (max-width: 1100px) {
+  .rep-progress.has-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .rep-preview {
+    position: static;
+  }
+}
+
+@media (max-width: 600px) {
+  .rep-card-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .rep-print h2 {
+    font-size: 12pt;
+    margin: 12pt 0 4pt;
+  }
+
+  .rep-print table {
+    font-size: 9pt;
+  }
+
+  .rep-print-tiles {
+    font-size: 10pt;
+    margin: 0 0 8pt;
+  }
+
+  .rep-card.print {
+    border: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+    box-shadow: none;
+  }
+
+  .rep-card.print .meta,
+  .rep-card.print h3,
+  .rep-card.print .rep-card-label,
+  .rep-card.print .eyebrow,
+  .rep-card.print .rep-card-num,
+  .rep-card.print small {
+    color: #444;
+  }
+
+  .rep-card.print .rep-card-tile,
+  .rep-card.print .rep-card-box,
+  .rep-card.print .rep-card-stats > span {
+    background: #fff;
+    border-color: #bbb;
+  }
+
+  .rep-card.print .rep-card-skills th,
+  .rep-card.print .rep-card-skills td {
+    border: 0;
+    border-bottom: 1px solid #ddd;
+    color: #000;
+  }
+
+  .rep-card.print .rep-meter {
+    background: #e5e5e5;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .rep-card.print .rep-meter > span {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .rep-card.print .rep-up { color: #087a4e; }
+  .rep-card.print .rep-down { color: #b3132b; }
+}
+
+.view .rep-card .rep-card-head h2 {
+  font-size: 1.45rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+
+.rep-nowrap,
+.rep-pick-table td {
+  white-space: nowrap;
+}
