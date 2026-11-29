@@ -170,7 +170,7 @@ marked `Secure`.
 - **GameChanger stats** — common offense and defense totals (AVG, OBP, SLG, OPS, and FLD% are calculated)
 - **Skill radar** — a spider chart of every skill's current rating, so strengths and weaknesses stand out at a glance
 - **Notes** — short coaching notes for a player
-- **Family contacts** — parents and guardians linked to players, with tap-to-call, copy emails and a printable emergency sheet
+- **Contacts** — one directory of families, coaches and staff, and outside contacts like umpires and league officials, with tap-to-call, copy emails, a printable emergency sheet and a phone contacts export
 - **Progress** — see how a rating changed from the first score to the latest one
 - **Ratings colors** — the 1–5 dots shift from red (needs work) to green (strong) as a skill improves
 
@@ -254,10 +254,29 @@ in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of
 anything important.
 
-## Family contacts
+## Contacts
 
-**Family contacts** (in the sidebar for staff) lists every player's parents,
-guardians and other contacts, grouped by team.
+**Contacts** (in the sidebar for staff) is one searchable directory with four
+tabs:
+
+- **Everyone**: every contact below in one alphabetical list.
+- **Families**: each player's parents, guardians and other contacts, grouped
+  by team (more below).
+- **Coaches & staff**: from Team & Staff, with the phone or email in each
+  person's *Contact* field. Change these on Team & Staff.
+- **Outside contacts**: league officials, umpires, fields and venues,
+  opposing coaches, tournament directors, trainers, vendors and anyone else.
+  Each has an organization, a category and the teams it's for (leave the teams
+  unticked for every team). The coach, *Full* and *Manager* staff can add
+  them with **Outside contact**; staff limited to some teams can only add them
+  for their own teams. All staff can see them.
+
+Use the team chips and search on any tab. **Copy emails** copies the addresses
+in the current list, and **Save to phone** downloads a `team-contacts.vcf` file
+of everyone shown with a phone or email; open it on your phone to add them
+to your contacts.
+
+### Family contacts
 
 - **One entry per person.** Add a contact once and tick every child they're a
   contact for, so a mom with two daughters on different teams is entered only
