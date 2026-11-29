@@ -6886,6 +6886,12 @@ input::-webkit-calendar-picker-indicator:hover {
   display: none;
 }
 
+/* With no page margin the browser has nowhere to put its date/title header
+   and URL footer, so printouts pad their own sheets instead. */
+@page sheet {
+  margin: 0;
+}
+
 @media print {
   body.printing-sheet > *:not(#print-root) {
     display: none !important;
@@ -6899,12 +6905,16 @@ input::-webkit-calendar-picker-indicator:hover {
 
   body.printing-sheet .print-root {
     display: block;
+    page: sheet;
     font: 11pt/1.35 system-ui, sans-serif;
     color: #000;
   }
 
   .sheet-team {
     break-after: page;
+    padding: 0.45in 0.5in;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
   }
 
   .sheet-team:last-child {
