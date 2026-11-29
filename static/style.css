@@ -6290,3 +6290,294 @@ input::-webkit-calendar-picker-indicator:hover {
   padding: 1.1rem 0 0;
   overflow: visible;
 }
+
+/* ----- Family contacts ----- */
+.hero-family {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  align-self: flex-start;
+}
+
+.family-search {
+  flex: 1 1 220px;
+  min-width: 180px;
+  max-width: 340px;
+  margin-left: auto;
+}
+
+.family-team + .family-team {
+  margin-top: 1.1rem;
+}
+
+.family-team-name {
+  margin: 1rem 0 0.6rem;
+  font-size: 0.95rem;
+}
+
+.family-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 0.75rem;
+}
+
+.family-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  min-width: 0;
+}
+
+.family-card.missing {
+  border-style: dashed;
+}
+
+.family-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.family-num {
+  min-width: 2rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  background: var(--panel-3);
+  color: var(--cyan);
+  font-weight: 700;
+  font-size: 0.8rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.family-player {
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-align: left;
+  margin-right: auto;
+}
+
+.family-none {
+  margin: 0;
+  color: var(--orange);
+}
+
+.contact-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 10px;
+  background: var(--panel-3);
+  min-width: 0;
+}
+
+.contact-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.contact-name {
+  font-size: 0.9rem;
+}
+
+.contact-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.contact-tag.primary {
+  color: var(--cyan);
+  border-color: rgba(34, 211, 238, 0.4);
+}
+
+.contact-tag.emergency {
+  color: var(--red);
+  border-color: rgba(245, 86, 108, 0.45);
+}
+
+.contact-edit {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+}
+
+.contact-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--ink);
+  font-size: 0.84rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  min-height: 1.75rem;
+}
+
+.contact-link:hover,
+.contact-link:focus-visible {
+  color: var(--cyan);
+}
+
+.contact-link .ico {
+  color: var(--cyan);
+  flex: none;
+}
+
+.contact-extra,
+.contact-family-edit {
+  margin: 0;
+}
+
+.contact-family-edit {
+  color: var(--yellow);
+}
+
+.family-mine {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.modal-family {
+  width: min(640px, 94vw);
+}
+
+.modal-family .family-mine {
+  grid-template-columns: 1fr;
+}
+
+.family-modal-actions {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.family-modal-actions select {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.modal-contact {
+  width: min(600px, 94vw);
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 0.75rem;
+}
+
+.contact-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+}
+
+.contact-players {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.75rem;
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .contact-grid,
+  .contact-players {
+    grid-template-columns: 1fr;
+  }
+
+  .family-search {
+    max-width: none;
+    margin-left: 0;
+  }
+}
+
+.print-root {
+  display: none;
+}
+
+@media print {
+  body.printing-sheet > *:not(#print-root) {
+    display: none !important;
+  }
+
+  html:has(body.printing-sheet),
+  body.printing-sheet {
+    background: #fff !important;
+    color: #000;
+  }
+
+  body.printing-sheet .print-root {
+    display: block;
+    font: 11pt/1.35 system-ui, sans-serif;
+    color: #000;
+  }
+
+  .sheet-team {
+    break-after: page;
+  }
+
+  .sheet-team:last-child {
+    break-after: auto;
+  }
+
+  .sheet-team h1 {
+    font-size: 16pt;
+    margin: 0 0 4pt;
+  }
+
+  .sheet-meta {
+    margin: 0 0 10pt;
+    font-size: 9pt;
+    color: #444;
+  }
+
+  .sheet-team table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .sheet-team th,
+  .sheet-team td {
+    border: 1px solid #999;
+    padding: 4pt 6pt;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .sheet-team tr {
+    break-inside: avoid;
+  }
+
+  .sheet-flags {
+    font-size: 9pt;
+    color: #333;
+  }
+}
+
+.family-modal-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}

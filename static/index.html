@@ -636,6 +636,70 @@
       </form>
     </dialog>
 
+    <dialog id="contact-modal" class="modal modal-contact" aria-labelledby="contact-modal-title">
+      <form id="contact-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="contact-modal-title">Add contact</h3>
+        <p class="meta hidden" id="contact-shared-note">This person is also listed for another player in the family. Changes show there too.</p>
+        <div class="contact-grid">
+          <label>
+            Name
+            <input id="contact-name" maxlength="80" required placeholder="e.g. Dana Lee">
+          </label>
+          <label>
+            Relationship
+            <input id="contact-relationship" maxlength="40" list="contact-relationships" placeholder="Mom, Dad, Guardian…">
+            <datalist id="contact-relationships"></datalist>
+          </label>
+          <label>
+            Phone
+            <input id="contact-phone" type="tel" maxlength="40" inputmode="tel" placeholder="555-123-4567">
+          </label>
+          <label>
+            Email
+            <input id="contact-email" type="email" maxlength="254" spellcheck="false" placeholder="name@example.com">
+          </label>
+          <label>
+            Best way to reach them
+            <select id="contact-preferred">
+              <option value="">No preference</option>
+              <option value="call">Call</option>
+              <option value="text">Text</option>
+              <option value="email">Email</option>
+            </select>
+          </label>
+        </div>
+        <div class="contact-flags" role="group" aria-label="Contact roles">
+          <label class="check-row"><input type="checkbox" id="contact-primary"> Primary contact</label>
+          <label class="check-row"><input type="checkbox" id="contact-emergency"> Emergency contact</label>
+          <label class="check-row"><input type="checkbox" id="contact-pickup"> Approved for pickup</label>
+        </div>
+        <fieldset class="store-fieldset" id="contact-players-field">
+          <legend>Players</legend>
+          <p class="meta">Pick every child this person is a contact for, so siblings share one entry.</p>
+          <input id="contact-player-search" type="search" placeholder="Search players" aria-label="Search players">
+          <div class="contact-players" id="contact-players"></div>
+        </fieldset>
+        <label>
+          Notes <span class="meta">(optional)</span>
+          <textarea id="contact-notes" maxlength="500" rows="2" placeholder="e.g. Works nights, text first"></textarea>
+        </label>
+        <p class="form-error hidden" id="contact-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="contact-save">Save</button>
+          <button type="button" id="cancel-contact" class="btn">Cancel</button>
+          <button type="button" id="contact-delete" class="btn btn-danger hidden">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="family-modal" class="modal modal-family" aria-labelledby="family-modal-title">
+      <div class="admin-modal-head">
+        <h3 class="modal-title" id="family-modal-title">Family</h3>
+        <button type="button" id="close-family" class="btn">Close</button>
+      </div>
+      <div id="family-modal-body"></div>
+    </dialog>
+
     <dialog id="store-modal" class="modal modal-store" aria-labelledby="store-modal-title">
       <form id="store-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="store-modal-title">Add a store link</h3>
@@ -1073,6 +1137,7 @@
       </div>
     </dialog>
   </div>
+  <div id="print-root" class="print-root" aria-hidden="true"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>
