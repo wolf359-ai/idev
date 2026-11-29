@@ -6290,3 +6290,25 @@ input::-webkit-calendar-picker-indicator:hover {
   padding: 1.1rem 0 0;
   overflow: visible;
 }
+
+.manage-filters {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.manage-filters[hidden] {
+  display: none;
+}
+
+.manage-filters .chips {
+  align-items: center;
+}
+
+.filter-label {
+  min-width: 3.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

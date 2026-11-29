@@ -34,6 +34,8 @@
   const teamsTabs = Array.from(teamsView.querySelectorAll(".admin-tab"));
   const playerLoginList = document.getElementById("player-login-list");
   const managePlayerList = document.getElementById("manage-player-list");
+  const manageFilters = document.getElementById("manage-filters");
+  const manageFilter = { sport: "", team: "" };
   const managePlayerCount = document.getElementById("manage-player-count");
   const cancelImport = document.getElementById("cancel-import-roster");
   const rosterFile = document.getElementById("roster-file");
@@ -3801,18 +3803,83 @@
     });
   }
 
+  function playerSport(player) {
+    return (teamById(player.team_id) || {}).sport || "";
+  }
+
+  function filterChip(label, on, onClick, count) {
+    return el(
+      "button",
+      { type: "button", className: "chip" + (on ? " on" : ""), "aria-pressed": String(on), onClick },
+      label,
+      count === undefined ? null : el("span", { className: "chip-count" }, String(count)),
+    );
+  }
+
+  function renderManageFilters() {
+    if (!manageFilters) return;
+    const sports = [...new Set(shell.teams.map((t) => t.sport).filter(Boolean))].sort();
+    if (!sports.includes(manageFilter.sport)) manageFilter.sport = "";
+    const teams = shell.teams.filter((t) => !manageFilter.sport || t.sport === manageFilter.sport);
+    if (!teams.some((t) => t.id === manageFilter.team)) manageFilter.team = "";
+    const pick = (key, value) => () => {
+      manageFilter[key] = manageFilter[key] === value ? "" : value;
+      renderManagePlayers();
+    };
+    const sportCount = (sport) => state.players.filter((p) => playerSport(p) === sport).length;
+    const teamCount = (id) => state.players.filter((p) => p.team_id === id).length;
+    const rows = [];
+    if (sports.length > 1) {
+      rows.push(
+        el(
+          "div",
+          { className: "chips", role: "group", "aria-label": "Filter by sport" },
+          el("span", { className: "filter-label" }, "Sport"),
+          filterChip("All sports", !manageFilter.sport, pick("sport", ""), undefined),
+          sports.map((sport) => filterChip(sport, manageFilter.sport === sport, pick("sport", sport), sportCount(sport))),
+        ),
+      );
+    }
+    if (teams.length > 1) {
+      rows.push(
+        el(
+          "div",
+          { className: "chips", role: "group", "aria-label": "Filter by team" },
+          el("span", { className: "filter-label" }, "Team"),
+          filterChip("All teams", !manageFilter.team, pick("team", ""), undefined),
+          teams.map((team) => filterChip(team.name, manageFilter.team === team.id, pick("team", team.id), teamCount(team.id))),
+        ),
+      );
+    }
+    manageFilters.replaceChildren(...rows);
+    manageFilters.hidden = !rows.length || !state.players.length;
+  }
+
+  function filteredManagePlayers() {
+    return state.players.filter(
+      (p) => (!manageFilter.sport || playerSport(p) === manageFilter.sport) && (!manageFilter.team || p.team_id === manageFilter.team),
+    );
+  }
+
   function renderManagePlayers() {
     if (!managePlayerList) {
       return;
     }
     closePlayerMenu();
+    renderManageFilters();
+    const shownPlayers = filteredManagePlayers();
     if (managePlayerCount) {
       const count = state.players.length;
-      managePlayerCount.textContent = `${count} ${count === 1 ? "player" : "players"}`;
+      const word = count === 1 ? "player" : "players";
+      managePlayerCount.textContent = shownPlayers.length === count ? `${count} ${word}` : `${shownPlayers.length} of ${count} ${word}`;
       managePlayerCount.closest(".manage-toolbar").hidden = !count;
     }
     if (!state.players.length) {
       managePlayerList.replaceChildren(el("p", { className: "meta manage-empty" }, "No players yet."));
+      return;
+    }
+    if (!shownPlayers.length) {
+      managePlayerList.replaceChildren(el("p", { className: "meta manage-empty" }, "No players match these filters."));
       return;
     }
     const head = el(
@@ -3845,7 +3912,8 @@
       }),
       el("th", { scope: "col", className: "col-menu" }, el("span", { className: "sr-only" }, "Actions")),
     );
-    const rows = sortedManagePlayers().map((player) => {
+    const shownIds = new Set(shownPlayers.map((p) => p.id));
+    const rows = sortedManagePlayers().filter((p) => shownIds.has(p.id)).map((player) => {
       const row = el(
         "tr",
         {
