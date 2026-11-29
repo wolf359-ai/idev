@@ -7346,14 +7346,15 @@
       el(
         "div",
         { className: "rep-progress" + (rep.preview ? " has-preview" : "") },
-        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), reportStyleToggle(renderReports)), players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
-        rep.preview ? el("div", { className: "rep-preview" }, rep.preview.report ? reportCard(rep.preview.report, { onClose: () => { rep.preview = null; renderReports(); } }) : el("section", { className: "card" }, el("p", { className: "empty" }, rep.preview.error || "Loading report…"))) : null,
+        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), el("div", { className: "rep-head-tools" }, reportStyleToggle(renderReports), aiBulkButton(count))), aiState.bulk ? el("p", { className: "meta rep-ai-note", role: "status" }, aiState.bulk) : null, players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
+        rep.preview ? el("div", { className: "rep-preview" }, rep.preview.report ? reportCard(rep.preview.report, { editable: content, onClose: () => { rep.preview = null; aiState.editing = ""; aiState.pasting = ""; renderReports(); } }) : el("section", { className: "card" }, el("p", { className: "empty" }, rep.preview.error || "Loading report…"))) : null,
       ),
     );
   }
 
   async function previewReport(pid) {
     rep.preview = { id: pid, report: null, error: "" };
+    Object.assign(aiState, { editing: "", pasting: "", error: "" });
     renderReports();
     try {
       const report = await fetchPlayerReport(pid, rep.days);
@@ -7378,6 +7379,261 @@
   function printReportCards(reports) {
     fill(document.getElementById("print-root"), reports.map((r) => el("section", { className: "sheet-team rep-card-print" }, reportCard(r, { print: true }))));
     runPrint();
+  }
+
+  const AI_KEY_HELP = {
+    gemini: "Free: sign in at aistudio.google.com/apikey with a Google account and create a key. No card needed.",
+    groq: "Free: sign up at console.groq.com/keys and create a key.",
+    openai: "Paid per use: create a key at platform.openai.com/api-keys.",
+    anthropic: "Paid per use: create a key at console.anthropic.com.",
+  };
+  const aiState = { settings: null, loading: null, provider: readStored("idev.aiProvider", ""), busy: "", editing: "", pasting: "", draft: "", prompt: "", note: "", error: "", bulk: "" };
+  const aiSettingsModal = document.getElementById("ai-settings-modal");
+
+  function loadAiSettings(force) {
+    if (!canContent()) return Promise.resolve(null);
+    if (aiState.settings && !force) return Promise.resolve(aiState.settings);
+    if (!aiState.loading || force) {
+      aiState.loading = request("/api/ai")
+        .then((data) => (aiState.settings = data))
+        .catch(() => (aiState.settings = { providers: [], default: "" }))
+        .finally(() => (aiState.loading = null));
+    }
+    return aiState.loading;
+  }
+
+  function aiProviders() {
+    return ((aiState.settings && aiState.settings.providers) || []).filter((p) => p.ready);
+  }
+
+  function aiProvider() {
+    const list = aiProviders();
+    return list.find((p) => p.id === aiState.provider) || list.find((p) => p.id === (aiState.settings && aiState.settings.default)) || list[0] || null;
+  }
+
+  function aiName(p) {
+    return p ? p.label.split(" (")[0] : "AI";
+  }
+
+  function rememberAiSummary(pid, days, ai) {
+    const apply = (r) => {
+      if (r) {
+        if (ai) r.ai_summary = ai;
+        else delete r.ai_summary;
+      }
+      return r;
+    };
+    const key = `${pid}:${days}`;
+    if (rep.cache[key]) rep.cache[key] = rep.cache[key].then(apply);
+    if (rep.preview && rep.preview.id === pid) apply(rep.preview.report);
+  }
+
+  function aiSummaryUrl(pid, action) {
+    return `/api/players/${encodeURIComponent(pid)}/report-summary${action ? `/${action}` : ""}`;
+  }
+
+  function reportSummaryPanel(r) {
+    const pid = r.player.id;
+    const ai = r.ai_summary;
+    if (!aiState.settings) loadAiSettings().then(() => shell.view === "reports" && renderReports());
+    const provider = aiProvider();
+    const error = aiState.error ? el("p", { className: "form-error", role: "alert" }, aiState.error) : null;
+    if (aiState.editing === pid || aiState.pasting === pid) {
+      const pasting = aiState.pasting === pid;
+      const box = el("textarea", { rows: "6", maxlength: "1500", placeholder: pasting ? `Paste ${aiName(provider)}'s reply here` : "", value: aiState.draft, onInput: (e) => (aiState.draft = e.target.value) });
+      setTimeout(() => box.focus(), 0);
+      return el(
+        "div",
+        { className: "rep-ai-panel form" },
+        pasting ? el("p", { className: "meta rep-ai-note" }, aiState.note) : null,
+        pasting && aiState.prompt
+          ? el("details", { className: "rep-ai-prompt" }, el("summary", {}, "What was sent"), el("pre", {}, aiState.prompt), el("button", { type: "button", className: "btn btn-sm", onClick: async () => { if (await copyText(aiState.prompt)) { aiState.note = "Copied. Paste it into the AI, then paste its reply below."; renderReports(); } } }, menuIcon("copy"), "Copy request"))
+          : null,
+        el("label", {}, pasting ? "The AI's reply" : "Summary", box),
+        error,
+        el(
+          "div",
+          { className: "row rep-ai-actions" },
+          el("button", { type: "button", className: "btn btn-primary btn-sm", onClick: () => saveAiSummary(pid, aiState.draft, pasting ? provider && provider.id : "") }, "Save"),
+          el("button", { type: "button", className: "btn btn-sm", onClick: () => { aiState.editing = ""; aiState.pasting = ""; aiState.error = ""; renderReports(); } }, "Cancel"),
+        ),
+      );
+    }
+    const busy = aiState.busy === pid;
+    const providers = aiProviders();
+    return el(
+      "div",
+      { className: "rep-ai-panel" },
+      el("p", { className: "rep-card-summary" + (busy ? " busy" : "") }, busy ? `${aiName(provider)} is writing…` : ai ? ai.text : r.summary),
+      el(
+        "div",
+        { className: "rep-ai-bar" },
+        el("span", { className: "meta" }, ai ? (ai.provider_label ? `Written by ${ai.provider_label}${ai.edited ? ", edited by a coach" : ""}` : "Written by a coach") : "Auto-written from the report's numbers"),
+        el(
+          "div",
+          { className: "rep-ai-actions" },
+          providers.length
+            ? el(
+                "select",
+                { "aria-label": "AI to use", disabled: busy, onChange: (e) => { aiState.provider = e.target.value; writeStored("idev.aiProvider", e.target.value); } },
+                providers.map((p) => el("option", { value: p.id, selected: provider && p.id === provider.id }, p.label)),
+              )
+            : null,
+          el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: busy || !provider, onClick: () => writeWithAi(r) }, menuIcon("edit"), ai ? "Rewrite with AI" : "Write with AI"),
+          el("button", { type: "button", className: "btn btn-sm", disabled: busy, onClick: () => { aiState.editing = pid; aiState.pasting = ""; aiState.draft = ai ? ai.text : r.summary; aiState.error = ""; renderReports(); } }, "Edit"),
+          ai ? el("button", { type: "button", className: "btn btn-sm", disabled: busy, title: "Go back to the paragraph written from the numbers", onClick: () => saveAiSummary(pid, "", "") }, "Use auto summary") : null,
+          canAdmin() ? el("button", { type: "button", className: "btn btn-sm", onClick: openAiSettings }, "AI settings") : null,
+        ),
+      ),
+      error,
+    );
+  }
+
+  async function writeWithAi(r) {
+    const p = aiProvider();
+    if (!p) return;
+    const pid = r.player.id;
+    aiState.error = "";
+    if (p.kind === "chat") {
+      const tab = window.open("about:blank", "_blank");
+      try {
+        const { prompt } = await request(aiSummaryUrl(pid, "prompt"), { method: "POST", body: JSON.stringify({ days: rep.days }) });
+        const copied = await copyText(prompt);
+        const prefill = p.url.includes("{q}");
+        if (tab) {
+          tab.opener = null;
+          tab.location.href = prefill ? p.url.replace("{q}", encodeURIComponent(prompt)) : p.url;
+        }
+        Object.assign(aiState, { pasting: pid, editing: "", draft: "", prompt });
+        aiState.note = prefill
+          ? `${aiName(p)} opened in a new tab with the request filled in. Send it there if it doesn't go by itself, then paste the reply below.`
+          : copied
+            ? `The request is copied. Paste it into ${aiName(p)} in the new tab, send it, then paste the reply below.`
+            : `Copy the request below into ${aiName(p)} in the new tab, send it, then paste the reply here.`;
+      } catch (error) {
+        if (tab) tab.close();
+        aiState.error = error.message;
+      }
+      renderReports();
+      return;
+    }
+    aiState.busy = pid;
+    renderReports();
+    try {
+      const out = await request(aiSummaryUrl(pid, "generate"), { method: "POST", body: JSON.stringify({ days: rep.days, provider: p.id }) });
+      rememberAiSummary(pid, rep.days, out.ai_summary);
+    } catch (error) {
+      aiState.error = error.message;
+    }
+    aiState.busy = "";
+    if (shell.view === "reports") renderReports();
+  }
+
+  async function saveAiSummary(pid, text, provider) {
+    try {
+      const out = await request(aiSummaryUrl(pid), { method: "PUT", body: JSON.stringify({ days: rep.days, text, provider: provider || "" }) });
+      rememberAiSummary(pid, rep.days, out.ai_summary);
+      Object.assign(aiState, { editing: "", pasting: "", draft: "", prompt: "", error: "" });
+    } catch (error) {
+      aiState.error = error.message;
+    }
+    renderReports();
+  }
+
+  function aiBulkButton(count) {
+    const p = rep.summary && canContent() ? aiProvider() : null;
+    if (!p || p.kind !== "api") return null;
+    return el("button", { type: "button", className: "btn btn-sm", disabled: !count || Boolean(aiState.bulk), title: `Write a summary for each picked player with ${aiName(p)}`, onClick: writeAllWithAi }, menuIcon("edit"), count ? `Write ${count} with AI` : "Write with AI");
+  }
+
+  async function writeAllWithAi() {
+    const p = aiProvider();
+    const ids = reportPlayers().filter((x) => rep.picked.has(x.id)).map((x) => x.id);
+    if (!p || !ids.length) return;
+    let done = 0;
+    let failed = 0;
+    let reason = "";
+    for (const id of ids) {
+      aiState.bulk = `Writing ${done + failed + 1} of ${ids.length} with ${aiName(p)}…`;
+      if (shell.view === "reports") renderReports();
+      try {
+        const out = await request(aiSummaryUrl(id, "generate"), { method: "POST", body: JSON.stringify({ days: rep.days, provider: p.id }) });
+        rememberAiSummary(id, rep.days, out.ai_summary);
+        done += 1;
+      } catch (error) {
+        failed += 1;
+        reason = error.message;
+      }
+    }
+    aiState.bulk = "";
+    rep.status = `Wrote ${plural(done, "summary")} with ${aiName(p)}.${failed ? ` ${failed} didn't work: ${reason}` : ""}`;
+    if (shell.view === "reports") renderReports();
+  }
+
+  async function openAiSettings() {
+    const s = await loadAiSettings(true);
+    if (!s || !s.providers.length) return;
+    const select = document.getElementById("ai-default");
+    fill(select, s.providers.map((p) => el("option", { value: p.id }, p.label)));
+    select.value = s.default;
+    fill(
+      document.getElementById("ai-provider-fields"),
+      s.providers
+        .filter((p) => p.needs_key)
+        .map((p) =>
+          el(
+            "fieldset",
+            { className: "store-fieldset", "data-provider": p.id },
+            el("legend", {}, p.label, p.has_key ? el("span", { className: "meta" }, " · key saved") : null),
+            el("p", { className: "meta" }, AI_KEY_HELP[p.id] || ""),
+            el(
+              "div",
+              { className: "store-grid" },
+              el("label", {}, "API key", el("input", { type: "password", "data-field": "key", autocomplete: "off", spellcheck: "false", maxlength: "500", placeholder: p.has_key ? "Saved. Leave blank to keep it" : "" })),
+              el("label", {}, "Model ", el("span", { className: "meta" }, "(optional)"), el("input", { "data-field": "model", spellcheck: "false", maxlength: "100", value: p.model, placeholder: p.default_model })),
+            ),
+            p.has_key ? el("label", { className: "check-row" }, el("input", { type: "checkbox", "data-field": "clear_key" }), el("span", {}, "Remove the saved key")) : null,
+          ),
+        ),
+    );
+    const ollama = s.providers.find((p) => p.id === "ollama") || {};
+    document.getElementById("ai-ollama-enabled").checked = s.ollama_enabled;
+    document.getElementById("ai-ollama-url").value = s.ollama_url;
+    document.getElementById("ai-ollama-model").value = ollama.model || "";
+    document.getElementById("ai-settings-error").classList.add("hidden");
+    showDialog(aiSettingsModal);
+  }
+
+  if (aiSettingsModal) {
+    document.getElementById("cancel-ai-settings").addEventListener("click", () => hideDialog(aiSettingsModal));
+    document.getElementById("ai-settings-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const providers = { ollama: { model: document.getElementById("ai-ollama-model").value.trim() } };
+      document.querySelectorAll("#ai-provider-fields [data-provider]").forEach((box) => {
+        const item = {};
+        box.querySelectorAll("[data-field]").forEach((input) => (item[input.dataset.field] = input.type === "checkbox" ? input.checked : input.value.trim()));
+        providers[box.dataset.provider] = item;
+      });
+      const errorBox = document.getElementById("ai-settings-error");
+      try {
+        aiState.settings = await request("/api/ai", {
+          method: "PUT",
+          body: JSON.stringify({
+            default: document.getElementById("ai-default").value,
+            providers,
+            ollama_url: document.getElementById("ai-ollama-url").value.trim(),
+            ollama_enabled: document.getElementById("ai-ollama-enabled").checked,
+          }),
+        });
+        aiState.provider = "";
+        writeStored("idev.aiProvider", "");
+        hideDialog(aiSettingsModal);
+        if (shell.view === "reports") renderReports();
+      } catch (error) {
+        errorBox.textContent = error.message;
+        errorBox.classList.remove("hidden");
+      }
+    });
   }
 
   function reportStyleToggle(rerender) {
@@ -7420,7 +7676,7 @@
     const generated = new Date(r.generated_at).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
     const tile = (label, value, foot, cls) => el("div", { className: "rep-card-tile" + (cls ? ` ${cls}` : "") }, el("span", { className: "rep-card-label" }, label), el("strong", {}, value), foot ? el("span", { className: "meta" }, foot) : null);
     const rated = r.skills.filter((s) => s.now !== null);
-    const useSummary = rep.summary && Boolean(r.summary);
+    const useSummary = rep.summary && Boolean(r.summary || r.ai_summary);
     return el(
       "article",
       { className: "card rep-card" + (opts.print ? " print" : "") },
@@ -7437,7 +7693,9 @@
         opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
       ),
       useSummary
-        ? el("p", { className: "rep-card-summary" }, r.summary)
+        ? opts.editable
+          ? reportSummaryPanel(r)
+          : el("p", { className: "rep-card-summary" }, (r.ai_summary && r.ai_summary.text) || r.summary)
         : el(
             "div",
             { className: "rep-card-tiles" },

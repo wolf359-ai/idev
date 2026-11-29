@@ -7478,6 +7478,79 @@ input::-webkit-calendar-picker-indicator:hover {
   line-height: 1.55;
 }
 
+.rep-card-summary.busy {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.rep-ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.rep-ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.rep-ai-bar > .meta {
+  font-size: 0.78rem;
+}
+
+.rep-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.rep-ai-actions select {
+  width: auto;
+  max-width: 15rem;
+  min-height: 0;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.rep-ai-note {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.rep-ai-prompt summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.rep-ai-prompt pre {
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0.4rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 0.74rem;
+  white-space: pre-wrap;
+}
+
+.rep-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem 0.75rem;
+}
+
+.modal-ai-settings {
+  width: min(640px, 94vw);
+}
+
 .rep-style-toggle {
   margin: 0;
   font-size: 0.85rem;
