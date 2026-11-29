@@ -7519,7 +7519,6 @@
     const bar = el("span", { className: "fund-fill" });
     bar.style.width = `${pct}%`;
     node = storeCardShell(entry, "fund-card" + (when.cls === "ended" ? " ended" : "") + (entry.status === "draft" ? " draft" : ""), player, [
-      storeBanner(entry),
       el(
         "div",
         { className: "store-top" },
@@ -7530,6 +7529,7 @@
         storeMoreBtn(entry, () => node),
       ),
       el("h3", { className: "store-title" }, entry.title),
+      storeBanner(entry),
       el("p", { className: "store-when " + when.cls }, shellIcon("clock", "ico ico-sm"), when.text),
       goal
         ? el(
@@ -7562,7 +7562,6 @@
     }
     let node = null;
     node = storeCardShell(entry, "item-card" + (left !== null && left < 0 ? " ended" : "") + (entry.status === "draft" ? " draft" : ""), player, [
-      storeBanner(entry),
       el(
         "div",
         { className: "store-top" },
@@ -7572,6 +7571,7 @@
         storeMoreBtn(entry, () => node),
       ),
       el("h3", { className: "store-title" }, entry.title),
+      storeBanner(entry),
       el("p", { className: "store-meta" }, [entry.price, resourceHost(entry.url), player ? "" : entry.audience].filter(Boolean).join(" · ")),
       deadline,
       entry.notes ? el("p", { className: "store-notes" }, entry.notes) : null,
