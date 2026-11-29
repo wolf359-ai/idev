@@ -8966,7 +8966,34 @@
     { id: "linkedin", label: "LinkedIn" },
   ];
   const X_LIMIT = 280;
-  const social = { posts: [], loaded: false, loading: false, filter: "all", editing: null, photo: { file: null, remove: false, url: "" }, note: "" };
+  const social = { posts: [], accounts: [], picked: new Set(), loaded: false, loading: false, filter: "all", editing: null, editingAccount: null, photo: { file: null, remove: false, url: "" }, note: "" };
+  const SOCIAL_KEYS = {
+    facebook: {
+      fields: [
+        ["page_id", "Page ID", false],
+        ["token", "Page access token", true],
+      ],
+      help: "Create a free app at developers.facebook.com, add this Page, and make a long-lived Page access token with the pages_manage_posts permission. Posts go out as the Page, with the image if there is one.",
+    },
+    x: {
+      fields: [
+        ["api_key", "API key", false],
+        ["api_secret", "API key secret", true],
+        ["access_token", "Access token", false],
+        ["access_secret", "Access token secret", true],
+      ],
+      help: "In the X developer portal (the free plan allows posting), make an app with Read and write permission, then generate its API key and an access token while signed in as this account. Sends the text and link (up to 280 characters); add images by hand.",
+    },
+    linkedin: {
+      fields: [
+        ["author", "Author", false],
+        ["token", "Access token", true],
+      ],
+      help: "Use a LinkedIn developer app with Share on LinkedIn (or Community Management for a company page). Author is urn:li:organization:12345 for a page or urn:li:person:… for a person. Tokens last about 60 days; paste a new one when posting stops working.",
+    },
+  };
+  const socialAccountModal = document.getElementById("social-account-modal");
+  const socialAccountForm = document.getElementById("social-account-form");
   const socialModal = document.getElementById("social-modal");
   const socialForm = document.getElementById("social-form");
   const socialShareModal = document.getElementById("social-share-modal");
@@ -8991,8 +9018,9 @@
     if (!state.role || isPlayerView() || social.loading) return;
     social.loading = true;
     try {
-      const data = await request("/api/social");
+      const [data, accounts] = await Promise.all([request("/api/social"), request("/api/social/accounts")]);
       social.posts = data.posts || [];
+      social.accounts = accounts.accounts || [];
     } catch (_error) {
       social.posts = [];
     }
@@ -9005,6 +9033,229 @@
     const index = social.posts.findIndex((p) => p.id === post.id);
     if (index >= 0) social.posts[index] = post;
     else social.posts.unshift(post);
+  }
+
+  function socialAccountsFor(platform) {
+    return social.accounts.filter((a) => a.platform === platform);
+  }
+
+  function socialAccount(id) {
+    return social.accounts.find((a) => a.id === id) || null;
+  }
+
+  function postAccounts(post, platform) {
+    return (post.accounts || []).map(socialAccount).filter((a) => a && (!platform || a.platform === platform));
+  }
+
+  function shortDay(iso) {
+    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function socialAccountsCard() {
+    const admin = canAdmin();
+    const rows = social.accounts.filter((a) => !a.team_id || teamSelected(a.team_id));
+    return el(
+      "section",
+      { className: "card store-section social-accounts" },
+      el(
+        "div",
+        { className: "card-head" },
+        el("div", {}, el("h2", {}, "Accounts"), el("p", { className: "meta" }, "The team's pages and profiles. Pick which ones a post goes out from. Connected accounts post straight from here; the rest open the site for you to post.")),
+        admin ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openSocialAccountModal(null) }, shellIcon("plus", "ico ico-sm"), "Add account") : null,
+      ),
+      rows.length
+        ? el(
+            "div",
+            { className: "social-account-list" },
+            rows.map((a) =>
+              el(
+                "div",
+                { className: "social-account-row" },
+                el("span", { className: `social-site-tag site-${a.platform}` }, socialChannelLabel(a.platform)),
+                el(
+                  "span",
+                  { className: "social-account-name" },
+                  el("strong", {}, a.name),
+                  a.handle ? el("span", { className: "meta" }, ` ${a.handle}`) : null,
+                  el("span", { className: "meta" }, ` · ${a.team_name || "Whole club"}`),
+                ),
+                el(
+                  "span",
+                  { className: "social-account-status" + (a.last_error ? " bad" : a.connected ? " good" : "") },
+                  a.last_error ? `Last post failed: ${a.last_error}` : a.connected ? (a.last_post_at ? `Posts directly · last ${shortDay(a.last_post_at)}` : "Posts directly") : a.can_connect ? "Share by hand · not connected" : "Share by hand",
+                ),
+                el(
+                  "span",
+                  { className: "social-account-actions" },
+                  a.url ? el("a", { className: "btn btn-sm", href: a.url, target: "_blank", rel: "noopener noreferrer" }, menuIcon("link"), "Open") : null,
+                  admin ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openSocialAccountModal(a) }, menuIcon("edit"), a.can_connect && !a.connected ? "Connect" : "Edit") : null,
+                  admin ? el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": `Remove ${a.name}`, onClick: () => deleteSocialAccount(a) }, menuIcon("delete")) : null,
+                ),
+              ),
+            ),
+          )
+        : el("p", { className: "empty" }, admin ? "No accounts yet. Add the team's Facebook Page, Instagram, X, TikTok or LinkedIn so posts can go out from the right one." : "No accounts yet. The head coach can add the team's pages here."),
+    );
+  }
+
+  function socialAccountKeys() {
+    const platform = document.getElementById("social-account-platform").value;
+    const spec = SOCIAL_KEYS[platform];
+    const acct = social.editingAccount;
+    const connected = Boolean(acct && acct.connected && acct.platform === platform);
+    document.getElementById("social-account-help").textContent = spec
+      ? spec.help
+      : "Instagram and TikTok don't let an app like this post for you. Save the account so you can pick it on posts; the app copies the caption and reminds you which account to be signed in to.";
+    fill(
+      document.getElementById("social-account-keys"),
+      spec
+        ? spec.fields.map(([key, label, secret]) =>
+            el(
+              "label",
+              {},
+              label,
+              el("input", { "data-key": key, type: secret ? "password" : "text", autocomplete: "off", spellcheck: "false", maxlength: "2000", placeholder: connected ? (secret ? "Saved. Leave blank to keep it" : acct.connected_as || "Saved. Leave blank to keep it") : "" }),
+            ),
+          )
+        : null,
+    );
+    document.getElementById("social-account-disconnect-row").classList.toggle("hidden", !connected);
+    document.getElementById("social-account-disconnect").checked = false;
+  }
+
+  function openSocialAccountModal(acct) {
+    social.editingAccount = acct;
+    socialAccountForm.reset();
+    document.getElementById("social-account-title").textContent = acct ? `Edit ${acct.name}` : "Add account";
+    const team = document.getElementById("social-account-team");
+    fill(team, el("option", { value: "" }, "Whole club"), shell.teams.map((t) => el("option", { value: t.id }, t.name)));
+    document.getElementById("social-account-platform").value = acct ? acct.platform : "facebook";
+    team.value = acct ? acct.team_id || "" : "";
+    document.getElementById("social-account-name").value = acct ? acct.name : "";
+    document.getElementById("social-account-handle").value = acct ? acct.handle || "" : "";
+    document.getElementById("social-account-url").value = acct ? acct.url || "" : "";
+    const err = document.getElementById("social-account-error");
+    err.classList.add("hidden");
+    socialAccountKeys();
+    showDialog(socialAccountModal);
+    document.getElementById("social-account-name").focus();
+  }
+
+  document.getElementById("social-account-platform").addEventListener("change", socialAccountKeys);
+  document.getElementById("cancel-social-account").addEventListener("click", () => hideDialog(socialAccountModal));
+  socialAccountForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const creds = {};
+    document.querySelectorAll("#social-account-keys input").forEach((i) => (creds[i.dataset.key] = i.value));
+    const payload = {
+      platform: document.getElementById("social-account-platform").value,
+      team_id: document.getElementById("social-account-team").value,
+      name: document.getElementById("social-account-name").value,
+      handle: document.getElementById("social-account-handle").value,
+      url: document.getElementById("social-account-url").value,
+      creds,
+      disconnect: document.getElementById("social-account-disconnect").checked,
+    };
+    const acct = social.editingAccount;
+    try {
+      const saved = acct
+        ? await request(`/api/social/accounts/${encodeURIComponent(acct.id)}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await request("/api/social/accounts", { method: "POST", body: JSON.stringify(payload) });
+      const index = social.accounts.findIndex((a) => a.id === saved.id);
+      if (index >= 0) social.accounts[index] = saved;
+      else social.accounts.push(saved);
+      hideDialog(socialAccountModal);
+      social.note = saved.connected ? `${saved.name} is connected. Posts can go straight to ${socialChannelLabel(saved.platform)}.` : `Saved ${saved.name}.`;
+      renderSocial();
+    } catch (error) {
+      const err = document.getElementById("social-account-error");
+      err.textContent = error.message;
+      err.classList.remove("hidden");
+    }
+  });
+
+  async function deleteSocialAccount(acct) {
+    if (!window.confirm(`Remove ${acct.name}? Posts already shared stay on ${socialChannelLabel(acct.platform)}.`)) return;
+    try {
+      await request(`/api/social/accounts/${encodeURIComponent(acct.id)}`, { method: "DELETE" });
+      social.accounts = social.accounts.filter((a) => a.id !== acct.id);
+      social.posts.forEach((p) => (p.accounts = (p.accounts || []).filter((id) => id !== acct.id)));
+      social.note = `Removed ${acct.name}.`;
+      renderSocial();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function publishSocial(post, acct) {
+    if (!window.confirm(`Post "${post.title}" to ${socialChannelLabel(acct.platform)} as ${acct.name} now?`)) return;
+    try {
+      const updated = await request(`/api/social/${encodeURIComponent(post.id)}/publish`, { method: "POST", body: JSON.stringify({ account_id: acct.id }) });
+      replaceSocialPost(updated);
+      acct.last_post_at = new Date().toISOString();
+      acct.last_error = "";
+      openSocialShare(updated, `Posted to ${socialChannelLabel(acct.platform)} as ${acct.name}.`);
+    } catch (error) {
+      acct.last_error = error.message;
+      openSocialShare(post, error.message);
+    }
+    renderSocial();
+  }
+
+  function renderPostAs() {
+    const box = document.getElementById("social-post-as");
+    const external = socialChannelsPicked().filter((c) => c !== "app");
+    if (!external.length) {
+      fill(box);
+      return;
+    }
+    fill(
+      box,
+      el("p", { className: "social-post-as-title" }, "Post as"),
+      external.map((platform) => {
+        const list = socialAccountsFor(platform);
+        return el(
+          "div",
+          { className: "social-post-as-row" },
+          el("span", { className: "social-post-as-site" }, socialChannelLabel(platform)),
+          list.length
+            ? el(
+                "span",
+                { className: "chips" },
+                list.map((a) =>
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      className: "chip" + (social.picked.has(a.id) ? " on" : ""),
+                      "aria-pressed": String(social.picked.has(a.id)),
+                      title: a.connected ? "Posts directly" : "Opens the site for you to post",
+                      onClick: () => {
+                        if (social.picked.has(a.id)) social.picked.delete(a.id);
+                        else social.picked.add(a.id);
+                        renderPostAs();
+                      },
+                    },
+                    a.name,
+                    el("span", { className: "chip-count" }, a.connected ? "Direct" : "By hand"),
+                  ),
+                ),
+              )
+            : el("span", { className: "meta" }, canAdmin() ? "No account saved. You'll share from whichever account you're signed in to. Add one under Accounts." : "No account saved. You'll share from whichever account you're signed in to."),
+        );
+      }),
+    );
+  }
+
+  function defaultPostAccounts(teamId) {
+    const picked = new Set();
+    SOCIAL_CHANNELS.forEach((c) => {
+      const list = socialAccountsFor(c.id);
+      const team = list.filter((a) => teamId && a.team_id === teamId);
+      const club = list.filter((a) => !a.team_id);
+      (team.length ? team : club.length === 1 ? club : list.length === 1 ? list : []).forEach((a) => picked.add(a.id));
+    });
+    return picked;
   }
 
   function socialWhen(post) {
@@ -9044,9 +9295,13 @@
       el(
         "div",
         { className: "social-chips" },
-        post.channels.map((c) =>
-          el("span", { className: "social-chip" + ((post.shares || {})[c] || (c === "app" && post.status === "sent") ? " done" : "") }, socialChannelLabel(c)),
-        ),
+        post.channels.flatMap((c) => {
+          const accts = c === "app" ? [] : postAccounts(post, c);
+          if (accts.length) {
+            return accts.map((a) => el("span", { className: "social-chip" + ((post.account_shares || {})[a.id] ? " done" : "") }, `${socialChannelLabel(c)} · ${a.name}`));
+          }
+          return [el("span", { className: "social-chip" + ((post.shares || {})[c] || (c === "app" && post.status === "sent") ? " done" : "") }, socialChannelLabel(c))];
+        }),
       ),
       el(
         "p",
@@ -9118,6 +9373,7 @@
       pageView,
       pageTop("Social", actions),
       note,
+      socialAccountsCard(),
       el(
         "section",
         { className: "card store-section" },
@@ -9132,7 +9388,7 @@
       el(
         "p",
         { className: "privacy-note" },
-        "In-app posts land in players' Messages inbox (families who use the player's login see them too) and in staff inboxes. Social sites open in a new tab with your text ready to paste.",
+        "In-app posts land in players' Messages inbox (families who use the player's login see them too) and in staff inboxes. Connected accounts post directly; the others open in a new tab with your text ready to paste.",
       ),
     );
   }
@@ -9184,6 +9440,7 @@
     const over = channels.includes("x") && caption.length > X_LIMIT;
     count.textContent = `${caption.length} characters` + (channels.includes("x") ? ` · X allows ${X_LIMIT}` : "");
     count.classList.toggle("over", over);
+    renderPostAs();
   }
 
   function setSocialPhoto(file, remove) {
@@ -9230,6 +9487,7 @@
     );
     const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
     teamSelect.value = post ? post.team_id || "" : picked.length === 1 ? picked[0].id : "";
+    social.picked = post ? new Set(post.accounts || []) : defaultPostAccounts(teamSelect.value);
     document.getElementById("social-target").value = post && post.target !== "public" ? post.target : k === "newsletter" ? "everyone" : "players";
     fill(
       document.getElementById("social-templates"),
@@ -9305,6 +9563,10 @@
       channels,
       target: inApp ? document.getElementById("social-target").value : "public",
       team_id: document.getElementById("social-team").value || null,
+      accounts: [...social.picked].filter((id) => {
+        const a = socialAccount(id);
+        return a && channels.includes(a.platform);
+      }),
       send: go && inApp && !(social.editing && social.editing.status === "sent"),
     };
     socialError("");
@@ -9375,14 +9637,15 @@
     return { url: "", copy: true, caption };
   }
 
-  async function shareSocial(post, channel) {
+  async function shareSocial(post, channel, acct) {
     const target = socialShareTarget(channel, post);
     if (target.url) window.open(target.url, "_blank", "noopener,noreferrer");
     const copied = target.copy ? await copyText(socialCaption(post)) : false;
     try {
-      const updated = await request(`/api/social/${encodeURIComponent(post.id)}/shared`, { method: "POST", body: JSON.stringify({ channel }) });
+      const updated = await request(`/api/social/${encodeURIComponent(post.id)}/shared`, { method: "POST", body: JSON.stringify({ channel, account_id: acct ? acct.id : undefined }) });
       replaceSocialPost(updated);
-      openSocialShare(updated, copied ? `Caption copied. Paste it into your ${socialChannelLabel(channel)} post${post.has_image && channel !== "x" ? " and add the image you downloaded" : ""}.` : "");
+      const who = acct ? ` Make sure you're signed in as ${acct.handle || acct.name}.` : "";
+      openSocialShare(updated, (copied ? `Caption copied. Paste it into your ${socialChannelLabel(channel)} post${post.has_image && channel !== "x" ? " and add the image you downloaded" : ""}.` : "") + who);
       renderSocial();
     } catch (error) {
       showError(error.message);
@@ -9427,18 +9690,51 @@
         ? el(
             "div",
             { className: "social-share-list" },
-            external.map((c) =>
-              el(
-                "div",
-                { className: "social-share-row" },
-                el("span", { className: "social-share-name" }, socialChannelLabel(c)),
-                el("span", { className: "meta" }, shares[c] ? `Shared ${new Date(shares[c]).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : c === "instagram" || c === "tiktok" ? "Copies the caption; upload the image in the app" : ""),
-                el("button", { type: "button", className: "btn btn-sm" + (shares[c] ? "" : " btn-primary"), onClick: () => shareSocial(post, c) }, shares[c] ? "Share again" : `Open ${socialChannelLabel(c)}`),
-              ),
-            ),
+            external.flatMap((c) => {
+              const accts = postAccounts(post, c);
+              if (!accts.length) {
+                return [
+                  el(
+                    "div",
+                    { className: "social-share-row" },
+                    el("span", { className: "social-share-name" }, socialChannelLabel(c)),
+                    el("span", { className: "meta" }, shares[c] ? `Shared ${shortDay(shares[c])}` : c === "instagram" || c === "tiktok" ? "Copies the caption; upload the image in the app" : "Shares from whichever account you're signed in to"),
+                    el("button", { type: "button", className: "btn btn-sm" + (shares[c] ? "" : " btn-primary"), onClick: () => shareSocial(post, c) }, shares[c] ? "Share again" : `Open ${socialChannelLabel(c)}`),
+                  ),
+                ];
+              }
+              return accts.map((a) => {
+                const done = (post.account_shares || {})[a.id];
+                const stateText = done
+                  ? `${done.mode === "direct" ? "Posted" : "Shared"} ${shortDay(done.at)}`
+                  : a.connected
+                    ? a.last_error
+                      ? `Last try failed: ${a.last_error}`
+                      : c === "facebook" && post.has_image
+                        ? "Posts directly with the image"
+                        : c === "facebook"
+                          ? "Posts directly"
+                          : "Posts the text and link directly"
+                    : `Sign in as ${a.handle || a.name}, then paste`;
+                return el(
+                  "div",
+                  { className: "social-share-row" },
+                  el("span", { className: "social-share-name" }, socialChannelLabel(c), el("span", { className: "meta" }, ` · ${a.name}`)),
+                  el("span", { className: "meta" + (a.last_error && !done ? " over" : "") }, stateText),
+                  el(
+                    "span",
+                    { className: "social-share-buttons" },
+                    done && done.url ? el("a", { className: "btn btn-sm", href: done.url, target: "_blank", rel: "noopener noreferrer" }, "View post") : null,
+                    a.connected
+                      ? el("button", { type: "button", className: "btn btn-sm" + (done ? "" : " btn-primary"), onClick: () => publishSocial(post, a) }, menuIcon("send"), done ? "Post again" : "Post now")
+                      : el("button", { type: "button", className: "btn btn-sm" + (done ? "" : " btn-primary"), onClick: () => shareSocial(post, c, a) }, done ? "Share again" : `Open ${socialChannelLabel(c)}`),
+                  ),
+                );
+              });
+            }),
           )
         : el("p", { className: "meta" }, "This one only goes out in the app."),
-      el("p", { className: "meta" }, "The app can't post to these sites for you yet. Each one opens in a new tab with your text ready to paste."),
+      el("p", { className: "meta" }, social.accounts.some((a) => a.connected) ? "Connected accounts post straight from here. The others open in a new tab with your text ready to paste." : "Each site opens in a new tab with your text ready to paste. The head coach can connect a Facebook Page, X or LinkedIn account under Accounts to post straight from here."),
     );
     document.getElementById("social-share-title").textContent = post.kind === "newsletter" ? "Share this newsletter" : "Share this post";
     if (!socialShareModal.open) showDialog(socialShareModal);

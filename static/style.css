@@ -6608,7 +6608,7 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .social-share-row {
   display: grid;
-  grid-template-columns: 6.5rem 1fr auto;
+  grid-template-columns: minmax(6.5rem, 12rem) 1fr auto;
   align-items: center;
   gap: 0.6rem;
   padding: 0.55rem 0.75rem;
@@ -7794,4 +7794,128 @@ input::-webkit-calendar-picker-indicator:hover {
 .rep-nowrap,
 .rep-pick-table td {
   white-space: nowrap;
+}
+
+/* ----- Social accounts ----- */
+.modal-social-account {
+  width: min(640px, 94vw);
+}
+
+.modal-social-account .check-row.hidden {
+  display: none !important;
+}
+
+.social-account-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.social-account-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.social-account-row + .social-account-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.social-site-tag {
+  justify-self: start;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.site-facebook { border-color: rgba(59, 130, 246, 0.6); color: #8ab4ff; }
+.site-instagram { border-color: rgba(236, 72, 153, 0.6); color: #f9a8d4; }
+.site-tiktok { border-color: rgba(34, 211, 238, 0.6); color: var(--cyan); }
+.site-x { border-color: rgba(231, 238, 246, 0.5); color: var(--ink); }
+.site-linkedin { border-color: rgba(14, 118, 168, 0.8); color: #7cc4ec; }
+
+.social-account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-account-status {
+  font-size: 0.78rem;
+  color: var(--muted);
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-account-status.good { color: var(--green); }
+.social-account-status.bad { color: var(--red); }
+
+.social-account-actions,
+.social-share-buttons {
+  display: inline-flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.social-account-actions .btn,
+.social-share-buttons .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.social-post-as:empty {
+  display: none;
+}
+
+.social-post-as {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.social-post-as-title {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.social-post-as-row {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+
+.social-post-as-site {
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 760px) {
+  .social-account-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .social-account-status,
+  .social-account-actions {
+    grid-column: 1 / -1;
+  }
+
+  .social-account-actions {
+    justify-content: flex-start;
+  }
 }
