@@ -74,6 +74,11 @@ STORE_CATEGORY_LABELS = {
 MAX_STORE_ENTRIES = 300
 MAX_STORE_PRICE_LEN = 40
 MAX_STORE_MONEY = 10_000_000
+# One photo per store item or fundraiser, kept beside the data file in
+# store_files/. Raster formats only: SVG can carry script.
+MAX_STORE_IMAGE_BYTES = 8 * 1024 * 1024
+STORE_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
+STORE_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 MAX_STORE_REMINDERS = 10
 STORE_SCHEDULER_SECONDS = 60
 # Deleted resources sit in "Recently deleted" this long before they (and their
@@ -906,6 +911,19 @@ def parse_resource_url(value: object) -> str:
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError("Links must be web addresses starting with http:// or https://")
     return text
+
+
+def sniff_image_type(data: bytes) -> str | None:
+    """The image type from the file's first bytes, for the formats we accept."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 
 def _ics_unescape(value: str) -> str:
@@ -1830,7 +1848,7 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
-        if path == "/api/store":
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/image", path):
             return PERM_AUTHED
         if path == "/api/resources/deleted":
             return PERM_CONTENT
@@ -1862,7 +1880,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/(?:resources|store)/{ID_RE}/seen", path):
             return PERM_AUTHED
-        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish)", path):
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish|image)", path):
             return PERM_CONTENT
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
@@ -1885,7 +1903,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
             return PERM_CONTENT
-        if re.fullmatch(rf"/api/store/{ID_RE}/notify", path):
+        if re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|image)", path):
             return PERM_CONTENT
         return PERM_ADMIN
     if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store)/{ID_RE}", path):
@@ -4044,24 +4062,114 @@ class Store:
         return f"{entry['sport']} players" if entry.get("sport") else "Everyone"
 
     def _store_view(self, entry: dict) -> dict:
-        view = {k: v for k, v in entry.items() if k != "seen_by"}
+        view = {k: v for k, v in entry.items() if k not in ("seen_by", "image")}
         reached = {p.get("id") for p in self._store_players_unlocked(entry)}
         seen = set(entry.get("seen_by") or [])
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["audience_count"] = len(reached)
         view["seen_count"] = len(reached & seen)
+        view.update(self._store_image_view(entry))
+        if entry.get("image"):
+            view["image_name"] = entry["image"].get("name", "")
         return view
 
     STORE_STAFF_ONLY = (
         "seen_by", "created_by", "notified_at", "notified_count", "status", "notify_at",
-        "notify_note", "notify_on_post", "reminders", "reminder_note",
+        "notify_note", "notify_on_post", "reminders", "reminder_note", "image",
     )
 
     def _store_player_view(self, entry: dict, player_id: str) -> dict:
         view = {k: v for k, v in entry.items() if k not in self.STORE_STAFF_ONLY}
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["seen"] = player_id in (entry.get("seen_by") or [])
+        view.update(self._store_image_view(entry))
         return view
+
+    def _store_image_view(self, entry: dict) -> dict:
+        image = entry.get("image") or {}
+        return {"has_image": bool(image.get("stored")), "image_version": image.get("version", "")}
+
+    @property
+    def store_image_dir(self) -> Path:
+        return self.path.parent / "store_files"
+
+    def _remove_store_image(self, image: dict | None) -> None:
+        stored = (image or {}).get("stored")
+        if stored:
+            (self.store_image_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def set_store_image(self, entry_id: str, file_name: object, data: bytes, scope: set | None) -> dict:
+        """Attach (or replace) the photo on a store item or fundraiser."""
+        name = Path(str(file_name or "")).name.strip()
+        if Path(name).suffix.lower() not in STORE_IMAGE_EXTS:
+            raise ValueError("Use a JPEG, PNG, WebP or GIF photo")
+        if not data:
+            raise ValueError("The file is empty")
+        if len(data) > MAX_STORE_IMAGE_BYTES:
+            raise ValueError(f"Photos can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        kind = sniff_image_type(data[:16])
+        if not kind:
+            raise ValueError("That file isn't a JPEG, PNG, WebP or GIF image")
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            self.store_image_dir.mkdir(parents=True, exist_ok=True)
+            stored = f"{uuid.uuid4().hex}{STORE_IMAGE_TYPES[kind]}"
+            tmp = self.store_image_dir / f"{stored}.part"
+            try:
+                tmp.write_bytes(data)
+                os.replace(tmp, self.store_image_dir / stored)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
+            old = entry.get("image")
+            entry["image"] = {
+                "stored": stored,
+                "name": name[:200],
+                "type": kind,
+                "size": len(data),
+                "version": uuid.uuid4().hex[:12],
+            }
+            entry["updated_at"] = utc_now()
+            self._save()
+            view = self._store_view(entry)
+        self._remove_store_image(old)
+        return view
+
+    def remove_store_image(self, entry_id: str, scope: set | None) -> dict:
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            old = entry.pop("image", None)
+            if old:
+                entry["updated_at"] = utc_now()
+                self._save()
+            view = self._store_view(entry)
+        self._remove_store_image(old)
+        return view
+
+    def store_image(self, entry_id: str, session: dict | None) -> tuple[Path, dict]:
+        """The photo file for a store entry, if this viewer may see the entry."""
+        scope = self.team_scope(session)
+        with self.lock:
+            entry = next((e for e in self.data["store"] if e.get("id") == entry_id), None)
+            if not entry:
+                raise KeyError("Item not found")
+            if session and session.get("role") == "player":
+                player = next((p for p in self.data["players"] if p.get("id") == session.get("player_id")), None)
+                if (
+                    not player
+                    or entry.get("status") == "draft"
+                    or not self._store_reaches_player(entry, player, self._team_sports_unlocked())
+                ):
+                    raise KeyError("Item not found")
+            elif not self._store_visible_to_staff(entry, scope):
+                raise KeyError("Item not found")
+            image = dict(entry.get("image") or {})
+        if not image.get("stored"):
+            raise KeyError("This item has no photo")
+        path = self.store_image_dir / Path(image["stored"]).name
+        if not path.is_file():
+            raise KeyError("The photo is missing from the store folder")
+        return path, image
 
     def list_store(self, session: dict | None) -> list[dict]:
         scope = self.team_scope(session)
@@ -4303,9 +4411,10 @@ class Store:
 
     def delete_store_entry(self, entry_id: str, scope: set | None) -> None:
         with self.lock:
-            self._store_entry_unlocked(entry_id, scope)
+            entry = self._store_entry_unlocked(entry_id, scope)
             self.data["store"] = [e for e in self.data["store"] if e.get("id") != entry_id]
             self._save()
+        self._remove_store_image(entry.get("image"))
 
     def notify_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
         payload = payload if isinstance(payload, dict) else {}
@@ -4601,7 +4710,7 @@ def send_bytes(
     if content_type.startswith("text/html"):
         handler.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
         )
         handler.send_header("Referrer-Policy", "no-referrer")
     handler.end_headers()
@@ -4938,6 +5047,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self.store.deliver_due_store_notices()
                 send_json(self, 200, {"store": self.store.list_store(session)})
                 return
+            image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
+            if image_match:
+                self._send_store_image(image_match.group(1), session)
+                return
             if path == "/api/resources/deleted":
                 send_json(
                     self, 200,
@@ -5010,6 +5123,45 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise
         send_json(self, 201, item)
 
+    def _send_store_image(self, entry_id: str, session: dict | None) -> None:
+        path, image = self.store.store_image(entry_id, session)
+        etag = f'"{image.get("version") or Path(image["stored"]).stem}"'
+        if etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, no-cache")
+            self.end_headers()
+            return
+        content_type = image.get("type") if image.get("type") in STORE_IMAGE_TYPES else "application/octet-stream"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(path.stat().st_size))
+        self.send_header("Content-Disposition", "inline")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        # Revalidate each time so a player loses access as soon as the item is hidden from them.
+        self.send_header("Cache-Control", "private, no-cache")
+        self.send_header("ETag", etag)
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        with open(path, "rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
+    def _handle_store_image_upload(self, session: dict | None, entry_id: str) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length > MAX_STORE_IMAGE_BYTES or length < 0:
+            # The body is left unread; don't reuse this connection.
+            self.close_connection = True
+            raise ValueError(f"Photos can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        name = unquote(self.headers.get("X-File-Name", ""))
+        send_json(self, 200, self.store.set_store_image(entry_id, name, data, self.store.team_scope(session)))
+
     def do_POST(self) -> None:
         session, perm, ok = self._guard()
         if not ok:
@@ -5027,6 +5179,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/resources/upload":
                 self._handle_resource_upload(session, parsed.query)
+                return
+            image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
+            if image_match:
+                self._handle_store_image_upload(session, image_match.group(1))
                 return
             payload = json_body(self)
             if path == "/api/resources":
@@ -5344,6 +5500,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             notice_match = re.fullmatch(rf"/api/store/({ID_RE})/notify", path)
             if notice_match:
                 send_json(self, 200, self.store.cancel_store_notice(notice_match.group(1), self.store.team_scope(session)))
+                return
+            image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
+            if image_match:
+                send_json(self, 200, self.store.remove_store_image(image_match.group(1), self.store.team_scope(session)))
                 return
             shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
             if shop_match:
