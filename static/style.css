@@ -5759,3 +5759,71 @@ html {
     grid-template-columns: 1fr;
   }
 }
+
+/* Recently deleted */
+.res-bin-chip .menu-icon {
+  color: var(--muted);
+}
+
+.res-undo {
+  margin-left: 0.4rem;
+  font-size: inherit;
+}
+
+.res-title-static {
+  cursor: default;
+  margin: 0;
+}
+
+.res-title-static:hover {
+  color: var(--ink);
+}
+
+.res-row-deleted {
+  background: var(--bg-2);
+}
+
+.res-row-deleted .res-badge {
+  opacity: 0.7;
+}
+
+.res-expiry {
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.res-expiry.soon {
+  color: var(--orange);
+  font-weight: 700;
+}
+
+.res-bin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.res-bin-intro {
+  max-width: 70ch;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.res-bin-head .btn,
+.res-actions .btn-danger,
+.res-actions .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+@media (max-width: 760px) {
+  .res-expiry {
+    grid-column: 2;
+  }
+}

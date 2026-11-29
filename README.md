@@ -240,6 +240,13 @@ release form, CDC HEADS UP concussion training, and Coaching Youth Softball
 drill videos and practice plans. They start unshared; send the ones you want
 players to have. Delete any you don't need and they won't come back.
 
+**Deleting is safe.** Delete moves an item to **Recently deleted** (the chip
+next to the status filters) and shows an **Undo** link right away. Items stay
+there for 30 days, so you can **Restore** them (sharing and "opened by"
+history come back too), then they and their files are removed for good. You can
+also **Delete forever** one item or **Empty Recently deleted**. Players lose
+access the moment something is deleted.
+
 Players only ever see items that were shared with them. Uploaded files are saved
 in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of
