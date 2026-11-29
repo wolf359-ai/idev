@@ -82,6 +82,13 @@ MAX_STORE_MONEY = 10_000_000
 MAX_STORE_IMAGE_BYTES = 8 * 1024 * 1024
 STORE_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
 STORE_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+SOCIAL_KINDS = ("post", "newsletter")
+SOCIAL_CHANNELS = ("app", "facebook", "instagram", "tiktok", "x", "linkedin")
+SOCIAL_TARGETS = ("everyone", "players", "staff", "public")
+MAX_SOCIAL_POSTS = 300
+MAX_SOCIAL_TITLE = 120
+MAX_SOCIAL_BODY = 5000
+MAX_SOCIAL_TAGS = 300
 MAX_STORE_REMINDERS = 10
 STORE_SCHEDULER_SECONDS = 60
 # Deleted resources sit in "Recently deleted" this long before they (and their
@@ -2083,6 +2090,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish|logo|image)", path):
             return PERM_CONTENT
+        if path == "/api/social" or re.fullmatch(rf"/api/social/{ID_RE}/(?:send|shared|image)", path):
+            return PERM_CONTENT
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
         ):
@@ -2106,8 +2115,10 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|image)", path):
             return PERM_CONTENT
+        if re.fullmatch(rf"/api/social/{ID_RE}(?:/image)?", path):
+            return PERM_CONTENT
         return PERM_ADMIN
-    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store)/{ID_RE}", path):
+    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social)/{ID_RE}", path):
         return PERM_CONTENT
     # PUT (player profile/stats, staff passwords, team) and any other method.
     return PERM_ADMIN
@@ -2144,6 +2155,7 @@ class Store:
             "events": [],
             "resources": [],
             "store": [],
+            "social": [],
             "seeded": [],
             "team": {},
             "auth": {},
@@ -2167,6 +2179,7 @@ class Store:
             "events",
             "resources",
             "store",
+            "social",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -4676,6 +4689,235 @@ class Store:
         end = entry.get("ends") if entry.get("kind") == "fundraiser" else entry.get("deadline")
         return bool(end) and end < today
 
+    # -- social posts & newsletters ----------------------------------------
+    @property
+    def social_image_dir(self) -> Path:
+        return self.path.parent / "social_files"
+
+    def _social_visible(self, post: dict, scope: set | None) -> bool:
+        return scope is None or not post.get("team_id") or post.get("team_id") in scope
+
+    def _social_post_unlocked(self, post_id: str, scope: set | None) -> dict:
+        post = next((p for p in self.data["social"] if p.get("id") == post_id), None)
+        if not post or not self._social_visible(post, scope):
+            raise KeyError("Post not found")
+        return post
+
+    def _social_view(self, post: dict) -> dict:
+        view = {k: v for k, v in post.items() if k != "image"}
+        image = post.get("image") or {}
+        view["has_image"] = bool(image.get("stored"))
+        view["image_version"] = image.get("version", "")
+        view["image_name"] = image.get("name", "")
+        view["audience_label"] = self._social_audience_label_unlocked(post)
+        view["audience_count"] = len(self._social_players_unlocked(post, None)) if post.get("target") in ("everyone", "players") else 0
+        return view
+
+    def _social_audience_label_unlocked(self, post: dict) -> str:
+        target = post.get("target")
+        if target == "public":
+            return "Public only"
+        if target == "staff":
+            return "All staff"
+        team = next((t for t in self.data["teams"] if t.get("id") == post.get("team_id")), None)
+        group = f"{team.get('name', 'Team')} players and families" if team else "All players and families"
+        return group + (" + staff" if target == "everyone" else "")
+
+    def _social_players_unlocked(self, post: dict, scope: set | None) -> list[dict]:
+        team_id = post.get("team_id")
+        return [
+            p for p in self.data["players"]
+            if (not team_id or p.get("team_id") == team_id) and (scope is None or p.get("team_id") in scope)
+        ]
+
+    def _social_fields_unlocked(self, payload: dict, scope: set | None, current: dict | None = None) -> dict:
+        current = current or {}
+        kind = payload.get("kind", current.get("kind", "post"))
+        if kind not in SOCIAL_KINDS:
+            raise ValueError("Choose a post or a newsletter")
+        title = clean_text(payload.get("title", current.get("title")), "Title", MAX_SOCIAL_TITLE)
+        body = clean_text(payload.get("body", current.get("body")), "Message", MAX_SOCIAL_BODY)
+        link_raw = payload.get("link", current.get("link", ""))
+        link = parse_resource_url(link_raw) if str(link_raw or "").strip() else ""
+        tags = " ".join(str(payload.get("hashtags", current.get("hashtags", "")) or "").split())[:MAX_SOCIAL_TAGS]
+        channels = payload.get("channels", current.get("channels", ["app"]))
+        if not isinstance(channels, list):
+            raise ValueError("Choose where to share it")
+        channels = [c for c in SOCIAL_CHANNELS if c in channels]
+        if not channels:
+            raise ValueError("Choose at least one place to share it")
+        target = payload.get("target", current.get("target", "everyone"))
+        if target not in SOCIAL_TARGETS:
+            raise ValueError("Choose who gets it")
+        if "app" not in channels:
+            target = "public"
+        elif target == "public":
+            raise ValueError("Choose who gets it in the app")
+        team_id = payload.get("team_id", current.get("team_id")) or None
+        if team_id and not any(t.get("id") == team_id for t in self.data["teams"]):
+            raise ValueError("Choose a valid team")
+        if target in ("staff", "public"):
+            team_id = None
+        if scope is not None and target in ("everyone", "players") and team_id not in scope:
+            raise PermissionError("You can only send to your own teams")
+        return {
+            "kind": kind, "title": title, "body": body, "link": link, "hashtags": tags,
+            "channels": channels, "target": target, "team_id": team_id,
+        }
+
+    def list_social(self, scope: set | None) -> list[dict]:
+        with self.lock:
+            posts = [self._social_view(p) for p in self.data["social"] if self._social_visible(p, scope)]
+        posts.sort(key=lambda p: p.get("sent_at") or p.get("created_at", ""), reverse=True)
+        return posts
+
+    def add_social_post(self, payload: object, scope: set | None, by: str) -> dict:
+        payload = payload if isinstance(payload, dict) else {}
+        with self.lock:
+            if len(self.data["social"]) >= MAX_SOCIAL_POSTS:
+                raise ValueError("Delete some old posts before adding more")
+            post = {
+                "id": new_id("post"),
+                **self._social_fields_unlocked(payload, scope),
+                "status": "draft",
+                "created_by": by,
+                "created_at": utc_now(),
+                "updated_at": utc_now(),
+                "shares": {},
+            }
+            self.data["social"].append(post)
+            if payload.get("send"):
+                self._send_social_unlocked(post, scope)
+            self._save()
+            return self._social_view(post)
+
+    def update_social_post(self, post_id: str, payload: object, scope: set | None) -> dict:
+        payload = payload if isinstance(payload, dict) else {}
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            post.update(self._social_fields_unlocked(payload, scope, post))
+            post["updated_at"] = utc_now()
+            if payload.get("send"):
+                self._send_social_unlocked(post, scope)
+            self._save()
+            return self._social_view(post)
+
+    def delete_social_post(self, post_id: str, scope: set | None) -> None:
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            self.data["social"] = [p for p in self.data["social"] if p.get("id") != post_id]
+            self._save()
+        self._remove_social_image(post.get("image"))
+
+    def _social_message_text(self, post: dict) -> str:
+        text = f"{post.get('title', '')}\n\n{post.get('body', '')}"
+        if post.get("link"):
+            text += f"\n\n{post['link']}"
+        if len(text) > MAX_MESSAGE_LEN:
+            text = text[: MAX_MESSAGE_LEN - 1].rstrip() + "…"
+        return text
+
+    def _send_social_unlocked(self, post: dict, scope: set | None) -> int:
+        if "app" not in post.get("channels", []):
+            raise ValueError("Turn on In the app to send it to players, families or staff")
+        target = post.get("target")
+        text = self._social_message_text(post)
+        sent = 0
+        now = utc_now()
+        if target in ("everyone", "players"):
+            ids = [p.get("id") for p in self._social_players_unlocked(post, scope)]
+            if ids:
+                self.data["messages"].append({
+                    "id": new_id("msg"), "body": text, "audience": "players", "recipient_id": None,
+                    "recipient_ids": ids, "recipient_name": self._social_audience_label_unlocked(post).replace(" + staff", ""),
+                    "social_id": post["id"], "created_at": now, "reads": [],
+                })
+                sent += len(ids)
+        if target in ("everyone", "staff"):
+            self.data["messages"].append({
+                "id": new_id("msg"), "body": text, "audience": "staff", "recipient_id": None,
+                "recipient_name": "All staff", "social_id": post["id"], "created_at": now, "reads": [],
+            })
+            sent += len(self.data["staff"])
+        if not sent:
+            raise ValueError("Nobody to send it to yet")
+        if len(self.data["messages"]) > MAX_BROADCASTS:
+            self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
+        post["status"] = "sent"
+        post["sent_at"] = now
+        post["sent_count"] = sent
+        return sent
+
+    def send_social_post(self, post_id: str, scope: set | None) -> dict:
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            self._send_social_unlocked(post, scope)
+            self._save()
+            return self._social_view(post)
+
+    def mark_social_shared(self, post_id: str, payload: object, scope: set | None) -> dict:
+        channel = (payload if isinstance(payload, dict) else {}).get("channel")
+        if channel not in SOCIAL_CHANNELS or channel == "app":
+            raise ValueError("Choose a social site")
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            post.setdefault("shares", {})[channel] = utc_now()
+            if post.get("status") == "draft" and post.get("target") == "public":
+                post["status"] = "sent"
+                post["sent_at"] = utc_now()
+            self._save()
+            return self._social_view(post)
+
+    def _remove_social_image(self, image: dict | None) -> None:
+        stored = (image or {}).get("stored")
+        if stored:
+            (self.social_image_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def set_social_image(self, post_id: str, file_name: object, data: bytes, scope: set | None) -> dict:
+        name = Path(str(file_name or "")).name.strip()
+        if Path(name).suffix.lower() not in STORE_IMAGE_EXTS:
+            raise ValueError("Use a JPEG, PNG, WebP or GIF image")
+        if not data:
+            raise ValueError("The file is empty")
+        if len(data) > MAX_STORE_IMAGE_BYTES:
+            raise ValueError(f"Images can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        kind = sniff_image_type(data[:16])
+        if not kind:
+            raise ValueError("That file isn't a JPEG, PNG, WebP or GIF image")
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            self.social_image_dir.mkdir(parents=True, exist_ok=True)
+            stored = f"{uuid.uuid4().hex}{STORE_IMAGE_TYPES[kind]}"
+            (self.social_image_dir / stored).write_bytes(data)
+            old = post.get("image")
+            post["image"] = {"stored": stored, "name": name[:200], "type": kind, "size": len(data), "version": uuid.uuid4().hex[:12]}
+            post["updated_at"] = utc_now()
+            self._save()
+            view = self._social_view(post)
+        self._remove_social_image(old)
+        return view
+
+    def remove_social_image(self, post_id: str, scope: set | None) -> dict:
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            old = post.pop("image", None)
+            if old:
+                post["updated_at"] = utc_now()
+                self._save()
+            view = self._social_view(post)
+        self._remove_social_image(old)
+        return view
+
+    def social_image(self, post_id: str, scope: set | None) -> tuple[Path, dict]:
+        with self.lock:
+            image = dict(self._social_post_unlocked(post_id, scope).get("image") or {})
+        if not image.get("stored"):
+            raise KeyError("This post has no image")
+        path = self.social_image_dir / Path(image["stored"]).name
+        if not path.is_file():
+            raise KeyError("The image is missing")
+        return path, image
+
     def deliver_due_store_notices(self, now: datetime | None = None) -> int:
         """Send notify-later notices and reminders whose time has come."""
         now = now or datetime.now(timezone.utc)
@@ -5369,6 +5611,24 @@ class IdevHandler(BaseHTTPRequestHandler):
             if image_match:
                 self._send_store_image(image_match.group(1), session)
                 return
+            if path == "/api/social":
+                send_json(self, 200, {"posts": self.store.list_social(self.store.team_scope(session))})
+                return
+            social_image = re.fullmatch(rf"/api/social/({ID_RE})/image", path)
+            if social_image:
+                img_path, image = self.store.social_image(social_image.group(1), self.store.team_scope(session))
+                download = "download" in parse_qs(parsed.query)
+                self.send_response(200)
+                self.send_header("Content-Type", image.get("type") if image.get("type") in STORE_IMAGE_TYPES else "application/octet-stream")
+                self.send_header("Content-Length", str(img_path.stat().st_size))
+                safe_name = re.sub(r"[^\w.-]+", "_", image.get("name") or "image") or "image"
+                self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"' if download else "inline")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "private, no-cache")
+                self.end_headers()
+                with open(img_path, "rb") as handle:
+                    shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+                return
             if path == "/api/resources/deleted":
                 send_json(
                     self, 200,
@@ -5493,6 +5753,21 @@ class IdevHandler(BaseHTTPRequestHandler):
         name = unquote(self.headers.get("X-File-Name", ""))
         send_json(self, 200, self.store.set_store_image(entry_id, name, data, self.store.team_scope(session)))
 
+    def _handle_social_image_upload(self, session: dict | None, post_id: str) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length > MAX_STORE_IMAGE_BYTES or length < 0:
+            self.close_connection = True
+            raise ValueError(f"Images can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        name = unquote(self.headers.get("X-File-Name", ""))
+        send_json(self, 200, self.store.set_social_image(post_id, name, data, self.store.team_scope(session)))
+
     def do_POST(self) -> None:
         session, perm, ok = self._guard()
         if not ok:
@@ -5515,7 +5790,23 @@ class IdevHandler(BaseHTTPRequestHandler):
             if image_match:
                 self._handle_store_image_upload(session, image_match.group(1))
                 return
+            social_image = re.fullmatch(rf"/api/social/({ID_RE})/image", path)
+            if social_image:
+                self._handle_social_image_upload(session, social_image.group(1))
+                return
             payload = json_body(self)
+            if path == "/api/social":
+                send_json(self, 201, self.store.add_social_post(payload, self.store.team_scope(session), self._actor(session)))
+                return
+            social_match = re.fullmatch(rf"/api/social/({ID_RE})/(send|shared)", path)
+            if social_match:
+                pid, action = social_match.groups()
+                scope = self.store.team_scope(session)
+                if action == "send":
+                    send_json(self, 200, self.store.send_social_post(pid, scope))
+                else:
+                    send_json(self, 200, self.store.mark_social_shared(pid, payload, scope))
+                return
             if path == "/api/resources":
                 send_json(
                     self, 201,
@@ -5732,6 +6023,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if cal_match:
                 send_json(self, 200, self.store.set_team_calendar(cal_match.group(1), payload))
                 return
+            social_match = re.fullmatch(rf"/api/social/({ID_RE})", path)
+            if social_match:
+                send_json(self, 200, self.store.update_social_post(social_match.group(1), payload, self.store.team_scope(session)))
+                return
             shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
             if shop_match:
                 send_json(
@@ -5837,6 +6132,15 @@ class IdevHandler(BaseHTTPRequestHandler):
             image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
             if image_match:
                 send_json(self, 200, self.store.remove_store_image(image_match.group(1), self.store.team_scope(session)))
+                return
+            social_image = re.fullmatch(rf"/api/social/({ID_RE})/image", path)
+            if social_image:
+                send_json(self, 200, self.store.remove_social_image(social_image.group(1), self.store.team_scope(session)))
+                return
+            social_match = re.fullmatch(rf"/api/social/({ID_RE})", path)
+            if social_match:
+                self.store.delete_social_post(social_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
                 return
             shop_match = re.fullmatch(rf"/api/store/({ID_RE})", path)
             if shop_match:
