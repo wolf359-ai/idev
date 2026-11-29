@@ -6034,3 +6034,21 @@ html {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Native date/time pickers: draw the calendar icon and popup for a dark page. */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+input[type="month"],
+input[type="week"] {
+  color-scheme: dark;
+}
+
+input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
