@@ -6708,3 +6708,163 @@ input::-webkit-calendar-picker-indicator:hover {
     grid-column: 2;
   }
 }
+
+/* ----- Messages page ----- */
+.msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.msg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.msg-card.pinned {
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.msg-card.unread {
+  border-left: 3px solid var(--cyan);
+}
+
+.msg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.msg-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 0.35rem;
+}
+
+.msg-body {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.msg-stats {
+  margin: 0;
+}
+
+.msg-threads {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.msg-thread-wrap {
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+  background: var(--panel-3);
+}
+
+.msg-thread-wrap summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+.msg-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.msg-reply {
+  max-width: 85%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.msg-reply.from-staff {
+  align-self: flex-end;
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+.msg-reply-meta {
+  font-size: 0.72rem;
+  margin-bottom: 0.15rem;
+}
+
+.msg-reply-box {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-end;
+}
+
+.msg-reply-box textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+}
+
+.msg-reply-box .btn,
+.msg-form .modal-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.msg-form {
+  margin-top: 0.5rem;
+}
+
+.msg-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.msg-notify.disabled {
+  opacity: 0.7;
+}
+
+.parent-switch {
+  max-width: 180px;
+  font-size: 0.8rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.contact-login-row {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.contact-login-row input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.msg-label-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.msg-notify-note {
+  display: block;
+  margin-top: 0.15rem;
+}
+
+.session-label,
+#logout-btn {
+  white-space: nowrap;
+}

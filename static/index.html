@@ -686,6 +686,18 @@
           <label class="check-row"><input type="checkbox" id="contact-emergency"> Emergency contact</label>
           <label class="check-row"><input type="checkbox" id="contact-pickup"> Approved for pickup</label>
         </div>
+        <fieldset class="store-fieldset contact-family-only">
+          <legend id="contact-notify-who">Send them team messages</legend>
+          <div class="contact-flags">
+            <label class="check-row"><input type="checkbox" id="contact-notify-email"> By email</label>
+            <label class="check-row"><input type="checkbox" id="contact-notify-text"> By text</label>
+          </div>
+          <p class="meta">Only tick texts if they agreed to get them. Message and data rates may apply; replying STOP ends texts.</p>
+        </fieldset>
+        <fieldset class="store-fieldset contact-family-only hidden" id="contact-login-field">
+          <legend>Parent login</legend>
+          <div id="contact-login-body"></div>
+        </fieldset>
         <fieldset class="store-fieldset contact-family-only" id="contact-players-field">
           <legend>Players</legend>
           <p class="meta">Pick every child this person is a contact for, so siblings share one entry.</p>
