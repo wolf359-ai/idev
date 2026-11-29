@@ -7791,7 +7791,7 @@
         : null,
       r.drills.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "Drills to practice"), el("ul", { className: "rep-card-list" }, r.drills.map((dr) => el("li", {}, dr.name, dr.frequency ? el("span", { className: "meta" }, ` · ${dr.frequency}`) : null)))) : null,
       r.notes.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "From the coach"), el("ul", { className: "rep-card-list notes" }, r.notes.map((n) => el("li", {}, n.text, el("span", { className: "meta" }, ` · ${isoDay(n.created_at)}`))))) : null,
-      r.upcoming.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "Coming up"), el("ul", { className: "rep-card-list" }, r.upcoming.map((e) => el("li", {}, el("strong", {}, e.title), ` · ${shortDate(e.date)}${e.all_day || !e.start_time ? "" : ` ${fmtTime(e.start_time)}`}${e.location ? ` · ${e.location}` : ""}`)))) : null,
+      r.upcoming.length && !opts.print ? el("div", { className: "rep-card-section" }, el("h3", {}, "Coming up"), el("ul", { className: "rep-card-list" }, r.upcoming.map((e) => el("li", {}, el("strong", {}, e.title), ` · ${shortDate(e.date)}${e.all_day || !e.start_time ? "" : ` ${fmtTime(e.start_time)}`}${e.location ? ` · ${e.location}` : ""}`)))) : null,
     );
   }
 
