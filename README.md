@@ -164,6 +164,7 @@ marked `Secure`.
 - **Roster import** — preview and import players from a GameChanger Stats CSV or pasted list
 - **Skills** — hitting, fielding, throwing, and other softball skills
 - **Ratings** — click 1–5 on a skill; click the left half of a circle for a half point (e.g. 3.5). Each click is saved as a new rating
+- **Resources** — upload rule books, league documents and waivers, or add links to training videos; send them to players, flag them for review, and see who opened them
 - **GameChanger schedule** — paste a team's GameChanger calendar link and its games, times, and fields stay in sync on the Schedule
 - **GameChanger stats** — common offense and defense totals (AVG, OBP, SLG, OPS, and FLD% are calculated)
 - **Skill radar** — a spider chart of every skill's current rating, so strengths and weaknesses stand out at a glance
@@ -212,6 +213,30 @@ lists a player twice (two team profiles), both rows are added together, just as
 its Totals row does. Stats the file doesn't include keep their current values.
 Each import replaces the imported totals, so import the full-season export
 rather than a single game.
+
+## Resources
+
+The **Resources** page (book icon in the menu) keeps the team's paperwork in one
+place. Coaches and Manager-level staff can:
+
+- **Upload a document** (PDF, Word, Excel, PowerPoint, text, images, video or
+  audio, up to 100 MB; set `IDEV_MAX_UPLOAD_MB` to change the limit) or **add a
+  link** (YouTube, Hudl, the league site, an online waiver form).
+- Give each item a category (Rule book, League document, Waiver or form,
+  Training video, Link, Other) and a team, or leave it for all teams.
+- **Send** an item to the whole team or chosen players. It appears on their
+  Resources page marked *New*, and a message lands in their inbox. Each row
+  shows how many of them have opened it (hover to see who).
+- **Flag for review** with a note (for example "check for the 2027 edition").
+  Flags are visible to coaches and staff only; **Mark as reviewed** clears it.
+- **Pin** important items to the top, **edit** details, **copy the link**,
+  **stop sharing**, or **delete**. Right-click a row (or use its **⋯** button) for
+  every action.
+
+Players only ever see items that were shared with them. Uploaded files are saved
+in a `resource_files` folder next to your data file; the automatic data backups
+cover the list of resources but not the files themselves, so keep originals of
+anything important.
 
 ## Sync the GameChanger schedule
 

@@ -540,6 +540,95 @@
       </form>
     </dialog>
 
+    <dialog id="resource-modal" class="modal modal-resource" aria-labelledby="resource-modal-title">
+      <form id="resource-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="resource-modal-title">Add a resource</h3>
+        <div class="seg resource-kind" role="group" aria-label="What are you adding?">
+          <button type="button" class="seg-btn on" data-kind="file" aria-pressed="true">Upload a file</button>
+          <button type="button" class="seg-btn" data-kind="link" aria-pressed="false">Add a link</button>
+        </div>
+        <label class="resource-drop" id="resource-drop">
+          <input type="file" id="resource-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.rtf,.txt,.csv,.jpg,.jpeg,.png,.gif,.webp,.heic,.mp4,.m4v,.mov,.webm,.mp3,.m4a">
+          <span class="resource-drop-title" id="resource-drop-title">Choose a file or drop it here</span>
+          <span class="meta" id="resource-drop-hint">PDF, Word, Excel, PowerPoint, images, video or audio, up to 100 MB.</span>
+        </label>
+        <label id="resource-url-label" class="hidden">
+          Web address
+          <input id="resource-url" type="text" inputmode="url" spellcheck="false" maxlength="2000" placeholder="https://">
+        </label>
+        <label>
+          Title
+          <input id="resource-title" maxlength="120" required placeholder="e.g. 2027 USA Softball rule book">
+        </label>
+        <div class="resource-grid">
+          <label>
+            Category
+            <select id="resource-category" required>
+              <option value="rulebook">Rule book</option>
+              <option value="league">League document</option>
+              <option value="waiver">Waiver or form</option>
+              <option value="training">Training video</option>
+              <option value="link">Link</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label id="resource-team-label">
+            Team
+            <select id="resource-team"></select>
+          </label>
+        </div>
+        <label>
+          Notes <span class="meta">(optional)</span>
+          <textarea id="resource-notes" rows="3" maxlength="1000" placeholder="What it's for, deadlines, which pages matter"></textarea>
+        </label>
+        <p class="form-error hidden" id="resource-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="resource-save">Add resource</button>
+          <button type="button" id="cancel-resource" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="resource-share-modal" class="modal modal-resource-share" aria-labelledby="resource-share-title">
+      <form id="resource-share-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="resource-share-title">Send to players</h3>
+        <p class="meta" id="resource-share-intro"></p>
+        <fieldset class="share-choice">
+          <legend>Who gets it</legend>
+          <label class="check-row"><input type="radio" name="share-audience" value="team" checked> <span id="resource-share-team-label">The whole team</span></label>
+          <label class="check-row"><input type="radio" name="share-audience" value="players"> <span>Only the players I pick</span></label>
+        </fieldset>
+        <div id="resource-share-players" class="team-check-list share-players hidden"></div>
+        <label>
+          Add a note <span class="meta">(optional)</span>
+          <textarea id="resource-share-message" rows="2" maxlength="1500" placeholder="e.g. Sign and bring it to Saturday's practice"></textarea>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="resource-share-notify" checked>
+          <span>Also send it to their Messages inbox</span>
+        </label>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="resource-share-send">Send</button>
+          <button type="button" id="cancel-resource-share" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="resource-flag-modal" class="modal modal-resource-flag" aria-labelledby="resource-flag-title">
+      <form id="resource-flag-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="resource-flag-title">Flag for review</h3>
+        <p class="meta">Flagged items show a review note to coaches and staff until someone clears it. Players don't see it.</p>
+        <label>
+          What needs checking?
+          <textarea id="resource-flag-note" rows="3" maxlength="300" placeholder="e.g. This is the 2026 version; check the league site for 2027"></textarea>
+        </label>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary">Flag it</button>
+          <button type="button" id="cancel-resource-flag" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="gc-schedule-modal" class="modal modal-gc-schedule" aria-labelledby="gc-schedule-title">
       <form id="gc-schedule-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="gc-schedule-title">GameChanger schedule</h3>
