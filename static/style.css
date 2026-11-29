@@ -7510,7 +7510,7 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .rep-ai-actions select {
   width: auto;
-  max-width: 15rem;
+  max-width: 20rem;
   min-height: 0;
   padding: 0.3rem 0.5rem;
   font-size: 0.8rem;
@@ -7549,6 +7549,14 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .modal-ai-settings {
   width: min(640px, 94vw);
+}
+
+.ai-group-head {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .rep-style-toggle {

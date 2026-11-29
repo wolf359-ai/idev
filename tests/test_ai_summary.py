@@ -146,8 +146,21 @@ class AiWriterTests(unittest.TestCase):
         self.assertEqual(sent[-1][0], "https://api.groq.com/openai/v1/chat/completions")
         self.assertEqual(writer.write("ollama", {"url": "http://127.0.0.1:11434"}, "sys", "facts"), "Great work.")
         self.assertEqual((sent[-1][0], sent[-1][2]), ("http://127.0.0.1:11434/v1/chat/completions", {}))
+        for provider, url, model in (
+            ("openai", "https://api.openai.com/v1/chat/completions", "gpt-4.1-mini"),
+            ("xai", "https://api.x.ai/v1/chat/completions", "grok-3-mini"),
+            ("mistral", "https://api.mistral.ai/v1/chat/completions", "mistral-small-latest"),
+            ("deepseek", "https://api.deepseek.com/v1/chat/completions", "deepseek-chat"),
+        ):
+            self.assertEqual(writer.write(provider, {"key": "paid"}, "sys", "facts"), "Great work.")
+            self.assertEqual((sent[-1][0], sent[-1][1]["model"], sent[-1][2]), (url, model, {"Authorization": "Bearer paid"}))
         with self.assertRaises(ValueError):
             writer.write("chatgpt", {}, "sys", "facts")
+
+    def test_every_provider_has_a_group(self) -> None:
+        self.assertEqual({m["group"] for m in app.AI_PROVIDERS.values()}, {"free", "paid"})
+        paid = [k for k, m in app.AI_PROVIDERS.items() if m["group"] == "paid"]
+        self.assertEqual(paid, ["openai", "anthropic", "xai", "mistral", "deepseek"])
 
 
 class AiSummaryHttpTests(unittest.TestCase):

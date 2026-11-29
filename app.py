@@ -124,15 +124,18 @@ LINKEDIN_API_VERSION = os.environ.get("IDEV_LINKEDIN_VERSION", "202610")
 # builds the prompt and the coach pastes the reply back. "api" providers are
 # called by the server with a key saved in AI settings (Ollama needs no key).
 AI_PROVIDERS = {
-    "chatgpt": {"label": "ChatGPT (free website)", "kind": "chat", "url": "https://chatgpt.com/?q={q}"},
-    "claude_web": {"label": "Claude (free website)", "kind": "chat", "url": "https://claude.ai/new?q={q}"},
-    "gemini_web": {"label": "Gemini (free website)", "kind": "chat", "url": "https://gemini.google.com/app"},
-    "copilot": {"label": "Microsoft Copilot (free website)", "kind": "chat", "url": "https://copilot.microsoft.com/?q={q}"},
-    "gemini": {"label": "Google Gemini (free API key)", "kind": "api", "model": "gemini-2.5-flash", "key": True},
-    "groq": {"label": "Groq (free API key)", "kind": "api", "model": "llama-3.3-70b-versatile", "key": True},
-    "ollama": {"label": "Ollama on this computer (free)", "kind": "api", "model": "llama3.2", "key": False},
-    "openai": {"label": "OpenAI (paid API key)", "kind": "api", "model": "gpt-4.1-mini", "key": True},
-    "anthropic": {"label": "Anthropic Claude (paid API key)", "kind": "api", "model": "claude-haiku-4-5", "key": True},
+    "chatgpt": {"label": "ChatGPT (free website)", "kind": "chat", "group": "free", "url": "https://chatgpt.com/?q={q}"},
+    "claude_web": {"label": "Claude (free website)", "kind": "chat", "group": "free", "url": "https://claude.ai/new?q={q}"},
+    "gemini_web": {"label": "Gemini (free website)", "kind": "chat", "group": "free", "url": "https://gemini.google.com/app"},
+    "copilot": {"label": "Microsoft Copilot (free website)", "kind": "chat", "group": "free", "url": "https://copilot.microsoft.com/?q={q}"},
+    "gemini": {"label": "Google Gemini (free or paid API key)", "kind": "api", "group": "free", "model": "gemini-2.5-flash", "key": True},
+    "groq": {"label": "Groq (free API key)", "kind": "api", "group": "free", "model": "llama-3.3-70b-versatile", "key": True},
+    "ollama": {"label": "Ollama on this computer (free)", "kind": "api", "group": "free", "model": "llama3.2", "key": False},
+    "openai": {"label": "OpenAI ChatGPT (paid API key)", "kind": "api", "group": "paid", "model": "gpt-4.1-mini", "key": True},
+    "anthropic": {"label": "Anthropic Claude (paid API key)", "kind": "api", "group": "paid", "model": "claude-haiku-4-5", "key": True},
+    "xai": {"label": "xAI Grok (paid API key)", "kind": "api", "group": "paid", "model": "grok-3-mini", "key": True},
+    "mistral": {"label": "Mistral (paid API key)", "kind": "api", "group": "paid", "model": "mistral-small-latest", "key": True},
+    "deepseek": {"label": "DeepSeek (paid API key)", "kind": "api", "group": "paid", "model": "deepseek-chat", "key": True},
 }
 AI_DEFAULT_PROVIDER = "chatgpt"
 AI_OLLAMA_URL = "http://127.0.0.1:11434"
@@ -788,6 +791,9 @@ class AiWriter:
             base = {
                 "openai": "https://api.openai.com/v1",
                 "groq": "https://api.groq.com/openai/v1",
+                "xai": "https://api.x.ai/v1",
+                "mistral": "https://api.mistral.ai/v1",
+                "deepseek": "https://api.deepseek.com/v1",
                 "ollama": (settings.get("url") or AI_OLLAMA_URL).rstrip("/") + "/v1",
             }[provider]
             text = self._openai_style(base, model, key, system, prompt)
@@ -3661,6 +3667,7 @@ class Store:
                     "id": pid,
                     "label": meta["label"],
                     "kind": meta["kind"],
+                    "group": meta["group"],
                     "url": meta.get("url", ""),
                     "needs_key": bool(meta.get("key")),
                     "has_key": bool(settings["key"]),

@@ -7382,10 +7382,13 @@
   }
 
   const AI_KEY_HELP = {
-    gemini: "Free: sign in at aistudio.google.com/apikey with a Google account and create a key. No card needed.",
+    gemini: "Free: sign in at aistudio.google.com/apikey with a Google account and create a key. No card needed. Turn on billing there for paid use, higher limits, and Google not using what you send.",
     groq: "Free: sign up at console.groq.com/keys and create a key.",
-    openai: "Paid per use: create a key at platform.openai.com/api-keys.",
-    anthropic: "Paid per use: create a key at console.anthropic.com.",
+    openai: "Create a key at platform.openai.com/api-keys and add a few dollars of credit. A report costs well under a cent.",
+    anthropic: "Create a key at console.anthropic.com and add credit. A report costs well under a cent.",
+    xai: "Create a key at console.x.ai and add credit.",
+    mistral: "Create a key at console.mistral.ai and add credit.",
+    deepseek: "Create a key at platform.deepseek.com and add credit.",
   };
   const aiState = { settings: null, loading: null, provider: readStored("idev.aiProvider", ""), busy: "", editing: "", pasting: "", draft: "", prompt: "", note: "", error: "", bulk: "" };
   const aiSettingsModal = document.getElementById("ai-settings-modal");
@@ -7407,8 +7410,21 @@
   }
 
   function aiProvider() {
-    const list = aiProviders();
-    return list.find((p) => p.id === aiState.provider) || list.find((p) => p.id === (aiState.settings && aiState.settings.default)) || list[0] || null;
+    const all = (aiState.settings && aiState.settings.providers) || [];
+    const ready = aiProviders();
+    return all.find((p) => p.id === aiState.provider) || ready.find((p) => p.id === (aiState.settings && aiState.settings.default)) || ready[0] || null;
+  }
+
+  function aiProviderSelect(provider, busy) {
+    const all = (aiState.settings && aiState.settings.providers) || [];
+    if (!all.length) return null;
+    const option = (p) => el("option", { value: p.id, selected: provider && p.id === provider.id }, p.ready ? p.label : `${p.label} · needs setup`);
+    return el(
+      "select",
+      { "aria-label": "AI to use", disabled: busy, onChange: (e) => { aiState.provider = e.target.value; writeStored("idev.aiProvider", e.target.value); aiState.error = ""; renderReports(); } },
+      el("optgroup", { label: "Free" }, all.filter((p) => p.group !== "paid").map(option)),
+      el("optgroup", { label: "Paid (API key)" }, all.filter((p) => p.group === "paid").map(option)),
+    );
   }
 
   function aiName(p) {
@@ -7460,7 +7476,7 @@
       );
     }
     const busy = aiState.busy === pid;
-    const providers = aiProviders();
+    const needsSetup = provider && !provider.ready;
     return el(
       "div",
       { className: "rep-ai-panel" },
@@ -7472,19 +7488,18 @@
         el(
           "div",
           { className: "rep-ai-actions" },
-          providers.length
-            ? el(
-                "select",
-                { "aria-label": "AI to use", disabled: busy, onChange: (e) => { aiState.provider = e.target.value; writeStored("idev.aiProvider", e.target.value); } },
-                providers.map((p) => el("option", { value: p.id, selected: provider && p.id === provider.id }, p.label)),
-              )
-            : null,
-          el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: busy || !provider, onClick: () => writeWithAi(r) }, menuIcon("edit"), ai ? "Rewrite with AI" : "Write with AI"),
+          aiProviderSelect(provider, busy),
+          needsSetup
+            ? canAdmin()
+              ? el("button", { type: "button", className: "btn btn-primary btn-sm", onClick: () => openAiSettings(provider.id) }, `Set up ${aiName(provider)}`)
+              : null
+            : el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: busy || !provider, onClick: () => writeWithAi(r) }, menuIcon("edit"), ai ? "Rewrite with AI" : "Write with AI"),
           el("button", { type: "button", className: "btn btn-sm", disabled: busy, onClick: () => { aiState.editing = pid; aiState.pasting = ""; aiState.draft = ai ? ai.text : r.summary; aiState.error = ""; renderReports(); } }, "Edit"),
           ai ? el("button", { type: "button", className: "btn btn-sm", disabled: busy, title: "Go back to the paragraph written from the numbers", onClick: () => saveAiSummary(pid, "", "") }, "Use auto summary") : null,
           canAdmin() ? el("button", { type: "button", className: "btn btn-sm", onClick: openAiSettings }, "AI settings") : null,
         ),
       ),
+      needsSetup && !canAdmin() ? el("p", { className: "meta rep-ai-note" }, `${aiName(provider)} needs a key. Ask an admin to add it under AI settings.`) : null,
       error,
     );
   }
@@ -7542,7 +7557,7 @@
 
   function aiBulkButton(count) {
     const p = rep.summary && canContent() ? aiProvider() : null;
-    if (!p || p.kind !== "api") return null;
+    if (!p || p.kind !== "api" || !p.ready) return null;
     return el("button", { type: "button", className: "btn btn-sm", disabled: !count || Boolean(aiState.bulk), title: `Write a summary for each picked player with ${aiName(p)}`, onClick: writeAllWithAi }, menuIcon("edit"), count ? `Write ${count} with AI` : "Write with AI");
   }
 
@@ -7570,17 +7585,17 @@
     if (shell.view === "reports") renderReports();
   }
 
-  async function openAiSettings() {
+  async function openAiSettings(focus) {
     const s = await loadAiSettings(true);
     if (!s || !s.providers.length) return;
     const select = document.getElementById("ai-default");
     fill(select, s.providers.map((p) => el("option", { value: p.id }, p.label)));
     select.value = s.default;
+    const keyed = s.providers.filter((p) => p.needs_key);
     fill(
       document.getElementById("ai-provider-fields"),
-      s.providers
-        .filter((p) => p.needs_key)
-        .map((p) =>
+      keyed.map((p, i) => [
+        p.group !== (keyed[i - 1] || {}).group ? el("h4", { className: "ai-group-head" }, p.group === "paid" ? "Paid AI (API key)" : "Free API keys") : null,
           el(
             "fieldset",
             { className: "store-fieldset", "data-provider": p.id },
@@ -7594,7 +7609,7 @@
             ),
             p.has_key ? el("label", { className: "check-row" }, el("input", { type: "checkbox", "data-field": "clear_key" }), el("span", {}, "Remove the saved key")) : null,
           ),
-        ),
+      ]),
     );
     const ollama = s.providers.find((p) => p.id === "ollama") || {};
     document.getElementById("ai-ollama-enabled").checked = s.ollama_enabled;
@@ -7602,6 +7617,11 @@
     document.getElementById("ai-ollama-model").value = ollama.model || "";
     document.getElementById("ai-settings-error").classList.add("hidden");
     showDialog(aiSettingsModal);
+    const target = typeof focus === "string" ? (focus === "ollama" ? document.getElementById("ai-ollama-enabled") : aiSettingsModal.querySelector(`[data-provider="${focus}"] input[data-field="key"]`)) : null;
+    if (target) {
+      target.scrollIntoView({ block: "center" });
+      target.focus();
+    }
   }
 
   if (aiSettingsModal) {
@@ -7625,8 +7645,6 @@
             ollama_enabled: document.getElementById("ai-ollama-enabled").checked,
           }),
         });
-        aiState.provider = "";
-        writeStored("idev.aiProvider", "");
         hideDialog(aiSettingsModal);
         if (shell.view === "reports") renderReports();
       } catch (error) {

@@ -286,9 +286,15 @@ sent** to see exactly what goes out.
   click **Save**.
 - **Direct services** write it in one click and can do every picked player at
   once (**Write N with AI**). An admin adds them under **AI settings**:
-  Google Gemini and Groq have free API keys, OpenAI and Anthropic are paid per
-  use, and **Ollama** runs a free model on this computer with nothing sent
-  online. You can change each service's model name if a newer one comes out.
+  - Free: Google Gemini and Groq (free API keys), and **Ollama**, which runs a
+    free model on this computer with nothing sent online.
+  - Paid: OpenAI (ChatGPT), Anthropic (Claude), xAI (Grok), Mistral and
+    DeepSeek. Create an API key on the company's developer site and add a few
+    dollars of credit; a report costs well under a cent. A Gemini key also
+    works as paid once billing is turned on in Google AI Studio.
+  - Every AI is listed in the menu. One that isn't set up says "needs setup",
+    and admins get a **Set up** button that jumps to its key. You can change
+    each service's model name if a newer one comes out.
 - **Edit** any summary before it goes out, **Rewrite with AI** for a fresh one,
   or **Use auto summary** to go back to the one written from the numbers. The
   saved paragraph is used for that player and period in the preview, the
