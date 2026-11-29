@@ -5342,6 +5342,7 @@ html {
 .c-rulebook { --tc: var(--orange); }
 .c-league { --tc: var(--blue); }
 .c-waiver { --tc: var(--yellow); }
+.c-equipment { --tc: var(--lime); }
 .c-training { --tc: var(--green); }
 .c-link { --tc: var(--cyan); }
 .c-other { --tc: var(--purple); }

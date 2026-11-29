@@ -67,6 +67,7 @@ class ResourceStoreTests(unittest.TestCase):
                 self.upload(name)
         with self.assertRaises(ValueError):
             self.upload(category="nope")
+        self.assertEqual(self.upload(name="Uniform order.pdf", category="equipment")["category"], "equipment")
         with self.assertRaises(ValueError):
             self.upload(data=b"")
         for url in ("javascript:alert(1)", "file:///etc/passwd", ""):
@@ -141,6 +142,8 @@ class StarterResourceTests(unittest.TestCase):
             self.assertTrue(all(r["kind"] == "link" and r["url"].startswith("https://") for r in listed))
             self.assertTrue(all(r["shared"] == "none" and r["team_id"] == "" for r in listed))
             self.assertEqual([r["pinned"] for r in listed[:2]], [True, True])
+            bats = next(r for r in listed if r["title"] == "USA Softball Certified Bats & Equipment")
+            self.assertEqual(bats["category"], "equipment")
             self.assertEqual(store.seed_starter_resources(), 0)
             store.delete_resource(listed[0]["id"], None)
             reopened = app.Store(path)

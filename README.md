@@ -223,7 +223,7 @@ place. Coaches and Manager-level staff can:
   audio, up to 100 MB; set `IDEV_MAX_UPLOAD_MB` to change the limit) or **add a
   link** (YouTube, Hudl, the league site, an online waiver form).
 - Give each item a category (Rule book, League document, Waiver or form,
-  Training video, Link, Other) and a team, or leave it for all teams.
+  Uniforms & equipment, Training video, Link, Other) and a team, or leave it for all teams.
 - **Send** an item to the whole team or chosen players. It appears on their
   Resources page marked *New*, and a message lands in their inbox. Each row
   shows how many of them have opened it (hover to see who).

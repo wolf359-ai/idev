@@ -51,11 +51,12 @@ MAX_BROADCASTS = 500
 MESSAGE_AUDIENCES = ("team", "staff", "player", "staff_member")
 # Resources page: rule books, league documents, waivers, training videos and
 # links. Uploaded files live beside the data file in resource_files/.
-RESOURCE_CATEGORIES = ("rulebook", "league", "waiver", "training", "link", "other")
+RESOURCE_CATEGORIES = ("rulebook", "league", "waiver", "equipment", "training", "link", "other")
 RESOURCE_CATEGORY_LABELS = {
     "rulebook": "Rule book",
     "league": "League document",
     "waiver": "Waiver or form",
+    "equipment": "Uniform or equipment item",
     "training": "Training video",
     "link": "Link",
     "other": "Other",
@@ -96,7 +97,7 @@ STARTER_RESOURCES = (
     {
         "seed": "usas-certified-bats",
         "title": "USA Softball Certified Bats & Equipment",
-        "category": "league",
+        "category": "equipment",
         "url": "https://www.usasoftball.com/certified-equipment/",
         "notes": "Look up approved bats, balls and grips, and download the Non-Approved Bat List. "
         "Check new bats here before tournaments that use USA Softball equipment rules.",
