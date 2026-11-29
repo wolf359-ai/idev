@@ -30,6 +30,8 @@
   const adminTabs = Array.from(adminModal.querySelectorAll(".admin-tab"));
   const rosterView = document.getElementById("roster-view");
   const rosterTabs = Array.from(rosterView.querySelectorAll(".admin-tab"));
+  const teamsView = document.getElementById("teams-view");
+  const teamsTabs = Array.from(teamsView.querySelectorAll(".admin-tab"));
   const playerLoginList = document.getElementById("player-login-list");
   const managePlayerList = document.getElementById("manage-player-list");
   const managePlayerCount = document.getElementById("manage-player-count");
@@ -4370,7 +4372,7 @@
     showLogin();
   });
 
-  // Admin modal (stats, staff, team) and the Roster & Logins page (players, logins) share tab markup.
+  // The Roster & Logins and Team & Staff pages share the Admin window's tab markup.
   function selectTab(tabs, name) {
     tabs.forEach((tab) => {
       const selected = tab.dataset.tab === name;
@@ -4387,6 +4389,11 @@
   function openRoster(tabName) {
     if (tabName) selectTab(rosterTabs, tabName);
     go("roster");
+  }
+
+  function openTeams(tabName) {
+    if (tabName) selectTab(teamsTabs, tabName);
+    go("teams");
   }
 
   function openAdminModal(tabName) {
@@ -4438,7 +4445,7 @@
     }
   });
 
-  [adminTabs, rosterTabs].forEach((tabs) =>
+  [adminTabs, rosterTabs, teamsTabs].forEach((tabs) =>
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => selectTab(tabs, tab.dataset.tab));
       tab.addEventListener("keydown", (event) => {
@@ -5024,7 +5031,8 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "roster", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "roster", "teams", "help"];
+  const ADMIN_VIEWS = ["roster", "teams"];
 
   const shell = {
     view: "home",
@@ -5243,7 +5251,7 @@
     if (canAdmin()) {
       manage.push(
         { id: "roster", label: "Roster & Logins", icon: "users" },
-        { id: "teams", label: "Team & Staff", icon: "shield", action: () => openAdminModal("team") },
+        { id: "teams", label: "Team & Staff", icon: "shield" },
       );
     }
     manage.push(
@@ -5458,11 +5466,11 @@
   // ----- routing -----
   function viewFromHash() {
     const name = (window.location.hash || "").replace(/^#/, "");
-    return VIEWS.includes(name) && (name !== "roster" || canAdmin()) ? name : "home";
+    return VIEWS.includes(name) && (!ADMIN_VIEWS.includes(name) || canAdmin()) ? name : "home";
   }
 
   function go(view) {
-    const target = VIEWS.includes(view) && (view !== "roster" || canAdmin()) ? view : "home";
+    const target = VIEWS.includes(view) && (!ADMIN_VIEWS.includes(view) || canAdmin()) ? view : "home";
     if (window.location.hash !== `#${target}`) {
       window.location.hash = target;
       return;
@@ -5478,6 +5486,7 @@
     scheduleView.classList.toggle("hidden", view !== "schedule");
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
+    teamsView.classList.toggle("hidden", view !== "teams");
     pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "help"].includes(view));
     const headings = {
       home: "Home",
@@ -5488,6 +5497,7 @@
       resources: "Resources",
       store: "Team store",
       roster: "Roster & Logins",
+      teams: "Team & Staff",
       help: "Help",
     };
     pageHeading.textContent = headings[view];
@@ -5509,6 +5519,7 @@
     else if (shell.view === "resources") renderResources();
     else if (shell.view === "store") renderStore();
     else if (shell.view === "roster") renderRosterPage();
+    else if (shell.view === "teams") renderTeamsPage();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
   }
 
@@ -5684,6 +5695,10 @@
     fill(document.getElementById("roster-top"), pageTop("Roster & Logins", []));
   }
 
+  function renderTeamsPage() {
+    fill(document.getElementById("teams-top"), pageTop("Team & Staff", []));
+  }
+
   // ----- Home -----
   function renderHome() {
     const week = upcoming(7);
@@ -5842,7 +5857,7 @@
     if (canAdmin()) {
       list.push(
         { icon: "users", title: "Roster & Logins", desc: "Add, import and edit players; manage player logins.", live: noLogin ? `${plural(noLogin, "player")} without a login` : "", action: () => openRoster("players") },
-        { icon: "shield", title: "Team & Staff", desc: "Teams and sports, seasons, coaches and staff access levels.", live: `${plural(shell.teams.length, "team")} · ${plural((state.staff || []).length, "staff member")}`, action: () => openAdminModal("team") },
+        { icon: "shield", title: "Team & Staff", desc: "Teams and sports, seasons, coaches and staff access levels.", live: `${plural(shell.teams.length, "team")} · ${plural((state.staff || []).length, "staff member")}`, action: () => openTeams("team") },
       );
     }
     list.push(

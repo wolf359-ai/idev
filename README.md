@@ -127,29 +127,30 @@ reach it.
 4. To turn off access, click **Remove** next to the player on the **Logins** tab
    (or **Reset login** to set new credentials; the old ones stop working).
 
-### The Admin button
+### Admin pages
 
-Coaches and Full-access staff see an **Admin** button next to **Sign out**. It
-opens a window with five tabs:
+Coaches and Full-access staff see two extra pages in the side menu:
 
-- **Players** — add players, import a roster, and manage everyone in a
-  sortable table: right-click a player (or click **⋯**) to edit them, view
-  them on the main page, set or remove their login, or delete them
-- **Logins** — set, reset, or remove player logins
-- **Stats** — import GameChanger stats
-- **Staff** — add staff and manage their access
-- **Team** — edit the team name, season, and other team information
+- **Roster & Logins** — the **Players** tab adds players, imports a roster, and
+  manages everyone in a sortable table: right-click a player (or click **⋯**)
+  to edit them, open them in Player Development, set or remove their login, or
+  delete them. The **Logins** tab sets, resets, or removes player logins.
+- **Team & Staff** — the **Teams** tab adds and edits teams, starts a new
+  season, and links a GameChanger schedule. The **Staff** tab adds staff and
+  manages their access.
+
+The **Admin** button next to **Sign out** opens the GameChanger stats import.
 
 ### Adding a staff member
 
-In **Admin → Staff**, click **Add staff**. When you add a staff member (coach or team helper), the **Add staff** form has an
+On **Team & Staff → Staff**, click **Add staff**. When you add a staff member (coach or team helper), the **Add staff** form has an
 optional login section: give them a **username** and **password** and they sign
 in with those. Their access level (Full, Manager, Assistant, or Read-only)
 controls what they can see and change. Leave the login blank to add someone to
 the staff list without sign-in access. Staff added before usernames existed can
 still sign in with their name until you set a username for them.
 
-A Full-access user can edit an existing staff member from **Admin → Staff → Manage
+A Full-access user can edit an existing staff member from **Team & Staff → Staff → Manage
 access**: change their access level, update their **email/phone** and
 **username**, set or clear a password, or remove them — all without deleting and
 re-adding the person. Clearing the username reverts them to name-based login.
@@ -195,7 +196,7 @@ Use the same GameChanger **Export Stats** CSV to fill in each player's season
 totals instead of typing them in:
 
 1. In GameChanger, open your team, go to **Stats**, and choose **Export Stats**.
-2. In idev, click **Admin**, open the **Stats** tab, select the CSV (or paste it), and
+2. In idev, click **Admin**, select the CSV (or paste it), and
    click **Preview stats**.
 3. Check the matched players, then click **Update N players**.
 
@@ -301,7 +302,7 @@ subscription link (the kind phone calendars subscribe to). idev reads that link:
 1. In the GameChanger app, open the team's **Schedule**, choose the option to
    sync or subscribe to your calendar, and copy the link (it usually starts with
    `webcal://`).
-2. In idev, click **Admin**, open the **Team** tab, and click **Schedule** on the team.
+2. In idev, open **Team & Staff** in the side menu and click **Schedule** on the team.
 3. Paste the link and click **Save and sync**.
 
 idev checks the link again every 3 hours while it's running (set
