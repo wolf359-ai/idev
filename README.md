@@ -464,10 +464,36 @@ post or newsletter once and send it everywhere it needs to go.
   TikTok the caption is copied for you; use **Download image** and upload it
   in their app. Each site is ticked off on the card once you've shared it.
 
-The app doesn't post to those sites by itself; you share from your own
-account. Only post players' names or photos publicly with their family's
-permission. Staff limited to some teams can send in-app posts only to their
-teams.
+### Social accounts
+
+The **Accounts** card at the top of the Social page lists the club's and
+teams' pages and profiles. Click **Add account**, pick the site, the team (or
+**Whole club**), and give it a name and handle.
+
+- When you write a post, **Post as** under **Where it goes** lets you choose
+  which accounts it goes out from. A team's own accounts are picked for you
+  when you choose that team; otherwise the only account on a site is picked.
+- In **Share**, each chosen account gets its own row. Accounts that aren't
+  connected open the site and remind you which account to be signed in to.
+- **Connecting** an account lets the app post for you with **Post now**:
+  - **Facebook Page:** the Page ID and a long-lived Page access token with
+    `pages_manage_posts` (from a free app at developers.facebook.com). The
+    image is posted too.
+  - **X:** the API key and secret plus an access token and secret with read
+    and write access (from developer.x.com). Posts text and link; no image.
+  - **LinkedIn:** an access token with `w_member_social` (or
+    `w_organization_social`) and the author URN, such as
+    `urn:li:organization:12345`.
+  - Instagram and TikTok don't allow this kind of posting, so they're always
+    shared by hand.
+- Keys are saved in the data file and never sent back to the browser; leave
+  a key blank when editing to keep it, or tick **Disconnect** to remove them.
+  If a site rejects a post, the reason shows on the account and in Share.
+- Only admins add, connect or remove accounts. Other staff can post from any
+  club account or account for their own teams.
+
+Only post players' names or photos publicly with their family's permission.
+Staff limited to some teams can send in-app posts only to their teams.
 
 ## Sync the GameChanger schedule
 
