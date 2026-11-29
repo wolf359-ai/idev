@@ -207,11 +207,10 @@ h1, h2, h3, p {
   background: rgba(251, 146, 60, 0.12);
 }
 
-/* Fixed size so switching tabs never resizes the window; panels scroll inside. */
 .modal.modal-admin {
-  width: min(1080px, 96vw);
-  height: min(92vh, 920px);
-  max-height: none;
+  width: min(760px, 96vw);
+  height: fit-content;
+  max-height: 92vh;
   padding: 0;
   display: none;
   flex-direction: column;

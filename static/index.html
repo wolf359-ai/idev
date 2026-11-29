@@ -90,6 +90,41 @@
     <section id="home-view" class="view" aria-label="Home"></section>
     <section id="schedule-view" class="view hidden" aria-label="Schedule"></section>
     <section id="page-view" class="view hidden"></section>
+    <section id="teams-view" class="view roster-page hidden" aria-label="Team &amp; Staff">
+      <div id="teams-top"></div>
+      <div class="admin-tabs roster-tabs" role="tablist" aria-label="Team and staff sections">
+        <button type="button" class="admin-tab" role="tab" id="teams-tab-team" data-tab="team" aria-controls="admin-panel-team" aria-selected="true">Teams</button>
+        <button type="button" class="admin-tab" role="tab" id="teams-tab-staff" data-tab="staff" aria-controls="admin-panel-staff" aria-selected="false" tabindex="-1">Staff</button>
+      </div>
+      <section class="admin-panel" id="admin-panel-team" role="tabpanel" aria-labelledby="teams-tab-team">
+        <div class="admin-section">
+          <div class="admin-section-head">
+            <div>
+              <h4>Teams</h4>
+              <p class="meta">Each team has its own players, staff and schedule. Softball and baseball teams can live side by side.</p>
+            </div>
+            <button type="button" id="open-team-info" class="btn btn-primary">Add team</button>
+          </div>
+          <div id="team-summary" class="team-list"></div>
+        </div>
+      </section>
+
+      <section class="admin-panel hidden" id="admin-panel-staff" role="tabpanel" aria-labelledby="teams-tab-staff">
+        <div class="admin-section">
+          <div class="admin-section-head">
+            <div>
+              <h4>Staff</h4>
+              <p class="meta">Coaches and team helpers who can sign in.</p>
+            </div>
+            <div class="row">
+              <button type="button" id="open-add-staff" class="btn btn-primary">Add staff</button>
+              <button type="button" id="open-manage-staff" class="btn">Manage access</button>
+            </div>
+          </div>
+          <ul id="staff-list" class="staff-list"></ul>
+        </div>
+      </section>
+    </section>
     <section id="roster-view" class="view roster-page hidden" aria-label="Roster &amp; Logins">
       <div id="roster-top"></div>
       <div class="admin-tabs roster-tabs" role="tablist" aria-label="Roster sections">
@@ -300,13 +335,7 @@
         <h3 class="modal-title" id="admin-modal-title">Admin</h3>
         <button type="button" id="close-admin" class="btn">Close</button>
       </div>
-      <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-        <button type="button" class="admin-tab" role="tab" id="admin-tab-stats" data-tab="stats" aria-controls="admin-panel-stats" aria-selected="true">Stats</button>
-        <button type="button" class="admin-tab" role="tab" id="admin-tab-staff" data-tab="staff" aria-controls="admin-panel-staff" aria-selected="false" tabindex="-1">Staff</button>
-        <button type="button" class="admin-tab" role="tab" id="admin-tab-team" data-tab="team" aria-controls="admin-panel-team" aria-selected="false" tabindex="-1">Team</button>
-      </div>
-
-      <section class="admin-panel" id="admin-panel-stats" role="tabpanel" aria-labelledby="admin-tab-stats">
+      <section class="admin-panel" id="admin-panel-stats">
         <div class="admin-section">
           <h4>Import GameChanger stats</h4>
           <form id="import-stats-form" class="form" autocomplete="off">
@@ -337,34 +366,6 @@
         </div>
       </section>
 
-      <section class="admin-panel hidden" id="admin-panel-staff" role="tabpanel" aria-labelledby="admin-tab-staff">
-        <div class="admin-section">
-          <div class="admin-section-head">
-            <div>
-              <h4>Staff</h4>
-              <p class="meta">Coaches and team helpers who can sign in.</p>
-            </div>
-            <div class="row">
-              <button type="button" id="open-add-staff" class="btn btn-primary">Add staff</button>
-              <button type="button" id="open-manage-staff" class="btn">Manage access</button>
-            </div>
-          </div>
-          <ul id="staff-list" class="staff-list"></ul>
-        </div>
-      </section>
-
-      <section class="admin-panel hidden" id="admin-panel-team" role="tabpanel" aria-labelledby="admin-tab-team">
-        <div class="admin-section">
-          <div class="admin-section-head">
-            <div>
-              <h4>Teams</h4>
-              <p class="meta">Each team has its own players, staff and schedule. Softball and baseball teams can live side by side.</p>
-            </div>
-            <button type="button" id="open-team-info" class="btn btn-primary">Add team</button>
-          </div>
-          <div id="team-summary" class="team-list"></div>
-        </div>
-      </section>
     </dialog>
 
     <dialog id="staff-modal" class="modal" aria-labelledby="staff-modal-title">
