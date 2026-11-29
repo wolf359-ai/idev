@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Tests for the Resources page: documents, links, sharing and review flags."""
+
+from __future__ import annotations
+
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import quote
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+for path in (ROOT, HERE):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
+import app
+import test_app
+
+PDF = b"%PDF-1.4\n% test rule book\n"
+
+
+class ResourceStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = app.Store(Path(self.tmp.name) / "data.json")
+        self.team = self.store.list_teams()[0]["id"]
+        self.other = self.store.add_team({"name": "Other 14U"})["id"]
+        self.ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "team_id": self.team})["id"]
+        self.bea = self.store.add_player({"name": "Bea", "position": "Catcher", "team_id": self.team})["id"]
+        self.zoe = self.store.add_player({"name": "Zoe", "position": "Shortstop", "team_id": self.other})["id"]
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def upload(self, name: str = "Rules 2027.pdf", data: bytes = PDF, **meta) -> dict:
+        meta = {"category": "rulebook", "team_id": self.team, "file_name": name, **meta}
+        return self.store.add_resource_file(meta, io.BytesIO(data), len(data), None, "Coach")
+
+    def player_session(self, pid: str) -> dict:
+        return {"role": "player", "player_id": pid}
+
+    def test_upload_link_edit_and_delete(self) -> None:
+        doc = self.upload()
+        self.assertEqual((doc["title"], doc["kind"], doc["file_ext"], doc["file_size"]), ("Rules 2027", "file", "pdf", len(PDF)))
+        self.assertNotIn("stored", doc)
+        path, _info = self.store.resource_file(doc["id"], {"role": "coach"})
+        self.assertEqual(path.read_bytes(), PDF)
+        link = self.store.add_resource_link(
+            {"title": "Pitching drills", "category": "training", "url": "youtube.com/watch?v=abc"}, None, "Coach"
+        )
+        self.assertEqual(link["url"], "https://youtube.com/watch?v=abc")
+        self.assertEqual(link["team_id"], "")
+        edited = self.store.update_resource(
+            link["id"], {"title": "Pitching drills (new)", "category": "training", "url": "https://example.com/v"}, None
+        )
+        self.assertEqual((edited["title"], edited["url"]), ("Pitching drills (new)", "https://example.com/v"))
+        self.store.delete_resource(doc["id"], None)
+        self.assertFalse(path.exists())
+        self.assertEqual([r["id"] for r in self.store.list_resources({"role": "coach"})], [link["id"]])
+
+    def test_validation(self) -> None:
+        for name in ("page.html", "logo.svg", "script.js", "noext"):
+            with self.assertRaises(ValueError):
+                self.upload(name)
+        with self.assertRaises(ValueError):
+            self.upload(category="nope")
+        with self.assertRaises(ValueError):
+            self.upload(data=b"")
+        for url in ("javascript:alert(1)", "file:///etc/passwd", ""):
+            with self.assertRaises(ValueError):
+                self.store.add_resource_link({"title": "x", "category": "link", "url": url}, None, "Coach")
+        self.assertFalse(list(self.store.resource_dir.glob("*.part")) if self.store.resource_dir.exists() else [])
+
+    def test_share_with_team_and_players_sends_messages(self) -> None:
+        doc = self.upload(category="waiver", name="Medical waiver.pdf")
+        self.assertEqual(self.store.list_resources(self.player_session(self.ava)), [])
+        with self.assertRaises(KeyError):
+            self.store.resource_file(doc["id"], self.player_session(self.ava))
+
+        shared = self.store.share_resource(doc["id"], {"audience": "team", "message": "Due Friday"}, None, "Coach")
+        self.assertEqual((shared["shared"], shared["notified"], shared["audience_count"]), ("team", 2, 2))
+        message = self.store.data["messages"][-1]
+        self.assertIn('"Medical waiver"', message["body"])
+        self.assertIn("Due Friday", message["body"])
+        self.assertEqual(len(self.store.messages_for_player(self.ava)), 1)
+        self.assertEqual(self.store.messages_for_player(self.zoe), [])
+        # A player on another team never sees a team-only resource.
+        self.assertEqual(self.store.list_resources(self.player_session(self.zoe)), [])
+
+        seen = self.store.list_resources(self.player_session(self.ava))[0]
+        self.assertFalse(seen["seen"])
+        self.assertNotIn("seen_by", seen)
+        self.store.mark_resource_seen(doc["id"], self.ava)
+        coach_view = self.store.list_resources({"role": "coach"})[0]
+        self.assertEqual((coach_view["seen_count"], coach_view["seen_names"]), (1, ["Ava"]))
+
+        self.store.share_resource(doc["id"], {"audience": "none"}, None, "Coach")
+        self.assertEqual(self.store.list_resources(self.player_session(self.ava)), [])
+        shared = self.store.share_resource(doc["id"], {"audience": "players", "player_ids": [self.bea], "notify": False}, None, "Coach")
+        self.assertEqual((shared["audience_count"], shared["notified"]), (1, 0))
+        self.assertEqual(len(self.store.list_resources(self.player_session(self.bea))), 1)
+        self.assertEqual(self.store.list_resources(self.player_session(self.ava)), [])
+        with self.assertRaises(ValueError):
+            self.store.share_resource(doc["id"], {"audience": "players", "player_ids": [self.zoe]}, None, "Coach")
+        with self.assertRaises(KeyError):
+            self.store.mark_resource_seen(doc["id"], self.ava)
+
+    def test_flag_pin_and_staff_scope(self) -> None:
+        doc = self.upload()
+        flagged = self.store.flag_resource(doc["id"], {"flagged": True, "note": "2026 version, check for 2027"}, None, "Robin")
+        self.assertEqual((flagged["flagged"], flagged["flag_note"], flagged["flagged_by"]), (True, "2026 version, check for 2027", "Robin"))
+        cleared = self.store.flag_resource(doc["id"], {"flagged": False, "note": "ignored"}, None, "Coach")
+        self.assertEqual((cleared["flagged"], cleared["flag_note"]), (False, ""))
+        link = self.store.add_resource_link({"title": "A league site", "category": "league", "url": "https://x.org"}, None, "Coach")
+        self.store.pin_resource(doc["id"], {"pinned": True}, None)
+        self.assertEqual([r["id"] for r in self.store.list_resources({"role": "coach"})], [doc["id"], link["id"]])
+
+        other_doc = self.upload(team_id=self.other, name="Other.pdf")
+        scope = {self.team}
+        with self.assertRaises(KeyError):
+            self.store.delete_resource(other_doc["id"], scope)
+        with self.assertRaises(KeyError):
+            self.store.resource_file(other_doc["id"], {"role": "staff", "staff_id": "nobody"})
+        with self.assertRaises(PermissionError):
+            self.store.add_resource_link({"title": "x", "category": "link", "url": "https://x.org"}, scope, "Robin")
+
+
+class ResourceHttpTests(unittest.TestCase):
+    setUp = test_app.HttpTests.setUp
+    tearDown = test_app.HttpTests.tearDown
+    call = test_app.HttpTests.call
+    _login = test_app.HttpTests._login
+    login_coach = test_app.HttpTests.login_coach
+    login_player = test_app.HttpTests.login_player
+    login_staff = test_app.HttpTests.login_staff
+    give_player_login = test_app.HttpTests.give_player_login
+    make_staff = test_app.HttpTests.make_staff
+    sign_out = test_app.HttpTests.sign_out
+
+    def test_upload_share_download_and_permissions(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        team = teams["teams"][0]["id"]
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": team})
+        query = f"?category=rulebook&team_id={team}&title={quote('Rule book')}&file_name={quote('Rules.pdf')}"
+        status, doc = self.call("POST", "/api/resources/upload" + query, raw=PDF)
+        self.assertEqual(status, 201, doc)
+        status, bad = self.call("POST", "/api/resources/upload?category=other&file_name=x.html", raw=b"<script>")
+        self.assertEqual(status, 400, bad)
+        status, body = self.call("GET", f"/api/resources/{doc['id']}/file")
+        self.assertEqual((status, body), (200, PDF.decode()))
+
+        self.give_player_login(ava["id"], "ava7", "player-pass")
+        self.sign_out()
+        self.login_player("ava7", "player-pass")
+        status, listing = self.call("GET", "/api/resources")
+        self.assertEqual((status, listing["resources"]), (200, []))
+        status, _ = self.call("GET", f"/api/resources/{doc['id']}/file")
+        self.assertEqual(status, 404)
+        status, _ = self.call("POST", "/api/resources", {"title": "x", "category": "link", "url": "https://x.org"})
+        self.assertEqual(status, 403)
+        status, _ = self.call("POST", f"/api/resources/{doc['id']}/share", {"audience": "team"})
+        self.assertEqual(status, 403)
+
+        self.sign_out()
+        self.login_coach()
+        status, shared = self.call("POST", f"/api/resources/{doc['id']}/share", {"audience": "team"})
+        self.assertEqual((status, shared["notified"]), (200, 1))
+        self.sign_out()
+        self.login_player("ava7", "player-pass")
+        status, listing = self.call("GET", "/api/resources")
+        self.assertEqual([r["id"] for r in listing["resources"]], [doc["id"]])
+        status, _ = self.call("GET", f"/api/resources/{doc['id']}/file")
+        self.assertEqual(status, 200)
+        status, _ = self.call("POST", f"/api/resources/{doc['id']}/seen", {})
+        self.assertEqual(status, 200)
+        status, inbox = self.call("GET", "/api/messages")
+        self.assertIn("Rule book", inbox["messages"][0]["body"])
+        status, _ = self.call("DELETE", f"/api/resources/{doc['id']}")
+        self.assertEqual(status, 403)
+
+        self.sign_out()
+        self.login_coach()
+        status, listing = self.call("GET", "/api/resources")
+        self.assertEqual(listing["resources"][0]["seen_count"], 1)
+        status, flagged = self.call("POST", f"/api/resources/{doc['id']}/flag", {"flagged": True, "note": "Old"})
+        self.assertEqual((status, flagged["flagged"]), (200, True))
+        status, _ = self.call("PUT", f"/api/resources/{doc['id']}", {"title": "Rules 2027", "category": "rulebook", "team_id": team})
+        self.assertEqual(status, 200)
+        status, _ = self.call("DELETE", f"/api/resources/{doc['id']}")
+        self.assertEqual(status, 200)
+
+    def test_page_has_resource_dialogs(self) -> None:
+        status, html = self.call("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn('id="resource-modal"', html)
+        self.assertIn('id="resource-share-modal"', html)
+
+
+if __name__ == "__main__":
+    unittest.main()

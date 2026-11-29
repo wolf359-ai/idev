@@ -981,7 +981,7 @@
         const to = messageAudienceLabel(message);
         tag = to ? `To: ${to}` : null;
       } else {
-        tag = message.audience === "team" ? "Team message" : "Direct message";
+        tag = message.audience === "player" ? "Direct message" : "Team message";
       }
       const meta = [formatWhen(message.created_at), tag].filter(Boolean).join(" \u00b7 ");
       const del =
@@ -3722,6 +3722,17 @@
     ranking: '<path d="M6 20v-6"/><path d="M12 20V8"/><path d="M18 20v-10"/>',
     rate: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
     delete: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+    unshare: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+    pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   };
 
   function menuIcon(name) {
@@ -4933,6 +4944,7 @@
     trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
     chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
     clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
+    book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
@@ -4981,7 +4993,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "help"];
 
   const shell = {
     view: "home",
@@ -5186,6 +5198,7 @@
           { id: "home", label: "Home", icon: "home" },
           { id: "schedule", label: "Schedule", icon: "calendar" },
           { id: "dev", label: "My Development", icon: "trend" },
+          { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
         ],
         [
           { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge, action: openMessageModal },
@@ -5213,6 +5226,7 @@
         { id: "dev", label: "Player Development", icon: "trend" },
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
+        { id: "resources", label: "Resources", icon: "book" },
       ],
       manage,
     ];
@@ -5430,13 +5444,14 @@
     homeView.classList.toggle("hidden", view !== "home");
     scheduleView.classList.toggle("hidden", view !== "schedule");
     devView.classList.toggle("hidden", view !== "dev");
-    pageView.classList.toggle("hidden", !["reports", "drills", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
       dev: isPlayerView() ? "My development" : "Player development",
       reports: "Reports",
       drills: "Drills & plans",
+      resources: "Resources",
       help: "Help",
     };
     pageHeading.textContent = headings[view];
@@ -5455,6 +5470,7 @@
     renderSide();
     if (shell.view === "home") renderHome();
     else if (shell.view === "schedule") renderSchedule();
+    else if (shell.view === "resources") renderResources();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
   }
 
@@ -5818,6 +5834,7 @@
       { icon: "trend", title: "Player Development", desc: "Skill ratings, performance profiles and progress tables.", live: improved ? `${improved} improved this week` : "", action: () => go("dev") },
       { icon: "chart", title: "Reports", desc: "Team skill averages over time, most improved and not rated recently.", live: "Coming next", action: () => go("reports") },
       { icon: "clipboard", title: "Drills & Practice Plans", desc: "A team drill library and practice plans for schedule events.", live: "Coming next", action: () => go("drills") },
+      { icon: "book", title: "Resources", desc: "Rule books, league documents, waivers, training videos and links to send to players.", live: res.items.some((r) => r.flagged) ? `${res.items.filter((r) => r.flagged).length} flagged for review` : "", action: () => go("resources") },
     ];
     if (canAdmin()) {
       list.push(
@@ -5837,6 +5854,7 @@
     return [
       { icon: "calendar", title: "Schedule", desc: "Practices, games, tournaments, training and scrimmages for your team.", live: `${plural(weekCount, "event")} this week`, action: () => go("schedule") },
       { icon: "trend", title: "My Development", desc: "Skill ratings, performance profile, progress history and coach notes.", live: metrics && metrics.rated ? `Overall ${metrics.overall}%` : "", action: () => go("dev") },
+      { icon: "book", title: "Resources", desc: "Rule books, forms and training videos from your coaches.", live: unseenResources() ? `${unseenResources()} new` : "", action: () => go("resources") },
       { icon: "mail", title: "Messages", desc: "Messages from your coaches.", live: unreadCount(state.messages) ? `${unreadCount(state.messages)} unread` : "", action: openMessageModal },
       { icon: "help", title: "Help", desc: "How to read your ratings and use the app.", live: "", action: () => go("help") },
     ];
@@ -6266,12 +6284,14 @@
             ["Schedule", "Every practice, game, tournament, training session and scrimmage for your team. Tap an event to say whether you'll be there."],
             ["My Development", "Your skill ratings, performance profile, progress table and notes from your coaches."],
             ["Messages and reminders", "Messages and reminders from your coaches show a number in the menu until you open them."],
+            ["Resources", "Rule books, forms, waivers and training videos your coaches shared with you. New ones are marked until you open them."],
           ]
         : [
             ["Home", "Your starting page: this week's numbers, what's coming up, who moved the most, and shortcuts to everything else."],
             ["Team switcher", "The box under the logo picks which team you're looking at. The roster, Home numbers and schedule follow it. Choose All teams to see everything."],
             ["Schedule", "Add practices, games, tournaments, training and scrimmages for a team. Click a day to add an event there. Players only see their own team's events and can answer whether they'll be there."],
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
+            ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
             ["Your data", "Everything is saved in the idev data folder in your Documents, with automatic backups."],
@@ -6302,6 +6322,754 @@
         el("button", { type: "button", className: "btn", onClick: () => go("home") }, "Back to Home"),
       ),
     );
+  }
+
+  // ----- Resources -----
+  const RESOURCE_CATEGORIES = [
+    { id: "rulebook", label: "Rule books", one: "Rule book" },
+    { id: "league", label: "League documents", one: "League document" },
+    { id: "waiver", label: "Waivers & forms", one: "Waiver or form" },
+    { id: "training", label: "Training videos", one: "Training video" },
+    { id: "link", label: "Links", one: "Link" },
+    { id: "other", label: "Other", one: "Other" },
+  ];
+  const RESOURCE_STATUS = [
+    { id: "review", label: "Needs review" },
+    { id: "shared", label: "Shared with players" },
+    { id: "unshared", label: "Not shared" },
+  ];
+  const VIDEO_EXTS = ["mp4", "m4v", "mov", "webm"];
+  const res = { items: [], loaded: false, cat: "all", status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null };
+  const resourceModal = document.getElementById("resource-modal");
+  const resourceForm = document.getElementById("resource-form");
+  const resourceFile = document.getElementById("resource-file");
+  const resourceShareModal = document.getElementById("resource-share-modal");
+  const resourceShareForm = document.getElementById("resource-share-form");
+  const resourceSharePlayers = document.getElementById("resource-share-players");
+  const resourceFlagModal = document.getElementById("resource-flag-modal");
+
+  function resourceCategory(id) {
+    return RESOURCE_CATEGORIES.find((c) => c.id === id) || RESOURCE_CATEGORIES[RESOURCE_CATEGORIES.length - 1];
+  }
+
+  function fmtBytes(n) {
+    const size = Number(n) || 0;
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+  }
+
+  function resourceHost(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch (_error) {
+      return url;
+    }
+  }
+
+  function resourceFileUrl(item, download) {
+    return `/api/resources/${encodeURIComponent(item.id)}/file${download ? "?download=1" : ""}`;
+  }
+
+  function unseenResources() {
+    return isPlayerView() ? res.items.filter((r) => !r.seen).length : 0;
+  }
+
+  async function loadResources() {
+    if (!state.role) return;
+    try {
+      const data = await request("/api/resources");
+      res.items = data.resources || [];
+    } catch (_error) {
+      res.items = [];
+    }
+    res.loaded = true;
+    if (shell.view === "resources") renderResources();
+    else renderSide();
+  }
+
+  function replaceResource(item) {
+    const index = res.items.findIndex((r) => r.id === item.id);
+    if (index >= 0) res.items[index] = item;
+    else res.items.push(item);
+    res.items.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || String(a.title).localeCompare(String(b.title)));
+    renderResources();
+  }
+
+  function resourceInScope(item) {
+    return !item.team_id || isPlayerView() || teamSelected(item.team_id);
+  }
+
+  function resourceMatches(item) {
+    if (res.cat !== "all" && item.category !== res.cat) return false;
+    if (res.status === "review" && !item.flagged) return false;
+    if (res.status === "shared" && (!item.shared || item.shared === "none")) return false;
+    if (res.status === "unshared" && item.shared && item.shared !== "none") return false;
+    const q = res.query.trim().toLowerCase();
+    if (q) {
+      const hay = [item.title, item.notes, item.file_name, item.url, item.flag_note].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }
+
+  function resourceBadge(item) {
+    const ext = item.kind === "link" ? "" : String(item.file_ext || "").toLowerCase();
+    let label = ext ? ext.toUpperCase().slice(0, 4) : "LINK";
+    if (VIDEO_EXTS.includes(ext)) label = "VIDEO";
+    if (item.kind === "link" && /youtube\.com|youtu\.be|vimeo\.com|hudl\.com/i.test(item.url || "")) label = "VIDEO";
+    return el("span", { className: `res-badge c-${item.category}`, "aria-hidden": "true" }, label);
+  }
+
+  function openResource(item) {
+    const url = item.kind === "link" ? item.url : resourceFileUrl(item, false);
+    window.open(url, "_blank", "noopener,noreferrer");
+    if (isPlayerView() && !item.seen) {
+      item.seen = true;
+      request(`/api/resources/${encodeURIComponent(item.id)}/seen`, { method: "POST", body: "{}" }).catch(() => {});
+      renderResources();
+    }
+  }
+
+  async function copyResourceLink(item) {
+    const url = item.kind === "link" ? item.url : new URL(resourceFileUrl(item, false), window.location.href).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      res.note = `Copied the link to "${item.title}".`;
+    } catch (_error) {
+      window.prompt("Copy this link:", url);
+    }
+    renderResources();
+  }
+
+  function resourceMenu(item, row, x, y) {
+    const shared = item.shared && item.shared !== "none";
+    const groups = [
+      {
+        label: "Open",
+        items: [
+          { label: item.kind === "link" ? "Open link" : "Open", icon: "view", action: () => openResource(item) },
+          item.kind === "file"
+            ? { label: "Download", icon: "download", action: () => { window.location.href = resourceFileUrl(item, true); } }
+            : null,
+          { label: "Copy link", icon: "copy", action: () => copyResourceLink(item) },
+        ].filter(Boolean),
+      },
+    ];
+    if (canContent()) {
+      groups.push(
+        {
+          label: "Players",
+          items: [
+            { label: shared ? "Send to more players" : "Send to players", icon: "send", action: () => openShareModal(item) },
+            shared ? { label: "Stop sharing", icon: "unshare", action: () => stopSharing(item) } : null,
+          ].filter(Boolean),
+        },
+        {
+          label: "Organize",
+          items: [
+            { label: "Edit details", icon: "edit", action: () => openResourceModal(item) },
+            { label: item.pinned ? "Unpin" : "Pin to top", icon: "pin", action: () => pinResource(item, !item.pinned) },
+            item.flagged
+              ? { label: "Mark as reviewed", icon: "check", action: () => flagResource(item, false, "") }
+              : { label: "Flag for review", icon: "flag", action: () => openFlagModal(item) },
+          ],
+        },
+        { label: "Remove", items: [{ label: "Delete", icon: "delete", danger: true, action: () => deleteResource(item) }] },
+      );
+    }
+    showContextMenu({
+      title: item.title,
+      sub: resourceCategory(item.category).one,
+      badge: resourceBadge(item),
+      groups,
+      row,
+      x,
+      y,
+    });
+  }
+
+  function shareStatus(item) {
+    if (!item.shared || item.shared === "none") return el("span", { className: "res-share off" }, "Not shared");
+    const who = item.shared === "team" ? "Team" : plural(item.audience_count || 0, "player");
+    const opened = item.audience_count ? `${item.seen_count || 0} of ${item.audience_count} opened` : "";
+    return el(
+      "span",
+      { className: "res-share on", title: item.seen_names && item.seen_names.length ? `Opened by ${item.seen_names.join(", ")}` : "No one has opened it yet" },
+      el("span", { className: "res-share-who" }, shellIcon("users", "ico ico-sm"), `Shared · ${who}`),
+      opened ? el("span", { className: "res-share-seen" }, opened) : null,
+    );
+  }
+
+  function resourceRow(item) {
+    const player = isPlayerView();
+    const team = item.team_id ? teamById(item.team_id) : null;
+    const facts = [
+      item.kind === "link" ? resourceHost(item.url) : [String(item.file_ext || "").toUpperCase(), fmtBytes(item.file_size)].filter(Boolean).join(" · "),
+      !player && shell.teams.length > 1 ? (team ? team.name : "All teams") : "",
+      `Added ${formatDay(item.created_at)}${!player && item.created_by ? ` by ${item.created_by}` : ""}`,
+    ].filter(Boolean);
+    const row = el(
+      "li",
+      {
+        className: "res-row" + (item.flagged && !player ? " flagged" : "") + (player && !item.seen ? " unseen" : ""),
+        tabIndex: 0,
+        onContextmenu: (e) => {
+          e.preventDefault();
+          resourceMenu(item, row, e.clientX, e.clientY);
+        },
+        onKeydown: (e) => {
+          if (e.target !== row) return;
+          if (e.key === "Enter") openResource(item);
+          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            e.preventDefault();
+            const box = row.getBoundingClientRect();
+            resourceMenu(item, row, box.left + 24, box.bottom);
+          }
+        },
+      },
+      resourceBadge(item),
+      el(
+        "div",
+        { className: "res-main" },
+        el(
+          "button",
+          { type: "button", className: "res-title", onClick: () => openResource(item) },
+          item.pinned ? el("span", { className: "res-pin", title: "Pinned" }, menuIcon("pin")) : null,
+          item.title,
+          player && !item.seen ? el("span", { className: "res-new" }, "New") : null,
+        ),
+        el("p", { className: "res-meta" }, facts.join(" · ")),
+        item.notes ? el("p", { className: "res-notes" }, item.notes) : null,
+        item.flagged && !player
+          ? el(
+              "p",
+              { className: "res-flag" },
+              menuIcon("flag"),
+              el("span", {}, el("strong", {}, "Needs review"), item.flag_note ? `: ${item.flag_note}` : "", item.flagged_by ? ` (${item.flagged_by})` : ""),
+            )
+          : null,
+      ),
+      player ? null : shareStatus(item),
+      el(
+        "div",
+        { className: "res-actions" },
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => openResource(item) }, item.kind === "link" ? "Open link" : "Open"),
+        canContent()
+          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openShareModal(item) }, menuIcon("send"), "Send")
+          : null,
+        el(
+          "button",
+          {
+            type: "button",
+            className: "icon-btn res-more",
+            "aria-label": `More actions for ${item.title}`,
+            title: "More actions",
+            onClick: (e) => {
+              const box = e.currentTarget.getBoundingClientRect();
+              resourceMenu(item, row, box.right - 220, box.bottom + 4);
+            },
+          },
+          menuIcon("more"),
+        ),
+      ),
+    );
+    return row;
+  }
+
+  function renderResources() {
+    if (shell.view !== "resources") return;
+    renderSide();
+    const player = isPlayerView();
+    const content = canContent();
+    const scoped = res.items.filter(resourceInScope);
+    const counts = { all: scoped.length };
+    RESOURCE_CATEGORIES.forEach((c) => {
+      counts[c.id] = scoped.filter((r) => r.category === c.id).length;
+    });
+    const statusCounts = {
+      review: scoped.filter((r) => r.flagged).length,
+      shared: scoped.filter((r) => r.shared && r.shared !== "none").length,
+      unshared: scoped.filter((r) => !r.shared || r.shared === "none").length,
+    };
+    const shown = scoped.filter(resourceMatches);
+
+    const actions = content
+      ? [
+          el("button", { type: "button", className: "btn", onClick: () => openResourceModal(null, "link") }, menuIcon("link"), "Add link"),
+          el("button", { type: "button", className: "btn btn-primary", onClick: () => openResourceModal(null, "file") }, menuIcon("upload"), "Upload document"),
+        ]
+      : [];
+
+    const search = el("input", {
+      type: "search",
+      className: "res-search-input",
+      placeholder: "Search titles, notes and links",
+      "aria-label": "Search resources",
+      value: res.query,
+    });
+    search.addEventListener("input", () => {
+      res.query = search.value;
+      fill(listHost, resourceList(scoped.filter(resourceMatches), content, player));
+      updateSummary();
+    });
+
+    const catChips = el(
+      "div",
+      { className: "chips", role: "group", "aria-label": "Categories" },
+      el(
+        "button",
+        {
+          type: "button",
+          className: "chip chip-all" + (res.cat === "all" ? " on" : ""),
+          "aria-pressed": String(res.cat === "all"),
+          onClick: () => {
+            res.cat = "all";
+            renderResources();
+          },
+        },
+        "Everything",
+        el("span", { className: "chip-count" }, String(counts.all)),
+      ),
+      RESOURCE_CATEGORIES.map((c) =>
+        el(
+          "button",
+          {
+            type: "button",
+            className: `chip c-${c.id}` + (res.cat === c.id ? " on" : ""),
+            "aria-pressed": String(res.cat === c.id),
+            onClick: () => {
+              res.cat = res.cat === c.id ? "all" : c.id;
+              renderResources();
+            },
+          },
+          el("span", { className: `type-dot c-${c.id}` }),
+          c.label,
+          el("span", { className: "chip-count" }, String(counts[c.id])),
+        ),
+      ),
+    );
+
+    const statusChips = player
+      ? null
+      : el(
+          "div",
+          { className: "chips", role: "group", "aria-label": "Status" },
+          RESOURCE_STATUS.map((s) =>
+            el(
+              "button",
+              {
+                type: "button",
+                className: `chip s-${s.id}` + (res.status === s.id ? " on" : ""),
+                "aria-pressed": String(res.status === s.id),
+                onClick: () => {
+                  res.status = res.status === s.id ? "" : s.id;
+                  renderResources();
+                },
+              },
+              s.id === "review" ? menuIcon("flag") : null,
+              s.label,
+              el("span", { className: "chip-count" }, String(statusCounts[s.id])),
+            ),
+          ),
+        );
+
+    const summary = el("p", { className: "meta res-summary", role: "status" });
+    const listHost = el("div", { className: "res-groups" }, resourceList(shown, content, player));
+    function updateSummary() {
+      const n = scoped.filter(resourceMatches).length;
+      const parts = [`Showing ${plural(n, "resource")}${n !== scoped.length ? ` of ${scoped.length}` : ""}`];
+      if (!player && statusCounts.review) parts.push(`${statusCounts.review} flagged for review`);
+      if (player && unseenResources()) parts.push(`${unseenResources()} new`);
+      fill(summary, parts.join(" · "), res.note ? el("span", { className: "res-note" }, ` · ${res.note}`) : null);
+    }
+    updateSummary();
+    res.note = "";
+
+    fill(
+      pageView,
+      pageTop("Resources", actions),
+      el(
+        "section",
+        { className: "card res-card" },
+        el(
+          "div",
+          { className: "res-toolbar" },
+          el("label", { className: "res-search" }, menuIcon("search"), search),
+          statusChips,
+        ),
+        el("div", { className: "filters" }, catChips, teamChips(renderResources)),
+        summary,
+        listHost,
+        player ? el("p", { className: "privacy-note" }, "You see the resources your coaches have shared with you.") : null,
+      ),
+    );
+  }
+
+  function resourceList(items, content, player) {
+    if (!res.loaded) return el("p", { className: "empty" }, "Loading resources…");
+    if (!res.items.length) {
+      if (player) return el("p", { className: "empty res-empty" }, "Nothing has been shared with you yet. Rule books, forms and videos from your coaches will show up here.");
+      return el(
+        "div",
+        { className: "res-empty" },
+        el("h2", {}, "Keep the team's paperwork in one place"),
+        el("p", { className: "meta" }, "Upload rule books, league documents and waivers, or add links to training videos and league sites. Then send them to players and see who has opened them."),
+        content
+          ? el(
+              "div",
+              { className: "row" },
+              el("button", { type: "button", className: "btn btn-primary", onClick: () => openResourceModal(null, "file") }, menuIcon("upload"), "Upload document"),
+              el("button", { type: "button", className: "btn", onClick: () => openResourceModal(null, "link") }, menuIcon("link"), "Add link"),
+            )
+          : null,
+      );
+    }
+    if (!items.length) {
+      return el(
+        "p",
+        { className: "empty res-empty" },
+        "Nothing matches these filters. ",
+        el(
+          "button",
+          {
+            type: "button",
+            className: "link-btn",
+            onClick: () => {
+              res.cat = "all";
+              res.status = "";
+              res.query = "";
+              renderResources();
+            },
+          },
+          "Show everything",
+        ),
+      );
+    }
+    const groups = [];
+    const pinned = items.filter((r) => r.pinned);
+    if (pinned.length) groups.push({ label: "Pinned", items: pinned });
+    RESOURCE_CATEGORIES.forEach((c) => {
+      const list = items.filter((r) => !r.pinned && r.category === c.id);
+      if (list.length) groups.push({ label: c.label, cat: c.id, items: list });
+    });
+    return groups.map((g) =>
+      el(
+        "section",
+        { className: "res-group" },
+        el(
+          "h2",
+          { className: "res-group-title" },
+          g.cat ? el("span", { className: `type-dot c-${g.cat}` }) : menuIcon("pin"),
+          g.label,
+          el("span", { className: "chip-count" }, String(g.items.length)),
+        ),
+        el("ul", { className: "res-list" }, g.items.map(resourceRow)),
+      ),
+    );
+  }
+
+  // Add / edit dialog
+  function setResourceKind(kind) {
+    res.kind = kind;
+    resourceForm.querySelectorAll(".resource-kind .seg-btn").forEach((b) => {
+      const on = b.getAttribute("data-kind") === kind;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    document.getElementById("resource-drop").classList.toggle("hidden", kind !== "file" || Boolean(res.editing));
+    document.getElementById("resource-url-label").classList.toggle("hidden", kind !== "link");
+    document.getElementById("resource-url").required = kind === "link";
+  }
+
+  function resourceError(message) {
+    const box = document.getElementById("resource-error");
+    box.textContent = message || "";
+    box.classList.toggle("hidden", !message);
+  }
+
+  function openResourceModal(item, kind) {
+    closePlayerMenu();
+    res.editing = item;
+    resourceForm.reset();
+    resourceError("");
+    const teamSelect = document.getElementById("resource-team");
+    const limited = state.role === "staff" && !canAdmin();
+    fill(
+      teamSelect,
+      limited ? null : el("option", { value: "" }, "All teams"),
+      shell.teams.filter((t) => !t.archived || (item && item.team_id === t.id)).map((t) => el("option", { value: t.id }, t.name)),
+    );
+    document.getElementById("resource-team-label").classList.toggle("hidden", shell.teams.length < 2 && !limited);
+    resourceForm.querySelector(".resource-kind").classList.toggle("hidden", Boolean(item));
+    document.getElementById("resource-modal-title").textContent = item ? "Edit resource" : "Add a resource";
+    document.getElementById("resource-save").textContent = item ? "Save changes" : "Add resource";
+    document.getElementById("resource-drop-title").textContent = "Choose a file or drop it here";
+    if (item) {
+      document.getElementById("resource-title").value = item.title;
+      document.getElementById("resource-category").value = item.category;
+      teamSelect.value = item.team_id || "";
+      document.getElementById("resource-notes").value = item.notes || "";
+      document.getElementById("resource-url").value = item.url || "";
+      setResourceKind(item.kind);
+    } else {
+      const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
+      teamSelect.value = picked.length === 1 ? picked[0].id : teamSelect.options[0] ? teamSelect.options[0].value : "";
+      document.getElementById("resource-category").value = kind === "link" ? "link" : res.cat !== "all" ? res.cat : "rulebook";
+      setResourceKind(kind || "file");
+    }
+    showDialog(resourceModal);
+    (item || kind === "link" ? document.getElementById(item ? "resource-title" : "resource-url") : resourceFile).focus();
+  }
+
+  function guessCategory(name) {
+    const lower = name.toLowerCase();
+    if (/\.(mp4|m4v|mov|webm)$/.test(lower) || /youtube\.com|youtu\.be|vimeo\.com|hudl\.com/.test(lower)) return "training";
+    if (/waiver|release|consent|medical|form|registration/.test(lower)) return "waiver";
+    if (/rule|bylaw|handbook/.test(lower)) return "rulebook";
+    if (/league|schedule|standings|tournament/.test(lower)) return "league";
+    return "";
+  }
+
+  function pickedFile(file) {
+    if (!file) return;
+    document.getElementById("resource-drop-title").textContent = `${file.name} · ${fmtBytes(file.size)}`;
+    const title = document.getElementById("resource-title");
+    if (!title.value.trim()) title.value = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+    const guess = guessCategory(file.name);
+    if (guess) document.getElementById("resource-category").value = guess;
+  }
+
+  resourceForm.querySelectorAll(".resource-kind .seg-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      setResourceKind(b.getAttribute("data-kind"));
+      const category = document.getElementById("resource-category");
+      if (res.kind === "link" && category.value === "rulebook") category.value = "link";
+    }),
+  );
+  resourceFile.addEventListener("change", () => pickedFile(resourceFile.files[0]));
+  const resourceDrop = document.getElementById("resource-drop");
+  ["dragenter", "dragover"].forEach((type) =>
+    resourceDrop.addEventListener(type, (e) => {
+      e.preventDefault();
+      resourceDrop.classList.add("dragging");
+    }),
+  );
+  ["dragleave", "drop"].forEach((type) => resourceDrop.addEventListener(type, () => resourceDrop.classList.remove("dragging")));
+  resourceDrop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer && e.dataTransfer.files[0];
+    if (!file) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    resourceFile.files = transfer.files;
+    pickedFile(file);
+  });
+  document.getElementById("resource-url").addEventListener("change", (e) => {
+    const guess = guessCategory(e.target.value);
+    if (guess === "training") document.getElementById("resource-category").value = "training";
+  });
+  document.getElementById("cancel-resource").addEventListener("click", () => hideDialog(resourceModal));
+
+  function uploadResource(file, meta, onProgress) {
+    return new Promise((resolve, reject) => {
+      const params = new URLSearchParams(meta);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/resources/upload?${params}`);
+      xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
+      xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.addEventListener("progress", (e) => {
+        if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+      });
+      xhr.addEventListener("load", () => {
+        let payload = {};
+        try {
+          payload = JSON.parse(xhr.responseText || "{}");
+        } catch (_error) {
+          payload = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The upload didn't finish. Try again."));
+      });
+      xhr.addEventListener("error", () => reject(new Error("The upload was interrupted. Check the connection and try again.")));
+      xhr.send(file);
+    });
+  }
+
+  const MAX_UPLOAD = 100 * 1024 * 1024;
+  resourceForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    resourceError("");
+    const save = document.getElementById("resource-save");
+    const label = save.textContent;
+    const body = {
+      title: document.getElementById("resource-title").value.trim(),
+      category: document.getElementById("resource-category").value,
+      team_id: document.getElementById("resource-team").value,
+      notes: document.getElementById("resource-notes").value,
+    };
+    save.disabled = true;
+    try {
+      let item;
+      if (res.editing) {
+        if (res.editing.kind === "link") body.url = document.getElementById("resource-url").value.trim();
+        item = await request(`/api/resources/${encodeURIComponent(res.editing.id)}`, { method: "PUT", body: JSON.stringify(body) });
+      } else if (res.kind === "link") {
+        body.url = document.getElementById("resource-url").value.trim();
+        item = await request("/api/resources", { method: "POST", body: JSON.stringify(body) });
+      } else {
+        const file = resourceFile.files && resourceFile.files[0];
+        if (!file) throw new Error("Choose a file to upload.");
+        if (file.size > MAX_UPLOAD) throw new Error("That file is over 100 MB. Upload long videos to YouTube or Hudl and add them as a link.");
+        item = await uploadResource(file, body, (pct) => {
+          save.textContent = `Uploading ${pct}%`;
+        });
+      }
+      hideDialog(resourceModal);
+      res.note = res.editing ? `Saved "${item.title}".` : `Added "${item.title}".`;
+      replaceResource(item);
+    } catch (error) {
+      resourceError(error.message);
+    } finally {
+      save.disabled = false;
+      save.textContent = label;
+    }
+  });
+
+  // Send to players
+  function openShareModal(item) {
+    closePlayerMenu();
+    res.sharing = item;
+    resourceShareForm.reset();
+    const roster = state.players
+      .filter((p) => (item.team_id ? p.team_id === item.team_id : teamSelected(p.team_id)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const team = item.team_id ? teamById(item.team_id) : null;
+    document.getElementById("resource-share-title").textContent = `Send "${item.title}"`;
+    document.getElementById("resource-share-intro").textContent =
+      item.shared && item.shared !== "none"
+        ? `Already shared with ${item.shared === "team" ? "the whole team" : plural(item.audience_count || 0, "player")}; ${item.seen_count || 0} opened it. Sending again reminds them.`
+        : "Players see it on their Resources page. Only shared items are visible to players.";
+    document.getElementById("resource-share-team-label").textContent = `The whole team${team ? ` (${team.name})` : ""} · ${plural(roster.length, "player")}`;
+    const already = new Set(item.shared === "players" ? item.shared_player_ids || [] : []);
+    fill(
+      resourceSharePlayers,
+      roster.length
+        ? roster.map((p) =>
+            el(
+              "label",
+              {},
+              el("input", { type: "checkbox", name: "share-player", value: p.id, checked: already.has(p.id) }),
+              p.number !== null && p.number !== undefined && p.number !== "" ? `#${p.number} ${p.name}` : p.name,
+            ),
+          )
+        : el("p", { className: "meta" }, "No players on this team yet."),
+    );
+    if (item.shared === "players") resourceShareForm.querySelector('input[value="players"]').checked = true;
+    syncShareChoice();
+    showDialog(resourceShareModal);
+  }
+
+  function syncShareChoice() {
+    const picking = resourceShareForm.querySelector('input[name="share-audience"]:checked').value === "players";
+    resourceSharePlayers.classList.toggle("hidden", !picking);
+  }
+
+  resourceShareForm.addEventListener("change", (e) => {
+    if (e.target.name === "share-audience") syncShareChoice();
+  });
+  document.getElementById("cancel-resource-share").addEventListener("click", () => hideDialog(resourceShareModal));
+  resourceShareForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const item = res.sharing;
+    if (!item) return;
+    const audience = resourceShareForm.querySelector('input[name="share-audience"]:checked').value;
+    const ids = [...resourceSharePlayers.querySelectorAll("input:checked")].map((b) => b.value);
+    if (audience === "players" && !ids.length) {
+      showError("Pick at least one player, or choose the whole team.");
+      return;
+    }
+    const send = document.getElementById("resource-share-send");
+    send.disabled = true;
+    try {
+      const result = await request(`/api/resources/${encodeURIComponent(item.id)}/share`, {
+        method: "POST",
+        body: JSON.stringify({
+          audience,
+          player_ids: ids,
+          message: document.getElementById("resource-share-message").value,
+          notify: document.getElementById("resource-share-notify").checked,
+        }),
+      });
+      hideDialog(resourceShareModal);
+      res.note = result.notified ? `Sent "${item.title}" to ${plural(result.notified, "player")}.` : `Shared "${item.title}".`;
+      replaceResource(result);
+      loadMessages();
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      send.disabled = false;
+    }
+  });
+
+  async function stopSharing(item) {
+    if (!window.confirm(`Stop sharing "${item.title}"? Players won't see it on their Resources page anymore.`)) return;
+    try {
+      const result = await request(`/api/resources/${encodeURIComponent(item.id)}/share`, { method: "POST", body: JSON.stringify({ audience: "none" }) });
+      res.note = `"${item.title}" is no longer shared.`;
+      replaceResource(result);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  // Flag, pin, delete
+  function openFlagModal(item) {
+    res.flagging = item;
+    document.getElementById("resource-flag-form").reset();
+    document.getElementById("resource-flag-title").textContent = `Flag "${item.title}" for review`;
+    showDialog(resourceFlagModal);
+    document.getElementById("resource-flag-note").focus();
+  }
+
+  document.getElementById("cancel-resource-flag").addEventListener("click", () => hideDialog(resourceFlagModal));
+  document.getElementById("resource-flag-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!res.flagging) return;
+    await flagResource(res.flagging, true, document.getElementById("resource-flag-note").value);
+    hideDialog(resourceFlagModal);
+  });
+
+  async function flagResource(item, flagged, note) {
+    try {
+      const result = await request(`/api/resources/${encodeURIComponent(item.id)}/flag`, { method: "POST", body: JSON.stringify({ flagged, note }) });
+      res.note = flagged ? `Flagged "${item.title}" for review.` : `Marked "${item.title}" as reviewed.`;
+      replaceResource(result);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function pinResource(item, pinned) {
+    try {
+      replaceResource(await request(`/api/resources/${encodeURIComponent(item.id)}/pin`, { method: "POST", body: JSON.stringify({ pinned }) }));
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function deleteResource(item) {
+    const what = item.kind === "file" ? "This removes the file from the app" : "This removes the link";
+    if (!window.confirm(`Delete "${item.title}"? ${what}, and players can no longer open it.`)) return;
+    try {
+      await request(`/api/resources/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      res.items = res.items.filter((r) => r.id !== item.id);
+      res.note = `Deleted "${item.title}".`;
+      renderResources();
+    } catch (error) {
+      showError(error.message);
+    }
   }
 
   // ----- team pickers in the admin forms -----
@@ -6396,6 +7164,9 @@
     showView(shell.view);
     loadTeams().catch((error) => showError(error.message));
     loadEvents().catch((error) => showError(error.message));
+    res.loaded = false;
+    res.items = [];
+    loadResources();
   }
 
   function stopShell() {

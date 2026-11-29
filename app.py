@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.error
 import urllib.request
 
@@ -49,6 +49,50 @@ MAX_ALARM_LEN = 500
 MAX_MESSAGE_LEN = 2000
 MAX_BROADCASTS = 500
 MESSAGE_AUDIENCES = ("team", "staff", "player", "staff_member")
+# Resources page: rule books, league documents, waivers, training videos and
+# links. Uploaded files live beside the data file in resource_files/.
+RESOURCE_CATEGORIES = ("rulebook", "league", "waiver", "training", "link", "other")
+RESOURCE_CATEGORY_LABELS = {
+    "rulebook": "Rule book",
+    "league": "League document",
+    "waiver": "Waiver or form",
+    "training": "Training video",
+    "link": "Link",
+    "other": "Other",
+}
+MAX_RESOURCES = 500
+MAX_RESOURCE_TITLE_LEN = 120
+MAX_RESOURCE_NOTES_LEN = 1000
+MAX_RESOURCE_URL_LEN = 2000
+MAX_FLAG_NOTE_LEN = 300
+MAX_RESOURCE_BYTES = int(float(os.environ.get("IDEV_MAX_UPLOAD_MB", "100")) * 1024 * 1024)
+# Only types a browser can't run as script in this site's origin; HTML and SVG
+# are deliberately absent. The flag says whether to open in the browser.
+RESOURCE_FILE_TYPES = {
+    ".pdf": ("application/pdf", True),
+    ".doc": ("application/msword", False),
+    ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", False),
+    ".xls": ("application/vnd.ms-excel", False),
+    ".xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", False),
+    ".ppt": ("application/vnd.ms-powerpoint", False),
+    ".pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", False),
+    ".odt": ("application/vnd.oasis.opendocument.text", False),
+    ".rtf": ("application/rtf", False),
+    ".txt": ("text/plain; charset=utf-8", True),
+    ".csv": ("text/csv; charset=utf-8", False),
+    ".jpg": ("image/jpeg", True),
+    ".jpeg": ("image/jpeg", True),
+    ".png": ("image/png", True),
+    ".gif": ("image/gif", True),
+    ".webp": ("image/webp", True),
+    ".heic": ("image/heic", False),
+    ".mp4": ("video/mp4", True),
+    ".m4v": ("video/mp4", True),
+    ".mov": ("video/quicktime", True),
+    ".webm": ("video/webm", True),
+    ".mp3": ("audio/mpeg", True),
+    ".m4a": ("audio/mp4", True),
+}
 MAX_SKILL_LEN = 40
 MAX_ROSTER_PLAYERS = 200
 MAX_ROSTER_TEXT_BYTES = 200 * 1024
@@ -705,6 +749,20 @@ def parse_calendar_url(value: object) -> str:
     parsed = urlparse(text)
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError("Paste the calendar link from GameChanger (it starts with webcal:// or https://)")
+    return text
+
+
+def parse_resource_url(value: object) -> str:
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("Paste the link's web address")
+    if len(text) > MAX_RESOURCE_URL_LEN:
+        raise ValueError("That link is too long")
+    if "://" not in text and re.match(r"^[\w-]+(\.[\w-]+)+(/|$)", text):
+        text = "https://" + text
+    parsed = urlparse(text)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Links must be web addresses starting with http:// or https://")
     return text
 
 
@@ -1630,6 +1688,9 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
+        if path == "/api/resources" or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
+            # Players get only what was shared with them (checked in the store).
+            return PERM_AUTHED
         match = re.fullmatch(rf"/api/players/({ID_RE})", path)
         if match:
             return (PERM_PLAYER_VIEW, match.group(1))
@@ -1653,6 +1714,12 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/events":
             return PERM_CONTENT
+        if re.fullmatch(rf"/api/resources/{ID_RE}/seen", path):
+            return PERM_AUTHED
+        if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
+            rf"/api/resources/{ID_RE}/(?:share|flag|pin)", path
+        ):
+            return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
         if path in ("/api/skills", "/api/alarms", "/api/messages"):
             return PERM_CONTENT
@@ -1666,10 +1733,10 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/players/{ID_RE}/drills/{ID_RE}", path):
             return PERM_CONTENT
-        if re.fullmatch(rf"/api/(?:alarms|messages|events)/{ID_RE}", path):
+        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources)/{ID_RE}", path):
             return PERM_CONTENT
         return PERM_ADMIN
-    if method == "PUT" and re.fullmatch(rf"/api/events/{ID_RE}", path):
+    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources)/{ID_RE}", path):
         return PERM_CONTENT
     # PUT (player profile/stats, staff passwords, team) and any other method.
     return PERM_ADMIN
@@ -1701,6 +1768,7 @@ class Store:
             "messages": [],
             "teams": [],
             "events": [],
+            "resources": [],
             "team": {},
             "auth": {},
         }
@@ -1721,6 +1789,7 @@ class Store:
             "messages",
             "teams",
             "events",
+            "resources",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -3237,6 +3306,8 @@ class Store:
     def _message_targets_player(self, message: dict, player_id: str) -> bool:
         if message.get("audience") == "team":
             return True
+        if message.get("audience") == "players":
+            return player_id in (message.get("recipient_ids") or [])
         return (
             message.get("audience") == "player"
             and message.get("recipient_id") == player_id
@@ -3279,6 +3350,325 @@ class Store:
                     changed = True
             if changed:
                 self._save()
+
+    # -- resources (rule books, waivers, videos, links) --------------------
+    @property
+    def resource_dir(self) -> Path:
+        return self.path.parent / "resource_files"
+
+    def _resource_unlocked(self, resource_id: str, scope: set | None) -> dict:
+        for item in self.data["resources"]:
+            if item.get("id") == resource_id:
+                if scope is not None and item.get("team_id") and item.get("team_id") not in scope:
+                    break
+                return item
+        raise KeyError("Resource not found")
+
+    def _resource_team_unlocked(self, value: object, scope: set | None) -> str:
+        """Blank means every team; staff limited to some teams must pick one."""
+        team_id = str(value or "").strip()
+        if not team_id:
+            if scope is not None:
+                raise PermissionError("Choose one of your teams for this resource")
+            return ""
+        self._team_unlocked(team_id)
+        if scope is not None and team_id not in scope:
+            raise PermissionError("You can only add resources for your teams")
+        return team_id
+
+    def _resource_players_unlocked(self, item: dict, scope: set | None) -> list[dict]:
+        team_id = item.get("team_id")
+        return [
+            p
+            for p in self.data["players"]
+            if (team_id and p.get("team_id") == team_id)
+            or (not team_id and (scope is None or p.get("team_id") in scope))
+        ]
+
+    def _resource_reaches_player(self, item: dict, player: dict) -> bool:
+        shared = item.get("shared")
+        if shared == "team":
+            return not item.get("team_id") or item.get("team_id") == player.get("team_id")
+        if shared == "players":
+            return player.get("id") in (item.get("shared_player_ids") or [])
+        return False
+
+    def _resource_view(self, item: dict, scope: set | None) -> dict:
+        view = {k: v for k, v in item.items() if k not in ("stored", "seen_by")}
+        seen = set(item.get("seen_by") or [])
+        reached = [
+            p.get("id")
+            for p in self._resource_players_unlocked(item, scope)
+            if self._resource_reaches_player(item, p)
+        ]
+        view["audience_count"] = len(reached)
+        view["seen_count"] = sum(1 for pid in reached if pid in seen)
+        view["seen_names"] = sorted(
+            p.get("name", "") for p in self.data["players"] if p.get("id") in seen and p.get("id") in reached
+        )
+        return view
+
+    def _resource_player_view(self, item: dict, player_id: str) -> dict:
+        keep = ("id", "title", "category", "kind", "url", "file_name", "file_ext", "file_size",
+                "notes", "team_id", "pinned", "shared_at", "created_at", "updated_at")
+        view = {k: item.get(k) for k in keep if k in item}
+        view["seen"] = player_id in (item.get("seen_by") or [])
+        return view
+
+    def list_resources(self, session: dict | None) -> list[dict]:
+        scope = self.team_scope(session)
+        with self.lock:
+            if session and session.get("role") == "player":
+                pid = session.get("player_id", "")
+                player = next((p for p in self.data["players"] if p.get("id") == pid), None)
+                if not player:
+                    return []
+                items = [
+                    self._resource_player_view(item, pid)
+                    for item in self.data["resources"]
+                    if self._resource_reaches_player(item, player)
+                ]
+            else:
+                items = [
+                    self._resource_view(item, scope)
+                    for item in self.data["resources"]
+                    if scope is None or not item.get("team_id") or item.get("team_id") in scope
+                ]
+        items.sort(key=lambda r: (not r.get("pinned"), r.get("title", "").casefold()))
+        return items
+
+    def _resource_fields(self, payload: dict, scope: set | None) -> dict:
+        category = str(payload.get("category") or "").strip().casefold()
+        if category not in RESOURCE_CATEGORIES:
+            raise ValueError("Choose a category")
+        return {
+            "title": clean_text(payload.get("title"), "Title", MAX_RESOURCE_TITLE_LEN),
+            "category": category,
+            "notes": parse_optional_notes(payload.get("notes"))[:MAX_RESOURCE_NOTES_LEN],
+            "team_id": self._resource_team_unlocked(payload.get("team_id"), scope),
+        }
+
+    def _new_resource_unlocked(self, fields: dict, by: str) -> dict:
+        if len(self.data["resources"]) >= MAX_RESOURCES:
+            raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete old ones first")
+        now = utc_now()
+        return {
+            "id": new_id("res"),
+            **fields,
+            "shared": "none",
+            "shared_player_ids": [],
+            "shared_at": "",
+            "pinned": False,
+            "flagged": False,
+            "flag_note": "",
+            "flagged_by": "",
+            "flagged_at": "",
+            "seen_by": [],
+            "created_by": by,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    def add_resource_link(self, payload: object, scope: set | None, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the resource details in the request body")
+        url = parse_resource_url(payload.get("url"))
+        with self.lock:
+            fields = self._resource_fields(payload, scope)
+            item = self._new_resource_unlocked({**fields, "kind": "link", "url": url}, by)
+            self.data["resources"].append(item)
+            self._save()
+            return self._resource_view(item, scope)
+
+    def add_resource_file(self, meta: dict, stream, length: int, scope: set | None, by: str) -> dict:
+        """Save an uploaded document. The body is streamed to disk so large
+        files never sit in memory; metadata arrives in the query string."""
+        name = Path(str(meta.get("file_name") or "")).name.strip()
+        ext = Path(name).suffix.lower()
+        if not name or ext not in RESOURCE_FILE_TYPES:
+            raise ValueError(
+                "That file type isn't supported. Use PDF, Word, Excel, PowerPoint, text, image, video or audio files."
+            )
+        if length <= 0:
+            raise ValueError("The file is empty")
+        if length > MAX_RESOURCE_BYTES:
+            raise ValueError(f"Files can be at most {MAX_RESOURCE_BYTES // (1024 * 1024)} MB. Add large videos as a link instead.")
+        payload = {**meta, "title": meta.get("title") or Path(name).stem}
+        with self.lock:
+            fields = self._resource_fields(payload, scope)
+            if len(self.data["resources"]) >= MAX_RESOURCES:
+                raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete old ones first")
+        self.resource_dir.mkdir(parents=True, exist_ok=True)
+        stored = f"{uuid.uuid4().hex}{ext}"
+        tmp = self.resource_dir / f"{stored}.part"
+        remaining = length
+        try:
+            with open(tmp, "wb") as handle:
+                while remaining > 0:
+                    chunk = stream.read(min(remaining, 1024 * 1024))
+                    if not chunk:
+                        raise ValueError("The upload was interrupted; try again")
+                    handle.write(chunk)
+                    remaining -= len(chunk)
+            os.replace(tmp, self.resource_dir / stored)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        with self.lock:
+            item = self._new_resource_unlocked(
+                {**fields, "kind": "file", "url": "", "file_name": name[:200], "file_ext": ext.lstrip("."),
+                 "file_size": length, "stored": stored},
+                by,
+            )
+            self.data["resources"].append(item)
+            self._save()
+            return self._resource_view(item, scope)
+
+    def update_resource(self, resource_id: str, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the resource details in the request body")
+        with self.lock:
+            item = self._resource_unlocked(resource_id, scope)
+            fields = self._resource_fields(payload, scope)
+            if item.get("kind") == "link":
+                fields["url"] = parse_resource_url(payload.get("url", item.get("url")))
+            if fields["team_id"] != item.get("team_id"):
+                item["shared_player_ids"] = []
+                if item.get("shared") == "players":
+                    item["shared"] = "none"
+            item.update(fields)
+            item["updated_at"] = utc_now()
+            self._save()
+            return self._resource_view(item, scope)
+
+    def flag_resource(self, resource_id: str, payload: object, scope: set | None, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the flag in the request body")
+        flagged = payload.get("flagged")
+        if not isinstance(flagged, bool):
+            raise ValueError("Flagged must be true or false")
+        note = parse_optional_name(payload.get("note"), "Review note", MAX_FLAG_NOTE_LEN) if flagged else ""
+        with self.lock:
+            item = self._resource_unlocked(resource_id, scope)
+            item["flagged"] = flagged
+            item["flag_note"] = note
+            item["flagged_by"] = by if flagged else ""
+            item["flagged_at"] = utc_now() if flagged else ""
+            self._save()
+            return self._resource_view(item, scope)
+
+    def pin_resource(self, resource_id: str, payload: object, scope: set | None) -> dict:
+        pinned = payload.get("pinned") if isinstance(payload, dict) else None
+        if not isinstance(pinned, bool):
+            raise ValueError("Pinned must be true or false")
+        with self.lock:
+            item = self._resource_unlocked(resource_id, scope)
+            item["pinned"] = pinned
+            self._save()
+            return self._resource_view(item, scope)
+
+    def share_resource(self, resource_id: str, payload: object, scope: set | None, by: str) -> dict:
+        """Share with the whole team or chosen players (and message them), or
+        stop sharing. Opening history is kept if it's shared again."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send who to share with in the request body")
+        audience = payload.get("audience")
+        if audience not in ("team", "players", "none"):
+            raise ValueError("Choose the team, some players, or stop sharing")
+        notify = payload.get("notify", True)
+        if not isinstance(notify, bool):
+            raise ValueError("Notify must be true or false")
+        note = parse_optional_notes(payload.get("message"))[:MAX_MESSAGE_LEN - 300]
+        with self.lock:
+            item = self._resource_unlocked(resource_id, scope)
+            eligible = {p.get("id"): p for p in self._resource_players_unlocked(item, scope)}
+            if audience == "players":
+                ids = payload.get("player_ids")
+                if not isinstance(ids, list) or not ids:
+                    raise ValueError("Choose at least one player")
+                if any(pid not in eligible for pid in ids):
+                    raise ValueError("Choose players on this resource's team")
+                before = set(item.get("shared_player_ids") or []) if item.get("shared") == "players" else set()
+                item["shared"] = "players"
+                item["shared_player_ids"] = sorted(before | set(ids))
+                recipients = [pid for pid in eligible if pid in set(ids)]
+            elif audience == "team":
+                item["shared"] = "team"
+                item["shared_player_ids"] = []
+                recipients = list(eligible)
+            else:
+                item["shared"] = "none"
+                item["shared_player_ids"] = []
+                item["shared_at"] = ""
+                self._save()
+                return {**self._resource_view(item, scope), "notified": 0}
+            item["shared_at"] = utc_now()
+            notified = 0
+            if notify and recipients:
+                label = RESOURCE_CATEGORY_LABELS.get(item.get("category"), "Resource").lower()
+                body = f'{by} shared a {label}: "{item.get("title")}". Open it on the Resources page.'
+                if note:
+                    body += f"\n\n{note}"
+                team = next((t for t in self.data["teams"] if t.get("id") == item.get("team_id")), None)
+                if audience == "team":
+                    name = team.get("name", "Team") if team else "All teams"
+                else:
+                    name = eligible[recipients[0]].get("name", "") if len(recipients) == 1 else f"{len(recipients)} players"
+                self.data["messages"].append(
+                    {
+                        "id": new_id("msg"),
+                        "body": body[:MAX_MESSAGE_LEN],
+                        "audience": "players",
+                        "recipient_id": None,
+                        "recipient_ids": recipients,
+                        "recipient_name": name,
+                        "resource_id": item.get("id"),
+                        "created_at": utc_now(),
+                        "reads": [],
+                    }
+                )
+                if len(self.data["messages"]) > MAX_BROADCASTS:
+                    self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
+                notified = len(recipients)
+            self._save()
+            return {**self._resource_view(item, scope), "notified": notified}
+
+    def mark_resource_seen(self, resource_id: str, player_id: str) -> None:
+        with self.lock:
+            item = self._resource_unlocked(resource_id, None)
+            player = next((p for p in self.data["players"] if p.get("id") == player_id), None)
+            if not player or not self._resource_reaches_player(item, player):
+                raise KeyError("Resource not found")
+            seen = item.setdefault("seen_by", [])
+            if player_id not in seen:
+                seen.append(player_id)
+                self._save()
+
+    def delete_resource(self, resource_id: str, scope: set | None) -> None:
+        with self.lock:
+            item = self._resource_unlocked(resource_id, scope)
+            self.data["resources"] = [r for r in self.data["resources"] if r.get("id") != resource_id]
+            self._save()
+        stored = item.get("stored")
+        if stored:
+            (self.resource_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def resource_file(self, resource_id: str, session: dict | None) -> tuple[Path, dict]:
+        """The stored file for a download, if this viewer may open it."""
+        scope = self.team_scope(session)
+        with self.lock:
+            item = self._resource_unlocked(resource_id, None if session and session.get("role") == "player" else scope)
+            if session and session.get("role") == "player":
+                player = next((p for p in self.data["players"] if p.get("id") == session.get("player_id")), None)
+                if not player or not self._resource_reaches_player(item, player):
+                    raise KeyError("Resource not found")
+            if item.get("kind") != "file" or not item.get("stored"):
+                raise KeyError("This resource has no file")
+            info = dict(item)
+        path = self.resource_dir / Path(info["stored"]).name
+        if not path.is_file():
+            raise KeyError("The file is missing from the resources folder")
+        return path, info
 
     # -- authentication ----------------------------------------------------
     def ensure_admin_password(self, env_password: str | None = None) -> str | None:
@@ -3869,6 +4259,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             if player_match:
                 send_json(self, 200, self.store.get_player(player_match.group(1)))
                 return
+            if path == "/api/resources":
+                send_json(self, 200, {"resources": self.store.list_resources(session)})
+                return
+            file_match = re.fullmatch(rf"/api/resources/({ID_RE})/file", path)
+            if file_match:
+                self._send_resource_file(file_match.group(1), session, "download" in parse_qs(parsed.query))
+                return
             static_path = safe_static_path(path)
             if static_path:
                 content_type = CONTENT_TYPES.get(static_path.suffix, "application/octet-stream")
@@ -3881,6 +4278,55 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 404, {"error": str(exc)})
         except ValueError as exc:
             send_json(self, 400, {"error": str(exc)})
+
+    def _actor(self, session: dict | None) -> str:
+        if session and session.get("role") == "staff" and session.get("staff_name"):
+            return session["staff_name"]
+        return "Coach"
+
+    def _send_resource_file(self, resource_id: str, session: dict | None, download: bool) -> None:
+        path, info = self.store.resource_file(resource_id, session)
+        ext = "." + str(info.get("file_ext") or "").lower()
+        content_type, inline = RESOURCE_FILE_TYPES.get(ext, ("application/octet-stream", False))
+        name = str(info.get("file_name") or f"resource{ext}")
+        ascii_name = re.sub(r'[^A-Za-z0-9._ -]', "_", name) or "resource"
+        disposition = "inline" if inline and not download else "attachment"
+        size = path.stat().st_size
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(size))
+        self.send_header(
+            "Content-Disposition",
+            f"{disposition}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}",
+        )
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        with open(path, "rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
+    def _handle_resource_upload(self, session: dict | None, query: str) -> None:
+        params = {key: values[0] for key, values in parse_qs(query).items()}
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length > MAX_RESOURCE_BYTES or length < 0:
+            self.close_connection = True
+        try:
+            item = self.store.add_resource_file(
+                {**params, "file_name": unquote(self.headers.get("X-File-Name", "") or params.get("file_name", ""))},
+                self.rfile,
+                length,
+                self.store.team_scope(session),
+                self._actor(session),
+            )
+        except (ValueError, PermissionError, KeyError):
+            # The body may be partly unread; don't reuse this connection.
+            self.close_connection = True
+            raise
+        send_json(self, 201, item)
 
     def do_POST(self) -> None:
         session, perm, ok = self._guard()
@@ -3897,7 +4343,31 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if not self._require_csrf(session, perm):
                 return
+            if path == "/api/resources/upload":
+                self._handle_resource_upload(session, parsed.query)
+                return
             payload = json_body(self)
+            if path == "/api/resources":
+                send_json(
+                    self, 201,
+                    self.store.add_resource_link(payload, self.store.team_scope(session), self._actor(session)),
+                )
+                return
+            res_match = re.fullmatch(rf"/api/resources/({ID_RE})/(share|flag|pin|seen)", path)
+            if res_match:
+                rid, action = res_match.groups()
+                scope = self.store.team_scope(session)
+                if action == "seen":
+                    if session.get("role") == "player":
+                        self.store.mark_resource_seen(rid, session.get("player_id", ""))
+                    send_json(self, 200, {"ok": True})
+                elif action == "share":
+                    send_json(self, 200, self.store.share_resource(rid, payload, scope, self._actor(session)))
+                elif action == "flag":
+                    send_json(self, 200, self.store.flag_resource(rid, payload, scope, self._actor(session)))
+                else:
+                    send_json(self, 200, self.store.pin_resource(rid, payload, scope))
+                return
             if path == "/api/players/import":
                 result = self.store.import_roster(payload)
                 send_json(self, 200 if result["preview"] else 201, result)
@@ -4066,6 +4536,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             if cal_match:
                 send_json(self, 200, self.store.set_team_calendar(cal_match.group(1), payload))
                 return
+            res_match = re.fullmatch(rf"/api/resources/({ID_RE})", path)
+            if res_match:
+                send_json(
+                    self, 200,
+                    self.store.update_resource(res_match.group(1), payload, self.store.team_scope(session)),
+                )
+                return
             event_match = re.fullmatch(rf"/api/events/({ID_RE})", path)
             if event_match:
                 send_json(
@@ -4145,6 +4622,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             event_match = re.fullmatch(rf"/api/events/({ID_RE})", path)
             if event_match:
                 self.store.delete_event(event_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
+                return
+            res_match = re.fullmatch(rf"/api/resources/({ID_RE})", path)
+            if res_match:
+                self.store.delete_resource(res_match.group(1), self.store.team_scope(session))
                 send_json(self, 200, {"ok": True})
                 return
             send_json(self, 404, {"error": "Not found"})
