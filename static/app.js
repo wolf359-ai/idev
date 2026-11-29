@@ -5100,6 +5100,7 @@
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
     dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
+    megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   };
 
   function shellIcon(name, cls) {
@@ -5133,8 +5134,15 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "roster", "teams", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "roster", "teams", "help"];
   const ADMIN_VIEWS = ["roster", "teams"];
+
+  function viewAllowed(name) {
+    if (!VIEWS.includes(name)) return false;
+    if (ADMIN_VIEWS.includes(name)) return canAdmin();
+    if (name === "social") return !isPlayerView();
+    return true;
+  }
 
   const shell = {
     view: "home",
@@ -5373,6 +5381,7 @@
         { id: "resources", label: "Resources", icon: "book" },
         { id: "store", label: "Team store", icon: "bag" },
         { id: "fundraising", label: "Fundraising", icon: "dollar" },
+        { id: "social", label: "Social", icon: "megaphone" },
       ],
       manage,
     ];
@@ -5571,11 +5580,11 @@
   // ----- routing -----
   function viewFromHash() {
     const name = (window.location.hash || "").replace(/^#/, "");
-    return VIEWS.includes(name) && (!ADMIN_VIEWS.includes(name) || canAdmin()) ? name : "home";
+    return viewAllowed(name) ? name : "home";
   }
 
   function go(view) {
-    const target = VIEWS.includes(view) && (!ADMIN_VIEWS.includes(view) || canAdmin()) ? view : "home";
+    const target = viewAllowed(view) ? view : "home";
     if (window.location.hash !== `#${target}`) {
       window.location.hash = target;
       return;
@@ -5592,7 +5601,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -5602,6 +5611,7 @@
       resources: "Resources",
       store: "Team store",
       fundraising: "Fundraising",
+      social: "Social",
       roster: "Roster & Logins",
       teams: "Team & Staff",
       help: "Help",
@@ -5624,6 +5634,7 @@
     else if (shell.view === "schedule") renderSchedule();
     else if (shell.view === "resources") renderResources();
     else if (shell.view === "store" || shell.view === "fundraising") renderStore();
+    else if (shell.view === "social") renderSocial();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
@@ -7855,6 +7866,496 @@
     );
   }
 
+  // ----- Social posts & newsletters -----
+  const SOCIAL_CHANNELS = [
+    { id: "app", label: "In the app", hint: "Messages inbox" },
+    { id: "facebook", label: "Facebook" },
+    { id: "instagram", label: "Instagram" },
+    { id: "tiktok", label: "TikTok" },
+    { id: "x", label: "X" },
+    { id: "linkedin", label: "LinkedIn" },
+  ];
+  const X_LIMIT = 280;
+  const social = { posts: [], loaded: false, loading: false, filter: "all", editing: null, photo: { file: null, remove: false, url: "" }, note: "" };
+  const socialModal = document.getElementById("social-modal");
+  const socialForm = document.getElementById("social-form");
+  const socialShareModal = document.getElementById("social-share-modal");
+
+  function peopleCount(n) {
+    return `${n} ${n === 1 ? "person" : "people"}`;
+  }
+
+  function socialChannelLabel(id) {
+    return (SOCIAL_CHANNELS.find((c) => c.id === id) || { label: id }).label;
+  }
+
+  function socialImageUrl(post, download) {
+    return `/api/social/${encodeURIComponent(post.id)}/image?v=${encodeURIComponent(post.image_version || "")}${download ? "&download=1" : ""}`;
+  }
+
+  function socialCaption(post) {
+    return [post.body, post.link, post.hashtags].filter(Boolean).join("\n\n");
+  }
+
+  async function loadSocial() {
+    if (!state.role || isPlayerView() || social.loading) return;
+    social.loading = true;
+    try {
+      const data = await request("/api/social");
+      social.posts = data.posts || [];
+    } catch (_error) {
+      social.posts = [];
+    }
+    social.loading = false;
+    social.loaded = true;
+    if (shell.view === "social") renderSocial();
+  }
+
+  function replaceSocialPost(post) {
+    const index = social.posts.findIndex((p) => p.id === post.id);
+    if (index >= 0) social.posts[index] = post;
+    else social.posts.unshift(post);
+  }
+
+  function socialWhen(post) {
+    const iso = post.sent_at || post.updated_at || post.created_at;
+    if (!iso) return "";
+    const day = new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return post.status === "sent" ? `Sent ${day}` : `Saved ${day}`;
+  }
+
+  function socialCard(post, content) {
+    const external = post.channels.filter((c) => c !== "app");
+    const inApp = post.channels.includes("app");
+    const actions = [];
+    if (content && inApp && post.status !== "sent") {
+      actions.push(el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => sendSocial(post) }, menuIcon("send"), "Send in app"));
+    }
+    if (external.length) {
+      actions.push(el("button", { type: "button", className: "btn btn-sm" + (inApp && post.status !== "sent" ? "" : " btn-primary"), onClick: () => openSocialShare(post) }, shellIcon("megaphone", "ico ico-sm"), "Share"));
+    }
+    if (content) {
+      actions.push(el("button", { type: "button", className: "btn btn-sm", onClick: () => openSocialModal(post) }, menuIcon("edit"), "Edit"));
+      actions.push(el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": `Delete ${post.title}`, onClick: () => deleteSocial(post) }, menuIcon("delete")));
+    }
+    return el(
+      "article",
+      { className: "social-card" + (post.status === "sent" ? " sent" : " draft") },
+      post.has_image ? el("div", { className: "social-thumb" }, el("img", { src: socialImageUrl(post), alt: post.title, loading: "lazy" })) : null,
+      el(
+        "div",
+        { className: "social-top" },
+        el("span", { className: "social-kind-tag " + post.kind }, post.kind === "newsletter" ? "Newsletter" : "Post"),
+        el("span", { className: "social-status" }, post.status === "sent" ? "Sent" : "Draft"),
+        el("span", { className: "meta social-when" }, socialWhen(post)),
+      ),
+      el("h3", { className: "social-title" }, post.title),
+      el("p", { className: "social-body" }, post.body),
+      el(
+        "div",
+        { className: "social-chips" },
+        post.channels.map((c) =>
+          el("span", { className: "social-chip" + ((post.shares || {})[c] || (c === "app" && post.status === "sent") ? " done" : "") }, socialChannelLabel(c)),
+        ),
+      ),
+      el(
+        "p",
+        { className: "meta social-meta" },
+        inApp ? (post.status === "sent" && post.sent_count ? `${post.audience_label} · ${peopleCount(post.sent_count)}` : post.audience_label) : "Social sites only",
+      ),
+      actions.length ? el("div", { className: "social-actions" }, actions) : null,
+    );
+  }
+
+  function renderSocial() {
+    if (shell.view !== "social") return;
+    renderSide();
+    if (!social.loaded) {
+      fill(pageView, pageTop("Social", []), el("p", { className: "empty" }, "Loading…"));
+      loadSocial();
+      return;
+    }
+    const content = canContent();
+    const actions = content
+      ? [
+          el("button", { type: "button", className: "btn", onClick: () => openSocialModal(null, "newsletter") }, menuIcon("send"), "New newsletter"),
+          el("button", { type: "button", className: "btn btn-primary", onClick: () => openSocialModal(null, "post") }, shellIcon("plus", "ico"), "New post"),
+        ]
+      : [];
+    const scoped = social.posts.filter((p) => !p.team_id || teamSelected(p.team_id));
+    const counts = {
+      all: scoped.length,
+      draft: scoped.filter((p) => p.status !== "sent").length,
+      sent: scoped.filter((p) => p.status === "sent").length,
+      newsletter: scoped.filter((p) => p.kind === "newsletter").length,
+    };
+    const shown = scoped.filter(
+      (p) => social.filter === "all" || (social.filter === "newsletter" ? p.kind === "newsletter" : social.filter === "sent" ? p.status === "sent" : p.status !== "sent"),
+    );
+    const chips = el(
+      "div",
+      { className: "chips", role: "group", "aria-label": "Filter posts" },
+      [
+        ["all", "Everything"],
+        ["draft", "Drafts"],
+        ["sent", "Sent"],
+        ["newsletter", "Newsletters"],
+      ].map(([id, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            className: "chip" + (social.filter === id ? " on" : ""),
+            "aria-pressed": String(social.filter === id),
+            onClick: () => {
+              social.filter = social.filter === id ? "all" : id;
+              renderSocial();
+            },
+          },
+          label,
+          el("span", { className: "chip-count" }, String(counts[id])),
+        ),
+      ),
+    );
+    const note = social.note ? el("p", { className: "meta store-note", role: "status" }, social.note) : null;
+    social.note = "";
+    const empty = !scoped.length
+      ? content
+        ? "Nothing here yet. Use New post for Facebook, Instagram, TikTok and other sites, or New newsletter to send an update to players, families and staff in the app."
+        : "No posts yet."
+      : "Nothing matches this filter.";
+    fill(
+      pageView,
+      pageTop("Social", actions),
+      note,
+      el(
+        "section",
+        { className: "card store-section" },
+        el(
+          "div",
+          { className: "card-head" },
+          el("div", {}, el("h2", {}, "Posts and newsletters"), el("p", { className: "meta" }, "Write once, then send it in the app and share it to your team's social accounts.")),
+        ),
+        el("div", { className: "filters" }, chips, teamChips(renderSocial)),
+        shown.length ? el("div", { className: "social-cards" }, shown.map((p) => socialCard(p, content))) : el("p", { className: "empty" }, empty),
+      ),
+      el(
+        "p",
+        { className: "privacy-note" },
+        "In-app posts land in players' Messages inbox (families who use the player's login see them too) and in staff inboxes. Social sites open in a new tab with your text ready to paste.",
+      ),
+    );
+  }
+
+  function socialTemplates() {
+    const next = typeof nextEvent === "function" ? nextEvent() : null;
+    const teamName = (shell.teams.find((t) => teamSelected(t.id)) || shell.teams[0] || {}).name || "our team";
+    const eventText = next
+      ? `${next.ev.title} is coming up on ${next.day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}${next.ev.start_time ? ` at ${next.ev.start_time}` : ""}${next.ev.location ? `, ${next.ev.location}` : ""}.`
+      : "Our next event is on ___ at ___.";
+    return [
+      { id: "recap", label: "Game recap", kind: "post", title: `Game recap: ${teamName} vs. ___`, body: `What a game! Final score: ___ to ___.\n\nStandouts: ___\n\nThanks to every family who came out to cheer. Next up: ___`, tags: "#GameDay" },
+      { id: "shout", label: "Player shout-out", kind: "post", title: "Player shout-out", body: "Big shout-out to ___ for ___. Hard work pays off. Keep it up!", tags: "#ShoutOut" },
+      { id: "event", label: "Upcoming event", kind: "post", title: next ? next.ev.title : "Coming up", body: `${eventText}\n\nCome out and support ${teamName}!`, tags: "" },
+      { id: "fund", label: "Fundraiser", kind: "post", title: `Support ${teamName}`, body: "We're raising money for ___. Every bit helps: donate or order at the link below. Thank you!", tags: "#Fundraiser" },
+      { id: "ad", label: "Tryouts / ad", kind: "post", title: "Tryouts are open", body: `${teamName} is holding tryouts for ___ on ___ at ___. All skill levels welcome. Sign up at the link below.`, tags: "#Tryouts" },
+      { id: "news", label: "Monthly newsletter", kind: "newsletter", title: `${new Date().toLocaleDateString(undefined, { month: "long" })} newsletter`, body: "Highlights\n- ___\n\nComing up\n- ___\n\nReminders\n- ___\n\nThank you for all you do for the team!", tags: "" },
+    ];
+  }
+
+  function socialError(message) {
+    const box = document.getElementById("social-error");
+    box.textContent = message || "";
+    box.classList.toggle("hidden", !message);
+  }
+
+  function socialKind() {
+    const picked = socialForm.querySelector('input[name="social-kind"]:checked');
+    return picked ? picked.value : "post";
+  }
+
+  function socialChannelsPicked() {
+    return Array.from(document.querySelectorAll("#social-channels input:checked")).map((i) => i.value);
+  }
+
+  function syncSocialForm() {
+    const kind = socialKind();
+    const channels = socialChannelsPicked();
+    const inApp = channels.includes("app");
+    document.getElementById("social-audience").classList.toggle("hidden", !inApp);
+    const target = document.getElementById("social-target").value;
+    document.getElementById("social-team-label").classList.toggle("hidden", target === "staff");
+    const sendBtn = document.getElementById("social-save-send");
+    sendBtn.textContent = inApp ? (channels.length > 1 ? "Save, send and share" : "Save and send") : "Save and share";
+    sendBtn.classList.toggle("hidden", !channels.length);
+    document.getElementById("social-modal-title").textContent = social.editing ? (kind === "newsletter" ? "Edit newsletter" : "Edit post") : kind === "newsletter" ? "New newsletter" : "New post";
+    const caption = [document.getElementById("social-body").value, document.getElementById("social-link").value.trim(), document.getElementById("social-tags").value.trim()].filter(Boolean).join("\n\n");
+    const count = document.getElementById("social-count");
+    const over = channels.includes("x") && caption.length > X_LIMIT;
+    count.textContent = `${caption.length} characters` + (channels.includes("x") ? ` · X allows ${X_LIMIT}` : "");
+    count.classList.toggle("over", over);
+  }
+
+  function setSocialPhoto(file, remove) {
+    if (social.photo.url) URL.revokeObjectURL(social.photo.url);
+    social.photo = { file, remove, url: file ? URL.createObjectURL(file) : "" };
+    const post = social.editing;
+    const src = file ? social.photo.url : post && post.has_image && !remove ? socialImageUrl(post) : "";
+    const preview = document.getElementById("social-photo-preview");
+    if (src) preview.src = src;
+    else preview.removeAttribute("src");
+    preview.classList.toggle("hidden", !src);
+    document.getElementById("social-photo-remove").classList.toggle("hidden", !src);
+    document.getElementById("social-photo-pick").textContent = src ? "Replace image" : "Choose image";
+    document.getElementById("social-photo-input").value = "";
+  }
+
+  function openSocialModal(post, kind) {
+    social.editing = post || null;
+    socialError("");
+    socialForm.reset();
+    const k = post ? post.kind : kind || "post";
+    socialForm.querySelector(`input[name="social-kind"][value="${k}"]`).checked = true;
+    document.getElementById("social-title").value = post ? post.title : "";
+    document.getElementById("social-body").value = post ? post.body : "";
+    document.getElementById("social-link").value = post ? post.link || "" : "";
+    document.getElementById("social-tags").value = post ? post.hashtags || "" : "";
+    const channels = post ? post.channels : k === "newsletter" ? ["app"] : ["app", "facebook", "instagram"];
+    fill(
+      document.getElementById("social-channels"),
+      SOCIAL_CHANNELS.map((c) =>
+        el(
+          "label",
+          { className: "check-row social-channel" },
+          el("input", { type: "checkbox", value: c.id, checked: channels.includes(c.id), onChange: syncSocialForm }),
+          el("span", {}, c.label, c.hint ? el("span", { className: "meta" }, ` (${c.hint})`) : null),
+        ),
+      ),
+    );
+    const teamSelect = document.getElementById("social-team");
+    fill(
+      teamSelect,
+      el("option", { value: "" }, "All teams"),
+      shell.teams.map((t) => el("option", { value: t.id }, `${t.name} (${t.sport})`)),
+    );
+    const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
+    teamSelect.value = post ? post.team_id || "" : picked.length === 1 ? picked[0].id : "";
+    document.getElementById("social-target").value = post && post.target !== "public" ? post.target : k === "newsletter" ? "everyone" : "players";
+    fill(
+      document.getElementById("social-templates"),
+      post ? null : el("span", { className: "meta" }, "Start from:"),
+      post
+        ? null
+        : socialTemplates().map((t) =>
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => applySocialTemplate(t) }, t.label),
+          ),
+    );
+    setSocialPhoto(null, false);
+    syncSocialForm();
+    showDialog(socialModal);
+    document.getElementById("social-title").focus();
+  }
+
+  function applySocialTemplate(t) {
+    const body = document.getElementById("social-body");
+    if (body.value.trim() && !window.confirm("Replace what you've written with this template?")) return;
+    socialForm.querySelector(`input[name="social-kind"][value="${t.kind}"]`).checked = true;
+    document.getElementById("social-title").value = t.title;
+    body.value = t.body;
+    document.getElementById("social-tags").value = t.tags;
+    if (t.kind === "newsletter") {
+      document.querySelectorAll("#social-channels input").forEach((i) => {
+        i.checked = i.value === "app";
+      });
+      document.getElementById("social-target").value = "everyone";
+    }
+    syncSocialForm();
+    body.focus();
+  }
+
+  ["social-body", "social-link", "social-tags"].forEach((id) => document.getElementById(id).addEventListener("input", syncSocialForm));
+  document.getElementById("social-target").addEventListener("change", syncSocialForm);
+  socialForm.querySelectorAll('input[name="social-kind"]').forEach((r) => r.addEventListener("change", syncSocialForm));
+  document.getElementById("cancel-social").addEventListener("click", () => hideDialog(socialModal));
+  document.getElementById("social-photo-pick").addEventListener("click", () => document.getElementById("social-photo-input").click());
+  document.getElementById("social-photo-remove").addEventListener("click", () => setSocialPhoto(null, Boolean(social.editing && social.editing.has_image)));
+  document.getElementById("social-photo-input").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    socialError("");
+    if (!STORE_PHOTO_TYPES.includes(file.type) && !(file.type === "" && /\.(jpe?g|png|webp|gif)$/i.test(file.name))) {
+      e.target.value = "";
+      socialError("Use a JPEG, PNG, WebP or GIF image.");
+      return;
+    }
+    if (file.size > MAX_STORE_PHOTO) {
+      e.target.value = "";
+      socialError("Images can be at most 8 MB.");
+      return;
+    }
+    setSocialPhoto(file, false);
+  });
+
+  socialForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submitter = event.submitter || document.getElementById("social-save");
+    const go = Boolean(submitter.dataset.send);
+    const channels = socialChannelsPicked();
+    if (!channels.length) {
+      socialError("Choose at least one place for it to go.");
+      return;
+    }
+    const inApp = channels.includes("app");
+    const payload = {
+      kind: socialKind(),
+      title: document.getElementById("social-title").value,
+      body: document.getElementById("social-body").value,
+      link: document.getElementById("social-link").value,
+      hashtags: document.getElementById("social-tags").value,
+      channels,
+      target: inApp ? document.getElementById("social-target").value : "public",
+      team_id: document.getElementById("social-team").value || null,
+      send: go && inApp && !(social.editing && social.editing.status === "sent"),
+    };
+    socialError("");
+    try {
+      let saved = social.editing
+        ? await request(`/api/social/${encodeURIComponent(social.editing.id)}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await request("/api/social", { method: "POST", body: JSON.stringify(payload) });
+      replaceSocialPost(saved);
+      social.editing = saved;
+      if (social.photo.file) saved = await uploadImageFile(`/api/social/${encodeURIComponent(saved.id)}/image`, social.photo.file);
+      else if (social.photo.remove) saved = await request(`/api/social/${encodeURIComponent(saved.id)}/image`, { method: "DELETE" });
+      replaceSocialPost(saved);
+      hideDialog(socialModal);
+      social.note = payload.send ? `Sent "${saved.title}" to ${peopleCount(saved.sent_count || 0)}.` : `Saved "${saved.title}".`;
+      renderSocial();
+      if (go && channels.some((c) => c !== "app")) openSocialShare(saved);
+    } catch (error) {
+      socialError(error.message);
+    }
+  });
+
+  async function sendSocial(post) {
+    if (!window.confirm(`Send "${post.title}" to ${post.audience_label}?`)) return;
+    try {
+      const sent = await request(`/api/social/${encodeURIComponent(post.id)}/send`, { method: "POST", body: "{}" });
+      replaceSocialPost(sent);
+      social.note = `Sent "${sent.title}" to ${peopleCount(sent.sent_count || 0)}.`;
+      renderSocial();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function deleteSocial(post) {
+    if (!window.confirm(`Delete "${post.title}"? Messages already sent stay in people's inboxes.`)) return;
+    try {
+      await request(`/api/social/${encodeURIComponent(post.id)}`, { method: "DELETE" });
+      social.posts = social.posts.filter((p) => p.id !== post.id);
+      social.note = `Deleted "${post.title}".`;
+      renderSocial();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  function socialShareTarget(channel, post) {
+    const caption = socialCaption(post);
+    const link = post.link || "";
+    if (channel === "facebook") return { url: link ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}` : "https://www.facebook.com/", copy: true };
+    if (channel === "x") {
+      const text = [post.body, post.hashtags].filter(Boolean).join("\n\n");
+      const room = X_LIMIT - (link ? 24 : 0);
+      const short = text.length > room ? text.slice(0, room - 1).trimEnd() + "…" : text;
+      return { url: `https://twitter.com/intent/tweet?text=${encodeURIComponent(short)}${link ? `&url=${encodeURIComponent(link)}` : ""}`, copy: false };
+    }
+    if (channel === "linkedin") return { url: link ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}` : "https://www.linkedin.com/feed/", copy: true };
+    if (channel === "instagram") return { url: "https://www.instagram.com/", copy: true };
+    if (channel === "tiktok") return { url: "https://www.tiktok.com/upload", copy: true };
+    return { url: "", copy: true, caption };
+  }
+
+  async function shareSocial(post, channel) {
+    const target = socialShareTarget(channel, post);
+    if (target.url) window.open(target.url, "_blank", "noopener,noreferrer");
+    const copied = target.copy ? await copyText(socialCaption(post)) : false;
+    try {
+      const updated = await request(`/api/social/${encodeURIComponent(post.id)}/shared`, { method: "POST", body: JSON.stringify({ channel }) });
+      replaceSocialPost(updated);
+      openSocialShare(updated, copied ? `Caption copied. Paste it into your ${socialChannelLabel(channel)} post${post.has_image && channel !== "x" ? " and add the image you downloaded" : ""}.` : "");
+      renderSocial();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function openSocialShare(post, status) {
+    const caption = socialCaption(post);
+    const external = post.channels.filter((c) => c !== "app");
+    const shares = post.shares || {};
+    const xOver = external.includes("x") && caption.length > X_LIMIT;
+    const statusEl = el("p", { className: "meta social-share-status", role: "status" }, status || "");
+    fill(
+      document.getElementById("social-share-body"),
+      el(
+        "div",
+        { className: "social-preview" },
+        post.has_image ? el("img", { src: socialImageUrl(post), alt: post.title }) : null,
+        el("strong", {}, post.title),
+        el("pre", { className: "social-caption" }, caption),
+      ),
+      el(
+        "div",
+        { className: "row social-share-tools" },
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-sm",
+            onClick: async () => {
+              statusEl.textContent = (await copyText(caption)) ? "Caption copied." : "Couldn't copy. Select the text above and copy it.";
+            },
+          },
+          menuIcon("copy"),
+          "Copy caption",
+        ),
+        post.has_image ? el("a", { className: "btn btn-sm", href: socialImageUrl(post, true), download: post.image_name || "image" }, menuIcon("download"), "Download image") : null,
+      ),
+      xOver ? el("p", { className: "meta over" }, `This is ${caption.length} characters. X allows ${X_LIMIT}, so the X post will be shortened.`) : null,
+      statusEl,
+      external.length
+        ? el(
+            "div",
+            { className: "social-share-list" },
+            external.map((c) =>
+              el(
+                "div",
+                { className: "social-share-row" },
+                el("span", { className: "social-share-name" }, socialChannelLabel(c)),
+                el("span", { className: "meta" }, shares[c] ? `Shared ${new Date(shares[c]).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : c === "instagram" || c === "tiktok" ? "Copies the caption; upload the image in the app" : ""),
+                el("button", { type: "button", className: "btn btn-sm" + (shares[c] ? "" : " btn-primary"), onClick: () => shareSocial(post, c) }, shares[c] ? "Share again" : `Open ${socialChannelLabel(c)}`),
+              ),
+            ),
+          )
+        : el("p", { className: "meta" }, "This one only goes out in the app."),
+      el("p", { className: "meta" }, "The app can't post to these sites for you yet. Each one opens in a new tab with your text ready to paste."),
+    );
+    document.getElementById("social-share-title").textContent = post.kind === "newsletter" ? "Share this newsletter" : "Share this post";
+    if (!socialShareModal.open) showDialog(socialShareModal);
+  }
+
+  document.getElementById("close-social-share").addEventListener("click", () => hideDialog(socialShareModal));
+
   function storeError(message) {
     const box = document.getElementById("store-error");
     box.textContent = message || "";
@@ -7900,9 +8401,13 @@
   });
 
   function uploadStoreImage(entryId, file) {
+    return uploadImageFile(`/api/store/${encodeURIComponent(entryId)}/image`, file);
+  }
+
+  function uploadImageFile(url, file) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", `/api/store/${encodeURIComponent(entryId)}/image`);
+      xhr.open("POST", url);
       xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
       xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
@@ -8372,6 +8877,8 @@
     shop.loaded = false;
     shop.items = [];
     loadStore();
+    social.loaded = false;
+    social.posts = [];
   }
 
   function stopShell() {
@@ -8381,6 +8888,9 @@
     shell.teams = [];
     shell.events = [];
     shell.eventsLoaded = false;
+    social.loaded = false;
+    social.posts = [];
+    fill(pageView);
   }
 
   bootstrap();

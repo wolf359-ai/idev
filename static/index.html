@@ -637,6 +637,84 @@
       </form>
     </dialog>
 
+    <dialog id="social-modal" class="modal modal-social" aria-labelledby="social-modal-title">
+      <form id="social-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="social-modal-title">New post</h3>
+        <div class="social-kind" role="radiogroup" aria-label="Type">
+          <label class="social-kind-opt"><input type="radio" name="social-kind" value="post" checked> Social post</label>
+          <label class="social-kind-opt"><input type="radio" name="social-kind" value="newsletter"> Newsletter</label>
+        </div>
+        <div class="social-templates" id="social-templates" role="group" aria-label="Start from a template"></div>
+        <label>
+          Title
+          <input id="social-title" maxlength="120" required placeholder="e.g. Alpha 2033 wins the Fall Classic">
+        </label>
+        <label>
+          <span class="social-label-row">Message <span class="meta" id="social-count"></span></span>
+          <textarea id="social-body" maxlength="5000" rows="7" required placeholder="What do you want to share?"></textarea>
+        </label>
+        <div class="store-grid social-grid">
+          <label>
+            Link <span class="meta">(optional)</span>
+            <input id="social-link" type="text" inputmode="url" spellcheck="false" maxlength="2000" placeholder="https://">
+          </label>
+          <label>
+            Hashtags <span class="meta">(optional)</span>
+            <input id="social-tags" maxlength="300" spellcheck="false" placeholder="#GoAlpha #softball">
+          </label>
+        </div>
+        <div class="store-photo" role="group" aria-labelledby="social-photo-label">
+          <span class="store-photo-label" id="social-photo-label">Image <span class="meta">(optional)</span></span>
+          <div class="store-photo-row">
+            <img id="social-photo-preview" class="store-photo-thumb hidden" alt="Image preview">
+            <div class="store-photo-actions">
+              <input type="file" id="social-photo-input" class="sr-only" tabindex="-1" aria-hidden="true" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif">
+              <button type="button" class="btn btn-sm" id="social-photo-pick">Choose image</button>
+              <button type="button" class="btn btn-sm hidden" id="social-photo-remove">Remove</button>
+              <span class="meta">JPEG, PNG, WebP or GIF, up to 8 MB.</span>
+            </div>
+          </div>
+        </div>
+        <fieldset class="store-fieldset">
+          <legend>Where it goes</legend>
+          <div class="social-channels" id="social-channels"></div>
+        </fieldset>
+        <fieldset class="store-fieldset" id="social-audience">
+          <legend>Who gets it in the app</legend>
+          <div class="store-grid">
+            <label>
+              Send to
+              <select id="social-target">
+                <option value="everyone">Players, families and staff</option>
+                <option value="players">Players and families</option>
+                <option value="staff">Staff only</option>
+              </select>
+            </label>
+            <label id="social-team-label">
+              Team
+              <select id="social-team"></select>
+            </label>
+          </div>
+          <p class="meta">It lands in their Messages inbox. Families who sign in with the player's login see it too.</p>
+        </fieldset>
+        <p class="meta social-privacy">Only post players' names or photos publicly with their family's permission.</p>
+        <p class="form-error hidden" id="social-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="social-save-send" data-send="1">Save and send</button>
+          <button type="submit" class="btn" id="social-save" data-send="">Save draft</button>
+          <button type="button" id="cancel-social" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="social-share-modal" class="modal modal-social-share" aria-labelledby="social-share-title">
+      <div class="admin-modal-head">
+        <h3 class="modal-title" id="social-share-title">Share</h3>
+        <button type="button" id="close-social-share" class="btn">Done</button>
+      </div>
+      <div id="social-share-body" class="social-share-body"></div>
+    </dialog>
+
     <dialog id="store-modal" class="modal modal-store" aria-labelledby="store-modal-title">
       <form id="store-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="store-modal-title">Add a store link</h3>
