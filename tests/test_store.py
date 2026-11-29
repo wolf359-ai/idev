@@ -3,11 +3,17 @@
 
 from __future__ import annotations
 
+import ipaddress
+import struct
 import sys
 import tempfile
+import threading
+import zlib
 from datetime import date, datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -17,6 +23,163 @@ for path in (ROOT, HERE):
 
 import app
 import test_app
+
+
+def tiny_png() -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00")) + chunk(b"IEND", b""))
+
+
+PNG = tiny_png()
+SVG = b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+
+
+def fake_get(pages: dict):
+    """A stand-in for logo_http_get that serves canned responses."""
+    seen = []
+
+    def get(url, limit, deadline):
+        seen.append(url)
+        if url not in pages:
+            raise ValueError("The site answered 404")
+        body = pages[url]
+        if len(body) > limit:
+            raise ValueError("That file is too large")
+        return url, "", body
+
+    get.seen = seen
+    return get
+
+
+def fake_fetcher(data: bytes = PNG, site: str = "Cookie Co"):
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return {"data": data, "type": "image/png", "source": url + "/logo.png", "site_name": site}
+
+    fetch.calls = calls
+    return fetch
+
+
+class LogoLookupTests(unittest.TestCase):
+    def test_parses_and_orders_icon_candidates(self) -> None:
+        html = """<html><head>
+          <base href="https://cdn.example.org/assets/">
+          <meta property="og:image" content="/share.jpg">
+          <meta property="og:site_name" content="  Cookie   Dough Co ">
+          <link rel="icon" href="fav-16.png" sizes="16x16">
+          <link rel="icon" type="image/svg+xml" href="logo.svg">
+          <link rel="mask-icon" href="mask.svg">
+          <link rel="shortcut icon" href="/favicon-32.png" sizes="32x32">
+          <link rel="apple-touch-icon" href="touch.png">
+          <link rel="stylesheet" href="site.css">
+        </head></html>"""
+        urls, name = app.logo_candidates(html, "https://example.org/fund")
+        self.assertEqual(urls, [
+            "https://cdn.example.org/assets/touch.png",
+            "https://cdn.example.org/favicon-32.png",
+            "https://cdn.example.org/assets/fav-16.png",
+            "https://cdn.example.org/favicon.ico",
+            "https://cdn.example.org/share.jpg",
+        ])
+        self.assertEqual(name, "Cookie Dough Co")
+
+    def test_prefers_the_largest_icon(self) -> None:
+        html = """<link rel="icon" href="/a.png" sizes="16x16">
+                  <link rel="icon" href="/b.png" sizes="32x32 192x192">
+                  <link rel="icon" href="/c.png" sizes="64x64">
+                  <link rel="apple-touch-icon" href="/t120.png" sizes="120x120">
+                  <link rel="apple-touch-icon" href="/t180.png" sizes="180x180">"""
+        urls, _name = app.logo_candidates(html, "https://fund.example.com/")
+        self.assertEqual([u.rsplit("/", 1)[1] for u in urls],
+                         ["t180.png", "t120.png", "b.png", "c.png", "a.png", "favicon.ico"])
+
+    def test_falls_back_to_favicon_then_og_image(self) -> None:
+        page = b'<meta property="og:image" content="https://img.example.com/og.png"><title>x</title>'
+        get = fake_get({"https://www.example.com/": page, "https://www.example.com/favicon.ico": PNG})
+        found = app.fetch_site_logo("https://www.example.com/", get=get)
+        self.assertEqual((found["source"], found["type"], found["site_name"]),
+                         ("https://www.example.com/favicon.ico", "image/png", "example.com"))
+
+        get = fake_get({"https://www.example.com/": page, "https://img.example.com/og.png": PNG})
+        found = app.fetch_site_logo("https://www.example.com/", get=get)
+        self.assertEqual(found["source"], "https://img.example.com/og.png")
+        self.assertEqual(get.seen[1], "https://www.example.com/favicon.ico")
+
+        get = fake_get({"https://shop.example.com/favicon.ico": PNG})
+        found = app.fetch_site_logo("https://shop.example.com/donate", get=get)
+        self.assertEqual(found["source"], "https://shop.example.com/favicon.ico")
+
+        self.assertIsNone(app.fetch_site_logo("https://shop.example.com/", get=fake_get({})))
+
+    def test_rejects_svg_and_non_images(self) -> None:
+        self.assertEqual(app.logo_image_type(PNG), "image/png")
+        self.assertEqual(app.logo_image_type(b"\xff\xd8\xff\xe0" + b"0" * 20), "image/jpeg")
+        self.assertEqual(app.logo_image_type(b"GIF89a" + b"0" * 20), "image/gif")
+        self.assertEqual(app.logo_image_type(b"RIFF\x00\x00\x00\x00WEBPVP8 "), "image/webp")
+        self.assertEqual(app.logo_image_type(b"\x00\x00\x01\x00" + b"0" * 30), "image/x-icon")
+        for data in (SVG, b"<html><body>Not found</body></html>", b"%PDF-1.7", b""):
+            self.assertEqual(app.logo_image_type(data), "", data)
+        page = b'<link rel="icon" href="/logo.svg"><link rel="apple-touch-icon" href="/touch.png">'
+        get = fake_get({"https://example.com/": page, "https://example.com/touch.png": SVG,
+                        "https://example.com/favicon.ico": b"<html>404</html>"})
+        self.assertIsNone(app.fetch_site_logo("https://example.com/", get=get))
+        self.assertNotIn("https://example.com/logo.svg", get.seen)
+
+    def test_refuses_private_and_loopback_addresses(self) -> None:
+        with mock.patch.object(app, "LOGO_ALLOW_PRIVATE", False):
+            for url in ("http://127.0.0.1/", "http://localhost:8792/", "http://10.1.2.3/", "http://192.168.1.1/",
+                        "http://172.16.0.5/", "http://169.254.169.254/latest/", "http://0.0.0.0/",
+                        "http://224.0.0.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[fe80::1]/",
+                        "http://[fc00::1]/", "http://100.64.0.1/"):
+                with self.assertRaisesRegex(ValueError, "private network", msg=url):
+                    app.logo_http_get(url, 1000, app.time.monotonic() + 2)
+            for url in ("ftp://example.com/", "file:///etc/passwd", "javascript:alert(1)"):
+                with self.assertRaisesRegex(ValueError, "http and https", msg=url):
+                    app.logo_http_get(url, 1000, app.time.monotonic() + 2)
+        self.assertTrue(app.logo_ip_allowed(ipaddress.ip_address("8.8.8.8")))
+        self.assertTrue(app.logo_ip_allowed(ipaddress.ip_address("2606:4700::1111")))
+
+    def test_redirects_are_rechecked_and_limited(self) -> None:
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                target = {"/private": "http://10.0.0.1/logo.png", "/loop": "/loop", "/ok": "/logo.png"}.get(self.path)
+                if target:
+                    self.send_response(302)
+                    self.send_header("Location", target)
+                    self.end_headers()
+                    return
+                body = PNG if self.path == "/logo.png" else b"x" * 5000
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        original = app.logo_ip_allowed
+        try:
+            with mock.patch.object(app, "LOGO_ALLOW_PRIVATE", False), \
+                    mock.patch.object(app, "logo_ip_allowed", lambda ip: ip.is_loopback or original(ip)):
+                final, _type, body = app.logo_http_get(base + "/ok", 1000, app.time.monotonic() + 5)
+                self.assertEqual((final, body), (base + "/logo.png", PNG))
+                with self.assertRaisesRegex(ValueError, "private network"):
+                    app.logo_http_get(base + "/private", 1000, app.time.monotonic() + 5)
+                with self.assertRaisesRegex(ValueError, "too many"):
+                    app.logo_http_get(base + "/loop", 1000, app.time.monotonic() + 5)
+                with self.assertRaisesRegex(ValueError, "too large"):
+                    app.logo_http_get(base + "/big", 1000, app.time.monotonic() + 5)
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 class TeamStoreTests(unittest.TestCase):
@@ -196,6 +359,151 @@ class TeamStoreTests(unittest.TestCase):
         self.assertEqual([e["title"] for e in reopened.list_store({"role": "coach"})], ["Sliding shorts"])
 
 
+class FundraiserLogoTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = app.Store(Path(self.tmp.name) / "data.json")
+        self.store.logo_async = False
+        self.store.logo_fetcher = fake_fetcher()
+        self.gold = self.store.list_teams()[0]["id"]
+        self.blue = self.store.add_team({"name": "14U Blue", "sport": "Softball"})["id"]
+        self.ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "team_id": self.gold})["id"]
+        self.zoe = self.store.add_player({"name": "Zoe", "position": "Shortstop", "team_id": self.blue})["id"]
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def fund(self, **fields) -> dict:
+        payload = {"kind": "fundraiser", "title": "Cookie dough", "team_id": self.gold, "url": "cookies.example.com", **fields}
+        return self.store.add_store_entry(payload, None, "Coach")
+
+    def stored(self, entry_id: str) -> dict:
+        return next(e for e in self.store.data["store"] if e["id"] == entry_id)
+
+    def listed(self, entry_id: str, session: dict | None = None) -> dict:
+        return next(e for e in self.store.list_store(session or {"role": "coach"}) if e["id"] == entry_id)
+
+    def logo_files(self) -> list:
+        return sorted(p.name for p in self.store.logo_dir.glob("*")) if self.store.logo_dir.exists() else []
+
+    def test_saving_a_link_saves_the_logo(self) -> None:
+        fund = self.fund()
+        self.assertEqual(self.store.logo_fetcher.calls, ["https://cookies.example.com"])
+        logo = self.stored(fund["id"])["logo"]
+        self.assertEqual((logo["type"], logo["site_name"]), ("image/png", "Cookie Co"))
+        self.assertTrue(logo["fetched_at"])
+        self.assertEqual(self.logo_files(), [logo["stored"]])
+        self.assertTrue(logo["stored"].endswith(".png"))
+        self.assertEqual((self.store.logo_dir / logo["stored"]).read_bytes(), PNG)
+        for view in (self.listed(fund["id"]), self.listed(fund["id"], {"role": "player", "player_id": self.ava})):
+            self.assertTrue(view["has_logo"])
+            self.assertEqual(view["logo_site"], "Cookie Co")
+            self.assertNotIn("logo", view)
+            self.assertNotIn(logo["stored"], repr(view))
+            self.assertNotIn("logo_pending", view)
+        path, kind = self.store.store_logo(fund["id"], {"role": "player", "player_id": self.ava})
+        self.assertEqual((path.read_bytes(), kind), (PNG, "image/png"))
+
+    def test_no_link_and_items_skip_the_lookup(self) -> None:
+        fund = self.fund(url="")
+        self.store.add_store_entry({"kind": "item", "title": "Bag", "category": "equipment", "url": "x.org"}, None, "C")
+        self.assertEqual(self.store.logo_fetcher.calls, [])
+        self.assertNotIn("has_logo", self.listed(fund["id"]))
+        with self.assertRaises(ValueError):
+            self.store.refresh_store_logo(fund["id"], None)
+
+    def test_failed_lookup_still_saves(self) -> None:
+        def broken(url):
+            raise OSError("network down")
+
+        for fetcher in (broken, lambda url: None, fake_fetcher(SVG), fake_fetcher(b"x" * (app.MAX_LOGO_BYTES + 1))):
+            self.store.logo_fetcher = fetcher
+            fund = self.fund(title="Car wash")
+            self.assertEqual(self.listed(fund["id"])["title"], "Car wash")
+            self.assertNotIn("logo", self.stored(fund["id"]))
+            self.assertNotIn("has_logo", self.listed(fund["id"]))
+            self.assertEqual(self.logo_files(), [])
+            with self.assertRaises(KeyError):
+                self.store.store_logo(fund["id"], {"role": "coach"})
+
+    def test_cleanup_when_link_changes_or_fundraiser_is_deleted(self) -> None:
+        fund = self.fund()
+        first = self.stored(fund["id"])["logo"]["stored"]
+        edit = {"title": "Cookie dough", "team_id": self.gold, "url": "cookies.example.com", "raised": 50}
+        self.store.update_store_entry(fund["id"], edit, None)
+        self.assertEqual(self.stored(fund["id"])["logo"]["stored"], first)
+        self.assertEqual(len(self.store.logo_fetcher.calls), 1)
+
+        self.store.update_store_entry(fund["id"], {**edit, "url": "https://bakery.example.net/fund"}, None)
+        second = self.stored(fund["id"])["logo"]["stored"]
+        self.assertNotEqual(second, first)
+        self.assertEqual(self.logo_files(), [second])
+        self.assertNotEqual(self.listed(fund["id"])["logo_version"], "")
+
+        self.store.update_store_entry(fund["id"], {**edit, "url": ""}, None)
+        self.assertNotIn("logo", self.stored(fund["id"]))
+        self.assertEqual(self.logo_files(), [])
+
+        self.store.update_store_entry(fund["id"], edit, None)
+        self.assertEqual(len(self.logo_files()), 1)
+        self.store.delete_store_entry(fund["id"], None)
+        self.assertEqual(self.logo_files(), [])
+
+    def test_failed_refresh_keeps_the_old_logo(self) -> None:
+        fund = self.fund()
+        first = self.stored(fund["id"])["logo"]["stored"]
+        self.store.logo_fetcher = lambda url: None
+        self.store.refresh_store_logo(fund["id"], None)
+        self.assertEqual(self.logo_files(), [first])
+        self.store.logo_fetcher = fake_fetcher(site="Bakery")
+        self.store.refresh_store_logo(fund["id"], None)
+        self.assertEqual(self.listed(fund["id"])["logo_site"], "Bakery")
+        self.assertEqual(len(self.logo_files()), 1)
+        self.assertNotIn(first, self.logo_files())
+
+    def test_lookup_runs_after_the_save_returns(self) -> None:
+        started, release = threading.Event(), threading.Event()
+
+        def slow(url):
+            started.set()
+            release.wait(5)
+            return {"data": PNG, "type": "image/png", "source": url, "site_name": "Slow"}
+
+        self.store.logo_async = True
+        self.store.logo_fetcher = slow
+        fund = self.fund()
+        self.assertTrue(fund["logo_pending"])
+        self.assertTrue(started.wait(5))
+        self.assertTrue(self.listed(fund["id"])["logo_pending"])
+        self.assertNotIn("logo_pending", self.listed(fund["id"], {"role": "player", "player_id": self.ava}))
+        self.store.update_store_entry(fund["id"], {"title": "x", "team_id": self.gold, "url": ""}, None)
+        release.set()
+        for _ in range(100):
+            if "logo_pending" not in self.listed(fund["id"]):
+                break
+            app.time.sleep(0.02)
+        app.time.sleep(0.1)
+        self.assertNotIn("logo", self.stored(fund["id"]))
+        self.assertEqual(self.logo_files(), [])
+
+    def test_logo_access_rules(self) -> None:
+        posted = self.fund()["id"]
+        draft = self.fund(title="Draft", status="draft")["id"]
+        other = self.fund(title="Blue raffle", team_id=self.blue)["id"]
+        ava = {"role": "player", "player_id": self.ava}
+        self.store.store_logo(posted, ava)
+        for entry_id in (draft, other):
+            with self.assertRaises(KeyError):
+                self.store.store_logo(entry_id, ava)
+        for entry_id in (posted, draft, other):
+            self.store.store_logo(entry_id, {"role": "coach"})
+        staff = self.store.add_staff({"name": "Jo", "role": "Coach", "access_level": "Manager", "team_ids": [self.blue]})
+        jo = {"role": "staff", "staff_id": staff["id"], "access_level": "Manager"}
+        self.store.store_logo(other, jo)
+        with self.assertRaises(KeyError):
+            self.store.store_logo(posted, jo)
+
+
 class TeamStoreHttpTests(unittest.TestCase):
     setUp = test_app.HttpTests.setUp
     tearDown = test_app.HttpTests.tearDown
@@ -256,6 +564,50 @@ class TeamStoreHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _ = self.call("DELETE", f"/api/store/{item['id']}")
         self.assertEqual(status, 404)
+
+    def raw_get(self, path: str):
+        conn = test_app.HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("GET", path, headers={"Cookie": self.cookie} if self.cookie else {})
+        response = conn.getresponse()
+        body = response.read()
+        conn.close()
+        return response, body
+
+    def test_logo_route(self) -> None:
+        self.store.logo_async = False
+        self.store.logo_fetcher = fake_fetcher()
+        _s, teams = self.call("GET", "/api/teams")
+        gold = teams["teams"][0]["id"]
+        _s, blue = self.call("POST", "/api/teams", {"name": "14U Blue", "sport": "Softball"})
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": gold})
+        ids = {}
+        for title, team, status in (("Posted", gold, "posted"), ("Draft", gold, "draft"), ("Blue", blue["id"], "posted")):
+            code, fund = self.call("POST", "/api/store", {"kind": "fundraiser", "title": title, "team_id": team,
+                                                         "url": "cookies.example.com", "status": status})
+            self.assertEqual(code, 201, fund)
+            ids[title] = fund["id"]
+        _s, listing = self.call("GET", "/api/store")
+        posted = next(e for e in listing["store"] if e["id"] == ids["Posted"])
+        self.assertTrue(posted["has_logo"])
+        response, body = self.raw_get(f"/api/store/{ids['Posted']}/logo?v={posted['logo_version']}")
+        self.assertEqual((response.status, body), (200, PNG))
+        self.assertEqual(response.getheader("Content-Type"), "image/png")
+        self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertIn("max-age", response.getheader("Cache-Control"))
+        status, refreshed = self.call("POST", f"/api/store/{ids['Posted']}/logo", {})
+        self.assertEqual(status, 200, refreshed)
+        self.assertEqual(len(self.store.logo_fetcher.calls), 4)
+
+        self.give_player_login(ava["id"], "ava7", "player-pass")
+        self.sign_out()
+        response, _ = self.raw_get(f"/api/store/{ids['Posted']}/logo")
+        self.assertEqual(response.status, 401)
+        self.login_player("ava7", "player-pass")
+        self.assertEqual(self.raw_get(f"/api/store/{ids['Posted']}/logo")[0].status, 200)
+        self.assertEqual(self.raw_get(f"/api/store/{ids['Draft']}/logo")[0].status, 404)
+        self.assertEqual(self.raw_get(f"/api/store/{ids['Blue']}/logo")[0].status, 404)
+        status, _ = self.call("POST", f"/api/store/{ids['Posted']}/logo", {})
+        self.assertEqual(status, 403)
 
 
 if __name__ == "__main__":

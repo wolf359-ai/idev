@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import hmac
+import http.client
 import io
 import ipaddress
 import json
@@ -22,14 +23,16 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 import urllib.error
 import urllib.request
 
@@ -212,6 +215,16 @@ MAX_CALENDAR_EVENTS = 1000
 CALENDAR_FETCH_TIMEOUT = 20
 CALENDAR_SYNC_HOURS = float(os.environ.get("IDEV_CALENDAR_SYNC_HOURS", "3"))
 CALENDAR_ALLOW_PRIVATE = os.environ.get("IDEV_CALENDAR_ALLOW_PRIVATE") == "1"
+# Fundraiser logos are looked up on the fundraiser's site in the background.
+LOGO_FETCH_TIMEOUT = 5
+LOGO_MAX_REDIRECTS = 3
+MAX_LOGO_PAGE_BYTES = 1024 * 1024
+MAX_LOGO_BYTES = 512 * 1024
+LOGO_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp",
+              "image/x-icon": ".ico"}
+# Test-only: lets the logo lookup reach loopback/private hosts so browser tests
+# can serve a fixture site locally. Never set this on a real install.
+LOGO_ALLOW_PRIVATE = os.environ.get("IDEV_ALLOW_PRIVATE_FETCH") == "1"
 # Numeric performance metrics that track a personal record (PR). "higher_better"
 # marks speed/velocity (a new max is a PR); time metrics improve as they drop.
 PR_METRICS = {
@@ -1102,6 +1115,194 @@ def fetch_calendar(url: str) -> str:
     return body.decode("utf-8", errors="replace")
 
 
+def logo_ip_allowed(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if address.version == 6 and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return address.is_global and not (
+        address.is_private or address.is_loopback or address.is_link_local or address.is_multicast
+        or address.is_reserved or address.is_unspecified
+    )
+
+
+def _logo_socket(host: str, port: int, timeout: float) -> socket.socket:
+    """Connect only to the addresses we checked, so a second DNS answer can't
+    point the request at this computer or the home network."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError:
+        raise ValueError("Couldn't look up that site") from None
+    for info in infos:
+        if not LOGO_ALLOW_PRIVATE and not logo_ip_allowed(ipaddress.ip_address(info[4][0].split("%")[0])):
+            raise ValueError("That site points to a private network address")
+    last: OSError | None = None
+    for family, kind, proto, _name, address in infos:
+        sock = socket.socket(family, kind, proto)
+        sock.settimeout(timeout)
+        try:
+            sock.connect(address)
+            return sock
+        except OSError as exc:
+            sock.close()
+            last = exc
+    raise ValueError("Couldn't reach that site") from last
+
+
+class _LogoHTTPConnection(http.client.HTTPConnection):
+    def connect(self) -> None:
+        self.sock = _logo_socket(self.host, self.port, self.timeout)
+
+
+class _LogoHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self) -> None:
+        sock = _logo_socket(self.host, self.port, self.timeout)
+        self.sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.host)
+
+
+def logo_http_get(url: str, limit: int, deadline: float) -> tuple[str, str, bytes]:
+    """GET a public http(s) URL, re-checking every redirect hop. Returns the
+    final URL, its Content-Type and at most ``limit`` bytes of body."""
+    for _hop in range(LOGO_MAX_REDIRECTS + 1):
+        parsed = urlparse(url)
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("Only http and https links can be checked")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("The site took too long to answer")
+        cls = _LogoHTTPSConnection if scheme == "https" else _LogoHTTPConnection
+        conn = cls(parsed.hostname, parsed.port or (443 if scheme == "https" else 80), timeout=remaining)
+        try:
+            target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+            conn.request("GET", target, headers={
+                "User-Agent": "Mozilla/5.0 (compatible; idev-team-tracker/1.0)",
+                "Accept": "text/html,image/*;q=0.9,*/*;q=0.5",
+            })
+            response = conn.getresponse()
+            location = response.getheader("Location")
+            if response.status in (301, 302, 303, 307, 308) and location:
+                url = urljoin(url, location.strip())
+                continue
+            if response.status != 200:
+                raise ValueError(f"The site answered {response.status}")
+            chunks, size = [], 0
+            while size <= limit:
+                if time.monotonic() > deadline:
+                    raise ValueError("The site took too long to answer")
+                chunk = response.read(min(65536, limit + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+            if size > limit:
+                raise ValueError("That file is too large")
+            return url, response.getheader("Content-Type") or "", b"".join(chunks)
+        except (OSError, http.client.HTTPException) as exc:
+            raise ValueError("Couldn't reach that site") from exc
+        finally:
+            conn.close()
+    raise ValueError("The site redirected too many times")
+
+
+def logo_image_type(data: bytes) -> str:
+    """The image type by its magic bytes; empty for anything else (SVG included)."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:4] == b"\x00\x00\x01\x00" and len(data) > 22:
+        return "image/x-icon"
+    return ""
+
+
+class _IconParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.base = ""
+        self.links: list[tuple[str, str, str, str]] = []
+        self.meta: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        values = {k.lower(): (v or "").strip() for k, v in attrs if k}
+        if tag == "base" and values.get("href") and not self.base:
+            self.base = values["href"]
+        elif tag == "link" and values.get("href"):
+            self.links.append((values.get("rel", "").lower(), values["href"], values.get("sizes", "").lower(),
+                               values.get("type", "").lower()))
+        elif tag == "meta":
+            key = (values.get("property") or values.get("name") or "").lower()
+            if key in ("og:image", "og:image:url", "og:image:secure_url", "og:site_name") and values.get("content"):
+                self.meta.setdefault(key, values["content"])
+
+
+def _icon_size(sizes: str) -> int:
+    best = 0
+    for token in sizes.split():
+        match = re.fullmatch(r"(\d{1,4})x(\d{1,4})", token)
+        if match:
+            best = max(best, min(int(match.group(1)), int(match.group(2))))
+    return best
+
+
+def logo_candidates(html: str, page_url: str) -> tuple[list[str], str]:
+    """Icon URLs to try, best first, plus the og:site_name (if any)."""
+    parser = _IconParser()
+    try:
+        parser.feed(html)
+        parser.close()
+    except Exception:
+        pass
+    base = urljoin(page_url, parser.base) if parser.base else page_url
+    touch, icons = [], []
+    for rel, href, sizes, kind in parser.links:
+        rels = set(rel.split())
+        if kind == "image/svg+xml" or urlparse(href).path.lower().endswith(".svg") or href.lower().startswith("data:"):
+            continue
+        if rels & {"apple-touch-icon", "apple-touch-icon-precomposed"}:
+            touch.append((_icon_size(sizes) or 180, href))
+        elif "icon" in rels:
+            icons.append((_icon_size(sizes), href))
+    ordered = [h for _s, h in sorted(touch, key=lambda t: -t[0])] + [h for _s, h in sorted(icons, key=lambda t: -t[0])]
+    ordered.append("/favicon.ico")
+    og = parser.meta.get("og:image:secure_url") or parser.meta.get("og:image") or parser.meta.get("og:image:url")
+    if og:
+        ordered.append(og)
+    urls = []
+    for href in ordered:
+        absolute = urljoin(base, href)
+        if urlparse(absolute).scheme.lower() in ("http", "https") and absolute not in urls:
+            urls.append(absolute)
+    return urls, " ".join(parser.meta.get("og:site_name", "").split())[:80]
+
+
+def fetch_site_logo(url: str, get=logo_http_get) -> dict | None:
+    """Find the organization's logo for a fundraiser link. Returns the image
+    bytes, its type, where it came from and a display name, or None."""
+    deadline = time.monotonic() + LOGO_FETCH_TIMEOUT
+    host = (urlparse(url).hostname or "").lower()
+    site_name = host[4:] if host.startswith("www.") else host
+    try:
+        final_url, _type, body = get(url, MAX_LOGO_PAGE_BYTES, deadline)
+        candidates, og_name = logo_candidates(body.decode("utf-8", errors="replace"), final_url)
+        site_name = og_name or site_name
+    except ValueError:
+        candidates = [urljoin(url, "/favicon.ico")]
+    for candidate in candidates[:6]:
+        if time.monotonic() >= deadline:
+            break
+        try:
+            _final, _type, data = get(candidate, MAX_LOGO_BYTES, deadline)
+        except ValueError:
+            continue
+        kind = logo_image_type(data)
+        if kind:
+            return {"data": data, "type": kind, "source": candidate, "site_name": site_name}
+    return None
+
+
 def parse_optional_notes(value: object) -> str:
     if value is None:
         return ""
@@ -1830,7 +2031,7 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
-        if path == "/api/store":
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/logo", path):
             return PERM_AUTHED
         if path == "/api/resources/deleted":
             return PERM_CONTENT
@@ -1862,7 +2063,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/(?:resources|store)/{ID_RE}/seen", path):
             return PERM_AUTHED
-        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish)", path):
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish|logo)", path):
             return PERM_CONTENT
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
@@ -1901,6 +2102,9 @@ class Store:
         self.path = Path(path)
         self.backup_dir = self.path.parent / "data_backups"
         self.lock = threading.Lock()
+        self.logo_fetcher = fetch_site_logo
+        self.logo_async = True
+        self._logo_pending: dict[str, str] = {}
         self.data = self._load()
         had_file = self.path.exists()
         with self.lock:
@@ -4043,6 +4247,15 @@ class Store:
             return team.get("name", "Team") if team else "Team"
         return f"{entry['sport']} players" if entry.get("sport") else "Everyone"
 
+    def _store_logo_view(self, entry: dict, view: dict) -> dict:
+        view.pop("logo", None)
+        logo = entry.get("logo")
+        if logo:
+            view["has_logo"] = True
+            view["logo_version"] = hashlib.sha256(str(logo.get("stored")).encode()).hexdigest()[:12]
+            view["logo_site"] = logo.get("site_name", "")
+        return view
+
     def _store_view(self, entry: dict) -> dict:
         view = {k: v for k, v in entry.items() if k != "seen_by"}
         reached = {p.get("id") for p in self._store_players_unlocked(entry)}
@@ -4050,7 +4263,9 @@ class Store:
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["audience_count"] = len(reached)
         view["seen_count"] = len(reached & seen)
-        return view
+        if entry.get("id") in self._logo_pending:
+            view["logo_pending"] = True
+        return self._store_logo_view(entry, view)
 
     STORE_STAFF_ONLY = (
         "seen_by", "created_by", "notified_at", "notified_count", "status", "notify_at",
@@ -4061,7 +4276,94 @@ class Store:
         view = {k: v for k, v in entry.items() if k not in self.STORE_STAFF_ONLY}
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["seen"] = player_id in (entry.get("seen_by") or [])
+        return self._store_logo_view(entry, view)
+
+    # -- fundraiser logos --------------------------------------------------
+    @property
+    def logo_dir(self) -> Path:
+        return self.path.parent / "store_files" / "logos"
+
+    def _remove_logo_file(self, logo: dict | None) -> None:
+        if logo and logo.get("stored"):
+            (self.logo_dir / Path(str(logo["stored"])).name).unlink(missing_ok=True)
+
+    def _mark_logo_pending_unlocked(self, entry: dict) -> tuple[str, str, str]:
+        token = secrets.token_hex(8)
+        self._logo_pending[entry["id"]] = token
+        return entry["id"], entry["url"], token
+
+    def _run_logo_lookup(self, job: tuple[str, str, str] | None) -> None:
+        if not job:
+            return
+        if self.logo_async:
+            threading.Thread(target=self._lookup_logo, args=job, daemon=True).start()
+        else:
+            self._lookup_logo(*job)
+
+    def _lookup_logo(self, entry_id: str, url: str, token: str) -> None:
+        """Fetch and save a fundraiser's logo. Any failure just leaves none."""
+        stored = ""
+        try:
+            found = self.logo_fetcher(url)
+            data = found.get("data") if found else None
+            kind = logo_image_type(data) if isinstance(data, bytes) and len(data) <= MAX_LOGO_BYTES else ""
+            if kind:
+                self.logo_dir.mkdir(parents=True, exist_ok=True)
+                stored = f"{secrets.token_hex(16)}{LOGO_TYPES[kind]}"
+                (self.logo_dir / stored).write_bytes(data)
+        except Exception:
+            stored = ""
+        old = None
+        with self.lock:
+            if self._logo_pending.get(entry_id) == token:
+                del self._logo_pending[entry_id]
+            entry = next((e for e in self.data["store"] if e.get("id") == entry_id), None)
+            if stored and entry and entry.get("url") == url:
+                old = entry.get("logo")
+                entry["logo"] = {
+                    "stored": stored,
+                    "type": kind,
+                    "source": str(found.get("source") or "")[:2000],
+                    "site_name": " ".join(str(found.get("site_name") or "").split())[:80],
+                    "fetched_at": utc_now(),
+                }
+                stored = ""
+                self._save()
+        if stored:
+            (self.logo_dir / stored).unlink(missing_ok=True)
+        self._remove_logo_file(old)
+
+    def refresh_store_logo(self, entry_id: str, scope: set | None) -> dict:
+        with self.lock:
+            entry = self._store_entry_unlocked(entry_id, scope)
+            if entry.get("kind") != "fundraiser" or not entry.get("url"):
+                raise ValueError("Add a link to the fundraiser first")
+            job = self._mark_logo_pending_unlocked(entry)
+            view = self._store_view(entry)
+        self._run_logo_lookup(job)
         return view
+
+    def store_logo(self, entry_id: str, session: dict | None) -> tuple[Path, str]:
+        """The saved logo file, if this viewer may see the entry."""
+        scope = self.team_scope(session)
+        with self.lock:
+            entry = next((e for e in self.data["store"] if e.get("id") == entry_id), None)
+            if not entry:
+                raise KeyError("Item not found")
+            if session and session.get("role") == "player":
+                player = next((p for p in self.data["players"] if p.get("id") == session.get("player_id")), None)
+                if (not player or entry.get("status") == "draft"
+                        or not self._store_reaches_player(entry, player, self._team_sports_unlocked())):
+                    raise KeyError("Item not found")
+            elif not self._store_visible_to_staff(entry, scope):
+                raise KeyError("Item not found")
+            logo = dict(entry.get("logo") or {})
+        if logo.get("type") not in LOGO_TYPES or not logo.get("stored"):
+            raise KeyError("No logo")
+        path = self.logo_dir / Path(str(logo["stored"])).name
+        if not path.is_file():
+            raise KeyError("No logo")
+        return path, logo["type"]
 
     def list_store(self, session: dict | None) -> list[dict]:
         scope = self.team_scope(session)
@@ -4185,8 +4487,11 @@ class Store:
             elif notify:
                 entry["notify_on_post"] = True
             self.data["store"].append(entry)
+            job = self._mark_logo_pending_unlocked(entry) if kind == "fundraiser" and entry.get("url") else None
             self._save()
-            return {**self._store_view(entry), "notified": notified}
+            result = {**self._store_view(entry), "notified": notified}
+        self._run_logo_lookup(job)
+        return result
 
     def update_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str = "Coach") -> dict:
         payload = payload if isinstance(payload, dict) else {}
@@ -4198,9 +4503,16 @@ class Store:
             notify = self._store_notify_flag(payload, False)
             staged = dict(entry)
             self._store_schedule_unlocked(staged, payload)
+            url_changed = fields.get("url", "") != entry.get("url", "")
+            old_logo = staged.pop("logo", None) if url_changed else None
             entry.clear()
             entry.update(staged)
             entry.update(fields)
+            job = None
+            if url_changed:
+                self._logo_pending.pop(entry_id, None)
+                if entry.get("kind") == "fundraiser" and entry.get("url"):
+                    job = self._mark_logo_pending_unlocked(entry)
             entry["updated_at"] = utc_now()
             notified = 0
             if status == "posted" and was == "draft":
@@ -4212,7 +4524,10 @@ class Store:
                 if "notify" in payload:
                     entry["notify_on_post"] = notify
             self._save()
-            return {**self._store_view(entry), "notified": notified}
+            result = {**self._store_view(entry), "notified": notified}
+        self._remove_logo_file(old_logo)
+        self._run_logo_lookup(job)
+        return result
 
     def publish_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
         payload = payload if isinstance(payload, dict) else {}
@@ -4303,9 +4618,11 @@ class Store:
 
     def delete_store_entry(self, entry_id: str, scope: set | None) -> None:
         with self.lock:
-            self._store_entry_unlocked(entry_id, scope)
+            entry = self._store_entry_unlocked(entry_id, scope)
             self.data["store"] = [e for e in self.data["store"] if e.get("id") != entry_id]
+            self._logo_pending.pop(entry_id, None)
             self._save()
+        self._remove_logo_file(entry.get("logo"))
 
     def notify_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
         payload = payload if isinstance(payload, dict) else {}
@@ -4944,6 +5261,19 @@ class IdevHandler(BaseHTTPRequestHandler):
                     {"resources": self.store.list_deleted_resources(session), "retention_days": RESOURCE_RETENTION_DAYS},
                 )
                 return
+            logo_match = re.fullmatch(rf"/api/store/({ID_RE})/logo", path)
+            if logo_match:
+                logo_path, logo_type = self.store.store_logo(logo_match.group(1), session)
+                body = logo_path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", logo_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "private, max-age=86400")
+                self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             file_match = re.fullmatch(rf"/api/resources/({ID_RE})/file", path)
             if file_match:
                 self._send_resource_file(file_match.group(1), session, "download" in parse_qs(parsed.query))
@@ -5038,10 +5368,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/store":
                 send_json(self, 201, self.store.add_store_entry(payload, self.store.team_scope(session), self._actor(session)))
                 return
-            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen|publish)", path)
+            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen|publish|logo)", path)
             if shop_match:
                 sid, action = shop_match.groups()
-                if action == "publish":
+                if action == "logo":
+                    send_json(self, 200, self.store.refresh_store_logo(sid, self.store.team_scope(session)))
+                elif action == "publish":
                     send_json(
                         self, 200,
                         self.store.publish_store_entry(sid, payload, self.store.team_scope(session), self._actor(session)),
