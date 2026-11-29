@@ -253,16 +253,17 @@ in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of
 anything important.
 
-## Team store
+## Team store and Fundraising
 
-The **Team store** page (shopping bag in the sidebar) holds two things:
+Two pages in the sidebar:
 
-- **Shop**: links to order uniforms and spirit wear, equipment, workout and
-  training gear, or anything else players need. Each link can have a price, an
-  *Order by* date (shown in orange during the last week, then marked closed) and
-  details for families.
-- **Fundraising**: team fundraisers with a goal, the amount raised so far (shown
-  as a progress bar), start and end dates and a donation or order link.
+- **Team store** (shopping bag): links to order uniforms and spirit wear,
+  equipment, workout and training gear, or anything else players need. Each
+  link can have a price, an *Order by* date (shown in orange during the last
+  week, then marked closed) and details for families.
+- **Fundraising** (dollar sign): team fundraisers with a goal, the amount raised so
+  far (shown as a progress bar), start and end dates and a donation or order
+  link.
 
 Choose **Who sees it** for every entry: everyone in the organization, all
 softball (or baseball) players, or one team. Fundraisers always belong to one
