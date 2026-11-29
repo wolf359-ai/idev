@@ -5747,7 +5747,7 @@
             ),
     );
 
-    const movers = player ? myProgressCard() : topMoversCard(players);
+    const progress = player ? myProgressCard() : null;
 
     const modules = player ? playerModules(weekCount) : coachModules(weekCount, players);
     const grid = el(
@@ -5774,46 +5774,7 @@
       ),
     );
 
-    fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" }, agenda, movers), grid);
-  }
-
-  function topMoversCard(players) {
-    const moved = players
-      .filter((p) => Number.isFinite(Number(p.week_change)) && Math.abs(Number(p.week_change)) >= 0.05)
-      .sort((a, b) => Math.abs(Number(b.week_change)) - Math.abs(Number(a.week_change)))
-      .slice(0, 6);
-    return el(
-      "section",
-      { className: "card movers-card" },
-      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Top movers"), el("p", { className: "meta" }, "Average rating change since last week"))),
-      moved.length
-        ? el(
-            "ul",
-            { className: "movers" },
-            moved.map((p) => {
-              const change = Number(p.week_change);
-              return el(
-                "li",
-                {},
-                el(
-                  "button",
-                  {
-                    type: "button",
-                    className: "mover mover-btn",
-                    onClick: () => {
-                      go("dev");
-                      selectPlayer(p.id);
-                    },
-                  },
-                  el("span", { className: "mover-num" }, p.number === null || p.number === undefined ? "—" : `#${p.number}`),
-                  el("span", { className: "mover-name" }, p.name, el("span", { className: "mover-skill" }, positionLabel(p) || " ")),
-                  el("span", { className: "mover-chg " + (change > 0 ? "up" : "down") }, `${change > 0 ? "\u25B2" : "\u25BC"} ${Math.abs(change).toFixed(1)}`),
-                ),
-              );
-            }),
-          )
-        : el("p", { className: "empty" }, "No rating changes this week yet."),
-    );
+    fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" + (progress ? "" : " home-row-wide") }, agenda, progress), grid);
   }
 
   function myProgressCard() {

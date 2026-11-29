@@ -3942,6 +3942,10 @@ html {
   align-items: start;
 }
 
+.home-row-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* ---------- Filters ---------- */
 
 .filters {
@@ -4175,13 +4179,6 @@ html {
 
 .mover:first-child {
   border-top: 0;
-}
-
-.mover-num {
-  width: 2.2rem;
-  color: var(--orange);
-  font-weight: 800;
-  font-size: 0.84rem;
 }
 
 .mover-name {
@@ -4898,32 +4895,6 @@ html {
   .form-grid-2 {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.mover-btn {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.55rem 0.3rem;
-  border-radius: 8px;
-}
-
-.mover-btn:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.mover-btn:focus-visible {
-  outline: 2px solid var(--cyan);
-  outline-offset: -2px;
-}
-
-.movers li + li .mover-btn {
-  border-top: 1px solid var(--line-soft);
-  border-radius: 0;
 }
 
 .movers-card .link-btn {
