@@ -294,6 +294,34 @@ saved in `store_files/logos` next to `data.json`; use **Refresh logo** in the
 card's ⋯ menu to look again. Only public sites are checked, never addresses on
 your home network.
 
+## Social posts and newsletters
+
+The **Social** page (megaphone in the sidebar, staff only) is where you write a
+post or newsletter once and send it everywhere it needs to go.
+
+- Click **New post** or **New newsletter**. Start from a template (game recap,
+  player shout-out, upcoming event, fundraiser, tryouts or ad, monthly
+  newsletter) or write your own. Add a link, hashtags and an optional image
+  (JPEG, PNG, WebP or GIF up to 8 MB, kept in a `social_files` folder next to
+  the data file).
+- Under **Where it goes**, tick **In the app** and choose **Who gets it**:
+  players, families and staff; players and families; or staff only, for all
+  teams or one team. It lands in their Messages inbox (families who sign in
+  with the player's login see it too). Also tick any of **Facebook**,
+  **Instagram**, **TikTok**, **X** and **LinkedIn** for public posts and
+  general advertising.
+- **Save draft** keeps it for later. **Save and send** sends the in-app copy
+  right away, then opens **Share**.
+- **Share** opens each site in a new tab. Facebook, X and LinkedIn share the
+  link (X gets the text too and is cut to 280 characters). For Instagram and
+  TikTok the caption is copied for you; use **Download image** and upload it
+  in their app. Each site is ticked off on the card once you've shared it.
+
+The app doesn't post to those sites by itself; you share from your own
+account. Only post players' names or photos publicly with their family's
+permission. Staff limited to some teams can send in-app posts only to their
+teams.
+
 ## Sync the GameChanger schedule
 
 GameChanger has no API, but it can share a team's schedule as a calendar
