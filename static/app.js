@@ -27,7 +27,9 @@
   const kpiModal = document.getElementById("kpi-modal");
   const kpiModalTitle = document.getElementById("kpi-modal-title");
   const kpiModalBody = document.getElementById("kpi-modal-body");
-  const adminTabs = Array.from(document.querySelectorAll(".admin-tab"));
+  const adminTabs = Array.from(adminModal.querySelectorAll(".admin-tab"));
+  const rosterView = document.getElementById("roster-view");
+  const rosterTabs = Array.from(rosterView.querySelectorAll(".admin-tab"));
   const playerLoginList = document.getElementById("player-login-list");
   const managePlayerList = document.getElementById("manage-player-list");
   const managePlayerCount = document.getElementById("manage-player-count");
@@ -3932,10 +3934,10 @@
           { label: "Edit player", icon: "edit", action: () => editPlayer(player) },
           { label: "Skills", icon: "rate", action: () => openPlayerSkills(player) },
           {
-            label: "View on main page",
+            label: "Open in Player Development",
             icon: "view",
             action: () => {
-              closeAdminModal();
+              go("dev");
               selectPlayer(player.id);
             },
           },
@@ -3961,8 +3963,8 @@
       row,
       x,
       y,
-      // Inside the dialog so it renders in the same top layer as the Admin window.
-      host: adminModal,
+      // Inside an open dialog the menu must share its top layer.
+      host: row && row.closest("dialog[open]") ? row.closest("dialog[open]") : undefined,
     });
   }
 
@@ -4368,14 +4370,23 @@
     showLogin();
   });
 
-  // Admin modal: one tab per area (players, stats, staff, team).
-  function selectAdminTab(name) {
-    adminTabs.forEach((tab) => {
+  // Admin modal (stats, staff, team) and the Roster & Logins page (players, logins) share tab markup.
+  function selectTab(tabs, name) {
+    tabs.forEach((tab) => {
       const selected = tab.dataset.tab === name;
       tab.setAttribute("aria-selected", String(selected));
       tab.tabIndex = selected ? 0 : -1;
       document.getElementById(tab.getAttribute("aria-controls")).classList.toggle("hidden", !selected);
     });
+  }
+
+  function selectAdminTab(name) {
+    selectTab(adminTabs, name);
+  }
+
+  function openRoster(tabName) {
+    if (tabName) selectTab(rosterTabs, tabName);
+    go("roster");
   }
 
   function openAdminModal(tabName) {
@@ -4427,17 +4438,19 @@
     }
   });
 
-  adminTabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => selectAdminTab(tab.dataset.tab));
-    tab.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      event.preventDefault();
-      const step = event.key === "ArrowRight" ? 1 : -1;
-      const next = adminTabs[(index + step + adminTabs.length) % adminTabs.length];
-      selectAdminTab(next.dataset.tab);
-      next.focus();
-    });
-  });
+  [adminTabs, rosterTabs].forEach((tabs) =>
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => selectTab(tabs, tab.dataset.tab));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        const step = event.key === "ArrowRight" ? 1 : -1;
+        const next = tabs[(index + step + tabs.length) % tabs.length];
+        selectTab(tabs, next.dataset.tab);
+        next.focus();
+      });
+    }),
+  );
 
   // Add-player modal open/close.
   function openAddPlayerModal() {
@@ -5011,7 +5024,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "roster", "help"];
 
   const shell = {
     view: "home",
@@ -5229,7 +5242,7 @@
     const manage = [];
     if (canAdmin()) {
       manage.push(
-        { id: "roster", label: "Roster & Logins", icon: "users", action: () => openAdminModal("players") },
+        { id: "roster", label: "Roster & Logins", icon: "users" },
         { id: "teams", label: "Team & Staff", icon: "shield", action: () => openAdminModal("team") },
       );
     }
@@ -5445,11 +5458,11 @@
   // ----- routing -----
   function viewFromHash() {
     const name = (window.location.hash || "").replace(/^#/, "");
-    return VIEWS.includes(name) ? name : "home";
+    return VIEWS.includes(name) && (name !== "roster" || canAdmin()) ? name : "home";
   }
 
   function go(view) {
-    const target = VIEWS.includes(view) ? view : "home";
+    const target = VIEWS.includes(view) && (view !== "roster" || canAdmin()) ? view : "home";
     if (window.location.hash !== `#${target}`) {
       window.location.hash = target;
       return;
@@ -5464,6 +5477,7 @@
     homeView.classList.toggle("hidden", view !== "home");
     scheduleView.classList.toggle("hidden", view !== "schedule");
     devView.classList.toggle("hidden", view !== "dev");
+    rosterView.classList.toggle("hidden", view !== "roster");
     pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "help"].includes(view));
     const headings = {
       home: "Home",
@@ -5473,6 +5487,7 @@
       drills: "Drills & plans",
       resources: "Resources",
       store: "Team store",
+      roster: "Roster & Logins",
       help: "Help",
     };
     pageHeading.textContent = headings[view];
@@ -5493,6 +5508,7 @@
     else if (shell.view === "schedule") renderSchedule();
     else if (shell.view === "resources") renderResources();
     else if (shell.view === "store") renderStore();
+    else if (shell.view === "roster") renderRosterPage();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
   }
 
@@ -5664,6 +5680,10 @@
     );
   }
 
+  function renderRosterPage() {
+    fill(document.getElementById("roster-top"), pageTop("Roster & Logins", []));
+  }
+
   // ----- Home -----
   function renderHome() {
     const week = upcoming(7);
@@ -5821,7 +5841,7 @@
     ];
     if (canAdmin()) {
       list.push(
-        { icon: "users", title: "Roster & Logins", desc: "Add, import and edit players; manage player logins.", live: noLogin ? `${plural(noLogin, "player")} without a login` : "", action: () => openAdminModal("players") },
+        { icon: "users", title: "Roster & Logins", desc: "Add, import and edit players; manage player logins.", live: noLogin ? `${plural(noLogin, "player")} without a login` : "", action: () => openRoster("players") },
         { icon: "shield", title: "Team & Staff", desc: "Teams and sports, seasons, coaches and staff access levels.", live: `${plural(shell.teams.length, "team")} · ${plural((state.staff || []).length, "staff member")}`, action: () => openAdminModal("team") },
       );
     }

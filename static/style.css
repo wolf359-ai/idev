@@ -6282,3 +6282,12 @@ input::-webkit-calendar-picker-indicator {
 input::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
 }
+
+.roster-page .roster-tabs {
+  padding: 0;
+}
+
+.roster-page .admin-panel {
+  padding: 1.1rem 0 0;
+  overflow: visible;
+}

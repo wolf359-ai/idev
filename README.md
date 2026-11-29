@@ -117,8 +117,8 @@ reach it.
 
 ### Giving a player a login
 
-1. Sign in as Coach, click **Admin**, and open the **Logins** tab. It lists every
-   player and whether they have a login.
+1. Sign in as Coach, click **Roster & Logins** in the side menu, and open the
+   **Logins** tab. It lists every player and whether they have a login.
 2. Click **Set login** next to the player, then choose a username and password
    and share it with them (or their family).
 3. The player opens idev and signs in with those credentials. They see only
@@ -179,8 +179,8 @@ CSV that contains the same player list:
 
 1. In GameChanger, open your team and go to **Stats**.
 2. Choose **Export Stats** and save the CSV.
-3. In idev, click **Admin**, open the **Players** tab, select the CSV under
-   **Import roster**, and preview it.
+3. In idev, click **Roster & Logins** in the side menu, select the CSV under
+   **Import roster** on the **Players** tab, and preview it.
 4. Confirm the import.
 
 idev reads GameChanger's `Number`, `First`, and `Last` columns (or `#` and
