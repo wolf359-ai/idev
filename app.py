@@ -311,10 +311,12 @@ PERM_ADMIN = "admin"
 PERM_CONTENT = "content"
 PERM_VIEW = "view"
 PERM_PLAYER_VIEW = "player_view"  # coach/staff (any) may view; player only own
+PERM_FAMILY_VIEW = "family_view"  # coach and staff above Read-only
 
 # Staff access levels grouped by capability.
 STAFF_ADMIN_LEVELS = ("Full",)
 STAFF_CONTENT_LEVELS = ("Full", "Manager")
+STAFF_FAMILY_LEVELS = ("Full", "Manager", "Assistant")
 
 
 def session_is_admin(session: dict | None) -> bool:
@@ -339,6 +341,37 @@ def session_is_content(session: dict | None) -> bool:
 
 def session_can_view_all(session: dict | None) -> bool:
     return bool(session) and session.get("role") in ("coach", "staff")
+
+
+def session_can_view_family(session: dict | None) -> bool:
+    """Family contact details are about minors' families, so Read-only staff
+    don't see them."""
+    if session_is_admin(session):
+        return True
+    return bool(session) and (
+        session.get("role") == "staff"
+        and session.get("access_level") in STAFF_FAMILY_LEVELS
+    )
+
+
+CONTACT_RELATIONSHIPS = (
+    "Mom",
+    "Dad",
+    "Stepmom",
+    "Stepdad",
+    "Guardian",
+    "Grandparent",
+    "Aunt",
+    "Uncle",
+    "Sibling",
+    "Other",
+)
+CONTACT_PREFERRED = ("", "call", "text", "email")
+MAX_CONTACTS = 3000
+MAX_CONTACTS_PER_PLAYER = 8
+MAX_CONTACT_NOTES = 500
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PHONE_RE = re.compile(r"^[0-9+().\-\s]*(?:(?:ext\.?|x)\s*[0-9]+)?$", re.IGNORECASE)
 
 POSITIONS = (
     "Pitcher",
@@ -2049,6 +2082,10 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
+        if path == "/api/contacts":
+            return PERM_FAMILY_VIEW
+        if path == "/api/family":
+            return PERM_AUTHED  # the signed-in player's own family (do_GET)
         if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:logo|image)", path):
             return PERM_AUTHED
         if path == "/api/resources/deleted":
@@ -2063,6 +2100,10 @@ def required_permission(method: str, path: str):
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout"):
         return PERM_PUBLIC
+    if method in ("POST", "PUT", "DELETE") and (
+        path == "/api/family" or re.fullmatch(rf"/api/family/{ID_RE}", path)
+    ):
+        return PERM_AUTHED  # players edit their own family (checked in the handler)
     if method == "POST":
         act_match = re.fullmatch(rf"/api/players/({ID_RE})/activity", path)
         if act_match:
@@ -2144,6 +2185,7 @@ class Store:
             "events": [],
             "resources": [],
             "store": [],
+            "contacts": [],
             "seeded": [],
             "team": {},
             "auth": {},
@@ -2167,6 +2209,7 @@ class Store:
             "events",
             "resources",
             "store",
+            "contacts",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -2593,6 +2636,192 @@ class Store:
                     if player.get("id") == session.get("player_id"):
                         return {player.get("team_id")}
         return set()
+
+    # -- family contacts -----------------------------------------------------
+    def _contact_fields_unlocked(self, payload: dict) -> dict:
+        name = clean_text(payload.get("name"), "Name", 80)
+        relationship = " ".join(str(payload.get("relationship") or "").split())
+        if len(relationship) > 40:
+            raise ValueError("Relationship must be 40 characters or fewer")
+        phone = " ".join(str(payload.get("phone") or "").split())
+        if len(phone) > 40 or not PHONE_RE.match(phone) or (phone and len(re.sub(r"\D", "", phone)) < 7):
+            raise ValueError("Enter a phone number with digits, like 555-123-4567")
+        email = str(payload.get("email") or "").strip()
+        if len(email) > 254 or (email and not EMAIL_RE.match(email)):
+            raise ValueError("Enter an email address like name@example.com")
+        preferred = str(payload.get("preferred") or "")
+        if preferred not in CONTACT_PREFERRED:
+            raise ValueError("Choose call, text or email")
+        notes = str(payload.get("notes") or "").strip()
+        if len(notes) > MAX_CONTACT_NOTES:
+            raise ValueError(f"Notes must be {MAX_CONTACT_NOTES} characters or fewer")
+        return {
+            "name": name,
+            "relationship": relationship,
+            "phone": phone,
+            "email": email,
+            "preferred": preferred,
+            "primary": bool(payload.get("primary")),
+            "emergency": bool(payload.get("emergency")),
+            "pickup": bool(payload.get("pickup")),
+            "notes": notes,
+        }
+
+    def _contact_player_ids_unlocked(self, value: object, current: list | None = None) -> list[str]:
+        if not isinstance(value, list):
+            raise ValueError("Pick at least one player")
+        known = {p.get("id") for p in self.data["players"]}
+        ids: list[str] = []
+        for pid in value:
+            if not isinstance(pid, str) or pid not in known:
+                raise ValueError("Player not found")
+            if pid not in ids:
+                ids.append(pid)
+        if not ids:
+            raise ValueError("Pick at least one player")
+        for pid in ids:
+            if current and pid in current:
+                continue
+            count = sum(1 for c in self.data["contacts"] if pid in (c.get("player_ids") or []))
+            if count >= MAX_CONTACTS_PER_PLAYER:
+                raise ValueError(f"A player can have at most {MAX_CONTACTS_PER_PLAYER} contacts")
+        return ids
+
+    def _contact_unlocked(self, contact_id: str) -> dict:
+        for contact in self.data["contacts"]:
+            if contact.get("id") == contact_id:
+                return contact
+        raise KeyError("Contact not found")
+
+    def _unlink_contacts_unlocked(self, player_id: str) -> None:
+        kept = []
+        for contact in self.data["contacts"]:
+            ids = [p for p in contact.get("player_ids") or [] if p != player_id]
+            contact["player_ids"] = ids
+            if ids:
+                kept.append(contact)
+        self.data["contacts"] = kept
+
+    def list_contacts(self, scope: set | None) -> list[dict]:
+        """Family contacts, with links narrowed to the players a viewer may see."""
+        with self.lock:
+            team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+            out = []
+            for contact in self.data["contacts"]:
+                ids = [
+                    pid
+                    for pid in contact.get("player_ids") or []
+                    if pid in team_of and (scope is None or team_of[pid] in scope)
+                ]
+                if ids:
+                    view = dict(contact)
+                    view["player_ids"] = ids
+                    out.append(view)
+        out.sort(key=lambda c: c.get("name", "").casefold())
+        return out
+
+    def add_contact(self, payload: dict, by: str = "") -> dict:
+        with self.lock:
+            if len(self.data["contacts"]) >= MAX_CONTACTS:
+                raise ValueError("The contact list is full")
+            fields = self._contact_fields_unlocked(payload)
+            ids = self._contact_player_ids_unlocked(payload.get("player_ids"))
+            now = utc_now()
+            contact = {
+                "id": new_id("contact"),
+                **fields,
+                "player_ids": ids,
+                "created_at": now,
+                "updated_at": now,
+                "updated_by": by,
+                "family_updated_at": "",
+            }
+            self.data["contacts"].append(contact)
+            self._save()
+            return dict(contact)
+
+    def update_contact(self, contact_id: str, payload: dict, by: str = "") -> dict:
+        with self.lock:
+            contact = self._contact_unlocked(contact_id)
+            fields = self._contact_fields_unlocked(payload)
+            if "player_ids" in payload:
+                contact["player_ids"] = self._contact_player_ids_unlocked(
+                    payload.get("player_ids"), contact.get("player_ids") or []
+                )
+            contact.update(fields)
+            contact["updated_at"] = utc_now()
+            contact["updated_by"] = by
+            self._save()
+            return dict(contact)
+
+    def delete_contact(self, contact_id: str) -> None:
+        with self.lock:
+            self._contact_unlocked(contact_id)
+            self.data["contacts"] = [c for c in self.data["contacts"] if c.get("id") != contact_id]
+            self._save()
+
+    @staticmethod
+    def _family_view(contact: dict, player_id: str) -> dict:
+        view = {k: v for k, v in contact.items() if k not in ("player_ids", "updated_by")}
+        view["shared"] = len(contact.get("player_ids") or []) > 1
+        return view
+
+    def family_for_player(self, player_id: str) -> list[dict]:
+        with self.lock:
+            out = [
+                self._family_view(c, player_id)
+                for c in self.data["contacts"]
+                if player_id in (c.get("player_ids") or [])
+            ]
+        out.sort(key=lambda c: (not c.get("primary"), c.get("name", "").casefold()))
+        return out
+
+    def _family_contact_unlocked(self, player_id: str, contact_id: str) -> dict:
+        contact = self._contact_unlocked(contact_id)
+        if player_id not in (contact.get("player_ids") or []):
+            raise KeyError("Contact not found")
+        return contact
+
+    def add_family_contact(self, player_id: str, payload: dict) -> dict:
+        with self.lock:
+            self._player_unlocked(player_id)
+            if len(self.data["contacts"]) >= MAX_CONTACTS:
+                raise ValueError("The contact list is full")
+            fields = self._contact_fields_unlocked(payload)
+            ids = self._contact_player_ids_unlocked([player_id])
+            now = utc_now()
+            contact = {
+                "id": new_id("contact"),
+                **fields,
+                "player_ids": ids,
+                "created_at": now,
+                "updated_at": now,
+                "updated_by": "Family",
+                "family_updated_at": now,
+            }
+            self.data["contacts"].append(contact)
+            self._save()
+            return self._family_view(contact, player_id)
+
+    def update_family_contact(self, player_id: str, contact_id: str, payload: dict) -> dict:
+        with self.lock:
+            contact = self._family_contact_unlocked(player_id, contact_id)
+            contact.update(self._contact_fields_unlocked(payload))
+            now = utc_now()
+            contact["updated_at"] = now
+            contact["updated_by"] = "Family"
+            contact["family_updated_at"] = now
+            self._save()
+            return self._family_view(contact, player_id)
+
+    def remove_family_contact(self, player_id: str, contact_id: str) -> None:
+        """Unlink a contact from this player; it's deleted once no player uses it."""
+        with self.lock:
+            contact = self._family_contact_unlocked(player_id, contact_id)
+            contact["player_ids"] = [p for p in contact.get("player_ids") or [] if p != player_id]
+            if not contact["player_ids"]:
+                self.data["contacts"] = [c for c in self.data["contacts"] if c.get("id") != contact_id]
+            self._save()
 
     def player_team_id(self, player_id: str) -> str | None:
         with self.lock:
@@ -3251,6 +3480,7 @@ class Store:
             self.data["activity"] = [
                 item for item in self.data["activity"] if item.get("player_id") != player_id
             ]
+            self._unlink_contacts_unlocked(player_id)
             # Drop alarms/messages aimed only at this player and prune read marks.
             self.data["alarms"] = [
                 a for a in self.data["alarms"] if a.get("target") != player_id
@@ -5160,6 +5390,8 @@ class IdevHandler(BaseHTTPRequestHandler):
             "admin": session_is_admin(session),
             "content": session_is_content(session),
             "view_all": session_can_view_all(session),
+            "family_view": session_can_view_family(session),
+            "family_edit": session_is_admin(session),
         }
         return payload
 
@@ -5196,6 +5428,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             return session, perm, True
         if perm == PERM_CONTENT:
             if not session_is_content(session):
+                self._reject(403, "Not allowed")
+                return session, perm, False
+            return session, perm, True
+        if perm == PERM_FAMILY_VIEW:
+            if not session_can_view_family(session):
                 self._reject(403, "Not allowed")
                 return session, perm, False
             return session, perm, True
@@ -5354,6 +5591,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 else:
                     send_json(self, 200, {"messages": self.store.list_messages()})
                 return
+            if path == "/api/contacts":
+                send_json(self, 200, {"contacts": self.store.list_contacts(self.store.team_scope(session))})
+                return
+            if path == "/api/family":
+                send_json(self, 200, {"contacts": self.store.family_for_player(self._family_player(session))})
+                return
             player_match = re.fullmatch(r"/api/players/([a-zA-Z0-9_-]{8,64})", path)
             if player_match:
                 send_json(self, 200, self.store.get_player(player_match.group(1)))
@@ -5404,6 +5647,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 404, {"error": str(exc)})
         except ValueError as exc:
             send_json(self, 400, {"error": str(exc)})
+
+    @staticmethod
+    def _family_player(session: dict | None) -> str:
+        if not session or session.get("role") != "player" or not session.get("player_id"):
+            raise PermissionError("Only a player's family login can use this")
+        return session["player_id"]
 
     def _actor(self, session: dict | None) -> str:
         if session and session.get("role") == "staff" and session.get("staff_name"):
@@ -5516,6 +5765,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self._handle_store_image_upload(session, image_match.group(1))
                 return
             payload = json_body(self)
+            if path == "/api/contacts":
+                send_json(self, 201, self.store.add_contact(payload, self._actor(session)))
+                return
+            if path == "/api/family":
+                send_json(self, 201, self.store.add_family_contact(self._family_player(session), payload))
+                return
             if path == "/api/resources":
                 send_json(
                     self, 201,
@@ -5686,6 +5941,18 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             payload = json_body(self)
+            contact_match = re.fullmatch(rf"/api/contacts/({ID_RE})", path)
+            if contact_match:
+                send_json(self, 200, self.store.update_contact(contact_match.group(1), payload, self._actor(session)))
+                return
+            family_match = re.fullmatch(rf"/api/family/({ID_RE})", path)
+            if family_match:
+                send_json(
+                    self,
+                    200,
+                    self.store.update_family_contact(self._family_player(session), family_match.group(1), payload),
+                )
+                return
             skills_match = re.fullmatch(rf"/api/players/({ID_RE})/skills", path)
             if skills_match:
                 send_json(self, 200, self.store.set_player_skills(skills_match.group(1), payload))
@@ -5771,6 +6038,16 @@ class IdevHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         try:
+            contact_match = re.fullmatch(rf"/api/contacts/({ID_RE})", path)
+            if contact_match:
+                self.store.delete_contact(contact_match.group(1))
+                send_json(self, 200, {"ok": True})
+                return
+            family_match = re.fullmatch(rf"/api/family/({ID_RE})", path)
+            if family_match:
+                self.store.remove_family_contact(self._family_player(session), family_match.group(1))
+                send_json(self, 200, {"ok": True})
+                return
             login_match = re.fullmatch(
                 r"/api/players/([a-zA-Z0-9_-]{8,64})/login", path
             )
