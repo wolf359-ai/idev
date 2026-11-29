@@ -280,6 +280,13 @@ the fundraiser's end date or the item's order-by date. Reminders land in each
 player's Reminders inbox. The app checks for due notices every minute while
 it's running. Reminders after a fundraiser has ended are skipped.
 
+**Fundraiser logos.** When a fundraiser gets a link, the app looks for the
+organization's logo or icon on that site a few seconds after you save and shows
+it on the card (otherwise the card shows the site's first letter). Logos are
+saved in `store_files/logos` next to `data.json`; use **Refresh logo** in the
+card's ⋯ menu to look again. Only public sites are checked, never addresses on
+your home network.
+
 ## Sync the GameChanger schedule
 
 GameChanger has no API, but it can share a team's schedule as a calendar

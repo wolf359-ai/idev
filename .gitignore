@@ -1,6 +1,7 @@
 data.json
 data.json.tmp
 data_backups/
+store_files/
 __pycache__/
 *.pyc
 .pytest_cache/

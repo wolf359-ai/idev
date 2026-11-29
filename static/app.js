@@ -7333,7 +7333,13 @@
             entry.notify_at ? { label: "Cancel scheduled notice", icon: "clear", action: () => cancelStoreNotice(entry) } : null,
           ].filter(Boolean),
         },
-        { label: "Organize", items: [{ label: "Edit details", icon: "edit", action: () => openStoreModal(entry) }] },
+        {
+          label: "Organize",
+          items: [
+            { label: "Edit details", icon: "edit", action: () => openStoreModal(entry) },
+            entry.kind === "fundraiser" && entry.url ? { label: "Refresh logo", icon: "resetLogin", action: () => refreshStoreLogo(entry) } : null,
+          ].filter(Boolean),
+        },
         { label: "Remove", items: [{ label: "Delete", icon: "delete", danger: true, action: () => deleteStoreEntry(entry) }] },
       );
     }
@@ -7454,6 +7460,45 @@
     return { text: "Running now", cls: "", rank: 0 };
   }
 
+  function fundLogo(entry) {
+    const name = entry.logo_site || (entry.url ? resourceHost(entry.url) : "") || entry.title || "";
+    const initial = (name.match(/[a-z]/i) || String(entry.title || "").match(/[a-z0-9]/i) || ["$"])[0].toUpperCase();
+    const placeholder = () =>
+      el("span", { className: "fund-logo fund-logo-empty" + (entry.logo_pending ? " pending" : ""), title: name, "aria-hidden": "true" }, initial);
+    if (!entry.has_logo) return placeholder();
+    const img = el("img", {
+      className: "fund-logo",
+      src: `/api/store/${encodeURIComponent(entry.id)}/logo?v=${encodeURIComponent(entry.logo_version || "")}`,
+      alt: `${name} logo`,
+      title: name,
+      width: 32,
+      height: 32,
+      decoding: "async",
+    });
+    img.addEventListener("error", () => img.replaceWith(placeholder()));
+    return img;
+  }
+
+  let storeLogoPoll = null;
+  function watchStoreLogos(tries = 6) {
+    clearTimeout(storeLogoPoll);
+    if (!tries || !shop.items.some((e) => e.logo_pending)) return;
+    storeLogoPoll = setTimeout(async () => {
+      await loadStore();
+      watchStoreLogos(tries - 1);
+    }, 1500);
+  }
+
+  async function refreshStoreLogo(entry) {
+    closePlayerMenu();
+    try {
+      replaceStoreEntry(await request(`/api/store/${encodeURIComponent(entry.id)}/logo`, { method: "POST", body: "{}" }));
+      watchStoreLogos();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
   function fundraiserCard(entry, content, player) {
     const goal = Number(entry.goal) || 0;
     const raised = Number(entry.raised) || 0;
@@ -7466,6 +7511,7 @@
       el(
         "div",
         { className: "store-top" },
+        fundLogo(entry),
         el("span", { className: "store-aud" }, shellIcon("users", "ico ico-sm"), entry.audience),
         entry.status === "draft" ? el("span", { className: "store-draft" }, "Draft") : null,
         player && !entry.seen ? el("span", { className: "res-new" }, "New") : null,
@@ -7902,6 +7948,7 @@
       if (entry.notified) shop.note += ` Notified ${plural(entry.notified, "player")}.`;
       if (entry.notify_at) shop.note += ` Message scheduled for ${fmtWhen(entry.notify_at)}.`;
       replaceStoreEntry(entry);
+      watchStoreLogos();
     } catch (error) {
       storeError(error.message);
     } finally {
