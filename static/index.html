@@ -630,6 +630,91 @@
       </form>
     </dialog>
 
+    <dialog id="store-modal" class="modal modal-store" aria-labelledby="store-modal-title">
+      <form id="store-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="store-modal-title">Add a store link</h3>
+        <label>
+          Title
+          <input id="store-title" maxlength="120" required placeholder="e.g. 2027 team jersey">
+        </label>
+        <label id="store-url-label">
+          <span id="store-url-text">Store link</span>
+          <input id="store-url" type="text" inputmode="url" spellcheck="false" maxlength="2000" placeholder="https://">
+        </label>
+        <div class="store-grid store-item-only">
+          <label>
+            Category
+            <select id="store-category">
+              <option value="uniforms">Uniforms &amp; spirit wear</option>
+              <option value="equipment">Equipment</option>
+              <option value="workout">Workout &amp; training gear</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>
+            Price <span class="meta">(optional)</span>
+            <input id="store-price" maxlength="40" placeholder="e.g. $45 or $30–$60">
+          </label>
+          <label>
+            Order by <span class="meta">(optional)</span>
+            <input id="store-deadline" type="date">
+          </label>
+        </div>
+        <div class="store-grid store-fund-only">
+          <label>
+            Goal <span class="meta">($, optional)</span>
+            <input id="store-goal" inputmode="decimal" maxlength="14" placeholder="e.g. 2,500">
+          </label>
+          <label>
+            Raised so far <span class="meta">($)</span>
+            <input id="store-raised" inputmode="decimal" maxlength="14" placeholder="0">
+          </label>
+          <label>
+            Starts <span class="meta">(optional)</span>
+            <input id="store-starts" type="date">
+          </label>
+          <label>
+            Ends <span class="meta">(optional)</span>
+            <input id="store-ends" type="date">
+          </label>
+        </div>
+        <label>
+          Who sees it
+          <select id="store-audience"></select>
+          <span class="meta" id="store-audience-hint"></span>
+        </label>
+        <label>
+          Details for players and families <span class="meta">(optional)</span>
+          <textarea id="store-notes" rows="3" maxlength="1000" placeholder="Sizes, how to order, pickup, who to contact"></textarea>
+        </label>
+        <label class="check-row" id="store-notify-row">
+          <input type="checkbox" id="store-notify" checked>
+          <span>Notify the players who can see it (sends to their Messages inbox)</span>
+        </label>
+        <p class="form-error hidden" id="store-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="store-save">Add to store</button>
+          <button type="button" id="cancel-store" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="store-notify-modal" class="modal modal-resource-share" aria-labelledby="store-notify-title">
+      <form id="store-notify-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="store-notify-title">Notify players</h3>
+        <p class="meta" id="store-notify-intro"></p>
+        <label>
+          Add a note <span class="meta">(optional)</span>
+          <textarea id="store-notify-message" rows="3" maxlength="1500" placeholder="e.g. Orders are due Friday so they arrive before the tournament"></textarea>
+        </label>
+        <p class="form-error hidden" id="store-notify-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="store-notify-send">Send</button>
+          <button type="button" id="cancel-store-notify" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="gc-schedule-modal" class="modal modal-gc-schedule" aria-labelledby="gc-schedule-title">
       <form id="gc-schedule-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="gc-schedule-title">GameChanger schedule</h3>

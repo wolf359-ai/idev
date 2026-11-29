@@ -252,6 +252,25 @@ in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of
 anything important.
 
+## Team store
+
+The **Team store** page (shopping bag in the sidebar) holds two things:
+
+- **Shop**: links to order uniforms and spirit wear, equipment, workout and
+  training gear, or anything else players need. Each link can have a price, an
+  *Order by* date (shown in orange during the last week, then marked closed) and
+  details for families.
+- **Fundraising**: team fundraisers with a goal, the amount raised so far (shown
+  as a progress bar), start and end dates and a donation or order link.
+
+Choose **Who sees it** for every entry: everyone in the organization, all
+softball (or baseball) players, or one team. Fundraisers always belong to one
+team. Players only see entries for their own sport and team, and new ones show a
+*New* badge. Tick **Notify** when adding, or use **Notify** on a card later, to
+send a note to the Messages inbox of exactly those players, so families who
+sign in with the player's login see it too. Staff limited to some teams can
+post only for their teams.
+
 ## Sync the GameChanger schedule
 
 GameChanger has no API, but it can share a team's schedule as a calendar

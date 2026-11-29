@@ -4977,6 +4977,7 @@
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
   };
 
   function shellIcon(name, cls) {
@@ -5010,7 +5011,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "help"];
 
   const shell = {
     view: "home",
@@ -5216,6 +5217,7 @@
           { id: "schedule", label: "Schedule", icon: "calendar" },
           { id: "dev", label: "My Development", icon: "trend" },
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
+          { id: "store", label: "Team store", icon: "bag", badge: unseenStore() },
         ],
         [
           { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge, action: openMessageModal },
@@ -5244,6 +5246,7 @@
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
+        { id: "store", label: "Team store", icon: "bag" },
       ],
       manage,
     ];
@@ -5461,7 +5464,7 @@
     homeView.classList.toggle("hidden", view !== "home");
     scheduleView.classList.toggle("hidden", view !== "schedule");
     devView.classList.toggle("hidden", view !== "dev");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -5469,6 +5472,7 @@
       reports: "Reports",
       drills: "Drills & plans",
       resources: "Resources",
+      store: "Team store",
       help: "Help",
     };
     pageHeading.textContent = headings[view];
@@ -5488,6 +5492,7 @@
     if (shell.view === "home") renderHome();
     else if (shell.view === "schedule") renderSchedule();
     else if (shell.view === "resources") renderResources();
+    else if (shell.view === "store") renderStore();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
   }
 
@@ -7226,6 +7231,538 @@
     );
   }
 
+  // ----- team store & fundraising -----
+  const STORE_CATEGORIES = [
+    { id: "uniforms", label: "Uniforms & spirit wear" },
+    { id: "equipment", label: "Equipment" },
+    { id: "workout", label: "Workout & training gear" },
+    { id: "other", label: "Other" },
+  ];
+  const shop = { items: [], loaded: false, cat: "all", editing: null, kind: "item", notifying: null, note: "" };
+  const storeModal = document.getElementById("store-modal");
+  const storeForm = document.getElementById("store-form");
+  const storeNotifyModal = document.getElementById("store-notify-modal");
+  const storeNotifyForm = document.getElementById("store-notify-form");
+
+  function storeCategoryLabel(id) {
+    const cat = STORE_CATEGORIES.find((c) => c.id === id);
+    return cat ? cat.label : "Other";
+  }
+
+  function unseenStore() {
+    return isPlayerView() ? shop.items.filter((e) => !e.seen).length : 0;
+  }
+
+  async function loadStore() {
+    if (!state.role) return;
+    try {
+      const data = await request("/api/store");
+      shop.items = data.store || [];
+    } catch (_error) {
+      shop.items = [];
+    }
+    shop.loaded = true;
+    if (shell.view === "store") renderStore();
+    else renderSide();
+  }
+
+  function replaceStoreEntry(entry) {
+    const index = shop.items.findIndex((e) => e.id === entry.id);
+    if (index >= 0) shop.items[index] = entry;
+    else shop.items.unshift(entry);
+    renderStore();
+  }
+
+  function storeInScope(entry) {
+    return isPlayerView() || !entry.team_id || teamSelected(entry.team_id);
+  }
+
+  function money(n) {
+    const value = Number(n) || 0;
+    return "$" + value.toLocaleString(undefined, { minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  }
+
+  function daysFromToday(day) {
+    return Math.round((parseYmd(day) - parseYmd(ymd(new Date()))) / 86400000);
+  }
+
+  function shortDate(day) {
+    return parseYmd(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  }
+
+  function openStoreEntry(entry) {
+    if (!entry.url) return;
+    window.open(entry.url, "_blank", "noopener,noreferrer");
+    if (isPlayerView() && !entry.seen) {
+      entry.seen = true;
+      request(`/api/store/${encodeURIComponent(entry.id)}/seen`, { method: "POST", body: "{}" }).catch(() => {});
+      renderStore();
+    }
+  }
+
+  async function copyStoreLink(entry) {
+    try {
+      await navigator.clipboard.writeText(entry.url);
+      shop.note = "Link copied.";
+    } catch (_error) {
+      shop.note = entry.url;
+    }
+    renderStore();
+  }
+
+  function storeMenu(entry, node, x, y) {
+    const groups = [];
+    if (entry.url) {
+      groups.push({
+        label: "Open",
+        items: [
+          { label: "Open link", icon: "view", action: () => openStoreEntry(entry) },
+          { label: "Copy link", icon: "copy", action: () => copyStoreLink(entry) },
+        ],
+      });
+    }
+    if (canContent()) {
+      groups.push(
+        { label: "Players", items: [{ label: "Notify players", icon: "send", action: () => openStoreNotify(entry) }] },
+        { label: "Organize", items: [{ label: "Edit details", icon: "edit", action: () => openStoreModal(entry) }] },
+        { label: "Remove", items: [{ label: "Delete", icon: "delete", danger: true, action: () => deleteStoreEntry(entry) }] },
+      );
+    }
+    if (!groups.length) return;
+    const sub = entry.kind === "fundraiser" ? `Fundraiser · ${entry.audience}` : `${storeCategoryLabel(entry.category)} · ${entry.audience}`;
+    showContextMenu({ title: entry.title, sub, groups, row: node, x, y });
+  }
+
+  function storeCardShell(entry, cls, player, children) {
+    const node = el(
+      "article",
+      {
+        className: `store-card ${cls}` + (player && !entry.seen ? " unseen" : ""),
+        tabIndex: 0,
+        onContextmenu: (e) => {
+          e.preventDefault();
+          storeMenu(entry, node, e.clientX, e.clientY);
+        },
+        onKeydown: (e) => {
+          if (e.target !== node) return;
+          if (e.key === "Enter") openStoreEntry(entry);
+          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            e.preventDefault();
+            const box = node.getBoundingClientRect();
+            storeMenu(entry, node, box.left + 24, box.top + 40);
+          }
+        },
+      },
+      children,
+    );
+    return node;
+  }
+
+  function storeMoreBtn(entry, getNode) {
+    if (!canContent() && !entry.url) return null;
+    return el(
+      "button",
+      {
+        type: "button",
+        className: "icon-btn res-more",
+        "aria-label": `More actions for ${entry.title}`,
+        "aria-haspopup": "menu",
+        title: "More actions",
+        onClick: (e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          storeMenu(entry, getNode(), box.right - 220, box.bottom + 4);
+        },
+      },
+      menuIcon("more"),
+    );
+  }
+
+  function storeFoot(entry, content, primaryLabel) {
+    return el(
+      "div",
+      { className: "store-foot" },
+      entry.url
+        ? el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => openStoreEntry(entry) }, menuIcon("link"), primaryLabel)
+        : null,
+      content ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openStoreNotify(entry) }, menuIcon("send"), "Notify") : null,
+      content
+        ? el(
+            "span",
+            { className: "store-seen", title: entry.notified_at ? `Last notified ${formatDay(entry.notified_at)}` : "Not notified yet" },
+            `${entry.seen_count || 0} of ${plural(entry.audience_count || 0, "player")} opened`,
+          )
+        : null,
+    );
+  }
+
+  function fundraiserState(entry) {
+    if (entry.ends && daysFromToday(entry.ends) < 0) return { text: `Ended ${shortDate(entry.ends)}`, cls: "ended", rank: 2 };
+    if (entry.starts && daysFromToday(entry.starts) > 0) return { text: `Starts ${shortDate(entry.starts)}`, cls: "", rank: 1 };
+    if (entry.ends) {
+      const left = daysFromToday(entry.ends);
+      if (left === 0) return { text: "Ends today", cls: "soon", rank: 0 };
+      return { text: `Ends ${shortDate(entry.ends)} · ${plural(left, "day")} left`, cls: left <= 7 ? "soon" : "", rank: 0 };
+    }
+    return { text: "Running now", cls: "", rank: 0 };
+  }
+
+  function fundraiserCard(entry, content, player) {
+    const goal = Number(entry.goal) || 0;
+    const raised = Number(entry.raised) || 0;
+    const pct = goal ? Math.min(100, Math.round((raised / goal) * 100)) : 0;
+    const when = fundraiserState(entry);
+    let node = null;
+    const bar = el("span", { className: "fund-fill" });
+    bar.style.width = `${pct}%`;
+    node = storeCardShell(entry, "fund-card" + (when.cls === "ended" ? " ended" : ""), player, [
+      el(
+        "div",
+        { className: "store-top" },
+        el("span", { className: "store-aud" }, shellIcon("users", "ico ico-sm"), entry.audience),
+        player && !entry.seen ? el("span", { className: "res-new" }, "New") : null,
+        storeMoreBtn(entry, () => node),
+      ),
+      el("h3", { className: "store-title" }, entry.title),
+      el("p", { className: "store-when " + when.cls }, shellIcon("clock", "ico ico-sm"), when.text),
+      goal
+        ? el(
+            "div",
+            { className: "fund-progress" },
+            el(
+              "div",
+              { className: "fund-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": "Raised toward the goal" },
+              bar,
+            ),
+            el("p", { className: "fund-amounts" }, el("strong", {}, money(raised)), ` raised of ${money(goal)}`, el("span", { className: "fund-pct" }, `${pct}%`)),
+          )
+        : raised
+          ? el("p", { className: "fund-amounts" }, el("strong", {}, money(raised)), " raised so far")
+          : null,
+      entry.notes ? el("p", { className: "store-notes" }, entry.notes) : null,
+      storeFoot(entry, content, "Support the team"),
+    ]);
+    return node;
+  }
+
+  function storeItemCard(entry, content, player) {
+    const left = entry.deadline ? daysFromToday(entry.deadline) : null;
+    let deadline = null;
+    if (entry.deadline) {
+      const text =
+        left < 0 ? `Ordering closed ${shortDate(entry.deadline)}` : left === 0 ? "Order by today" : `Order by ${shortDate(entry.deadline)}` + (left <= 7 ? ` · ${plural(left, "day")} left` : "");
+      deadline = el("p", { className: "store-when" + (left < 0 ? " ended" : left <= 7 ? " soon" : "") }, shellIcon("clock", "ico ico-sm"), text);
+    }
+    let node = null;
+    node = storeCardShell(entry, "item-card" + (left !== null && left < 0 ? " ended" : ""), player, [
+      el(
+        "div",
+        { className: "store-top" },
+        el("span", { className: `store-cat c-${entry.category}` }, el("span", { className: `type-dot c-${entry.category}` }), storeCategoryLabel(entry.category)),
+        player && !entry.seen ? el("span", { className: "res-new" }, "New") : null,
+        storeMoreBtn(entry, () => node),
+      ),
+      el("h3", { className: "store-title" }, entry.title),
+      el("p", { className: "store-meta" }, [entry.price, resourceHost(entry.url), player ? "" : entry.audience].filter(Boolean).join(" · ")),
+      deadline,
+      entry.notes ? el("p", { className: "store-notes" }, entry.notes) : null,
+      storeFoot(entry, content, "Open store"),
+    ]);
+    return node;
+  }
+
+  function renderStore() {
+    if (shell.view !== "store") return;
+    renderSide();
+    const player = isPlayerView();
+    const content = canContent();
+    const scoped = shop.items.filter(storeInScope);
+    const funds = scoped
+      .filter((e) => e.kind === "fundraiser")
+      .sort((a, b) => fundraiserState(a).rank - fundraiserState(b).rank || String(a.ends || "9").localeCompare(String(b.ends || "9")));
+    const items = scoped.filter((e) => e.kind === "item");
+    const counts = { all: items.length };
+    STORE_CATEGORIES.forEach((c) => {
+      counts[c.id] = items.filter((e) => e.category === c.id).length;
+    });
+    const shown = items
+      .filter((e) => shop.cat === "all" || e.category === shop.cat)
+      .sort((a, b) => {
+        const open = (e) => (e.deadline && daysFromToday(e.deadline) < 0 ? 1 : 0);
+        return open(a) - open(b) || String(a.deadline || "9").localeCompare(String(b.deadline || "9")) || a.title.localeCompare(b.title);
+      });
+
+    const actions = content
+      ? [
+          el("button", { type: "button", className: "btn", onClick: () => openStoreModal(null, "fundraiser") }, shellIcon("plus", "ico"), "Start a fundraiser"),
+          el("button", { type: "button", className: "btn btn-primary", onClick: () => openStoreModal(null, "item") }, menuIcon("link"), "Add store link"),
+        ]
+      : [];
+
+    const catChips = el(
+      "div",
+      { className: "chips", role: "group", "aria-label": "Store categories" },
+      el(
+        "button",
+        {
+          type: "button",
+          className: "chip chip-all" + (shop.cat === "all" ? " on" : ""),
+          "aria-pressed": String(shop.cat === "all"),
+          onClick: () => {
+            shop.cat = "all";
+            renderStore();
+          },
+        },
+        "Everything",
+        el("span", { className: "chip-count" }, String(counts.all)),
+      ),
+      STORE_CATEGORIES.map((c) =>
+        el(
+          "button",
+          {
+            type: "button",
+            className: `chip c-${c.id}` + (shop.cat === c.id ? " on" : ""),
+            "aria-pressed": String(shop.cat === c.id),
+            onClick: () => {
+              shop.cat = shop.cat === c.id ? "all" : c.id;
+              renderStore();
+            },
+          },
+          el("span", { className: `type-dot c-${c.id}` }),
+          c.label,
+          el("span", { className: "chip-count" }, String(counts[c.id])),
+        ),
+      ),
+    );
+
+    const fundEmpty = player
+      ? "No fundraisers for your team right now."
+      : content
+        ? "No fundraisers yet. Use Start a fundraiser to post one for a team, with a goal and a link to donate or order."
+        : "No fundraisers yet.";
+    let shopEmpty = player ? "Nothing in the store for you yet." : "Nothing in the store yet.";
+    if (items.length && !shown.length) shopEmpty = "Nothing in this category.";
+    else if (content && !items.length) shopEmpty = "Nothing in the store yet. Use Add store link for jerseys, spirit wear, bats, cleats, workout gear or anything players need to order.";
+
+    const note = shop.note ? el("p", { className: "meta store-note", role: "status" }, shop.note) : null;
+    shop.note = "";
+
+    fill(
+      pageView,
+      pageTop("Team store", actions),
+      note,
+      el(
+        "section",
+        { className: "card store-section" },
+        el(
+          "div",
+          { className: "card-head" },
+          el("div", {}, el("h2", {}, "Fundraising"), el("p", { className: "meta" }, player ? "Fundraisers for your team." : "Each fundraiser is shown only to the players on its team.")),
+        ),
+        funds.length ? el("div", { className: "store-cards fund-cards" }, funds.map((e) => fundraiserCard(e, content, player))) : el("p", { className: "empty" }, fundEmpty),
+      ),
+      el(
+        "section",
+        { className: "card store-section" },
+        el(
+          "div",
+          { className: "card-head" },
+          el(
+            "div",
+            {},
+            el("h2", {}, "Shop"),
+            el("p", { className: "meta" }, player ? "Uniforms, equipment and gear your coaches picked for you." : "Links for uniforms, equipment and workout gear. Each one can go to everyone, one sport, or one team."),
+          ),
+        ),
+        el("div", { className: "filters" }, catChips, teamChips(renderStore)),
+        shown.length ? el("div", { className: "store-cards" }, shown.map((e) => storeItemCard(e, content, player))) : el("p", { className: "empty" }, shopEmpty),
+      ),
+      el(
+        "p",
+        { className: "privacy-note" },
+        player
+          ? "You see store items and fundraisers for your sport and your team."
+          : "Players only see items for their own sport and team. Notify sends a note to each player's Messages inbox, so families who use the player's login see it too.",
+      ),
+    );
+  }
+
+  function storeError(message) {
+    const box = document.getElementById("store-error");
+    box.textContent = message || "";
+    box.classList.toggle("hidden", !message);
+  }
+
+  function storeAudienceValue(entry) {
+    if (entry.team_id) return `team:${entry.team_id}`;
+    return entry.sport ? `sport:${entry.sport}` : "";
+  }
+
+  function storeAudienceCount(value) {
+    const sports = Object.fromEntries(shell.teams.map((t) => [t.id, t.sport]));
+    return state.players.filter((p) => {
+      if (value.startsWith("team:")) return p.team_id === value.slice(5);
+      if (value.startsWith("sport:")) return sports[p.team_id] === value.slice(6);
+      return true;
+    }).length;
+  }
+
+  function updateStoreAudienceHint() {
+    const value = document.getElementById("store-audience").value;
+    document.getElementById("store-audience-hint").textContent = `${plural(storeAudienceCount(value), "player")} will see this.`;
+  }
+
+  function openStoreModal(entry, kind) {
+    closePlayerMenu();
+    shop.editing = entry;
+    shop.kind = entry ? entry.kind : kind;
+    const fund = shop.kind === "fundraiser";
+    storeForm.reset();
+    storeError("");
+    storeForm.querySelectorAll(".store-item-only").forEach((n) => n.classList.toggle("hidden", fund));
+    storeForm.querySelectorAll(".store-fund-only").forEach((n) => n.classList.toggle("hidden", !fund));
+    document.getElementById("store-modal-title").textContent = entry ? (fund ? "Edit fundraiser" : "Edit store link") : fund ? "Start a fundraiser" : "Add a store link";
+    document.getElementById("store-save").textContent = entry ? "Save changes" : fund ? "Post fundraiser" : "Add to store";
+    document.getElementById("store-url-text").textContent = fund ? "Donation or order page (optional)" : "Store link";
+    const url = document.getElementById("store-url");
+    url.required = !fund;
+    document.getElementById("store-title").placeholder = fund ? "e.g. Cookie dough sale for spring travel" : "e.g. 2027 team jersey";
+    document.getElementById("store-notify-row").classList.toggle("hidden", Boolean(entry));
+
+    const limited = state.role === "staff" && !canAdmin();
+    const teams = shell.teams.filter((t) => !t.archived || (entry && entry.team_id === t.id));
+    const sports = [...new Set(shell.teams.map((t) => t.sport).filter(Boolean))];
+    const audience = document.getElementById("store-audience");
+    fill(
+      audience,
+      !fund && !limited ? el("option", { value: "" }, "Everyone in the organization") : null,
+      !fund && !limited ? sports.map((sport) => el("option", { value: `sport:${sport}` }, `All ${sport.toLowerCase()} players`)) : null,
+      teams.length ? el("optgroup", { label: "One team" }, teams.map((t) => el("option", { value: `team:${t.id}` }, `${t.name} (${t.sport})`))) : null,
+    );
+    if (entry) {
+      document.getElementById("store-title").value = entry.title;
+      url.value = entry.url || "";
+      audience.value = storeAudienceValue(entry);
+      document.getElementById("store-notes").value = entry.notes || "";
+      if (fund) {
+        document.getElementById("store-goal").value = entry.goal ?? "";
+        document.getElementById("store-raised").value = entry.raised || "";
+        document.getElementById("store-starts").value = entry.starts || "";
+        document.getElementById("store-ends").value = entry.ends || "";
+      } else {
+        document.getElementById("store-category").value = entry.category;
+        document.getElementById("store-price").value = entry.price || "";
+        document.getElementById("store-deadline").value = entry.deadline || "";
+      }
+    } else {
+      const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
+      if (picked.length === 1) audience.value = `team:${picked[0].id}`;
+      else if (!fund && !limited && sports.length === 1) audience.value = `sport:${sports[0]}`;
+      if (!audience.value && audience.options[0]) audience.value = audience.options[0].value;
+      if (!fund && shop.cat !== "all") document.getElementById("store-category").value = shop.cat;
+    }
+    updateStoreAudienceHint();
+    showDialog(storeModal);
+    document.getElementById("store-title").focus();
+  }
+
+  document.getElementById("store-audience").addEventListener("change", updateStoreAudienceHint);
+  document.getElementById("cancel-store").addEventListener("click", () => hideDialog(storeModal));
+
+  storeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    storeError("");
+    const value = document.getElementById("store-audience").value;
+    const body = {
+      kind: shop.kind,
+      title: document.getElementById("store-title").value.trim(),
+      url: document.getElementById("store-url").value.trim(),
+      notes: document.getElementById("store-notes").value,
+      team_id: value.startsWith("team:") ? value.slice(5) : "",
+      sport: value.startsWith("sport:") ? value.slice(6) : "",
+    };
+    if (shop.kind === "fundraiser") {
+      Object.assign(body, {
+        goal: document.getElementById("store-goal").value.trim(),
+        raised: document.getElementById("store-raised").value.trim(),
+        starts: document.getElementById("store-starts").value,
+        ends: document.getElementById("store-ends").value,
+      });
+    } else {
+      Object.assign(body, {
+        category: document.getElementById("store-category").value,
+        price: document.getElementById("store-price").value.trim(),
+        deadline: document.getElementById("store-deadline").value,
+      });
+    }
+    if (!shop.editing) body.notify = document.getElementById("store-notify").checked;
+    const save = document.getElementById("store-save");
+    save.disabled = true;
+    try {
+      const entry = shop.editing
+        ? await request(`/api/store/${encodeURIComponent(shop.editing.id)}`, { method: "PUT", body: JSON.stringify(body) })
+        : await request("/api/store", { method: "POST", body: JSON.stringify(body) });
+      hideDialog(storeModal);
+      shop.note = shop.editing ? `Saved "${entry.title}".` : `Added "${entry.title}".`;
+      if (entry.notified) shop.note += ` Notified ${plural(entry.notified, "player")}.`;
+      replaceStoreEntry(entry);
+    } catch (error) {
+      storeError(error.message);
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  function openStoreNotify(entry) {
+    closePlayerMenu();
+    shop.notifying = entry;
+    storeNotifyForm.reset();
+    const count = entry.audience_count || 0;
+    const errorBox = document.getElementById("store-notify-error");
+    errorBox.classList.toggle("hidden", Boolean(count));
+    errorBox.textContent = count ? "" : "No players can see this yet. Add players to the team first.";
+    document.getElementById("store-notify-send").disabled = !count;
+    document.getElementById("store-notify-intro").textContent = `This sends "${entry.title}" to the Messages inbox of ${plural(count, "player")} (${entry.audience}).`;
+    showDialog(storeNotifyModal);
+    document.getElementById("store-notify-message").focus();
+  }
+
+  document.getElementById("cancel-store-notify").addEventListener("click", () => hideDialog(storeNotifyModal));
+  storeNotifyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const entry = shop.notifying;
+    if (!entry) return;
+    const send = document.getElementById("store-notify-send");
+    send.disabled = true;
+    try {
+      const updated = await request(`/api/store/${encodeURIComponent(entry.id)}/notify`, {
+        method: "POST",
+        body: JSON.stringify({ message: document.getElementById("store-notify-message").value }),
+      });
+      hideDialog(storeNotifyModal);
+      shop.note = `Notified ${plural(updated.notified, "player")} about "${updated.title}".`;
+      replaceStoreEntry(updated);
+    } catch (error) {
+      const errorBox = document.getElementById("store-notify-error");
+      errorBox.textContent = error.message;
+      errorBox.classList.remove("hidden");
+    } finally {
+      send.disabled = false;
+    }
+  });
+
+  async function deleteStoreEntry(entry) {
+    const what = entry.kind === "fundraiser" ? "fundraiser" : "store link";
+    if (!window.confirm(`Delete the ${what} "${entry.title}"? Players will no longer see it.`)) return;
+    try {
+      await request(`/api/store/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
+      shop.items = shop.items.filter((e) => e.id !== entry.id);
+      shop.note = `Deleted "${entry.title}".`;
+      renderStore();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
   // ----- team pickers in the admin forms -----
   function fillTeamSelects() {
     document.querySelectorAll(".team-select").forEach((select) => {
@@ -7321,6 +7858,9 @@
     res.loaded = false;
     res.items = [];
     loadResources();
+    shop.loaded = false;
+    shop.items = [];
+    loadStore();
   }
 
   function stopShell() {
