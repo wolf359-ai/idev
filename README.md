@@ -261,7 +261,7 @@ Two pages in the sidebar:
   equipment, workout and training gear, or anything else players need. Each
   link can have a price, an *Order by* date (shown in orange during the last
   week, then marked closed) and details for families.
-- **Fundraising** (heart): team fundraisers with a goal, the amount raised so
+- **Fundraising** (dollar sign): team fundraisers with a goal, the amount raised so
   far (shown as a progress bar), start and end dates and a donation or order
   link.
 

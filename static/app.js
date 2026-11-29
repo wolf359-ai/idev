@@ -4998,7 +4998,7 @@
     grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
-    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
   };
 
   function shellIcon(name, cls) {
@@ -5240,7 +5240,7 @@
           { id: "dev", label: "My Development", icon: "trend" },
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
           { id: "store", label: "Team store", icon: "bag", badge: unseenStore("item") },
-          { id: "fundraising", label: "Fundraising", icon: "heart", badge: unseenStore("fundraiser") },
+          { id: "fundraising", label: "Fundraising", icon: "dollar", badge: unseenStore("fundraiser") },
         ],
         [
           { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge, action: openMessageModal },
@@ -5270,7 +5270,7 @@
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
         { id: "store", label: "Team store", icon: "bag" },
-        { id: "fundraising", label: "Fundraising", icon: "heart" },
+        { id: "fundraising", label: "Fundraising", icon: "dollar" },
       ],
       manage,
     ];
