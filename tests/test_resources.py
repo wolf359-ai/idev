@@ -128,6 +128,26 @@ class ResourceStoreTests(unittest.TestCase):
             self.store.add_resource_link({"title": "x", "category": "link", "url": "https://x.org"}, scope, "Robin")
 
 
+class StarterResourceTests(unittest.TestCase):
+    def test_starter_set_added_once_and_deletions_stick(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "data.json"
+            store = app.Store(path)
+            self.assertEqual(store.seed_starter_resources(), len(app.STARTER_RESOURCES))
+            listed = store.list_resources({"role": "coach"})
+            titles = [r["title"] for r in listed]
+            self.assertIn("2026 USA Softball Official Rule Book", titles)
+            self.assertIn("All Star Tournaments (AST) Fastpitch Rules 2026", titles)
+            self.assertTrue(all(r["kind"] == "link" and r["url"].startswith("https://") for r in listed))
+            self.assertTrue(all(r["shared"] == "none" and r["team_id"] == "" for r in listed))
+            self.assertEqual([r["pinned"] for r in listed[:2]], [True, True])
+            self.assertEqual(store.seed_starter_resources(), 0)
+            store.delete_resource(listed[0]["id"], None)
+            reopened = app.Store(path)
+            self.assertEqual(reopened.seed_starter_resources(), 0)
+            self.assertEqual(len(reopened.list_resources({"role": "coach"})), len(app.STARTER_RESOURCES) - 1)
+
+
 class ResourceHttpTests(unittest.TestCase):
     setUp = test_app.HttpTests.setUp
     tearDown = test_app.HttpTests.tearDown

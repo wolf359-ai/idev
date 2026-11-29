@@ -233,6 +233,13 @@ place. Coaches and Manager-level staff can:
   **stop sharing**, or **delete**. Right-click a row (or use its **⋯** button) for
   every action.
 
+A starter set is added the first time the app runs: the 2026 USA Softball
+rule book, the All Star Tournaments (AST) fastpitch rules, the USA Softball vs
+NFHS vs NCAA rule differences, USA Softball certified bats, a player medical
+release form, CDC HEADS UP concussion training, and Coaching Youth Softball
+drill videos and practice plans. They start unshared; send the ones you want
+players to have. Delete any you don't need and they won't come back.
+
 Players only ever see items that were shared with them. Uploaded files are saved
 in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of

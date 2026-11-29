@@ -6418,6 +6418,7 @@
     let label = ext ? ext.toUpperCase().slice(0, 4) : "LINK";
     if (VIDEO_EXTS.includes(ext)) label = "VIDEO";
     if (item.kind === "link" && /youtube\.com|youtu\.be|vimeo\.com|hudl\.com/i.test(item.url || "")) label = "VIDEO";
+    if (item.kind === "link" && /\.pdf(?:[?#]|$)/i.test(item.url || "")) label = "PDF";
     return el("span", { className: `res-badge c-${item.category}`, "aria-hidden": "true" }, label);
   }
 
