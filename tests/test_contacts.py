@@ -89,6 +89,30 @@ class ContactStoreTests(unittest.TestCase):
         self.store.remove_family_contact(self.zoe, dad["id"])
         self.assertEqual([c["name"] for c in self.store.list_contacts(None)], ["Dana Lee"])
 
+    def outside(self, **fields) -> dict:
+        payload = {"kind": "outside", "name": "Pat Umpire", "category": "Umpire", "organization": "County ASA",
+                   "phone": "555-444-1212", **fields}
+        return self.store.add_contact(payload, "Coach")
+
+    def test_outside_contacts_by_team(self) -> None:
+        ump = self.outside()
+        field = self.outside(name="Rec Park", category="Field / venue", team_ids=[self.blue])
+        self.assertEqual((ump["kind"], ump["team_ids"]), ("outside", []))
+        self.assertNotIn("player_ids", ump)
+        self.assertEqual({c["name"] for c in self.store.list_contacts({self.gold}, False)}, {"Pat Umpire"})
+        self.assertEqual({c["name"] for c in self.store.list_contacts({self.blue}, False)}, {"Pat Umpire", "Rec Park"})
+        for fields in ({"category": "Mascot"}, {"team_ids": ["team-nope"]}, {"organization": "x" * 81}, {"kind": "alien"}):
+            with self.assertRaises(ValueError, msg=fields):
+                self.outside(**fields)
+        with self.assertRaises(PermissionError):
+            self.store.update_contact(ump["id"], {"name": "x"}, "Manny", True, {self.blue})
+        self.store.update_contact(field["id"], {"name": "Rec Park #2", "category": "Field / venue", "team_ids": [self.blue]}, "Manny", False, {self.blue})
+        with self.assertRaises(PermissionError):
+            self.store.add_contact({"name": "Mom", "player_ids": [self.ava]}, "Manny", False, None)
+        self.store.delete_player(self.ava)
+        self.store.delete_player(self.zoe)
+        self.assertEqual(len(self.store.list_contacts(None)), 2)
+
     def test_deleting_player_unlinks_and_drops_orphans(self) -> None:
         mom = self.mom()
         self.store.add_contact({"name": "Solo", "player_ids": [self.ava]})
@@ -132,8 +156,8 @@ class ContactHttpTests(unittest.TestCase):
         self.sign_out()
 
         self.login_staff("Rita Readonly", "readonly-pass")
-        status, _ = self.call("GET", "/api/contacts")
-        self.assertEqual(status, 403)
+        status, listed = self.call("GET", "/api/contacts")
+        self.assertEqual((status, listed["contacts"]), (200, []))
         status, session = self.call("GET", "/api/session")
         self.assertFalse(session["can"]["family_view"])
         self.sign_out()
@@ -151,6 +175,23 @@ class ContactHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _ = self.call("DELETE", f"/api/contacts/{mom['id']}")
         self.assertEqual(status, 403)
+
+    def test_manager_edits_outside_but_not_family(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        team = teams["teams"][0]["id"]
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": team})
+        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "phone": "555-123-4567", "player_ids": [ava["id"]]})
+        self.make_staff("Manny Manager", "Manager", "manager-pass")
+        self.sign_out()
+        self.login_staff("Manny Manager", "manager-pass")
+        status, ump = self.call("POST", "/api/contacts", {"kind": "outside", "name": "Ump", "category": "Umpire", "email": "u@example.com"})
+        self.assertEqual(status, 201, ump)
+        status, _ = self.call("PUT", f"/api/contacts/{mom['id']}", {"name": "X", "player_ids": [ava["id"]]})
+        self.assertEqual(status, 403)
+        status, listed = self.call("GET", "/api/contacts")
+        self.assertEqual(sorted(c["kind"] for c in listed["contacts"]), ["family", "outside"])
+        status, _ = self.call("DELETE", f"/api/contacts/{ump['id']}")
+        self.assertEqual(status, 200)
 
 
 if __name__ == "__main__":

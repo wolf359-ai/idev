@@ -367,6 +367,17 @@ CONTACT_RELATIONSHIPS = (
     "Other",
 )
 CONTACT_PREFERRED = ("", "call", "text", "email")
+CONTACT_KINDS = ("family", "outside")
+OUTSIDE_CATEGORIES = (
+    "League official",
+    "Umpire",
+    "Field / venue",
+    "Opposing coach",
+    "Tournament director",
+    "Trainer / medical",
+    "Vendor / sponsor",
+    "Other",
+)
 MAX_CONTACTS = 3000
 MAX_CONTACTS_PER_PLAYER = 8
 MAX_CONTACT_NOTES = 500
@@ -2083,7 +2094,7 @@ def required_permission(method: str, path: str):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
         if path == "/api/contacts":
-            return PERM_FAMILY_VIEW
+            return PERM_VIEW  # family entries only for family viewers (do_GET)
         if path == "/api/family":
             return PERM_AUTHED  # the signed-in player's own family (do_GET)
         if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:logo|image)", path):
@@ -2104,6 +2115,10 @@ def required_permission(method: str, path: str):
         path == "/api/family" or re.fullmatch(rf"/api/family/{ID_RE}", path)
     ):
         return PERM_AUTHED  # players edit their own family (checked in the handler)
+    if method in ("POST", "PUT", "DELETE") and (
+        path == "/api/contacts" or re.fullmatch(rf"/api/contacts/{ID_RE}", path)
+    ):
+        return PERM_CONTENT  # family entries also need admin (checked in the store)
     if method == "POST":
         act_match = re.fullmatch(rf"/api/players/({ID_RE})/activity", path)
         if act_match:
@@ -2696,18 +2711,57 @@ class Store:
     def _unlink_contacts_unlocked(self, player_id: str) -> None:
         kept = []
         for contact in self.data["contacts"]:
+            if self._contact_kind(contact) == "outside":
+                kept.append(contact)
+                continue
             ids = [p for p in contact.get("player_ids") or [] if p != player_id]
             contact["player_ids"] = ids
             if ids:
                 kept.append(contact)
         self.data["contacts"] = kept
 
-    def list_contacts(self, scope: set | None) -> list[dict]:
-        """Family contacts, with links narrowed to the players a viewer may see."""
+    def _outside_fields_unlocked(self, payload: dict) -> dict:
+        fields = self._contact_fields_unlocked(payload)
+        for key in ("relationship", "primary", "emergency", "pickup"):
+            fields.pop(key)
+        organization = " ".join(str(payload.get("organization") or "").split())
+        if len(organization) > 80:
+            raise ValueError("Organization must be 80 characters or fewer")
+        category = str(payload.get("category") or "Other")
+        if category not in OUTSIDE_CATEGORIES:
+            raise ValueError("Choose a category from the list")
+        team_ids = payload.get("team_ids") or []
+        if not isinstance(team_ids, list):
+            raise ValueError("Teams must be a list")
+        known = {t.get("id") for t in self.data["teams"]}
+        clean_ids: list[str] = []
+        for tid in team_ids:
+            if tid not in known:
+                raise ValueError("Team not found")
+            if tid not in clean_ids:
+                clean_ids.append(tid)
+        return {**fields, "organization": organization, "category": category, "team_ids": clean_ids}
+
+    @staticmethod
+    def _contact_kind(contact: dict) -> str:
+        return contact.get("kind") or "family"
+
+    def list_contacts(self, scope: set | None, include_family: bool = True) -> list[dict]:
+        """Family contacts (links narrowed to the players a viewer may see) and
+        outside contacts for the viewer's teams."""
         with self.lock:
             team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
             out = []
             for contact in self.data["contacts"]:
+                if self._contact_kind(contact) == "outside":
+                    tids = contact.get("team_ids") or []
+                    if scope is None or not tids or any(t in scope for t in tids):
+                        view = dict(contact)
+                        view["kind"] = "outside"
+                        out.append(view)
+                    continue
+                if not include_family:
+                    continue
                 ids = [
                     pid
                     for pid in contact.get("player_ids") or []
@@ -2715,54 +2769,81 @@ class Store:
                 ]
                 if ids:
                     view = dict(contact)
+                    view["kind"] = "family"
                     view["player_ids"] = ids
                     out.append(view)
         out.sort(key=lambda c: c.get("name", "").casefold())
         return out
 
-    def add_contact(self, payload: dict, by: str = "") -> dict:
+    def _check_contact_edit(self, kind: str, can_family: bool, scope: set | None, team_ids: list | None = None) -> None:
+        if kind == "family" and not can_family:
+            raise PermissionError("Only the coach and Full staff can change family contacts")
+        if kind == "outside" and scope is not None and team_ids is not None:
+            if not team_ids or any(t not in scope for t in team_ids):
+                raise PermissionError("Pick only your own teams")
+
+    def add_contact(self, payload: dict, by: str = "", can_family: bool = True, scope: set | None = None) -> dict:
         with self.lock:
             if len(self.data["contacts"]) >= MAX_CONTACTS:
                 raise ValueError("The contact list is full")
-            fields = self._contact_fields_unlocked(payload)
-            ids = self._contact_player_ids_unlocked(payload.get("player_ids"))
+            kind = payload.get("kind") or "family"
+            if kind not in CONTACT_KINDS:
+                raise ValueError("Unknown contact type")
+            if kind == "outside":
+                fields = self._outside_fields_unlocked(payload)
+                self._check_contact_edit(kind, can_family, scope, fields["team_ids"])
+                links = {}
+            else:
+                self._check_contact_edit(kind, can_family, scope)
+                fields = self._contact_fields_unlocked(payload)
+                links = {"player_ids": self._contact_player_ids_unlocked(payload.get("player_ids")), "family_updated_at": ""}
             now = utc_now()
             contact = {
                 "id": new_id("contact"),
+                "kind": kind,
                 **fields,
-                "player_ids": ids,
+                **links,
                 "created_at": now,
                 "updated_at": now,
                 "updated_by": by,
-                "family_updated_at": "",
             }
             self.data["contacts"].append(contact)
             self._save()
             return dict(contact)
 
-    def update_contact(self, contact_id: str, payload: dict, by: str = "") -> dict:
+    def update_contact(self, contact_id: str, payload: dict, by: str = "", can_family: bool = True, scope: set | None = None) -> dict:
         with self.lock:
             contact = self._contact_unlocked(contact_id)
-            fields = self._contact_fields_unlocked(payload)
-            if "player_ids" in payload:
-                contact["player_ids"] = self._contact_player_ids_unlocked(
-                    payload.get("player_ids"), contact.get("player_ids") or []
-                )
+            kind = self._contact_kind(contact)
+            if kind == "outside":
+                self._check_contact_edit(kind, can_family, scope, contact.get("team_ids") or [])
+                fields = self._outside_fields_unlocked(payload)
+                self._check_contact_edit(kind, can_family, scope, fields["team_ids"])
+            else:
+                self._check_contact_edit(kind, can_family, scope)
+                fields = self._contact_fields_unlocked(payload)
+                if "player_ids" in payload:
+                    contact["player_ids"] = self._contact_player_ids_unlocked(
+                        payload.get("player_ids"), contact.get("player_ids") or []
+                    )
             contact.update(fields)
+            contact["kind"] = kind
             contact["updated_at"] = utc_now()
             contact["updated_by"] = by
             self._save()
             return dict(contact)
 
-    def delete_contact(self, contact_id: str) -> None:
+    def delete_contact(self, contact_id: str, can_family: bool = True, scope: set | None = None) -> None:
         with self.lock:
-            self._contact_unlocked(contact_id)
+            contact = self._contact_unlocked(contact_id)
+            kind = self._contact_kind(contact)
+            self._check_contact_edit(kind, can_family, scope, (contact.get("team_ids") or []) if kind == "outside" else None)
             self.data["contacts"] = [c for c in self.data["contacts"] if c.get("id") != contact_id]
             self._save()
 
     @staticmethod
     def _family_view(contact: dict, player_id: str) -> dict:
-        view = {k: v for k, v in contact.items() if k not in ("player_ids", "updated_by")}
+        view = {k: v for k, v in contact.items() if k not in ("player_ids", "updated_by", "kind")}
         view["shared"] = len(contact.get("player_ids") or []) > 1
         return view
 
@@ -2792,6 +2873,7 @@ class Store:
             now = utc_now()
             contact = {
                 "id": new_id("contact"),
+                "kind": "family",
                 **fields,
                 "player_ids": ids,
                 "created_at": now,
@@ -5592,7 +5674,15 @@ class IdevHandler(BaseHTTPRequestHandler):
                     send_json(self, 200, {"messages": self.store.list_messages()})
                 return
             if path == "/api/contacts":
-                send_json(self, 200, {"contacts": self.store.list_contacts(self.store.team_scope(session))})
+                send_json(
+                    self,
+                    200,
+                    {
+                        "contacts": self.store.list_contacts(
+                            self.store.team_scope(session), session_can_view_family(session)
+                        )
+                    },
+                )
                 return
             if path == "/api/family":
                 send_json(self, 200, {"contacts": self.store.family_for_player(self._family_player(session))})
@@ -5766,7 +5856,13 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             payload = json_body(self)
             if path == "/api/contacts":
-                send_json(self, 201, self.store.add_contact(payload, self._actor(session)))
+                send_json(
+                    self,
+                    201,
+                    self.store.add_contact(
+                        payload, self._actor(session), session_is_admin(session), self.store.team_scope(session)
+                    ),
+                )
                 return
             if path == "/api/family":
                 send_json(self, 201, self.store.add_family_contact(self._family_player(session), payload))
@@ -5943,7 +6039,17 @@ class IdevHandler(BaseHTTPRequestHandler):
             payload = json_body(self)
             contact_match = re.fullmatch(rf"/api/contacts/({ID_RE})", path)
             if contact_match:
-                send_json(self, 200, self.store.update_contact(contact_match.group(1), payload, self._actor(session)))
+                send_json(
+                    self,
+                    200,
+                    self.store.update_contact(
+                        contact_match.group(1),
+                        payload,
+                        self._actor(session),
+                        session_is_admin(session),
+                        self.store.team_scope(session),
+                    ),
+                )
                 return
             family_match = re.fullmatch(rf"/api/family/({ID_RE})", path)
             if family_match:
@@ -6040,7 +6146,9 @@ class IdevHandler(BaseHTTPRequestHandler):
         try:
             contact_match = re.fullmatch(rf"/api/contacts/({ID_RE})", path)
             if contact_match:
-                self.store.delete_contact(contact_match.group(1))
+                self.store.delete_contact(
+                    contact_match.group(1), session_is_admin(session), self.store.team_scope(session)
+                )
                 send_json(self, 200, {"ok": True})
                 return
             family_match = re.fullmatch(rf"/api/family/({ID_RE})", path)
