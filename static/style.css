@@ -7055,7 +7055,7 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.3rem;
 }
 
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .dir-table thead {
     display: none;
   }
@@ -7638,22 +7638,113 @@ input::-webkit-calendar-picker-indicator:hover {
     color: #444;
   }
 
+  .rep-card.print {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
   .rep-card.print .rep-card-tile,
   .rep-card.print .rep-card-box,
   .rep-card.print .rep-card-stats > span {
     background: #fff;
     border-color: #bbb;
+    break-inside: avoid;
+  }
+
+  .rep-card.print .rep-card-box.good { border-left-color: #087a4e; }
+  .rep-card.print .rep-card-box.work { border-left-color: #c2570c; }
+  .rep-card.print .rep-card-tile.up strong { color: #087a4e; }
+  .rep-card.print .rep-card-tile.down strong { color: #b3132b; }
+  .rep-card.print .rep-card-stats .pr { border-color: #087a4e; }
+  .rep-card.print .rep-card-stats em { color: #087a4e; }
+
+  .rep-card.print h2,
+  .rep-card.print strong,
+  .rep-card.print li,
+  .rep-card.print td {
+    color: #000;
+  }
+
+  .rep-card.print .rep-card-skills {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10pt;
+  }
+
+  .rep-card.print .rep-card-skills tr {
+    break-inside: avoid;
+  }
+
+  .rep-card.print .rep-meter-cell {
+    width: 40%;
+  }
+
+  .rep-card.print .rep-card-section {
+    break-inside: avoid;
+  }
+
+  .rep-card.print {
+    gap: 7pt;
+    font-size: 9.5pt;
+  }
+
+  .rep-card.print .rep-card-head h2 {
+    font-size: 17pt;
+    margin: 1pt 0;
+  }
+
+  .rep-card.print h3 {
+    margin-bottom: 3pt;
+    font-size: 7.5pt;
+  }
+
+  .rep-card.print .rep-card-tile {
+    padding: 4pt 7pt;
+  }
+
+  .rep-card.print .rep-card-tile strong {
+    font-size: 12pt;
+  }
+
+  .rep-card.print .rep-card-box {
+    padding: 4pt 8pt;
+  }
+
+  .rep-card.print .rep-card-box ul,
+  .rep-card.print .rep-card-list {
+    line-height: 1.35;
+  }
+
+  .rep-card.print .rep-card-skills th,
+  .rep-card.print .rep-card-skills td {
+    padding: 2pt 5pt;
+  }
+
+  .rep-card.print .rep-card-stats {
+    gap: 4pt;
+  }
+
+  .rep-card.print .rep-card-stats > span {
+    min-width: 0;
+    padding: 2pt 6pt;
+  }
+
+  .rep-card.print .rep-card-skills {
+    background: #f2f2f2;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .rep-card.print .rep-card-skills th,
   .rep-card.print .rep-card-skills td {
     border: 0;
-    border-bottom: 1px solid #ddd;
+    border-bottom: 1px solid #d9d9d9;
+    background: transparent;
     color: #000;
   }
 
   .rep-card.print .rep-meter {
-    background: #e5e5e5;
+    background: #d4d4d4;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
