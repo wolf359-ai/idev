@@ -103,6 +103,23 @@ MAX_SOCIAL_POSTS = 300
 MAX_SOCIAL_TITLE = 120
 MAX_SOCIAL_BODY = 5000
 MAX_SOCIAL_TAGS = 300
+# Saved social accounts. Facebook Pages, X and LinkedIn let a self-hosted app
+# post with keys the account owner creates; Instagram and TikTok don't, so
+# those are always shared by hand.
+SOCIAL_ACCOUNT_PLATFORMS = ("facebook", "instagram", "tiktok", "x", "linkedin")
+SOCIAL_DIRECT_FIELDS = {
+    "facebook": ("page_id", "token"),
+    "x": ("api_key", "api_secret", "access_token", "access_secret"),
+    "linkedin": ("author", "token"),
+}
+SOCIAL_PLATFORM_LABELS = {"facebook": "Facebook", "instagram": "Instagram", "tiktok": "TikTok", "x": "X", "linkedin": "LinkedIn"}
+MAX_SOCIAL_ACCOUNTS = 40
+MAX_SOCIAL_SECRET_LEN = 2000
+SOCIAL_POST_TIMEOUT = 20
+X_TEXT_LIMIT = 280
+X_LINK_LEN = 23
+FACEBOOK_GRAPH_VERSION = os.environ.get("IDEV_FACEBOOK_GRAPH_VERSION", "v23.0")
+LINKEDIN_API_VERSION = os.environ.get("IDEV_LINKEDIN_VERSION", "202610")
 MAX_STORE_REMINDERS = 10
 STORE_SCHEDULER_SECONDS = 60
 # Deleted resources sit in "Recently deleted" this long before they (and their
@@ -567,6 +584,160 @@ def sms_number(phone: object) -> str:
     if len(digits) == 11 and digits.startswith("1"):
         return "+" + digits
     return ""
+
+
+def social_post_text(post: dict, platform: str, with_link: bool = False) -> str:
+    """The text sent to a site: message and hashtags, plus the link when the
+    site has no separate link field. X is cut to fit 280 characters."""
+    text = "\n\n".join(part for part in (post.get("body", ""), post.get("hashtags", "")) if part)
+    link = post.get("link", "") if with_link else ""
+    if platform == "x":
+        room = X_TEXT_LIMIT - (X_LINK_LEN + 2 if link else 0)
+        if len(text) > room:
+            text = text[: room - 1].rstrip() + "…"
+    return f"{text}\n\n{link}" if link and text else link or text
+
+
+def oauth1_header(method: str, url: str, creds: dict, extra: dict | None = None,
+                  nonce: str | None = None, stamp: str | None = None) -> str:
+    """OAuth 1.0a HMAC-SHA1 Authorization header (what X requires to post as a
+    user). ``extra`` holds form or query parameters that are part of the
+    signature; a JSON body is not."""
+    def enc(value: object) -> str:
+        return quote(str(value), safe="-._~")
+
+    oauth = {
+        "oauth_consumer_key": creds["api_key"],
+        "oauth_nonce": nonce or secrets.token_hex(16),
+        "oauth_signature_method": "HMAC-SHA1",
+        "oauth_timestamp": stamp or str(int(time.time())),
+        "oauth_token": creds["access_token"],
+        "oauth_version": "1.0",
+    }
+    params = {**(extra or {}), **oauth}
+    joined = "&".join(f"{k}={v}" for k, v in sorted((enc(k), enc(v)) for k, v in params.items()))
+    base = "&".join((method.upper(), enc(url), enc(joined)))
+    key = f"{enc(creds['api_secret'])}&{enc(creds['access_secret'])}"
+    oauth["oauth_signature"] = base64.b64encode(hmac.new(key.encode(), base.encode(), hashlib.sha1).digest()).decode()
+    return "OAuth " + ", ".join(f'{enc(k)}="{enc(v)}"' for k, v in sorted(oauth.items()))
+
+
+def social_error_text(raw: bytes) -> str:
+    try:
+        data = json.loads(raw.decode("utf-8", "replace"))
+    except ValueError:
+        return raw.decode("utf-8", "replace").strip()[:200]
+    if isinstance(data, dict):
+        error = data.get("error")
+        if isinstance(error, dict) and error.get("message"):
+            return str(error["message"])[:200]
+        for key in ("detail", "message", "title", "error_description", "error"):
+            if isinstance(data.get(key), str) and data[key]:
+                return data[key][:200]
+        errors = data.get("errors")
+        if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+            return str(errors[0].get("message") or errors[0].get("detail") or "")[:200]
+    return ""
+
+
+class SocialPublisher:
+    """Posts to Facebook Pages, X and LinkedIn with an account's saved keys.
+    Returns a link to the new post or raises ValueError with the site's reason."""
+
+    def publish(self, platform: str, creds: dict, post: dict, image: tuple[bytes, str, str] | None) -> str:
+        if platform == "facebook":
+            return self._facebook(creds, post, image)
+        if platform == "x":
+            return self._x(creds, post)
+        if platform == "linkedin":
+            return self._linkedin(creds, post)
+        raise ValueError("This site can't be posted to directly")
+
+    def _send(self, req: urllib.request.Request) -> tuple[dict, dict]:
+        try:
+            with urllib.request.urlopen(req, timeout=SOCIAL_POST_TIMEOUT) as resp:
+                raw = resp.read()
+                headers = {k.casefold(): v for k, v in resp.headers.items()}
+        except urllib.error.HTTPError as exc:
+            reason = social_error_text(exc.read() or b"")
+            raise ValueError(reason or f"the site answered {exc.code}") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise ValueError("couldn't reach the site; check the internet connection") from exc
+        try:
+            data = json.loads(raw.decode("utf-8")) if raw else {}
+        except ValueError:
+            data = {}
+        return (data if isinstance(data, dict) else {}), headers
+
+    def _facebook(self, creds: dict, post: dict, image: tuple[bytes, str, str] | None) -> str:
+        base = f"https://graph.facebook.com/{FACEBOOK_GRAPH_VERSION}/{quote(creds['page_id'], safe='')}"
+        if image:
+            data, name, ctype = image
+            boundary = "idev" + secrets.token_hex(12)
+            fields = {"caption": social_post_text(post, "facebook", with_link=True), "access_token": creds["token"]}
+            parts = []
+            for key, value in fields.items():
+                parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+            safe_name = re.sub(r'[^A-Za-z0-9._-]', "_", name or "image")
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="source"; filename="{safe_name}"\r\nContent-Type: {ctype}\r\n\r\n'.encode() + data + b"\r\n")
+            parts.append(f"--{boundary}--\r\n".encode())
+            req = urllib.request.Request(
+                base + "/photos", data=b"".join(parts), method="POST",
+                headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            )
+            out, _ = self._send(req)
+            post_id = out.get("post_id") or out.get("id")
+        else:
+            fields = {"message": social_post_text(post, "facebook"), "access_token": creds["token"]}
+            if post.get("link"):
+                fields["link"] = post["link"]
+            body = "&".join(f"{quote(k)}={quote(str(v), safe='')}" for k, v in fields.items()).encode()
+            req = urllib.request.Request(
+                base + "/feed", data=body, method="POST",
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            out, _ = self._send(req)
+            post_id = out.get("id")
+        if not post_id:
+            raise ValueError("Facebook didn't return the new post")
+        return f"https://www.facebook.com/{post_id}"
+
+    def _x(self, creds: dict, post: dict) -> str:
+        url = "https://api.twitter.com/2/tweets"
+        body = json.dumps({"text": social_post_text(post, "x", with_link=True)}).encode()
+        req = urllib.request.Request(
+            url, data=body, method="POST",
+            headers={"Content-Type": "application/json", "Authorization": oauth1_header("POST", url, creds)},
+        )
+        out, _ = self._send(req)
+        tweet = (out.get("data") or {}).get("id") if isinstance(out.get("data"), dict) else None
+        if not tweet:
+            raise ValueError("X didn't return the new post")
+        return f"https://x.com/i/status/{tweet}"
+
+    def _linkedin(self, creds: dict, post: dict) -> str:
+        body = {
+            "author": creds["author"],
+            "commentary": social_post_text(post, "linkedin"),
+            "visibility": "PUBLIC",
+            "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
+            "lifecycleState": "PUBLISHED",
+            "isReshareDisabledByAuthor": False,
+        }
+        if post.get("link"):
+            body["content"] = {"article": {"source": post["link"], "title": post.get("title", "")[:200]}}
+        req = urllib.request.Request(
+            "https://api.linkedin.com/rest/posts", data=json.dumps(body).encode(), method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {creds['token']}",
+                "LinkedIn-Version": LINKEDIN_API_VERSION,
+                "X-Restli-Protocol-Version": "2.0.0",
+            },
+        )
+        _out, headers = self._send(req)
+        urn = headers.get("x-restli-id") or headers.get("x-linkedin-id")
+        return f"https://www.linkedin.com/feed/update/{urn}" if urn else "https://www.linkedin.com/feed/"
 
 
 class Notifier:
@@ -2257,7 +2428,7 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish|logo|image)", path):
             return PERM_CONTENT
-        if path == "/api/social" or re.fullmatch(rf"/api/social/{ID_RE}/(?:send|shared|image)", path):
+        if path == "/api/social" or re.fullmatch(rf"/api/social/{ID_RE}/(?:send|shared|image|publish)", path):
             return PERM_CONTENT
         if path in ("/api/resources", "/api/resources/upload") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
@@ -2303,6 +2474,7 @@ class Store:
         self.logo_fetcher = fetch_site_logo
         self.logo_async = True
         self.notifier = Notifier()
+        self.social_publisher = SocialPublisher()
         self.notify_async = True
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
@@ -2327,6 +2499,7 @@ class Store:
             "resources": [],
             "store": [],
             "social": [],
+            "social_accounts": [],
             "contacts": [],
             "seeded": [],
             "team": {},
@@ -2352,6 +2525,7 @@ class Store:
             "resources",
             "store",
             "social",
+            "social_accounts",
             "contacts",
         ):
             items = raw.get(key, [])
@@ -5685,10 +5859,149 @@ class Store:
             team_id = None
         if scope is not None and target in ("everyone", "players") and team_id not in scope:
             raise PermissionError("You can only send to your own teams")
+        wanted = payload.get("accounts", current.get("accounts", []))
+        if not isinstance(wanted, list):
+            raise ValueError("Choose which accounts to post from")
+        accounts = []
+        for account_id in wanted:
+            account = self._social_account_unlocked(account_id, scope)
+            if account.get("platform") in channels and account_id not in accounts:
+                accounts.append(account_id)
         return {
             "kind": kind, "title": title, "body": body, "link": link, "hashtags": tags,
-            "channels": channels, "target": target, "team_id": team_id,
+            "channels": channels, "target": target, "team_id": team_id, "accounts": accounts,
         }
+
+    def _social_account_visible(self, account: dict, scope: set | None) -> bool:
+        return scope is None or not account.get("team_id") or account.get("team_id") in scope
+
+    def _social_account_unlocked(self, account_id: object, scope: set | None) -> dict:
+        account = next((a for a in self.data["social_accounts"] if a.get("id") == account_id), None)
+        if not account or not self._social_account_visible(account, scope):
+            raise KeyError("Account not found")
+        return account
+
+    def _social_account_view(self, account: dict) -> dict:
+        view = {k: account.get(k, "") for k in ("id", "platform", "name", "handle", "url", "team_id", "created_at", "last_post_at", "last_error")}
+        fields = SOCIAL_DIRECT_FIELDS.get(account.get("platform"), ())
+        creds = account.get("creds") or {}
+        view["can_connect"] = bool(fields)
+        view["connected"] = bool(fields) and all(creds.get(f) for f in fields)
+        view["connected_as"] = creds.get("page_id") or creds.get("author") or ""
+        team = next((t for t in self.data["teams"] if t.get("id") == account.get("team_id")), None)
+        view["team_name"] = team.get("name", "") if team else ""
+        return view
+
+    def list_social_accounts(self, scope: set | None) -> list[dict]:
+        with self.lock:
+            views = [self._social_account_view(a) for a in self.data["social_accounts"] if self._social_account_visible(a, scope)]
+        views.sort(key=lambda a: (SOCIAL_ACCOUNT_PLATFORMS.index(a["platform"]), a["name"].casefold()))
+        return views
+
+    def _social_account_fields_unlocked(self, payload: object, scope: set | None, current: dict | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the account details in the request body")
+        current = current or {}
+        platform = payload.get("platform", current.get("platform"))
+        if platform not in SOCIAL_ACCOUNT_PLATFORMS:
+            raise ValueError("Choose Facebook, Instagram, TikTok, X or LinkedIn")
+        name = clean_text(payload.get("name", current.get("name")), "Account name", MAX_NAME_LEN)
+        handle = " ".join(str(payload.get("handle", current.get("handle", "")) or "").split())[:MAX_NAME_LEN]
+        url_raw = str(payload.get("url", current.get("url", "")) or "").strip()
+        url = parse_resource_url(url_raw) if url_raw else ""
+        team_id = payload.get("team_id", current.get("team_id")) or ""
+        if team_id and not any(t.get("id") == team_id for t in self.data["teams"]):
+            raise ValueError("Choose a valid team")
+        if scope is not None and team_id not in scope:
+            raise PermissionError("Choose one of your teams")
+        fields = SOCIAL_DIRECT_FIELDS.get(platform, ())
+        creds = {} if payload.get("disconnect") or platform != current.get("platform") else dict(current.get("creds") or {})
+        sent = payload.get("creds") if isinstance(payload.get("creds"), dict) else {}
+        for field in fields:
+            value = str(sent.get(field) or "").strip()
+            if len(value) > MAX_SOCIAL_SECRET_LEN:
+                raise ValueError("That key is too long")
+            if value:
+                creds[field] = value
+        creds = {f: creds[f] for f in fields if creds.get(f)}
+        if creds and len(creds) != len(fields):
+            raise ValueError("Fill in every connection field, or leave them all blank to share by hand")
+        if creds.get("author") and not creds["author"].startswith("urn:li:"):
+            raise ValueError("The LinkedIn author looks like urn:li:organization:12345 or urn:li:person:abc123")
+        if creds.get("page_id") and not re.fullmatch(r"[0-9A-Za-z._-]{1,100}", creds["page_id"]):
+            raise ValueError("Enter the Facebook Page ID (numbers from the Page's About section)")
+        return {"platform": platform, "name": name, "handle": handle, "url": url, "team_id": team_id, "creds": creds}
+
+    def add_social_account(self, payload: object, scope: set | None) -> dict:
+        with self.lock:
+            if len(self.data["social_accounts"]) >= MAX_SOCIAL_ACCOUNTS:
+                raise ValueError(f"You can save at most {MAX_SOCIAL_ACCOUNTS} accounts")
+            account = {"id": new_id("acct"), **self._social_account_fields_unlocked(payload, scope),
+                       "created_at": utc_now(), "last_post_at": "", "last_error": ""}
+            self.data["social_accounts"].append(account)
+            self._save()
+            return self._social_account_view(account)
+
+    def update_social_account(self, account_id: str, payload: object, scope: set | None) -> dict:
+        with self.lock:
+            account = self._social_account_unlocked(account_id, scope)
+            account.update(self._social_account_fields_unlocked(payload, scope, account))
+            if not account["creds"]:
+                account["last_error"] = ""
+            self._save()
+            return self._social_account_view(account)
+
+    def delete_social_account(self, account_id: str, scope: set | None) -> None:
+        with self.lock:
+            self._social_account_unlocked(account_id, scope)
+            self.data["social_accounts"] = [a for a in self.data["social_accounts"] if a.get("id") != account_id]
+            for post in self.data["social"]:
+                if account_id in (post.get("accounts") or []):
+                    post["accounts"] = [a for a in post["accounts"] if a != account_id]
+            self._save()
+
+    def publish_social_post(self, post_id: str, account_id: object, scope: set | None, by: str) -> dict:
+        """Post straight to a connected Facebook Page, X or LinkedIn account."""
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            account = self._social_account_unlocked(account_id, scope)
+            platform = account.get("platform")
+            label = SOCIAL_PLATFORM_LABELS.get(platform, platform)
+            if platform not in post.get("channels", []):
+                raise ValueError(f"Tick {label} on the post first")
+            if not self._social_account_view(account)["connected"]:
+                raise ValueError(f"Connect {account.get('name')} first, or share it by hand")
+            snapshot = {k: post.get(k, "") for k in ("title", "body", "link", "hashtags")}
+            creds = dict(account["creds"])
+            image_meta = dict(post.get("image") or {})
+        image = None
+        if platform == "facebook" and image_meta.get("stored"):
+            path = self.social_image_dir / Path(image_meta["stored"]).name
+            if path.is_file():
+                image = (path.read_bytes(), image_meta.get("name") or path.name, image_meta.get("type") or "image/jpeg")
+        try:
+            url = self.social_publisher.publish(platform, creds, snapshot, image)
+        except ValueError as exc:
+            with self.lock:
+                for acc in self.data["social_accounts"]:
+                    if acc.get("id") == account_id:
+                        acc["last_error"] = str(exc)[:200]
+                self._save()
+            raise ValueError(f"{label} didn't take the post: {exc}") from exc
+        now = utc_now()
+        with self.lock:
+            post = self._social_post_unlocked(post_id, scope)
+            post.setdefault("shares", {})[platform] = now
+            post.setdefault("account_shares", {})[account_id] = {"at": now, "url": url, "mode": "direct", "by": by}
+            for acc in self.data["social_accounts"]:
+                if acc.get("id") == account_id:
+                    acc["last_post_at"] = now
+                    acc["last_error"] = ""
+            if post.get("status") == "draft" and post.get("target") == "public":
+                post["status"] = "sent"
+                post["sent_at"] = now
+            self._save()
+            return self._social_view(post)
 
     def list_social(self, scope: set | None) -> list[dict]:
         with self.lock:
@@ -5780,12 +6093,19 @@ class Store:
             self._save()
             return self._social_view(post)
 
-    def mark_social_shared(self, post_id: str, payload: object, scope: set | None) -> dict:
-        channel = (payload if isinstance(payload, dict) else {}).get("channel")
+    def mark_social_shared(self, post_id: str, payload: object, scope: set | None, by: str = "") -> dict:
+        payload = payload if isinstance(payload, dict) else {}
+        channel = payload.get("channel")
         if channel not in SOCIAL_CHANNELS or channel == "app":
             raise ValueError("Choose a social site")
         with self.lock:
             post = self._social_post_unlocked(post_id, scope)
+            account_id = payload.get("account_id")
+            if account_id:
+                account = self._social_account_unlocked(account_id, scope)
+                if account.get("platform") != channel:
+                    raise ValueError("That account is for a different site")
+                post.setdefault("account_shares", {})[account_id] = {"at": utc_now(), "url": "", "mode": "manual", "by": by}
             post.setdefault("shares", {})[channel] = utc_now()
             if post.get("status") == "draft" and post.get("target") == "public":
                 post["status"] = "sent"
@@ -6768,6 +7088,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/social":
                 send_json(self, 200, {"posts": self.store.list_social(self.store.team_scope(session))})
                 return
+            if path == "/api/social/accounts":
+                send_json(self, 200, {"accounts": self.store.list_social_accounts(self.store.team_scope(session))})
+                return
             social_image = re.fullmatch(rf"/api/social/({ID_RE})/image", path)
             if social_image:
                 img_path, image = self.store.social_image(social_image.group(1), self.store.team_scope(session))
@@ -6978,14 +7301,19 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/social":
                 send_json(self, 201, self.store.add_social_post(payload, self.store.team_scope(session), self._actor(session)))
                 return
-            social_match = re.fullmatch(rf"/api/social/({ID_RE})/(send|shared)", path)
+            if path == "/api/social/accounts":
+                send_json(self, 201, self.store.add_social_account(payload, self.store.team_scope(session)))
+                return
+            social_match = re.fullmatch(rf"/api/social/({ID_RE})/(send|shared|publish)", path)
             if social_match:
                 pid, action = social_match.groups()
                 scope = self.store.team_scope(session)
                 if action == "send":
                     send_json(self, 200, self.store.send_social_post(pid, scope))
+                elif action == "publish":
+                    send_json(self, 200, self.store.publish_social_post(pid, payload.get("account_id"), scope, self._actor(session)))
                 else:
-                    send_json(self, 200, self.store.mark_social_shared(pid, payload, scope))
+                    send_json(self, 200, self.store.mark_social_shared(pid, payload, scope, self._actor(session)))
                 return
             if path == "/api/session/player":
                 self._switch_parent_player(session, payload)
@@ -7271,6 +7599,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if cal_match:
                 send_json(self, 200, self.store.set_team_calendar(cal_match.group(1), payload))
                 return
+            account_match = re.fullmatch(rf"/api/social/accounts/({ID_RE})", path)
+            if account_match:
+                send_json(self, 200, self.store.update_social_account(account_match.group(1), payload, self.store.team_scope(session)))
+                return
             social_match = re.fullmatch(rf"/api/social/({ID_RE})", path)
             if social_match:
                 send_json(self, 200, self.store.update_social_post(social_match.group(1), payload, self.store.team_scope(session)))
@@ -7400,6 +7732,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             social_image = re.fullmatch(rf"/api/social/({ID_RE})/image", path)
             if social_image:
                 send_json(self, 200, self.store.remove_social_image(social_image.group(1), self.store.team_scope(session)))
+                return
+            account_match = re.fullmatch(rf"/api/social/accounts/({ID_RE})", path)
+            if account_match:
+                self.store.delete_social_account(account_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
                 return
             social_match = re.fullmatch(rf"/api/social/({ID_RE})", path)
             if social_match:
