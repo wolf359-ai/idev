@@ -6574,7 +6574,7 @@
           player && !item.seen ? el("span", { className: "res-new" }, "New") : null,
         ),
         el("p", { className: "res-meta" }, facts.join(" · ")),
-        item.notes ? el("p", { className: "res-notes" }, item.notes) : null,
+        item.notes ? el("p", { className: "res-notes", title: item.notes }, item.notes) : null,
         item.flagged && !player
           ? el(
               "p",
