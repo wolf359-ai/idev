@@ -7238,7 +7238,7 @@
     { id: "workout", label: "Workout & training gear" },
     { id: "other", label: "Other" },
   ];
-  const shop = { items: [], loaded: false, cat: "all", editing: null, kind: "item", notifying: null, note: "", reminders: [] };
+  const shop = { items: [], loaded: false, cat: "all", editing: null, kind: "item", notifying: null, note: "", reminders: [], photo: { file: null, remove: false, url: "" } };
   const storeModal = document.getElementById("store-modal");
   const storeForm = document.getElementById("store-form");
   const storeNotifyModal = document.getElementById("store-notify-modal");
@@ -7371,6 +7371,17 @@
       children,
     );
     return node;
+  }
+
+  function storeImageUrl(entry) {
+    return `/api/store/${encodeURIComponent(entry.id)}/image?v=${encodeURIComponent(entry.image_version || "")}`;
+  }
+
+  function storeBanner(entry) {
+    if (!entry.has_image) return null;
+    const img = el("img", { src: storeImageUrl(entry), alt: entry.title, loading: "lazy", decoding: "async" });
+    if (!entry.url) return el("div", { className: "store-banner" }, img);
+    return el("button", { type: "button", className: "store-banner", tabIndex: -1, onClick: () => openStoreEntry(entry) }, img);
   }
 
   function storeMoreBtn(entry, getNode) {
@@ -7508,6 +7519,7 @@
     const bar = el("span", { className: "fund-fill" });
     bar.style.width = `${pct}%`;
     node = storeCardShell(entry, "fund-card" + (when.cls === "ended" ? " ended" : "") + (entry.status === "draft" ? " draft" : ""), player, [
+      storeBanner(entry),
       el(
         "div",
         { className: "store-top" },
@@ -7550,6 +7562,7 @@
     }
     let node = null;
     node = storeCardShell(entry, "item-card" + (left !== null && left < 0 ? " ended" : "") + (entry.status === "draft" ? " draft" : ""), player, [
+      storeBanner(entry),
       el(
         "div",
         { className: "store-top" },
@@ -7690,6 +7703,86 @@
     box.classList.toggle("hidden", !message);
   }
 
+  const STORE_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  const MAX_STORE_PHOTO = 8 * 1024 * 1024;
+
+  function setStorePhoto(file, remove) {
+    if (shop.photo.url) URL.revokeObjectURL(shop.photo.url);
+    shop.photo = { file, remove, url: file ? URL.createObjectURL(file) : "" };
+    const entry = shop.editing;
+    const src = file ? shop.photo.url : entry && entry.has_image && !remove ? storeImageUrl(entry) : "";
+    const preview = document.getElementById("store-photo-preview");
+    if (src) preview.src = src;
+    else preview.removeAttribute("src");
+    preview.classList.toggle("hidden", !src);
+    document.getElementById("store-photo-remove").classList.toggle("hidden", !src);
+    document.getElementById("store-photo-pick").textContent = src ? "Replace photo" : "Choose photo";
+    document.getElementById("store-photo-input").value = "";
+  }
+
+  document.getElementById("store-photo-pick").addEventListener("click", () => document.getElementById("store-photo-input").click());
+  document.getElementById("store-photo-input").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    storeError("");
+    if (!STORE_PHOTO_TYPES.includes(file.type) && !(file.type === "" && /\.(jpe?g|png|webp|gif)$/i.test(file.name))) {
+      e.target.value = "";
+      storeError("Use a JPEG, PNG, WebP or GIF photo.");
+      return;
+    }
+    if (file.size > MAX_STORE_PHOTO) {
+      e.target.value = "";
+      storeError("Photos can be at most 8 MB.");
+      return;
+    }
+    setStorePhoto(file, false);
+  });
+  document.getElementById("store-photo-remove").addEventListener("click", () => {
+    setStorePhoto(null, Boolean(shop.editing && shop.editing.has_image));
+  });
+
+  function uploadStoreImage(entryId, file) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/store/${encodeURIComponent(entryId)}/image`);
+      xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
+      xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.addEventListener("load", () => {
+        let payload = {};
+        try {
+          payload = JSON.parse(xhr.responseText || "{}");
+        } catch (_error) {
+          payload = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The photo didn't upload. Try again."));
+      });
+      xhr.addEventListener("error", () => reject(new Error("The photo upload was interrupted. Check the connection and try again.")));
+      xhr.send(file);
+    });
+  }
+
+  function storePhotoFailed(entry, error) {
+    // The details are saved; keep the dialog open as an edit of that entry so
+    // trying again doesn't add a second copy or message players twice.
+    shop.editing = entry;
+    replaceStoreEntry(entry);
+    if (storeTell() === "now") storeForm.querySelector('input[name="store-tell"][value="none"]').checked = true;
+    updateStoreTellHint();
+    const draft = entry.status === "draft";
+    document.getElementById("store-modal-title").textContent = entry.kind === "fundraiser" ? "Edit fundraiser" : "Edit store link";
+    document.getElementById("store-save").textContent = draft ? "Post now" : "Save changes";
+    document.getElementById("store-save-draft").classList.toggle("hidden", !draft);
+    storeError(`Saved "${entry.title}", but the photo didn't upload: ${error.message}`);
+  }
+
+  async function saveStorePhoto(entry) {
+    if (shop.photo.file) return uploadStoreImage(entry.id, shop.photo.file);
+    if (shop.photo.remove && entry.has_image) return request(`/api/store/${encodeURIComponent(entry.id)}/image`, { method: "DELETE" });
+    return entry;
+  }
+
   function storeAudienceValue(entry) {
     if (entry.team_id) return `team:${entry.team_id}`;
     return entry.sport ? `sport:${entry.sport}` : "";
@@ -7716,6 +7809,7 @@
     const fund = shop.kind === "fundraiser";
     storeForm.reset();
     storeError("");
+    setStorePhoto(null, false);
     storeForm.querySelectorAll(".store-item-only").forEach((n) => n.classList.toggle("hidden", fund));
     storeForm.querySelectorAll(".store-fund-only").forEach((n) => n.classList.toggle("hidden", !fund));
     document.getElementById("store-modal-title").textContent = entry ? (fund ? "Edit fundraiser" : "Edit store link") : fund ? "Start a fundraiser" : "Add a store link";
@@ -7938,9 +8032,15 @@
     const save = event.submitter || document.getElementById("store-save");
     save.disabled = true;
     try {
-      const entry = shop.editing
+      let entry = shop.editing
         ? await request(`/api/store/${encodeURIComponent(shop.editing.id)}`, { method: "PUT", body: JSON.stringify(body) })
         : await request("/api/store", { method: "POST", body: JSON.stringify(body) });
+      try {
+        entry = { ...entry, ...(await saveStorePhoto(entry)) };
+      } catch (error) {
+        storePhotoFailed(entry, error);
+        return;
+      }
       hideDialog(storeModal);
       const wasDraft = !shop.editing || shop.editing.status === "draft";
       shop.note =

@@ -280,6 +280,12 @@ the fundraiser's end date or the item's order-by date. Reminders land in each
 player's Reminders inbox. The app checks for due notices every minute while
 it's running. Reminders after a fundraiser has ended are skipped.
 
+**Photos.** Add an optional **Photo** of the item (or of what a fundraiser is
+selling) in the add or edit dialog; it shows across the top of the card for
+coaches and players. JPEG, PNG, WebP and GIF files up to 8 MB are accepted, and
+they are kept in a `store_files` folder next to the data file (not in the
+automatic backups).
+
 **Fundraiser logos.** When a fundraiser gets a link, the app looks for the
 organization's logo or icon on that site a few seconds after you save and shows
 it on the card (otherwise the card shows the site's first letter). Logos are

@@ -687,6 +687,18 @@
           Details for players and families <span class="meta">(optional)</span>
           <textarea id="store-notes" rows="3" maxlength="1000" placeholder="Sizes, how to order, pickup, who to contact"></textarea>
         </label>
+        <div class="store-photo" role="group" aria-labelledby="store-photo-label">
+          <span class="store-photo-label" id="store-photo-label">Photo <span class="meta">(optional)</span></span>
+          <div class="store-photo-row">
+            <img id="store-photo-preview" class="store-photo-thumb hidden" alt="Photo preview">
+            <div class="store-photo-actions">
+              <input type="file" id="store-photo-input" class="sr-only" tabindex="-1" aria-hidden="true" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif">
+              <button type="button" class="btn btn-sm" id="store-photo-pick">Choose photo</button>
+              <button type="button" class="btn btn-sm hidden" id="store-photo-remove">Remove</button>
+              <span class="meta" id="store-photo-hint">JPEG, PNG, WebP or GIF, up to 8 MB.</span>
+            </div>
+          </div>
+        </div>
         <fieldset class="store-fieldset">
           <legend>Tell players</legend>
           <div class="store-tell">
