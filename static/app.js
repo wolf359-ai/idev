@@ -6535,7 +6535,7 @@
     { id: "messages", group: "Staff", icon: "mail", title: "Messages & replies", desc: "Messages sent, how many were read, and family replies still waiting for an answer." },
     { id: "progress", group: "Families", icon: "printer", title: "Player progress reports", desc: "A one-page report card for each player: ratings, strengths, stats and attendance. Preview, print or send home." },
   ];
-  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {} };
+  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1" };
 
   async function loadReports() {
     const days = rep.days;
@@ -7346,7 +7346,7 @@
       el(
         "div",
         { className: "rep-progress" + (rep.preview ? " has-preview" : "") },
-        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`))), players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
+        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), reportStyleToggle(renderReports)), players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
         rep.preview ? el("div", { className: "rep-preview" }, rep.preview.report ? reportCard(rep.preview.report, { onClose: () => { rep.preview = null; renderReports(); } }) : el("section", { className: "card" }, el("p", { className: "empty" }, rep.preview.error || "Loading report…"))) : null,
       ),
     );
@@ -7380,12 +7380,25 @@
     runPrint();
   }
 
+  function reportStyleToggle(rerender) {
+    return el(
+      "label",
+      { className: "check-row rep-style-toggle", title: "Replace the rating, events, batting and records boxes with a short written update" },
+      el("input", { type: "checkbox", checked: rep.summary, onChange: (e) => {
+        rep.summary = e.target.checked;
+        writeStored("idev.reportSummary", rep.summary ? "1" : "");
+        rerender();
+      } }),
+      el("span", {}, "Written summary"),
+    );
+  }
+
   async function sendReports() {
     const ids = reportPlayers().filter((p) => rep.picked.has(p.id)).map((p) => p.id);
     if (!ids.length) return;
     if (!window.confirm(`Send ${plural(ids.length, "progress report")} to ${ids.length === 1 ? "this family" : "these families"}?`)) return;
     try {
-      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: rep.notify }) });
+      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: rep.notify, summary: rep.summary }) });
       rep.status = `Sent ${plural(out.sent, "report")}.${out.email || out.text ? ` Emailing ${out.email} and texting ${out.text} family contacts.` : ""}`;
       rep.note = "";
       rep.picked = new Set();
@@ -7407,6 +7420,7 @@
     const generated = new Date(r.generated_at).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
     const tile = (label, value, foot, cls) => el("div", { className: "rep-card-tile" + (cls ? ` ${cls}` : "") }, el("span", { className: "rep-card-label" }, label), el("strong", {}, value), foot ? el("span", { className: "meta" }, foot) : null);
     const rated = r.skills.filter((s) => s.now !== null);
+    const useSummary = rep.summary && Boolean(r.summary);
     return el(
       "article",
       { className: "card rep-card" + (opts.print ? " print" : "") },
@@ -7422,14 +7436,16 @@
         ),
         opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
       ),
-      el(
-        "div",
-        { className: "rep-card-tiles" },
-        tile("Overall rating", o.now !== null ? `${fmtScore(o.now)} / 5` : "Not rated", o.change !== null ? (Math.abs(o.change) < 0.05 ? "No change this period" : `${o.change > 0 ? "Up" : "Down"} ${Math.abs(o.change).toFixed(1)} this period`) : o.last_rated ? `Last rated ${isoDay(o.last_rated)}` : "", o.change > 0.04 ? "up" : o.change < -0.04 ? "down" : ""),
-        tile("Events", att.events ? `${att.yes} of ${att.events}` : "—", att.events ? "Said yes" : "No events this period"),
-        hitting ? tile("Batting", `${fmtRate(stats.rates.avg)} AVG`, `${fmtRate(stats.rates.ops)} OPS`) : null,
-        tile("New records", String(records.length), records.length ? records.map((m) => m.label).join(", ") : "Keep pushing!"),
-      ),
+      useSummary
+        ? el("p", { className: "rep-card-summary" }, r.summary)
+        : el(
+            "div",
+            { className: "rep-card-tiles" },
+            tile("Overall rating", o.now !== null ? `${fmtScore(o.now)} / 5` : "Not rated", o.change !== null ? (Math.abs(o.change) < 0.05 ? "No change this period" : `${o.change > 0 ? "Up" : "Down"} ${Math.abs(o.change).toFixed(1)} this period`) : o.last_rated ? `Last rated ${isoDay(o.last_rated)}` : "", o.change > 0.04 ? "up" : o.change < -0.04 ? "down" : ""),
+            tile("Events", att.events ? `${att.yes} of ${att.events}` : "—", att.events ? "Said yes" : "No events this period"),
+            hitting ? tile("Batting", `${fmtRate(stats.rates.avg)} AVG`, `${fmtRate(stats.rates.ops)} OPS`) : null,
+            tile("New records", String(records.length), records.length ? records.map((m) => m.label).join(", ") : "Keep pushing!"),
+          ),
       rated.length
         ? el(
             "div",
@@ -7527,7 +7543,7 @@
       el("div", { className: "filters rep-filters" }, periodChips(days, (d) => {
         rep.days = d;
         renderMyReport();
-      })),
+      }), reportStyleToggle(renderMyReport)),
       report ? reportCard(report) : el("section", { className: "card" }, el("p", { className: rep.mine && rep.mine.error ? "form-error" : "empty" }, (rep.mine && rep.mine.error) || "Loading your report…")),
       el("p", { className: "privacy-note" }, "Your report is private to you, your family and your coaches."),
     );
@@ -10727,6 +10743,7 @@
                   m.kind === "report"
                     ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
                         rep.days = m.report_days || 30;
+                        rep.summary = Boolean(m.report_summary);
                         go("reports");
                       } }, shellIcon("chart", "ico ico-sm"), "Open full report"))
                     : null,
