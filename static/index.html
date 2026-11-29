@@ -703,6 +703,87 @@
           <button type="submit" class="btn btn-primary" id="social-save-send" data-send="1">Save and send</button>
           <button type="submit" class="btn" id="social-save" data-send="">Save draft</button>
           <button type="button" id="cancel-social" class="btn">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+    <dialog id="contact-modal" class="modal modal-contact" aria-labelledby="contact-modal-title">
+      <form id="contact-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="contact-modal-title">Add contact</h3>
+        <p class="meta hidden" id="contact-shared-note">This person is also listed for another player in the family. Changes show there too.</p>
+        <div class="contact-grid">
+          <label>
+            Name
+            <input id="contact-name" maxlength="80" required placeholder="e.g. Dana Lee">
+          </label>
+          <label class="contact-outside-only">
+            Organization <span class="meta">(optional)</span>
+            <input id="contact-organization" maxlength="80" placeholder="e.g. County Rec League">
+          </label>
+          <label class="contact-outside-only">
+            Category
+            <select id="contact-category"></select>
+          </label>
+          <label class="contact-family-only">
+            Relationship
+            <input id="contact-relationship" maxlength="40" list="contact-relationships" placeholder="Mom, Dad, Guardian…">
+            <datalist id="contact-relationships"></datalist>
+          </label>
+          <label>
+            Phone
+            <input id="contact-phone" type="tel" maxlength="40" inputmode="tel" placeholder="555-123-4567">
+          </label>
+          <label>
+            Email
+            <input id="contact-email" type="email" maxlength="254" spellcheck="false" placeholder="name@example.com">
+          </label>
+          <label>
+            Best way to reach them
+            <select id="contact-preferred">
+              <option value="">No preference</option>
+              <option value="call">Call</option>
+              <option value="text">Text</option>
+              <option value="email">Email</option>
+            </select>
+          </label>
+        </div>
+        <fieldset class="store-fieldset contact-outside-only">
+          <legend>Teams</legend>
+          <p class="meta">Leave all unticked if this contact is for every team.</p>
+          <div class="contact-teams" id="contact-teams"></div>
+        </fieldset>
+        <div class="contact-flags contact-family-only" role="group" aria-label="Contact roles">
+          <label class="check-row"><input type="checkbox" id="contact-primary"> Primary contact</label>
+          <label class="check-row"><input type="checkbox" id="contact-emergency"> Emergency contact</label>
+          <label class="check-row"><input type="checkbox" id="contact-pickup"> Approved for pickup</label>
+        </div>
+        <fieldset class="store-fieldset contact-family-only">
+          <legend id="contact-notify-who">Send them team messages</legend>
+          <div class="contact-flags">
+            <label class="check-row"><input type="checkbox" id="contact-notify-email"> By email</label>
+            <label class="check-row"><input type="checkbox" id="contact-notify-text"> By text</label>
+          </div>
+          <p class="meta">Only tick texts if they agreed to get them. Message and data rates may apply; replying STOP ends texts.</p>
+        </fieldset>
+        <fieldset class="store-fieldset contact-family-only hidden" id="contact-login-field">
+          <legend>Parent login</legend>
+          <div id="contact-login-body"></div>
+        </fieldset>
+        <fieldset class="store-fieldset contact-family-only" id="contact-players-field">
+          <legend>Players</legend>
+          <p class="meta">Pick every child this person is a contact for, so siblings share one entry.</p>
+          <input id="contact-player-search" type="search" placeholder="Search players" aria-label="Search players">
+          <div class="contact-players" id="contact-players"></div>
+        </fieldset>
+        <label>
+          Notes <span class="meta">(optional)</span>
+          <textarea id="contact-notes" maxlength="500" rows="2" placeholder="e.g. Works nights, text first"></textarea>
+        </label>
+        <p class="form-error hidden" id="contact-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="contact-save">Save</button>
+          <button type="button" id="cancel-contact" class="btn">Cancel</button>
+          <button type="button" id="contact-delete" class="btn btn-danger hidden">Delete</button>
         </div>
       </form>
     </dialog>
@@ -713,6 +794,14 @@
         <button type="button" id="close-social-share" class="btn">Done</button>
       </div>
       <div id="social-share-body" class="social-share-body"></div>
+    </dialog>
+
+    <dialog id="family-modal" class="modal modal-family" aria-labelledby="family-modal-title">
+      <div class="admin-modal-head">
+        <h3 class="modal-title" id="family-modal-title">Family</h3>
+        <button type="button" id="close-family" class="btn">Close</button>
+      </div>
+      <div id="family-modal-body"></div>
     </dialog>
 
     <dialog id="store-modal" class="modal modal-store" aria-labelledby="store-modal-title">
@@ -1152,6 +1241,7 @@
       </div>
     </dialog>
   </div>
+  <div id="print-root" class="print-root" aria-hidden="true"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>

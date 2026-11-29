@@ -170,6 +170,7 @@ marked `Secure`.
 - **GameChanger stats** — common offense and defense totals (AVG, OBP, SLG, OPS, and FLD% are calculated)
 - **Skill radar** — a spider chart of every skill's current rating, so strengths and weaknesses stand out at a glance
 - **Notes** — short coaching notes for a player
+- **Contacts** — one directory of families, coaches and staff, and outside contacts like umpires and league officials, with tap-to-call, copy emails, a printable emergency sheet and a phone contacts export
 - **Progress** — see how a rating changed from the first score to the latest one
 - **Ratings colors** — the 1–5 dots shift from red (needs work) to green (strong) as a skill improves
 
@@ -252,6 +253,102 @@ Players only ever see items that were shared with them. Uploaded files are saved
 in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of
 anything important.
+
+## Contacts
+
+**Contacts** (in the sidebar for staff) is one searchable directory with four
+tabs:
+
+- **Everyone**: every contact below in one alphabetical list.
+- **Families**: each player's parents, guardians and other contacts, grouped
+  by team (more below).
+- **Coaches & staff**: from Team & Staff, with the phone or email in each
+  person's *Contact* field. Change these on Team & Staff.
+- **Outside contacts**: league officials, umpires, fields and venues,
+  opposing coaches, tournament directors, trainers, vendors and anyone else.
+  Each has an organization, a category and the teams it's for (leave the teams
+  unticked for every team). The coach, *Full* and *Manager* staff can add
+  them with **Outside contact**; staff limited to some teams can only add them
+  for their own teams. All staff can see them.
+
+Use the team chips and search on any tab. **Copy emails** copies the addresses
+in the current list, and **Save to phone** downloads a `team-contacts.vcf` file
+of everyone shown with a phone or email; open it on your phone to add them
+to your contacts.
+
+### Family contacts
+
+- **One entry per person.** Add a contact once and tick every child they're a
+  contact for, so a mom with two daughters on different teams is entered only
+  once. On a player's Player Development page, **Family contacts** shows just
+  that player's family and lets you **Link** someone already listed.
+- **Each contact** has a name, relationship, phone, email, the best way to
+  reach them, and *Primary*, *Emergency* and *Approved for pickup* flags, plus
+  notes.
+- **Reach them fast.** Tap a phone number to call, **Text** to send a text, or
+  an email address to write. **Copy emails** copies the addresses of every
+  family shown (use the team chips and search to narrow it); paste them in
+  the Bcc line. **Missing contacts** shows players with nobody listed.
+- **Emergency sheet** prints one page per team with each player's contacts,
+  emergency and primary first.
+
+**Who sees it.** The coach and *Full* staff can add and edit contacts.
+*Manager* and *Assistant* staff can see them, only for their own teams if
+they're limited to some teams. *Read-only* staff don't see family contacts at
+all.
+
+**Families keep it up to date.** On the player's login, **My family** shows
+that player's contacts. Families can add, fix or remove their own contacts
+(but never see other families'). Contacts a family changed are marked
+*Updated by the family* for coaches. Deleting a player removes them from their
+contacts, and a contact who no longer belongs to any player is deleted.
+
+### Parent logins
+
+A parent can have their own sign-in instead of sharing the player's. Open the
+contact (the coach or *Full* staff), and under **Parent login** choose a
+username and password, then click **Set login**. The parent sees the same pages
+as their player's login, for every child linked to that contact; a **Viewing**
+menu next to their name switches between children. Unlinking a child or
+removing the login signs them out of that child (or out entirely).
+
+## Messages
+
+**Messages** in the sidebar is a full page. The coach, *Full* and *Manager*
+staff can send a message to:
+
+- **Every team** or **One team** (players and their families),
+- **Hand-picked players** (search and tick any players across teams),
+- **All staff** or **One staff member**.
+
+Sent messages show how many recipients have read them. **Pin** keeps a message
+at the top for everyone. Use **With replies**, **Pinned** and the search box to
+find older messages.
+
+**Families can reply.** On a player's (or parent's) login, each message has a
+reply box. Replies are private: only coaches and staff see them, never other
+families. Coaches answer in the same thread, which marks it new again for that
+family.
+
+### Email and text notifications
+
+Tick **Also email or text families** when sending to players to also send the
+message to family contacts who opted in (**By email** and **By text** on each
+contact; only tick texts if the family agreed to get them). This only works
+once you set up a mail server or a Twilio account by setting these before
+starting idev:
+
+| Setting | What it is |
+| --- | --- |
+| `IDEV_SMTP_HOST` | Mail server, e.g. `smtp.gmail.com` |
+| `IDEV_SMTP_PORT` | `587` (default, STARTTLS) or `465` (SSL) |
+| `IDEV_SMTP_USER` / `IDEV_SMTP_PASSWORD` | Mail login (for Gmail, an app password) |
+| `IDEV_SMTP_FROM` | The From address (defaults to the user) |
+| `IDEV_TWILIO_SID` / `IDEV_TWILIO_TOKEN` | Twilio account SID and auth token |
+| `IDEV_TWILIO_FROM` | Your Twilio phone number, e.g. `+15551234567` |
+
+Texts need a mobile number with 10 digits (US) or a `+` country code. The sent
+message shows how many emails and texts went out and any that failed.
 
 ## Team store and Fundraising
 

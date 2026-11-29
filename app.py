@@ -10,6 +10,7 @@ Then open http://127.0.0.1:8765 in your browser.
 
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 import hmac
@@ -22,6 +23,7 @@ import os
 import re
 import secrets
 import shutil
+import smtplib
 import socket
 import ssl
 import threading
@@ -35,6 +37,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 import urllib.error
 import urllib.request
+from email.message import EmailMessage
 
 ROOT = Path(__file__).resolve().parent
 STATIC_DIR = (ROOT / "static").resolve()
@@ -52,7 +55,10 @@ MAX_ACTIVITY = 50
 MAX_ALARM_LEN = 500
 MAX_MESSAGE_LEN = 2000
 MAX_BROADCASTS = 500
-MESSAGE_AUDIENCES = ("team", "staff", "player", "staff_member")
+MESSAGE_AUDIENCES = ("team", "staff", "player", "players", "staff_member")
+MAX_REPLY_LEN = 1000
+MAX_REPLIES = 300
+MAX_TEXT_LEN = 320
 # Resources page: rule books, league documents, waivers, training videos and
 # links. Uploaded files live beside the data file in resource_files/.
 RESOURCE_CATEGORIES = ("rulebook", "league", "waiver", "equipment", "training", "link", "other")
@@ -318,10 +324,12 @@ PERM_ADMIN = "admin"
 PERM_CONTENT = "content"
 PERM_VIEW = "view"
 PERM_PLAYER_VIEW = "player_view"  # coach/staff (any) may view; player only own
+PERM_FAMILY_VIEW = "family_view"  # coach and staff above Read-only
 
 # Staff access levels grouped by capability.
 STAFF_ADMIN_LEVELS = ("Full",)
 STAFF_CONTENT_LEVELS = ("Full", "Manager")
+STAFF_FAMILY_LEVELS = ("Full", "Manager", "Assistant")
 
 
 def session_is_admin(session: dict | None) -> bool:
@@ -346,6 +354,48 @@ def session_is_content(session: dict | None) -> bool:
 
 def session_can_view_all(session: dict | None) -> bool:
     return bool(session) and session.get("role") in ("coach", "staff")
+
+
+def session_can_view_family(session: dict | None) -> bool:
+    """Family contact details are about minors' families, so Read-only staff
+    don't see them."""
+    if session_is_admin(session):
+        return True
+    return bool(session) and (
+        session.get("role") == "staff"
+        and session.get("access_level") in STAFF_FAMILY_LEVELS
+    )
+
+
+CONTACT_RELATIONSHIPS = (
+    "Mom",
+    "Dad",
+    "Stepmom",
+    "Stepdad",
+    "Guardian",
+    "Grandparent",
+    "Aunt",
+    "Uncle",
+    "Sibling",
+    "Other",
+)
+CONTACT_PREFERRED = ("", "call", "text", "email")
+CONTACT_KINDS = ("family", "outside")
+OUTSIDE_CATEGORIES = (
+    "League official",
+    "Umpire",
+    "Field / venue",
+    "Opposing coach",
+    "Tournament director",
+    "Trainer / medical",
+    "Vendor / sponsor",
+    "Other",
+)
+MAX_CONTACTS = 3000
+MAX_CONTACTS_PER_PLAYER = 8
+MAX_CONTACT_NOTES = 500
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PHONE_RE = re.compile(r"^[0-9+().\-\s]*(?:(?:ext\.?|x)\s*[0-9]+)?$", re.IGNORECASE)
 
 POSITIONS = (
     "Pitcher",
@@ -497,6 +547,72 @@ def parse_utc(value: object) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+def sms_number(phone: object) -> str:
+    """A phone number as E.164 for texting (US numbers without a country code
+    get +1), or "" when it can't be one."""
+    text = re.split(r"(?i)\s*(?:ext\.?|x)\s*", str(phone or ""))[0]
+    digits = re.sub(r"\D", "", text)
+    if text.strip().startswith("+") and 8 <= len(digits) <= 15:
+        return "+" + digits
+    if len(digits) == 10:
+        return "+1" + digits
+    if len(digits) == 11 and digits.startswith("1"):
+        return "+" + digits
+    return ""
+
+
+class Notifier:
+    """Sends email over SMTP and texts through Twilio, when configured with
+    environment variables. Either channel may be left unconfigured."""
+
+    def __init__(self, env: dict | None = None):
+        env = os.environ if env is None else env
+        self.smtp_host = env.get("IDEV_SMTP_HOST", "").strip()
+        self.smtp_port = int(env.get("IDEV_SMTP_PORT", "587") or 587)
+        self.smtp_user = env.get("IDEV_SMTP_USER", "")
+        self.smtp_password = env.get("IDEV_SMTP_PASSWORD", "")
+        self.smtp_from = env.get("IDEV_SMTP_FROM", "").strip() or self.smtp_user
+        self.twilio_sid = env.get("IDEV_TWILIO_SID", "").strip()
+        self.twilio_token = env.get("IDEV_TWILIO_TOKEN", "")
+        self.twilio_from = env.get("IDEV_TWILIO_FROM", "").strip()
+
+    @property
+    def email_ready(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def text_ready(self) -> bool:
+        return bool(self.twilio_sid and self.twilio_token and self.twilio_from)
+
+    def send_email(self, to: str, subject: str, body: str) -> None:
+        msg = EmailMessage()
+        msg["From"] = self.smtp_from
+        msg["To"] = to
+        msg["Subject"] = subject
+        msg.set_content(body)
+        context = ssl.create_default_context()
+        if self.smtp_port == 465:
+            with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=20, context=context) as smtp:
+                if self.smtp_user:
+                    smtp.login(self.smtp_user, self.smtp_password)
+                smtp.send_message(msg)
+            return
+        with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=20) as smtp:
+            smtp.starttls(context=context)
+            if self.smtp_user:
+                smtp.login(self.smtp_user, self.smtp_password)
+            smtp.send_message(msg)
+
+    def send_text(self, to: str, body: str) -> None:
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{quote(self.twilio_sid)}/Messages.json"
+        data = "&".join(f"{k}={quote(v)}" for k, v in (("To", to), ("From", self.twilio_from), ("Body", body))).encode()
+        token = base64.b64encode(f"{self.twilio_sid}:{self.twilio_token}".encode()).decode()
+        req = urllib.request.Request(url, data=data, headers={"Authorization": f"Basic {token}"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            if resp.status >= 300:
+                raise OSError(f"Twilio answered {resp.status}")
+
+
 def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
 
@@ -505,6 +621,19 @@ def clean_text(value: object, field: str, max_len: int) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{field} is required")
     text = " ".join(value.split())
+    if not text:
+        raise ValueError(f"{field} is required")
+    if len(text) > max_len:
+        raise ValueError(f"{field} must be {max_len} characters or fewer")
+    return text
+
+
+def clean_text_block(value: object, field: str, max_len: int) -> str:
+    """Like clean_text, but keeps line breaks (at most one blank line in a row)."""
+    if not isinstance(value, str):
+        raise ValueError(f"{field} is required")
+    lines = [" ".join(line.split()) for line in value.replace("\r\n", "\n").split("\n")]
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
     if not text:
         raise ValueError(f"{field} is required")
     if len(text) > max_len:
@@ -1954,6 +2083,8 @@ class SessionManager:
         staff_id: str = "",
         access_level: str = "",
         staff_name: str = "",
+        parent_contact_id: str = "",
+        parent_name: str = "",
     ) -> tuple[str, dict]:
         sid = secrets.token_urlsafe(32)
         now = time.time()
@@ -1963,6 +2094,8 @@ class SessionManager:
             "staff_id": staff_id,
             "access_level": access_level,
             "staff_name": staff_name,
+            "parent_contact_id": parent_contact_id,
+            "parent_name": parent_name,
             "created_at": now,
             "last_seen": now,
             "csrf": secrets.token_urlsafe(32),
@@ -1988,6 +2121,14 @@ class SessionManager:
                 self.sessions.pop(sid, None)
                 return None
             session["last_seen"] = now
+            return dict(session)
+
+    def set_player(self, sid: str | None, player_id: str) -> dict | None:
+        with self.lock:
+            session = self.sessions.get(sid or "")
+            if not session:
+                return None
+            session["player_id"] = player_id
             return dict(session)
 
     def destroy(self, sid: str | None) -> None:
@@ -2056,6 +2197,10 @@ def required_permission(method: str, path: str):
         if path in ("/api/alarms", "/api/messages"):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
+        if path == "/api/contacts":
+            return PERM_VIEW  # family entries only for family viewers (do_GET)
+        if path == "/api/family":
+            return PERM_AUTHED  # the signed-in player's own family (do_GET)
         if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:logo|image)", path):
             return PERM_AUTHED
         if path == "/api/resources/deleted":
@@ -2070,12 +2215,24 @@ def required_permission(method: str, path: str):
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout"):
         return PERM_PUBLIC
+    if method == "POST" and path == "/api/session/player":
+        return PERM_AUTHED  # a parent switching between their own players
+    if method in ("POST", "PUT", "DELETE") and (
+        path == "/api/family" or re.fullmatch(rf"/api/family/{ID_RE}", path)
+    ):
+        return PERM_AUTHED  # players edit their own family (checked in the handler)
+    if method in ("POST", "PUT", "DELETE") and (
+        path == "/api/contacts" or re.fullmatch(rf"/api/contacts/{ID_RE}", path)
+    ):
+        return PERM_CONTENT  # family entries also need admin (checked in the store)
     if method == "POST":
         act_match = re.fullmatch(rf"/api/players/({ID_RE})/activity", path)
         if act_match:
             # A player may log activity (e.g. opening a drill link) on their own
             # profile; a coach or content staff may log it for anyone.
             return (PERM_PLAYER_OWN, act_match.group(1))
+        if re.fullmatch(rf"/api/messages/{ID_RE}/replies", path):
+            return PERM_AUTHED  # families reply to their own messages; staff need content (handler)
         # Any signed-in player may mark their own alarms/messages read.
         if path in ("/api/alarms/read", "/api/messages/read"):
             return PERM_AUTHED
@@ -2120,6 +2277,8 @@ def required_permission(method: str, path: str):
         return PERM_ADMIN
     if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social)/{ID_RE}", path):
         return PERM_CONTENT
+    if method == "PUT" and re.fullmatch(rf"/api/messages/{ID_RE}/pin", path):
+        return PERM_CONTENT
     # PUT (player profile/stats, staff passwords, team) and any other method.
     return PERM_ADMIN
 
@@ -2133,6 +2292,8 @@ class Store:
         self.lock = threading.Lock()
         self.logo_fetcher = fetch_site_logo
         self.logo_async = True
+        self.notifier = Notifier()
+        self.notify_async = True
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
         had_file = self.path.exists()
@@ -2156,6 +2317,7 @@ class Store:
             "resources": [],
             "store": [],
             "social": [],
+            "contacts": [],
             "seeded": [],
             "team": {},
             "auth": {},
@@ -2180,6 +2342,7 @@ class Store:
             "resources",
             "store",
             "social",
+            "contacts",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -2606,6 +2769,269 @@ class Store:
                     if player.get("id") == session.get("player_id"):
                         return {player.get("team_id")}
         return set()
+
+    # -- family contacts -----------------------------------------------------
+    def _contact_fields_unlocked(self, payload: dict) -> dict:
+        name = clean_text(payload.get("name"), "Name", 80)
+        relationship = " ".join(str(payload.get("relationship") or "").split())
+        if len(relationship) > 40:
+            raise ValueError("Relationship must be 40 characters or fewer")
+        phone = " ".join(str(payload.get("phone") or "").split())
+        if len(phone) > 40 or not PHONE_RE.match(phone) or (phone and len(re.sub(r"\D", "", phone)) < 7):
+            raise ValueError("Enter a phone number with digits, like 555-123-4567")
+        email = str(payload.get("email") or "").strip()
+        if len(email) > 254 or (email and not EMAIL_RE.match(email)):
+            raise ValueError("Enter an email address like name@example.com")
+        preferred = str(payload.get("preferred") or "")
+        if preferred not in CONTACT_PREFERRED:
+            raise ValueError("Choose call, text or email")
+        notes = str(payload.get("notes") or "").strip()
+        if len(notes) > MAX_CONTACT_NOTES:
+            raise ValueError(f"Notes must be {MAX_CONTACT_NOTES} characters or fewer")
+        return {
+            "name": name,
+            "relationship": relationship,
+            "phone": phone,
+            "email": email,
+            "preferred": preferred,
+            "primary": bool(payload.get("primary")),
+            "emergency": bool(payload.get("emergency")),
+            "pickup": bool(payload.get("pickup")),
+            "notify_email": bool(payload.get("notify_email")) and bool(email),
+            "notify_text": bool(payload.get("notify_text")) and bool(sms_number(phone)),
+            "notes": notes,
+        }
+
+    def _contact_player_ids_unlocked(self, value: object, current: list | None = None) -> list[str]:
+        if not isinstance(value, list):
+            raise ValueError("Pick at least one player")
+        known = {p.get("id") for p in self.data["players"]}
+        ids: list[str] = []
+        for pid in value:
+            if not isinstance(pid, str) or pid not in known:
+                raise ValueError("Player not found")
+            if pid not in ids:
+                ids.append(pid)
+        if not ids:
+            raise ValueError("Pick at least one player")
+        for pid in ids:
+            if current and pid in current:
+                continue
+            count = sum(1 for c in self.data["contacts"] if pid in (c.get("player_ids") or []))
+            if count >= MAX_CONTACTS_PER_PLAYER:
+                raise ValueError(f"A player can have at most {MAX_CONTACTS_PER_PLAYER} contacts")
+        return ids
+
+    def _contact_unlocked(self, contact_id: str) -> dict:
+        for contact in self.data["contacts"]:
+            if contact.get("id") == contact_id:
+                return contact
+        raise KeyError("Contact not found")
+
+    def _unlink_contacts_unlocked(self, player_id: str) -> None:
+        kept = []
+        for contact in self.data["contacts"]:
+            if self._contact_kind(contact) == "outside":
+                kept.append(contact)
+                continue
+            ids = [p for p in contact.get("player_ids") or [] if p != player_id]
+            contact["player_ids"] = ids
+            if ids:
+                kept.append(contact)
+        self.data["contacts"] = kept
+
+    def _outside_fields_unlocked(self, payload: dict) -> dict:
+        fields = self._contact_fields_unlocked(payload)
+        for key in ("relationship", "primary", "emergency", "pickup", "notify_email", "notify_text"):
+            fields.pop(key)
+        organization = " ".join(str(payload.get("organization") or "").split())
+        if len(organization) > 80:
+            raise ValueError("Organization must be 80 characters or fewer")
+        category = str(payload.get("category") or "Other")
+        if category not in OUTSIDE_CATEGORIES:
+            raise ValueError("Choose a category from the list")
+        team_ids = payload.get("team_ids") or []
+        if not isinstance(team_ids, list):
+            raise ValueError("Teams must be a list")
+        known = {t.get("id") for t in self.data["teams"]}
+        clean_ids: list[str] = []
+        for tid in team_ids:
+            if tid not in known:
+                raise ValueError("Team not found")
+            if tid not in clean_ids:
+                clean_ids.append(tid)
+        return {**fields, "organization": organization, "category": category, "team_ids": clean_ids}
+
+    @staticmethod
+    def _contact_kind(contact: dict) -> str:
+        return contact.get("kind") or "family"
+
+    @staticmethod
+    def _contact_public(contact: dict) -> dict:
+        view = {k: v for k, v in contact.items() if k != "password_hash"}
+        if (contact.get("kind") or "family") == "family":
+            view["has_login"] = bool(contact.get("password_hash"))
+        return view
+
+    def list_contacts(self, scope: set | None, include_family: bool = True) -> list[dict]:
+        """Family contacts (links narrowed to the players a viewer may see) and
+        outside contacts for the viewer's teams."""
+        with self.lock:
+            team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+            out = []
+            for contact in self.data["contacts"]:
+                if self._contact_kind(contact) == "outside":
+                    tids = contact.get("team_ids") or []
+                    if scope is None or not tids or any(t in scope for t in tids):
+                        view = self._contact_public(contact)
+                        view["kind"] = "outside"
+                        out.append(view)
+                    continue
+                if not include_family:
+                    continue
+                ids = [
+                    pid
+                    for pid in contact.get("player_ids") or []
+                    if pid in team_of and (scope is None or team_of[pid] in scope)
+                ]
+                if ids:
+                    view = self._contact_public(contact)
+                    view["kind"] = "family"
+                    view["player_ids"] = ids
+                    out.append(view)
+        out.sort(key=lambda c: c.get("name", "").casefold())
+        return out
+
+    def _check_contact_edit(self, kind: str, can_family: bool, scope: set | None, team_ids: list | None = None) -> None:
+        if kind == "family" and not can_family:
+            raise PermissionError("Only the coach and Full staff can change family contacts")
+        if kind == "outside" and scope is not None and team_ids is not None:
+            if not team_ids or any(t not in scope for t in team_ids):
+                raise PermissionError("Pick only your own teams")
+
+    def add_contact(self, payload: dict, by: str = "", can_family: bool = True, scope: set | None = None) -> dict:
+        with self.lock:
+            if len(self.data["contacts"]) >= MAX_CONTACTS:
+                raise ValueError("The contact list is full")
+            kind = payload.get("kind") or "family"
+            if kind not in CONTACT_KINDS:
+                raise ValueError("Unknown contact type")
+            if kind == "outside":
+                fields = self._outside_fields_unlocked(payload)
+                self._check_contact_edit(kind, can_family, scope, fields["team_ids"])
+                links = {}
+            else:
+                self._check_contact_edit(kind, can_family, scope)
+                fields = self._contact_fields_unlocked(payload)
+                links = {"player_ids": self._contact_player_ids_unlocked(payload.get("player_ids")), "family_updated_at": ""}
+            now = utc_now()
+            contact = {
+                "id": new_id("contact"),
+                "kind": kind,
+                **fields,
+                **links,
+                "created_at": now,
+                "updated_at": now,
+                "updated_by": by,
+            }
+            self.data["contacts"].append(contact)
+            self._save()
+            return self._contact_public(contact)
+
+    def update_contact(self, contact_id: str, payload: dict, by: str = "", can_family: bool = True, scope: set | None = None) -> dict:
+        with self.lock:
+            contact = self._contact_unlocked(contact_id)
+            kind = self._contact_kind(contact)
+            if kind == "outside":
+                self._check_contact_edit(kind, can_family, scope, contact.get("team_ids") or [])
+                fields = self._outside_fields_unlocked(payload)
+                self._check_contact_edit(kind, can_family, scope, fields["team_ids"])
+            else:
+                self._check_contact_edit(kind, can_family, scope)
+                fields = self._contact_fields_unlocked(payload)
+                if "player_ids" in payload:
+                    contact["player_ids"] = self._contact_player_ids_unlocked(
+                        payload.get("player_ids"), contact.get("player_ids") or []
+                    )
+            contact.update(fields)
+            contact["kind"] = kind
+            contact["updated_at"] = utc_now()
+            contact["updated_by"] = by
+            self._save()
+            return self._contact_public(contact)
+
+    def delete_contact(self, contact_id: str, can_family: bool = True, scope: set | None = None) -> None:
+        with self.lock:
+            contact = self._contact_unlocked(contact_id)
+            kind = self._contact_kind(contact)
+            self._check_contact_edit(kind, can_family, scope, (contact.get("team_ids") or []) if kind == "outside" else None)
+            self.data["contacts"] = [c for c in self.data["contacts"] if c.get("id") != contact_id]
+            self._save()
+
+    @staticmethod
+    def _family_view(contact: dict, player_id: str) -> dict:
+        view = {k: v for k, v in contact.items() if k not in ("player_ids", "updated_by", "kind", "password_hash", "username")}
+        view["has_login"] = bool(contact.get("password_hash"))
+        view["shared"] = len(contact.get("player_ids") or []) > 1
+        return view
+
+    def family_for_player(self, player_id: str) -> list[dict]:
+        with self.lock:
+            out = [
+                self._family_view(c, player_id)
+                for c in self.data["contacts"]
+                if player_id in (c.get("player_ids") or [])
+            ]
+        out.sort(key=lambda c: (not c.get("primary"), c.get("name", "").casefold()))
+        return out
+
+    def _family_contact_unlocked(self, player_id: str, contact_id: str) -> dict:
+        contact = self._contact_unlocked(contact_id)
+        if player_id not in (contact.get("player_ids") or []):
+            raise KeyError("Contact not found")
+        return contact
+
+    def add_family_contact(self, player_id: str, payload: dict) -> dict:
+        with self.lock:
+            self._player_unlocked(player_id)
+            if len(self.data["contacts"]) >= MAX_CONTACTS:
+                raise ValueError("The contact list is full")
+            fields = self._contact_fields_unlocked(payload)
+            ids = self._contact_player_ids_unlocked([player_id])
+            now = utc_now()
+            contact = {
+                "id": new_id("contact"),
+                "kind": "family",
+                **fields,
+                "player_ids": ids,
+                "created_at": now,
+                "updated_at": now,
+                "updated_by": "Family",
+                "family_updated_at": now,
+            }
+            self.data["contacts"].append(contact)
+            self._save()
+            return self._family_view(contact, player_id)
+
+    def update_family_contact(self, player_id: str, contact_id: str, payload: dict) -> dict:
+        with self.lock:
+            contact = self._family_contact_unlocked(player_id, contact_id)
+            contact.update(self._contact_fields_unlocked(payload))
+            now = utc_now()
+            contact["updated_at"] = now
+            contact["updated_by"] = "Family"
+            contact["family_updated_at"] = now
+            self._save()
+            return self._family_view(contact, player_id)
+
+    def remove_family_contact(self, player_id: str, contact_id: str) -> None:
+        """Unlink a contact from this player; it's deleted once no player uses it."""
+        with self.lock:
+            contact = self._family_contact_unlocked(player_id, contact_id)
+            contact["player_ids"] = [p for p in contact.get("player_ids") or [] if p != player_id]
+            if not contact["player_ids"]:
+                self.data["contacts"] = [c for c in self.data["contacts"] if c.get("id") != contact_id]
+            self._save()
 
     def player_team_id(self, player_id: str) -> str | None:
         with self.lock:
@@ -3264,6 +3690,7 @@ class Store:
             self.data["activity"] = [
                 item for item in self.data["activity"] if item.get("player_id") != player_id
             ]
+            self._unlink_contacts_unlocked(player_id)
             # Drop alarms/messages aimed only at this player and prune read marks.
             self.data["alarms"] = [
                 a for a in self.data["alarms"] if a.get("target") != player_id
@@ -3279,6 +3706,10 @@ class Store:
             for message in self.data["messages"]:
                 if isinstance(message.get("reads"), list):
                     message["reads"] = [r for r in message["reads"] if r != player_id]
+                if isinstance(message.get("recipient_ids"), list):
+                    message["recipient_ids"] = [r for r in message["recipient_ids"] if r != player_id]
+                if isinstance(message.get("replies"), list):
+                    message["replies"] = [r for r in message["replies"] if r.get("player_id") != player_id]
             self._save()
 
     def add_rating(self, player_id: str, payload: dict) -> dict:
@@ -3636,35 +4067,80 @@ class Store:
                 self._save()
 
     # -- messages (coach -> player / team / staff) -------------------------
-    def list_messages(self) -> list[dict]:
-        """Every message, newest first (coach outbox view)."""
-        with self.lock:
-            return sorted(
-                (dict(m) for m in self.data["messages"]),
-                key=lambda m: m.get("created_at", ""),
-                reverse=True,
-            )
+    def _message_recipients_unlocked(self, message: dict) -> list[str]:
+        return [p.get("id") for p in self.data["players"] if self._message_targets_player(message, p.get("id"), p.get("team_id"))]
 
-    def add_message(self, payload: dict) -> dict:
-        body = clean_text(payload.get("body"), "Message", MAX_MESSAGE_LEN)
+    def list_messages(self, scope: set | None = None) -> list[dict]:
+        """Every message, newest first (coach outbox view), with read counts.
+        Team-limited staff see staff messages and those sent to their teams."""
+        with self.lock:
+            team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+            out = []
+            for m in reversed(self.data["messages"]):
+                item = dict(m)
+                if m.get("audience") in ("team", "player", "players"):
+                    recipients = self._message_recipients_unlocked(m)
+                    if scope is not None and m.get("audience") != "team" and not any(team_of.get(r) in scope for r in recipients):
+                        continue
+                    if scope is not None and m.get("audience") == "team" and m.get("team_id") and m.get("team_id") not in scope:
+                        continue
+                    item["recipient_count"] = len(recipients)
+                    item["read_count"] = len([r for r in m.get("reads") or [] if r in recipients])
+                item.pop("reads", None)
+                item["replies"] = [dict(r) for r in m.get("replies") or []]
+                out.append(item)
+        out.sort(key=lambda m: m.get("created_at", ""), reverse=True)
+        out.sort(key=lambda m: not m.get("pinned"))
+        return out
+
+    def add_message(self, payload: dict, scope: set | None = None, by: str = "") -> dict:
+        body = clean_text_block(payload.get("body"), "Message", MAX_MESSAGE_LEN)
         audience = payload.get("audience")
         if audience not in MESSAGE_AUDIENCES:
             raise ValueError("Choose who to message")
         with self.lock:
             recipient_id = None
+            recipient_ids = None
+            team_id = None
             if audience == "team":
-                recipient_name = "Entire team"
+                team_id = payload.get("team_id") or None
+                if team_id:
+                    team = next((t for t in self.data["teams"] if t.get("id") == team_id), None)
+                    if not team:
+                        raise ValueError("Choose a valid team")
+                    if scope is not None and team_id not in scope:
+                        raise PermissionError("Pick one of your own teams")
+                    recipient_name = f"{team.get('name', 'Team')} players and families"
+                else:
+                    if scope is not None:
+                        raise PermissionError("Pick one of your own teams")
+                    recipient_name = "Entire team"
             elif audience == "staff":
                 recipient_name = "All staff"
-            elif audience == "player":
-                recipient_id = payload.get("recipient_id")
-                player = next(
-                    (p for p in self.data["players"] if p.get("id") == recipient_id),
-                    None,
-                )
-                if not player:
-                    raise ValueError("Choose a valid player")
-                recipient_name = player.get("name", "")
+            elif audience in ("player", "players"):
+                wanted = payload.get("recipient_ids") if audience == "players" else [payload.get("recipient_id")]
+                if not isinstance(wanted, list):
+                    raise ValueError("Choose at least one player")
+                by_id = {p.get("id"): p for p in self.data["players"]}
+                picked = []
+                for pid in wanted:
+                    player = by_id.get(pid)
+                    if not player:
+                        raise ValueError("Choose a valid player")
+                    if scope is not None and player.get("team_id") not in scope:
+                        raise PermissionError("Pick players on your own teams")
+                    if pid not in picked:
+                        picked.append(pid)
+                if not picked:
+                    raise ValueError("Choose at least one player")
+                if audience == "player" or len(picked) == 1:
+                    audience = "player"
+                    recipient_id = picked[0]
+                    recipient_name = by_id[picked[0]].get("name", "")
+                else:
+                    recipient_ids = picked
+                    names = [by_id[pid].get("name", "") for pid in picked]
+                    recipient_name = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
             else:  # staff_member
                 recipient_id = payload.get("recipient_id")
                 member = next(
@@ -3680,13 +4156,147 @@ class Store:
                 "recipient_id": recipient_id,
                 "recipient_name": recipient_name,
                 "created_at": utc_now(),
+                "created_by": by,
                 "reads": [],
+                "replies": [],
+                "pinned": False,
             }
+            if recipient_ids:
+                message["recipient_ids"] = recipient_ids
+            if team_id:
+                message["team_id"] = team_id
+            jobs = []
+            if payload.get("notify_family") and audience in ("team", "player", "players"):
+                jobs = self._family_delivery_jobs_unlocked(message)
+                message["delivery"] = {
+                    "email": sum(1 for j in jobs if j[0] == "email"),
+                    "text": sum(1 for j in jobs if j[0] == "text"),
+                    "sent": 0,
+                    "failed": 0,
+                    "done": not jobs,
+                }
             self.data["messages"].append(message)
             if len(self.data["messages"]) > MAX_BROADCASTS:
                 self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
             self._save()
-            return dict(message)
+            view = dict(message)
+            view.pop("reads", None)
+        if jobs:
+            self._run_deliveries(message["id"], jobs)
+        return view
+
+    def _family_delivery_jobs_unlocked(self, message: dict) -> list[tuple[str, str, str, str]]:
+        """(channel, address, subject, body) for each opted-in family contact
+        of the message's players, one per address."""
+        recipients = set(self._message_recipients_unlocked(message))
+        team_ids = {message.get("team_id")} if message.get("team_id") else {
+            p.get("team_id") for p in self.data["players"] if p.get("id") in recipients
+        }
+        team_name = ""
+        if len(team_ids) == 1:
+            only = next(iter(team_ids))
+            team_name = next((t.get("name", "") for t in self.data["teams"] if t.get("id") == only), "")
+        if not team_name:
+            team_name = str((self.data["teams"][0] if self.data["teams"] else {}).get("name") or "Your team")
+        sender = message.get("created_by") or "Coach"
+        footer = f"\n\nFrom {sender} in the team app. Sign in to reply."
+        subject = f"{team_name}: message from {sender}"
+        text = f"{team_name}: {message['body']}"
+        if len(text) > MAX_TEXT_LEN:
+            text = text[: MAX_TEXT_LEN - 20].rstrip() + "… (more in the app)"
+        jobs: list[tuple[str, str, str, str]] = []
+        seen: set[str] = set()
+        for contact in self.data["contacts"]:
+            if self._contact_kind(contact) != "family" or not recipients.intersection(contact.get("player_ids") or []):
+                continue
+            if contact.get("notify_email") and contact.get("email") and self.notifier.email_ready:
+                key = "email:" + contact["email"].casefold()
+                if key not in seen:
+                    seen.add(key)
+                    jobs.append(("email", contact["email"], subject, message["body"] + footer))
+            number = sms_number(contact.get("phone"))
+            if contact.get("notify_text") and number and self.notifier.text_ready:
+                key = "text:" + number
+                if key not in seen:
+                    seen.add(key)
+                    jobs.append(("text", number, "", text))
+        return jobs
+
+    def _run_deliveries(self, message_id: str, jobs: list) -> None:
+        def work() -> None:
+            sent = failed = 0
+            for channel, address, subject, body in jobs:
+                try:
+                    if channel == "email":
+                        self.notifier.send_email(address, subject, body)
+                    else:
+                        self.notifier.send_text(address, body)
+                    sent += 1
+                except Exception:  # one bad address must not stop the rest
+                    failed += 1
+            with self.lock:
+                for m in self.data["messages"]:
+                    if m.get("id") == message_id and isinstance(m.get("delivery"), dict):
+                        m["delivery"].update({"sent": sent, "failed": failed, "done": True})
+                        self._save()
+                        break
+
+        if self.notify_async:
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            work()
+
+    def add_message_reply(self, message_id: str, payload: dict, session: dict, by: str) -> dict:
+        body = clean_text_block(payload.get("body"), "Reply", MAX_REPLY_LEN)
+        with self.lock:
+            message = next((m for m in self.data["messages"] if m.get("id") == message_id), None)
+            if not message or message.get("audience") not in ("team", "player", "players"):
+                raise KeyError("Message not found")
+            if session.get("role") == "player":
+                player_id = session.get("player_id", "")
+                if not self._message_targets_player(message, player_id, self._player_team_unlocked(player_id)):
+                    raise KeyError("Message not found")
+                by_role = "parent" if session.get("parent_contact_id") else "player"
+            else:
+                if not session_is_content(session):
+                    raise PermissionError("Not allowed")
+                player_id = payload.get("player_id")
+                if not any(r.get("player_id") == player_id for r in message.get("replies") or []):
+                    raise ValueError("Reply to a family's message thread")
+                by_role = "staff"
+            replies = message.setdefault("replies", [])
+            if len(replies) >= MAX_REPLIES:
+                raise ValueError("This conversation is full. Start a new message.")
+            reply = {
+                "id": new_id("reply"),
+                "player_id": player_id,
+                "body": body,
+                "by_role": by_role,
+                "by_name": by,
+                "created_at": utc_now(),
+            }
+            replies.append(reply)
+            if by_role == "staff":
+                message["reads"] = [r for r in message.get("reads") or [] if r != player_id]
+            self._save()
+            return dict(reply)
+
+    def set_message_pinned(self, message_id: str, pinned: object) -> dict:
+        with self.lock:
+            message = next((m for m in self.data["messages"] if m.get("id") == message_id), None)
+            if not message:
+                raise KeyError("Message not found")
+            message["pinned"] = bool(pinned)
+            self._save()
+            view = dict(message)
+            view.pop("reads", None)
+            return view
+
+    def _player_team_unlocked(self, player_id: str) -> str | None:
+        for player in self.data["players"]:
+            if player.get("id") == player_id:
+                return player.get("team_id")
+        return None
 
     def delete_message(self, message_id: str) -> None:
         with self.lock:
@@ -3698,9 +4308,9 @@ class Store:
                 raise KeyError("Message not found")
             self._save()
 
-    def _message_targets_player(self, message: dict, player_id: str) -> bool:
+    def _message_targets_player(self, message: dict, player_id: str, team_id: str | None = None) -> bool:
         if message.get("audience") == "team":
-            return True
+            return not message.get("team_id") or message.get("team_id") == team_id
         if message.get("audience") == "players":
             return player_id in (message.get("recipient_ids") or [])
         return (
@@ -3710,15 +4320,17 @@ class Store:
 
     def messages_for_player(self, player_id: str) -> list[dict]:
         with self.lock:
+            team_id = self._player_team_unlocked(player_id)
             result = []
-            for message in self.data["messages"]:
-                if not self._message_targets_player(message, player_id):
+            for message in reversed(self.data["messages"]):
+                if not self._message_targets_player(message, player_id, team_id):
                     continue
-                item = dict(message)
+                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by")}
                 item["read"] = player_id in (message.get("reads") or [])
-                item.pop("reads", None)
+                item["replies"] = [dict(r) for r in message.get("replies") or [] if r.get("player_id") == player_id]
                 result.append(item)
             result.sort(key=lambda m: m.get("created_at", ""), reverse=True)
+            result.sort(key=lambda m: not m.get("pinned"))
             return result
 
     def mark_message_read(self, message_id: str, player_id: str) -> None:
@@ -3726,7 +4338,7 @@ class Store:
             message = next(
                 (m for m in self.data["messages"] if m.get("id") == message_id), None
             )
-            if not message or not self._message_targets_player(message, player_id):
+            if not message or not self._message_targets_player(message, player_id, self._player_team_unlocked(player_id)):
                 raise KeyError("Message not found")
             reads = message.setdefault("reads", [])
             if player_id not in reads:
@@ -3736,8 +4348,9 @@ class Store:
     def mark_all_messages_read(self, player_id: str) -> None:
         with self.lock:
             changed = False
+            team_id = self._player_team_unlocked(player_id)
             for message in self.data["messages"]:
-                if not self._message_targets_player(message, player_id):
+                if not self._message_targets_player(message, player_id, team_id):
                     continue
                 reads = message.setdefault("reads", [])
                 if player_id not in reads:
@@ -5079,6 +5692,7 @@ class Store:
         *,
         exclude_player: str | None = None,
         exclude_staff: str | None = None,
+        exclude_contact: str | None = None,
     ) -> bool:
         """Whether a sign-in username is already used by a player or staff member.
 
@@ -5095,7 +5709,70 @@ class Store:
                 continue
             if str(member.get("username", "")).casefold() == folded:
                 return True
+        for contact in self.data["contacts"]:
+            if exclude_contact is not None and contact.get("id") == exclude_contact:
+                continue
+            if contact.get("password_hash") and str(contact.get("username", "")).casefold() == folded:
+                return True
         return False
+
+    def set_contact_login(self, contact_id: str, username: object, password: object) -> dict:
+        """Give a family contact their own parent sign-in."""
+        clean_username = parse_login_username(username)
+        secret = parse_login_password(password)
+        folded = clean_username.casefold()
+        if folded == ADMIN_USERNAME.casefold():
+            raise ValueError("That username is reserved")
+        with self.lock:
+            contact = self._contact_unlocked(contact_id)
+            if self._contact_kind(contact) != "family":
+                raise ValueError("Only family contacts can have a parent login")
+            if self._login_username_taken(folded, exclude_contact=contact_id):
+                raise ValueError("That username is already taken")
+            contact["username"] = clean_username
+            contact["password_hash"] = hash_password(secret)
+            self._save()
+            return self._contact_public(contact)
+
+    def clear_contact_login(self, contact_id: str) -> dict:
+        with self.lock:
+            contact = self._contact_unlocked(contact_id)
+            contact.pop("username", None)
+            contact.pop("password_hash", None)
+            self._save()
+            return self._contact_public(contact)
+
+    def find_parent_by_login(self, username: object, password: object) -> dict | None:
+        """The parent contact (id, name, player ids) for a username + password."""
+        if not isinstance(username, str) or not isinstance(password, str):
+            return None
+        wanted = username.strip().casefold()
+        if not wanted:
+            return None
+        with self.lock:
+            known = {p.get("id") for p in self.data["players"]}
+            for contact in self.data["contacts"]:
+                if str(contact.get("username", "")).casefold() != wanted:
+                    continue
+                record = contact.get("password_hash")
+                if record and verify_password(password, record):
+                    ids = [pid for pid in contact.get("player_ids") or [] if pid in known]
+                    if ids:
+                        return {"id": contact["id"], "name": contact.get("name", ""), "player_ids": ids}
+        return None
+
+    def parent_players(self, contact_id: str) -> list[dict]:
+        """Players a parent login may view; empty once the login is removed."""
+        with self.lock:
+            contact = next((c for c in self.data["contacts"] if c.get("id") == contact_id), None)
+            if not contact or not contact.get("password_hash"):
+                return []
+            ids = contact.get("player_ids") or []
+            return [
+                {"id": p["id"], "name": p.get("name", ""), "team_id": p.get("team_id")}
+                for p in self.data["players"]
+                if p.get("id") in ids
+            ]
 
     def set_player_login(self, player_id: str, username: object, password: object) -> dict:
         """Set a player's sign-in username and password (only a hash is stored)."""
@@ -5394,6 +6071,11 @@ class IdevHandler(BaseHTTPRequestHandler):
                 payload["player"] = {"id": player["id"], "name": player["name"]}
             except KeyError:
                 payload["player"] = None
+        if session.get("parent_contact_id"):
+            payload["parent"] = {
+                "name": session.get("parent_name", ""),
+                "players": self.store.parent_players(session["parent_contact_id"]),
+            }
         if session["role"] == "staff":
             payload["access_level"] = session.get("access_level", "")
             payload["staff_name"] = session.get("staff_name", "")
@@ -5402,6 +6084,8 @@ class IdevHandler(BaseHTTPRequestHandler):
             "admin": session_is_admin(session),
             "content": session_is_content(session),
             "view_all": session_can_view_all(session),
+            "family_view": session_can_view_family(session),
+            "family_edit": session_is_admin(session),
         }
         return payload
 
@@ -5423,6 +6107,11 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     def _guard_role(self):
         session = self._load_session()
+        if session and session.get("parent_contact_id"):
+            allowed = {p["id"] for p in self.store.parent_players(session["parent_contact_id"])}
+            if session.get("player_id") not in allowed:
+                self.session_manager.destroy(self._cookie_sid())
+                session = None
         perm = required_permission(self.command, urlparse(self.path).path)
         if perm == PERM_PUBLIC:
             return session, perm, True
@@ -5438,6 +6127,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             return session, perm, True
         if perm == PERM_CONTENT:
             if not session_is_content(session):
+                self._reject(403, "Not allowed")
+                return session, perm, False
+            return session, perm, True
+        if perm == PERM_FAMILY_VIEW:
+            if not session_can_view_family(session):
                 self._reject(403, "Not allowed")
                 return session, perm, False
             return session, perm, True
@@ -5490,8 +6184,10 @@ class IdevHandler(BaseHTTPRequestHandler):
         staff_id = ""
         access_level = ""
         staff_name = ""
+        parent_contact_id = ""
+        parent_name = ""
         # One username + password box resolves to a role: coach, then staff,
-        # then player. First match wins so the check is deterministic.
+        # then player, then parent (who browses as one of their players). First match wins so the check is deterministic.
         if self.store.verify_admin_credentials(username, password):
             role = "coach"
         else:
@@ -5506,6 +6202,13 @@ class IdevHandler(BaseHTTPRequestHandler):
                 if found:
                     role = "player"
                     player_id = found
+                else:
+                    parent = self.store.find_parent_by_login(username, password)
+                    if parent:
+                        role = "player"
+                        player_id = parent["player_ids"][0]
+                        parent_contact_id = parent["id"]
+                        parent_name = parent["name"]
         if role is None:
             self.rate_limiter.record_failure(key)
             send_json(self, 401, {"error": "Invalid sign-in details"})
@@ -5520,6 +6223,8 @@ class IdevHandler(BaseHTTPRequestHandler):
             staff_id=staff_id,
             access_level=access_level,
             staff_name=staff_name,
+            parent_contact_id=parent_contact_id,
+            parent_name=parent_name,
         )
         send_json(
             self,
@@ -5594,7 +6299,31 @@ class IdevHandler(BaseHTTPRequestHandler):
                     pid = session.get("player_id", "")
                     send_json(self, 200, {"messages": self.store.messages_for_player(pid)})
                 else:
-                    send_json(self, 200, {"messages": self.store.list_messages()})
+                    send_json(
+                        self,
+                        200,
+                        {
+                            "messages": self.store.list_messages(self.store.team_scope(session)),
+                            "delivery": {
+                                "email": self.store.notifier.email_ready,
+                                "text": self.store.notifier.text_ready,
+                            },
+                        },
+                    )
+                return
+            if path == "/api/contacts":
+                send_json(
+                    self,
+                    200,
+                    {
+                        "contacts": self.store.list_contacts(
+                            self.store.team_scope(session), session_can_view_family(session)
+                        )
+                    },
+                )
+                return
+            if path == "/api/family":
+                send_json(self, 200, {"contacts": self.store.family_for_player(self._family_player(session))})
                 return
             player_match = re.fullmatch(r"/api/players/([a-zA-Z0-9_-]{8,64})", path)
             if player_match:
@@ -5664,6 +6393,32 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 404, {"error": str(exc)})
         except ValueError as exc:
             send_json(self, 400, {"error": str(exc)})
+
+    @staticmethod
+    def _family_player(session: dict | None) -> str:
+        if not session or session.get("role") != "player" or not session.get("player_id"):
+            raise PermissionError("Only a player's family login can use this")
+        return session["player_id"]
+
+    def _reply_name(self, session: dict) -> str:
+        if session.get("parent_contact_id"):
+            return session.get("parent_name") or "Parent"
+        if session.get("role") == "player":
+            try:
+                return self.store.get_player(session.get("player_id", "")).get("name", "Player")
+            except KeyError:
+                return "Player"
+        return self._actor(session)
+
+    def _switch_parent_player(self, session: dict, payload: dict) -> None:
+        if not session.get("parent_contact_id"):
+            raise PermissionError("Only a parent login can switch players")
+        wanted = payload.get("player_id")
+        allowed = {p["id"] for p in self.store.parent_players(session["parent_contact_id"])}
+        if wanted not in allowed:
+            raise KeyError("Player not found")
+        updated = self.session_manager.set_player(self._cookie_sid(), wanted)
+        send_json(self, 200, self._session_payload(updated))
 
     def _actor(self, session: dict | None) -> str:
         if session and session.get("role") == "staff" and session.get("staff_name"):
@@ -5807,6 +6562,29 @@ class IdevHandler(BaseHTTPRequestHandler):
                 else:
                     send_json(self, 200, self.store.mark_social_shared(pid, payload, scope))
                 return
+            if path == "/api/session/player":
+                self._switch_parent_player(session, payload)
+                return
+            reply_match = re.fullmatch(rf"/api/messages/({ID_RE})/replies", path)
+            if reply_match:
+                send_json(
+                    self,
+                    201,
+                    self.store.add_message_reply(reply_match.group(1), payload, session, self._reply_name(session)),
+                )
+                return
+            if path == "/api/contacts":
+                send_json(
+                    self,
+                    201,
+                    self.store.add_contact(
+                        payload, self._actor(session), session_is_admin(session), self.store.team_scope(session)
+                    ),
+                )
+                return
+            if path == "/api/family":
+                send_json(self, 201, self.store.add_family_contact(self._family_player(session), payload))
+                return
             if path == "/api/resources":
                 send_json(
                     self, 201,
@@ -5927,7 +6705,11 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 201, self.store.add_alarm(payload))
                 return
             if path == "/api/messages":
-                send_json(self, 201, self.store.add_message(payload))
+                send_json(
+                    self,
+                    201,
+                    self.store.add_message(payload, self.store.team_scope(session), self._actor(session)),
+                )
                 return
             if path == "/api/alarms/read":
                 pid = session.get("player_id") if session else None
@@ -5977,6 +6759,40 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             payload = json_body(self)
+            pin_match = re.fullmatch(rf"/api/messages/({ID_RE})/pin", path)
+            if pin_match:
+                send_json(self, 200, self.store.set_message_pinned(pin_match.group(1), payload.get("pinned")))
+                return
+            contact_login = re.fullmatch(rf"/api/contacts/({ID_RE})/login", path)
+            if contact_login:
+                send_json(
+                    self,
+                    200,
+                    self.store.set_contact_login(contact_login.group(1), payload.get("username"), payload.get("password")),
+                )
+                return
+            contact_match = re.fullmatch(rf"/api/contacts/({ID_RE})", path)
+            if contact_match:
+                send_json(
+                    self,
+                    200,
+                    self.store.update_contact(
+                        contact_match.group(1),
+                        payload,
+                        self._actor(session),
+                        session_is_admin(session),
+                        self.store.team_scope(session),
+                    ),
+                )
+                return
+            family_match = re.fullmatch(rf"/api/family/({ID_RE})", path)
+            if family_match:
+                send_json(
+                    self,
+                    200,
+                    self.store.update_family_contact(self._family_player(session), family_match.group(1), payload),
+                )
+                return
             skills_match = re.fullmatch(rf"/api/players/({ID_RE})/skills", path)
             if skills_match:
                 send_json(self, 200, self.store.set_player_skills(skills_match.group(1), payload))
@@ -6066,6 +6882,22 @@ class IdevHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         try:
+            contact_login = re.fullmatch(rf"/api/contacts/({ID_RE})/login", path)
+            if contact_login:
+                send_json(self, 200, self.store.clear_contact_login(contact_login.group(1)))
+                return
+            contact_match = re.fullmatch(rf"/api/contacts/({ID_RE})", path)
+            if contact_match:
+                self.store.delete_contact(
+                    contact_match.group(1), session_is_admin(session), self.store.team_scope(session)
+                )
+                send_json(self, 200, {"ok": True})
+                return
+            family_match = re.fullmatch(rf"/api/family/({ID_RE})", path)
+            if family_match:
+                self.store.remove_family_contact(self._family_player(session), family_match.group(1))
+                send_json(self, 200, {"ok": True})
+                return
             login_match = re.fullmatch(
                 r"/api/players/([a-zA-Z0-9_-]{8,64})/login", path
             )

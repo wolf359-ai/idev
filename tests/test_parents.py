@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Tests for parent logins, the reworked messages and family email/text."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+for path in (ROOT, HERE):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
+import app
+import test_app
+
+
+class FakeNotifier:
+    email_ready = True
+    text_ready = True
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+        self.fail_for: set[str] = set()
+
+    def send_email(self, to: str, subject: str, body: str) -> None:
+        if to in self.fail_for:
+            raise OSError("bounce")
+        self.sent.append(("email", to, subject))
+
+    def send_text(self, to: str, body: str) -> None:
+        self.sent.append(("text", to, body))
+
+
+class MessageStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = app.Store(Path(self.tmp.name) / "data.json")
+        self.store.notifier = FakeNotifier()
+        self.store.notify_async = False
+        self.gold = self.store.list_teams()[0]["id"]
+        self.blue = self.store.add_team({"name": "14U Blue", "sport": "Softball"})["id"]
+        self.ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "team_id": self.gold})["id"]
+        self.zoe = self.store.add_player({"name": "Zoe", "position": "Shortstop", "team_id": self.blue})["id"]
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def bodies(self, pid: str) -> list[str]:
+        return [m["body"] for m in self.store.messages_for_player(pid)]
+
+    def test_team_and_hand_picked_audiences(self) -> None:
+        self.store.add_message({"audience": "team", "team_id": self.blue, "body": "Blue only"})
+        self.store.add_message({"audience": "team", "body": "Everyone"})
+        group = self.store.add_message({"audience": "players", "recipient_ids": [self.ava, self.zoe], "body": "Pitchers\n\nand catchers"})
+        self.assertEqual(self.bodies(self.ava), ["Pitchers\n\nand catchers", "Everyone"])
+        self.assertEqual(sorted(self.bodies(self.zoe)), ["Blue only", "Everyone", "Pitchers\n\nand catchers"])
+        self.assertEqual(group["recipient_name"], "Ava, Zoe")
+        with self.assertRaises(PermissionError):
+            self.store.add_message({"audience": "team", "body": "x"}, {self.blue})
+        with self.assertRaises(PermissionError):
+            self.store.add_message({"audience": "player", "recipient_id": self.ava, "body": "x"}, {self.blue})
+        self.store.add_message({"audience": "team", "team_id": self.gold, "body": "Gold only"})
+        self.store.add_message({"audience": "player", "recipient_id": self.ava, "body": "Just Ava"})
+        listed = [m["body"] for m in self.store.list_messages({self.blue})]
+        self.assertIn("Everyone", listed)
+        self.assertNotIn("Gold only", listed)
+        self.assertNotIn("Just Ava", listed)
+        blue = next(m for m in self.store.list_messages() if m["body"] == "Blue only")
+        self.assertEqual((blue["recipient_count"], blue["read_count"]), (1, 0))
+        self.store.mark_message_read(blue["id"], self.zoe)
+        blue = next(m for m in self.store.list_messages() if m["body"] == "Blue only")
+        self.assertEqual(blue["read_count"], 1)
+
+    def test_private_reply_threads_and_pins(self) -> None:
+        msg = self.store.add_message({"audience": "team", "body": "Practice moved to 6"})
+        parent = {"role": "player", "player_id": self.ava, "parent_contact_id": "contact-x"}
+        reply = self.store.add_message_reply(msg["id"], {"body": "Thanks!"}, parent, "Dana")
+        self.assertEqual((reply["by_role"], reply["player_id"]), ("parent", self.ava))
+        self.store.add_message_reply(msg["id"], {"body": "Zoe will be late"}, {"role": "player", "player_id": self.zoe}, "Zoe")
+        self.store.mark_message_read(msg["id"], self.ava)
+        coach = {"role": "coach"}
+        self.store.add_message_reply(msg["id"], {"body": "No problem", "player_id": self.ava}, coach, "Coach")
+        with self.assertRaises(ValueError):
+            self.store.add_message_reply(msg["id"], {"body": "x", "player_id": "player-nobody"}, coach, "Coach")
+        with self.assertRaises(PermissionError):
+            self.store.add_message_reply(msg["id"], {"body": "x", "player_id": self.ava}, {"role": "staff", "access_level": "Assistant"}, "Al")
+        mine = self.store.messages_for_player(self.ava)[0]
+        self.assertEqual([r["body"] for r in mine["replies"]], ["Thanks!", "No problem"])
+        self.assertFalse(mine["read"])
+        self.assertEqual(len(self.store.list_messages()[0]["replies"]), 3)
+        staff_only = self.store.add_message({"audience": "staff", "body": "Staff meeting"})
+        with self.assertRaises(KeyError):
+            self.store.add_message_reply(staff_only["id"], {"body": "x"}, parent, "Dana")
+        later = self.store.add_message({"audience": "team", "body": "Newer"})
+        self.store.set_message_pinned(msg["id"], True)
+        self.assertEqual(self.bodies(self.ava)[0], "Practice moved to 6")
+        self.assertEqual(self.store.list_messages()[0]["id"], msg["id"])
+        self.assertNotEqual(later["id"], msg["id"])
+
+    def test_family_email_and_text_delivery(self) -> None:
+        self.store.add_contact({"name": "Dana", "email": "dana@example.com", "phone": "555-123-4567",
+                                "notify_email": True, "notify_text": True, "player_ids": [self.ava, self.zoe]})
+        self.store.add_contact({"name": "Chris", "email": "bounce@example.com", "notify_email": True, "player_ids": [self.ava]})
+        self.store.add_contact({"name": "Quiet", "email": "quiet@example.com", "player_ids": [self.ava]})
+        self.store.notifier.fail_for.add("bounce@example.com")
+        msg = self.store.add_message({"audience": "team", "body": "Game at 9", "notify_family": True}, None, "Coach Casey")
+        self.assertEqual((msg["delivery"]["email"], msg["delivery"]["text"]), (2, 1))
+        sent = self.store.notifier.sent
+        self.assertIn(("email", "dana@example.com", "My team: message from Coach Casey"), sent)
+        self.assertIn(("text", "+15551234567", "My team: Game at 9"), sent)
+        self.assertEqual(len(sent), 2)
+        stored = next(m for m in self.store.list_messages() if m["id"] == msg["id"])
+        self.assertEqual((stored["delivery"]["sent"], stored["delivery"]["failed"], stored["delivery"]["done"]), (2, 1, True))
+        self.assertNotIn("delivery", self.store.messages_for_player(self.ava)[0])
+        self.store.notifier.sent.clear()
+        self.store.add_message({"audience": "team", "team_id": self.blue, "body": "Blue", "notify_family": True})
+        self.assertEqual([s[1] for s in self.store.notifier.sent], ["dana@example.com", "+15551234567"])
+        self.store.notifier.sent.clear()
+        self.store.add_message({"audience": "team", "body": "No notify"})
+        self.assertEqual(self.store.notifier.sent, [])
+
+    def test_unconfigured_channels_send_nothing(self) -> None:
+        self.store.notifier = app.Notifier({})
+        self.assertFalse(self.store.notifier.email_ready or self.store.notifier.text_ready)
+        self.store.add_contact({"name": "Dana", "email": "dana@example.com", "notify_email": True, "player_ids": [self.ava]})
+        msg = self.store.add_message({"audience": "team", "body": "Hi", "notify_family": True})
+        self.assertEqual(msg["delivery"], {"email": 0, "text": 0, "sent": 0, "failed": 0, "done": True})
+
+    def test_sms_number_and_consent_flags(self) -> None:
+        self.assertEqual(app.sms_number("(555) 123-4567 ext 9"), "+15551234567")
+        self.assertEqual(app.sms_number("1-555-123-4567"), "+15551234567")
+        self.assertEqual(app.sms_number("+44 20 7946 0958"), "+442079460958")
+        self.assertEqual(app.sms_number("12345"), "")
+        c = self.store.add_contact({"name": "No phone", "email": "", "notify_text": True, "notify_email": True, "player_ids": [self.ava]})
+        self.assertEqual((c["notify_text"], c["notify_email"]), (False, False))
+
+
+class ParentLoginStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = app.Store(Path(self.tmp.name) / "data.json")
+        team = self.store.list_teams()[0]["id"]
+        self.ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "team_id": team})["id"]
+        self.mom = self.store.add_contact({"name": "Dana", "phone": "555-123-4567", "player_ids": [self.ava]})
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_login_lifecycle_and_hash_never_leaks(self) -> None:
+        view = self.store.set_contact_login(self.mom["id"], "dana", "family-pass")
+        self.assertTrue(view["has_login"])
+        self.assertNotIn("password_hash", view)
+        self.assertTrue(all("password_hash" not in c for c in self.store.list_contacts(None)))
+        self.assertTrue(all("password_hash" not in c and "username" not in c for c in self.store.family_for_player(self.ava)))
+        self.assertEqual(self.store.find_parent_by_login("DANA", "family-pass")["player_ids"], [self.ava])
+        self.assertIsNone(self.store.find_parent_by_login("dana", "wrong"))
+        with self.assertRaises(ValueError):
+            self.store.set_player_login(self.ava, "dana", "player-pass")
+        self.store.set_player_login(self.ava, "ava7", "player-pass")
+        with self.assertRaises(ValueError):
+            self.store.set_contact_login(self.mom["id"], "ava7", "family-pass")
+        self.store.clear_contact_login(self.mom["id"])
+        self.assertEqual(self.store.parent_players(self.mom["id"]), [])
+        ump = self.store.add_contact({"kind": "outside", "name": "Ump", "category": "Umpire", "phone": "555-111-2222"})
+        with self.assertRaises(ValueError):
+            self.store.set_contact_login(ump["id"], "ump", "ump-pass")
+
+
+class ParentHttpTests(unittest.TestCase):
+    setUp = test_app.HttpTests.setUp
+    tearDown = test_app.HttpTests.tearDown
+    call = test_app.HttpTests.call
+    _login = test_app.HttpTests._login
+    login_coach = test_app.HttpTests.login_coach
+    login_player = test_app.HttpTests.login_player
+    sign_out = test_app.HttpTests.sign_out
+
+    def test_parent_signs_in_switches_kids_and_replies(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        gold = teams["teams"][0]["id"]
+        _s, blue = self.call("POST", "/api/teams", {"name": "14U Blue", "sport": "Softball"})
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": gold})
+        _s, zoe = self.call("POST", "/api/players", {"name": "Zoe", "position": "Catcher", "team_id": blue["id"]})
+        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "phone": "555-123-4567", "player_ids": [ava["id"], zoe["id"]]})
+        status, view = self.call("PUT", f"/api/contacts/{mom['id']}/login", {"username": "dana", "password": "family-pass"})
+        self.assertEqual((status, view["has_login"]), (200, True), view)
+        _s, msg = self.call("POST", "/api/messages", {"audience": "team", "team_id": blue["id"], "body": "Blue practice"})
+        self.sign_out()
+
+        status, session = self.login_player("dana", "family-pass")
+        self.assertEqual(status, 200, session)
+        self.assertEqual((session["role"], session["parent"]["name"]), ("player", "Dana"))
+        self.assertEqual({p["name"] for p in session["parent"]["players"]}, {"Ava", "Zoe"})
+        _s, inbox = self.call("GET", "/api/messages")
+        start = session["player"]["name"]
+        status, switched = self.call("POST", "/api/session/player", {"player_id": zoe["id"] if start == "Ava" else ava["id"]})
+        self.assertEqual(status, 200, switched)
+        status, outsider = self.call("POST", "/api/session/player", {"player_id": "player-000000000000"})
+        self.assertEqual(status, 404)
+        self.call("POST", "/api/session/player", {"player_id": zoe["id"]})
+        _s, inbox = self.call("GET", "/api/messages")
+        self.assertEqual([m["body"] for m in inbox["messages"]], ["Blue practice"])
+        status, reply = self.call("POST", f"/api/messages/{msg['id']}/replies", {"body": "Zoe will be there"})
+        self.assertEqual((status, reply["by_name"], reply["by_role"]), (201, "Dana", "parent"))
+        status, _ = self.call("PUT", f"/api/messages/{msg['id']}/pin", {"pinned": True})
+        self.assertEqual(status, 403)
+        status, _ = self.call("GET", "/api/contacts")
+        self.assertEqual(status, 403)
+        self.sign_out()
+
+        self.login_coach()
+        _s, out = self.call("GET", "/api/messages")
+        self.assertIn("delivery", out)
+        thread = next(m for m in out["messages"] if m["id"] == msg["id"])
+        self.assertEqual([r["body"] for r in thread["replies"]], ["Zoe will be there"])
+        status, _ = self.call("POST", f"/api/messages/{msg['id']}/replies", {"body": "See you", "player_id": zoe["id"]})
+        self.assertEqual(status, 201)
+        self.call("DELETE", f"/api/contacts/{mom['id']}/login")
+        self.sign_out()
+        status, _ = self.login_player("dana", "family-pass")
+        self.assertEqual(status, 401)
+
+    def test_removed_login_ends_live_session(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
+        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "phone": "555-123-4567", "player_ids": [ava["id"]]})
+        self.call("PUT", f"/api/contacts/{mom['id']}/login", {"username": "dana", "password": "family-pass"})
+        self.sign_out()
+        status, _ = self.login_player("dana", "family-pass")
+        self.assertEqual(status, 200)
+        status, _ = self.call("GET", "/api/family")
+        self.assertEqual(status, 200)
+        self.store.clear_contact_login(mom["id"])
+        status, _ = self.call("GET", "/api/family")
+        self.assertEqual(status, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()

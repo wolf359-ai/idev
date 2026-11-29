@@ -120,7 +120,7 @@
     player: null,
     csrf: null,
     accessLevel: "",
-    can: { admin: false, content: false, view_all: false },
+    can: { admin: false, content: false, view_all: false, family_view: false, family_edit: false },
   };
 
   // Full site access: coach or "Full" staff.
@@ -131,6 +131,16 @@
   // Ratings, notes, drills, alarms, and messages: admin or "Manager" staff.
   function canContent() {
     return Boolean(state.can && state.can.content);
+  }
+
+  // Family contacts: coaches and staff above Read-only see them; coach and
+  // "Full" staff edit them.
+  function canFamilyView() {
+    return Boolean(state.can && state.can.family_view);
+  }
+
+  function canFamilyEdit() {
+    return Boolean(state.can && state.can.family_edit);
   }
 
   // Anyone who cannot edit content (players and view-only staff) is read-only.
@@ -851,10 +861,12 @@
     try {
       const data = await request("/api/messages");
       state.messages = data.messages || [];
+      state.delivery = data.delivery || { email: false, text: false };
     } catch (_error) {
       state.messages = [];
     }
     renderCommBadges();
+    if (shell.view === "messages") renderMessagesPage();
   }
 
   function populateAlarmTargets() {
@@ -990,7 +1002,7 @@
   function messageAudienceLabel(message) {
     switch (message.audience) {
       case "team":
-        return "Entire team";
+        return message.recipient_name || "Entire team";
       case "staff":
         return "All staff";
       default:
@@ -1054,6 +1066,10 @@
   }
 
   function openMessageModal() {
+    go("messages");
+  }
+
+  function openMessageModalLegacy() {
     if (!messageModal) return;
     const canSend = canContent();
     if (messageForm) messageForm.classList.toggle("hidden", !canSend);
@@ -1099,7 +1115,6 @@
     try {
       await request(`/api/messages/${encodeURIComponent(id)}`, { method: "DELETE" });
       await loadMessages();
-      renderMessageList();
     } catch (error) {
       showError(error.message);
     }
@@ -2882,6 +2897,14 @@
       el("div", { className: "hero-name" }, player.name),
       el("div", { className: "hero-sub" }, positionLabel(player) || "Athlete"),
       el("div", { className: "tags" }, tags),
+      !isPlayerView() && canFamilyView()
+        ? el(
+            "button",
+            { type: "button", className: "btn btn-sm hero-family", onClick: () => openFamilyModal(player.id) },
+            shellIcon("phone", "ico ico-sm"),
+            "Family contacts",
+          )
+        : null,
     );
 
     const tiles = el(
@@ -4385,6 +4408,7 @@
     state.role = session.role;
     state.csrf = session.csrf || null;
     state.player = session.player || null;
+    state.parent = session.parent || null;
     state.accessLevel = session.access_level || "";
     state.can = session.can || { admin: false, content: false, view_all: false };
     state.staffName = session.staff_name || "";
@@ -4395,7 +4419,12 @@
     appView.classList.toggle("no-admin", !canAdmin());
     if (state.role === "player") {
       appView.classList.add("role-player");
-      sessionLabel.textContent = state.player ? `Signed in: ${state.player.name}` : "Signed in";
+      sessionLabel.textContent = state.parent
+        ? `Signed in: ${state.parent.name}`
+        : state.player
+          ? `Signed in: ${state.player.name}`
+          : "Signed in";
+      renderParentSwitch();
       state.selectedId = state.player ? state.player.id : null;
       if (state.selectedId) {
         loadDetail(state.selectedId).catch((error) => showError(error.message));
@@ -5086,6 +5115,12 @@
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+    contact: '<path d="M16 2v2"/><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/><path d="M8 2v2"/><circle cx="12" cy="11" r="3"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -5134,13 +5169,15 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "roster", "teams", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "roster", "teams", "help"];
   const ADMIN_VIEWS = ["roster", "teams"];
 
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
     if (ADMIN_VIEWS.includes(name)) return canAdmin();
     if (name === "social") return !isPlayerView();
+    if (name === "family") return isPlayerView();
+    if (name === "contacts") return !isPlayerView();
     return true;
   }
 
@@ -5351,9 +5388,10 @@
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
           { id: "store", label: "Team store", icon: "bag", badge: unseenStore("item") },
           { id: "fundraising", label: "Fundraising", icon: "dollar", badge: unseenStore("fundraiser") },
+          { id: "family", label: "My family", icon: "contact" },
         ],
         [
-          { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge, action: openMessageModal },
+          { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge },
           { id: "alarms", label: "Reminders", icon: "bell", badge: alarmsBadge, action: openAlarmModal },
           { id: "help", label: "Help", icon: "help" },
         ],
@@ -5366,8 +5404,9 @@
         { id: "teams", label: "Team & Staff", icon: "shield" },
       );
     }
+    manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
     manage.push(
-      { id: "messages", label: "Messages", icon: "mail", action: openMessageModal },
+      { id: "messages", label: "Messages", icon: "mail" },
       { id: "alarms", label: "Alarms", icon: "bell", action: openAlarmModal },
       { id: "help", label: "Help", icon: "help" },
     );
@@ -5433,7 +5472,7 @@
       ]),
     );
 
-    const who = whoAmI();
+    const who = state.parent ? state.parent.name : whoAmI();
     meAvatar.textContent = initialsOf(who);
     meName.textContent = who;
     meBox.setAttribute("data-tip", who);
@@ -5601,7 +5640,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -5612,6 +5651,9 @@
       store: "Team store",
       fundraising: "Fundraising",
       social: "Social",
+      family: "My family",
+      contacts: "Contacts",
+      messages: "Messages",
       roster: "Roster & Logins",
       teams: "Team & Staff",
       help: "Help",
@@ -5635,6 +5677,8 @@
     else if (shell.view === "resources") renderResources();
     else if (shell.view === "store" || shell.view === "fundraising") renderStore();
     else if (shell.view === "social") renderSocial();
+    else if (shell.view === "family" || shell.view === "contacts") renderFamily();
+    else if (shell.view === "messages") renderMessagesPage();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (["reports", "drills", "help"].includes(shell.view)) renderPage(shell.view);
@@ -8355,6 +8399,1317 @@
   }
 
   document.getElementById("close-social-share").addEventListener("click", () => hideDialog(socialShareModal));
+  // ----- Family contacts -----
+  const OUTSIDE_CATEGORIES = ["League official", "Umpire", "Field / venue", "Opposing coach", "Tournament director", "Trainer / medical", "Vendor / sponsor", "Other"];
+  const CONTACT_RELATIONSHIPS = ["Mom", "Dad", "Stepmom", "Stepdad", "Guardian", "Grandparent", "Aunt", "Uncle", "Sibling", "Other"];
+  const PREFERRED_LABELS = { call: "Prefers a call", text: "Prefers a text", email: "Prefers email" };
+  const fam = { contacts: [], mine: [], loaded: false, loading: null, search: "", missing: false, note: "", tab: "all", category: "", editing: null, mode: "staff", playerId: null, familyFor: null };
+  const contactModal = document.getElementById("contact-modal");
+  const contactForm = document.getElementById("contact-form");
+  const familyModal = document.getElementById("family-modal");
+  fill(
+    document.getElementById("contact-relationships"),
+    CONTACT_RELATIONSHIPS.map((r) => el("option", { value: r })),
+  );
+  fill(
+    document.getElementById("contact-category"),
+    OUTSIDE_CATEGORIES.map((c) => el("option", { value: c }, c)),
+  );
+
+  function loadFamily(force) {
+    if (!state.role) return Promise.resolve();
+    if (fam.loaded && !force) return Promise.resolve();
+    if (fam.loading) return fam.loading;
+    const url = isPlayerView() ? "/api/family" : "/api/contacts";
+    if (!url) return Promise.resolve();
+    fam.loading = request(url)
+      .then((data) => {
+        if (isPlayerView()) fam.mine = data.contacts || [];
+        else fam.contacts = data.contacts || [];
+      })
+      .catch(() => {})
+      .finally(() => {
+        fam.loading = null;
+        fam.loaded = true;
+      });
+    return fam.loading;
+  }
+
+  function phoneDigits(phone) {
+    return String(phone || "").split(/\s*(?:ext\.?|x)\s*/i)[0].replace(/[^\d+]/g, "");
+  }
+
+  function playerById(id) {
+    return (state.players || []).find((p) => p.id === id) || null;
+  }
+
+  function contactsForPlayer(pid) {
+    return fam.contacts
+      .filter((c) => c.kind !== "outside" && (c.player_ids || []).includes(pid))
+      .sort((a, b) => Number(b.primary) - Number(a.primary) || Number(b.emergency) - Number(a.emergency) || a.name.localeCompare(b.name));
+  }
+
+  function contactCard(c, opts) {
+    const tags = [];
+    if (c.primary) tags.push(el("span", { className: "contact-tag primary" }, "Primary"));
+    if (c.emergency) tags.push(el("span", { className: "contact-tag emergency" }, "Emergency"));
+    if (c.pickup) tags.push(el("span", { className: "contact-tag" }, "Pickup OK"));
+    if (c.has_login && !isPlayerView()) tags.push(el("span", { className: "contact-tag" }, "Has login"));
+    if (c.notify_email || c.notify_text) tags.push(el("span", { className: "contact-tag" }, `Gets ${[c.notify_email ? "email" : "", c.notify_text ? "texts" : ""].filter(Boolean).join(" + ")}`));
+    const digits = phoneDigits(c.phone);
+    const actions = [];
+    if (digits) {
+      actions.push(el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${c.name}` }, shellIcon("phone", "ico ico-sm"), c.phone));
+      actions.push(el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${c.name}` }, shellIcon("chat", "ico ico-sm"), "Text"));
+    }
+    if (c.email) actions.push(el("a", { className: "contact-link", href: `mailto:${c.email}`, "aria-label": `Email ${c.name}` }, shellIcon("mail", "ico ico-sm"), c.email));
+    const others = opts.showPlayers
+      ? (c.player_ids || []).filter((id) => id !== opts.playerId).map((id) => (playerById(id) || {}).name).filter(Boolean)
+      : [];
+    return el(
+      "div",
+      { className: "contact-card" },
+      el(
+        "div",
+        { className: "contact-head" },
+        el("strong", { className: "contact-name" }, c.name),
+        c.relationship ? el("span", { className: "meta" }, c.relationship) : null,
+        tags,
+        opts.onEdit
+          ? el("button", { type: "button", className: "btn btn-sm contact-edit", "aria-label": `Edit ${c.name}`, onClick: () => opts.onEdit(c) }, menuIcon("edit"), "Edit")
+          : null,
+      ),
+      actions.length ? el("div", { className: "contact-actions" }, actions) : el("p", { className: "meta" }, "No phone or email yet."),
+      c.preferred || others.length || c.notes
+        ? el(
+            "p",
+            { className: "meta contact-extra" },
+            [PREFERRED_LABELS[c.preferred], others.length ? `Also for ${others.join(", ")}` : "", c.notes].filter(Boolean).join(" · "),
+          )
+        : null,
+      opts.showFamilyEdit && c.family_updated_at
+        ? el("p", { className: "meta contact-family-edit" }, `Updated by the family ${new Date(c.family_updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`)
+        : null,
+    );
+  }
+
+  function familyPlayersInView() {
+    const q = fam.search.trim().toLowerCase();
+    return (state.players || [])
+      .filter((p) => teamSelected(p.team_id))
+      .filter((p) => {
+        const contacts = contactsForPlayer(p.id);
+        if (fam.missing && contacts.length) return false;
+        if (!q) return true;
+        const hay = [p.name, p.number, ...contacts.flatMap((c) => [c.name, c.phone, c.email, c.relationship])].join(" ").toLowerCase();
+        return hay.includes(q);
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function renderFamily() {
+    if (shell.view !== "family" && shell.view !== "contacts") return;
+    renderSide();
+    const title = isPlayerView() ? "My family" : "Contacts";
+    if (!fam.loaded) {
+      fill(pageView, pageTop(title, []), el("p", { className: "empty" }, "Loading…"));
+      loadFamily().then(renderFamily);
+      return;
+    }
+    if (isPlayerView()) {
+      renderMyFamily();
+      return;
+    }
+    if (fam.tab === "families" && !canFamilyView()) fam.tab = "all";
+    const tabs = [
+      ["all", "Everyone"],
+      canFamilyView() ? ["families", "Families"] : null,
+      ["staff", "Coaches & staff"],
+      ["outside", "Outside contacts"],
+    ].filter(Boolean);
+    const tabBar = el(
+      "div",
+      { className: "contact-tabs", role: "tablist", "aria-label": "Contact groups" },
+      tabs.map(([id, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            className: "contact-tab" + (fam.tab === id ? " on" : ""),
+            "aria-selected": String(fam.tab === id),
+            onClick: () => {
+              fam.tab = id;
+              renderFamily();
+            },
+          },
+          label,
+        ),
+      ),
+    );
+    const search = el("input", {
+      type: "search",
+      className: "family-search",
+      placeholder: fam.tab === "families" ? "Search players, names, phones or emails" : "Search names, roles, phones or emails",
+      "aria-label": "Search contacts",
+      value: fam.search,
+      onInput: (e) => {
+        fam.search = e.target.value;
+        const pos = e.target.selectionStart;
+        renderFamily();
+        const next = pageView.querySelector(".family-search");
+        if (next) {
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        }
+      },
+    });
+    const note = fam.note ? el("p", { className: "meta store-note", role: "status" }, fam.note) : null;
+    fam.note = "";
+    const body = fam.tab === "families" ? familiesTab(search) : directoryTab(search);
+    fill(
+      pageView,
+      pageTop(title, body.actions),
+      note,
+      tabBar,
+      el("section", { className: "card store-section contact-panel" }, body.nodes),
+      el(
+        "p",
+        { className: "privacy-note" },
+        canFamilyView()
+          ? "Family contacts are visible only to coaches and staff above Read-only. Families can add and fix their own from My family on the player's login."
+          : "Family contacts aren't shown at your access level.",
+      ),
+    );
+  }
+
+  function addContactButtons() {
+    const out = [];
+    if (canFamilyEdit()) out.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => openContactModal(null, { mode: "staff" }) }, shellIcon("plus", "ico"), "Family contact"));
+    if (canContent()) out.push(el("button", { type: "button", className: canFamilyEdit() ? "btn" : "btn btn-primary", onClick: () => openContactModal(null, { mode: "outside" }) }, shellIcon("plus", "ico"), "Outside contact"));
+    return out;
+  }
+
+  function familiesTab(search) {
+    const edit = canFamilyEdit();
+    const players = familyPlayersInView();
+    const scoped = (state.players || []).filter((p) => teamSelected(p.team_id));
+    const covered = scoped.filter((p) => contactsForPlayer(p.id).length).length;
+    const actions = [
+      el("button", { type: "button", className: "btn", onClick: () => copyEmails(familyEmails(players)) }, shellIcon("copy", "ico"), "Copy emails"),
+      el("button", { type: "button", className: "btn", onClick: () => printEmergencySheet(players) }, shellIcon("printer", "ico"), "Emergency sheet"),
+      ...addContactButtons(),
+    ];
+    const missingChip = el(
+      "button",
+      {
+        type: "button",
+        className: "chip" + (fam.missing ? " on" : ""),
+        "aria-pressed": String(fam.missing),
+        onClick: () => {
+          fam.missing = !fam.missing;
+          renderFamily();
+        },
+      },
+      "Missing contacts",
+      el("span", { className: "chip-count" }, String(scoped.length - covered)),
+    );
+    const byTeam = new Map();
+    players.forEach((p) => {
+      if (!byTeam.has(p.team_id)) byTeam.set(p.team_id, []);
+      byTeam.get(p.team_id).push(p);
+    });
+    const sections = shell.teams
+      .filter((t) => byTeam.has(t.id))
+      .map((t) =>
+        el(
+          "section",
+          { className: "family-team" },
+          el("h3", { className: "family-team-name" }, t.name, el("span", { className: "meta" }, ` ${t.sport} · ${plural(byTeam.get(t.id).length, "player")}`)),
+          el("div", { className: "family-grid" }, byTeam.get(t.id).map((p) => familyPlayerCard(p, edit))),
+        ),
+      );
+    return {
+      actions,
+      nodes: [
+        el(
+          "div",
+          { className: "card-head" },
+          el(
+            "div",
+            {},
+            el("h2", {}, "Parents and guardians"),
+            el("p", { className: "meta" }, `${covered} of ${plural(scoped.length, "player")} have a family contact. Tap a number to call or text.`),
+          ),
+        ),
+        el("div", { className: "filters" }, el("div", { className: "chips" }, missingChip), teamChips(renderFamily), search),
+        sections.length ? el("div", {}, sections) : el("p", { className: "empty" }, scoped.length ? "No players match." : "No players yet."),
+      ],
+    };
+  }
+
+  function staffReach(member) {
+    const text = String(member.contact || "");
+    const email = (text.match(/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/) || [""])[0];
+    const rest = email ? text.replace(email, "") : text;
+    const phone = rest.replace(/\D/g, "").length >= 7 ? rest.replace(/[,;]/g, " ").trim() : "";
+    return { phone, email };
+  }
+
+  function teamNames(ids) {
+    if (!ids || !ids.length) return "All teams";
+    return ids.map((id) => (teamById(id) || {}).name).filter(Boolean).join(", ") || "All teams";
+  }
+
+  function directoryEntries() {
+    const out = [];
+    if (canFamilyView()) {
+      fam.contacts
+        .filter((c) => c.kind !== "outside")
+        .forEach((c) => {
+          const kids = (c.player_ids || []).map(playerById).filter(Boolean);
+          out.push({
+            key: c.id,
+            group: "families",
+            type: "Family",
+            name: c.name,
+            role: `${c.relationship || "Contact"} of ${kids.map((k) => k.name).join(", ")}`,
+            org: "",
+            teamIds: [...new Set(kids.map((k) => k.team_id))],
+            phone: c.phone,
+            email: c.email,
+            notes: c.notes,
+            contact: c,
+            edit: canFamilyEdit() ? () => openContactModal(c, { mode: "staff" }) : null,
+          });
+        });
+    }
+    (state.staff || []).forEach((m) => {
+      const reach = staffReach(m);
+      out.push({
+        key: m.id,
+        group: "staff",
+        type: "Staff",
+        name: m.name,
+        role: m.role || "Staff",
+        org: "",
+        teamIds: Array.isArray(m.team_ids) ? m.team_ids : [],
+        phone: reach.phone,
+        email: reach.email,
+        notes: "",
+        edit: null,
+      });
+    });
+    fam.contacts
+      .filter((c) => c.kind === "outside")
+      .forEach((c) => {
+        out.push({
+          key: c.id,
+          group: "outside",
+          type: c.category || "Other",
+          name: c.name,
+          role: c.category || "Other",
+          org: c.organization || "",
+          teamIds: c.team_ids || [],
+          phone: c.phone,
+          email: c.email,
+          notes: c.notes,
+          contact: c,
+          edit: canContent() ? () => openContactModal(c, { mode: "outside" }) : null,
+        });
+      });
+    const q = fam.search.trim().toLowerCase();
+    return out
+      .filter((e) => fam.tab === "all" || e.group === fam.tab)
+      .filter((e) => !e.teamIds.length || e.teamIds.some((id) => teamSelected(id)))
+      .filter((e) => (fam.category ? e.group === "outside" && e.type === fam.category : true))
+      .filter((e) => !q || [e.name, e.role, e.org, e.phone, e.email, e.notes].join(" ").toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function directoryTab(search) {
+    const entries = directoryEntries();
+    const actions = [
+      el("button", { type: "button", className: "btn", onClick: () => copyEmails(entries.map((e) => e.email).filter(Boolean)) }, shellIcon("copy", "ico"), "Copy emails"),
+      el("button", { type: "button", className: "btn", onClick: () => exportVcards(entries) }, shellIcon("download", "ico"), "Save to phone"),
+      ...addContactButtons(),
+    ];
+    const categories = fam.tab === "outside" ? [...new Set(fam.contacts.filter((c) => c.kind === "outside").map((c) => c.category || "Other"))].sort() : [];
+    if (fam.category && !categories.includes(fam.category)) fam.category = "";
+    const catChips = categories.length > 1
+      ? el(
+          "div",
+          { className: "chips", role: "group", "aria-label": "Categories" },
+          categories.map((c) =>
+            el(
+              "button",
+              {
+                type: "button",
+                className: "chip" + (fam.category === c ? " on" : ""),
+                "aria-pressed": String(fam.category === c),
+                onClick: () => {
+                  fam.category = fam.category === c ? "" : c;
+                  renderFamily();
+                },
+              },
+              c,
+            ),
+          ),
+        )
+      : null;
+    const headings = {
+      all: ["Everyone", "Families, coaches and staff, and outside contacts in one list."],
+      staff: ["Coaches & staff", "From Team & Staff. Change these there."],
+      outside: ["Outside contacts", "League officials, umpires, fields, opposing coaches and anyone else the team deals with."],
+    };
+    const [h, sub] = headings[fam.tab] || headings.all;
+    const typeClass = (e) => "contact-type " + e.group;
+    const rows = entries.map((e) => {
+      const digits = phoneDigits(e.phone);
+      return el(
+        "tr",
+        {},
+        el(
+          "td",
+          { className: "dir-name" },
+          el("strong", {}, e.name),
+          el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type),
+        ),
+        el("td", {}, e.role, e.org ? el("div", { className: "meta" }, e.org) : null),
+        el("td", { className: "meta" }, teamNames(e.teamIds)),
+        el(
+          "td",
+          {},
+          digits
+            ? el(
+                "div",
+                { className: "contact-actions" },
+                el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${e.name}` }, shellIcon("phone", "ico ico-sm"), e.phone),
+                el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${e.name}` }, shellIcon("chat", "ico ico-sm"), "Text"),
+              )
+            : el("span", { className: "meta" }, "—"),
+        ),
+        el("td", {}, e.email ? el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email) : el("span", { className: "meta" }, "—")),
+        el("td", { className: "dir-actions" }, e.edit ? el("button", { type: "button", className: "btn btn-sm", "aria-label": `Edit ${e.name}`, onClick: e.edit }, menuIcon("edit"), "Edit") : null),
+      );
+    });
+    return {
+      actions,
+      nodes: [
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, h), el("p", { className: "meta" }, `${sub} ${plural(entries.length, "contact")} shown.`))),
+        el("div", { className: "filters" }, catChips, teamChips(renderFamily), search),
+        entries.length
+          ? el(
+              "div",
+              { className: "table-wrap" },
+              el(
+                "table",
+                { className: "dir-table" },
+                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "Teams"), el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+                el("tbody", {}, rows),
+              ),
+            )
+          : el("p", { className: "empty" }, fam.search || fam.category ? "No contacts match." : fam.tab === "outside" ? "No outside contacts yet. Add league officials, umpires, fields and other people the team works with." : "No contacts yet."),
+      ],
+    };
+  }
+
+  function vcardEscape(text) {
+    return String(text || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  }
+
+  function exportVcards(entries) {
+    const cards = entries
+      .filter((e) => e.phone || e.email)
+      .map((e) =>
+        [
+          "BEGIN:VCARD",
+          "VERSION:3.0",
+          `FN:${vcardEscape(e.name)}`,
+          `N:${vcardEscape(e.name.split(" ").slice(1).join(" "))};${vcardEscape(e.name.split(" ")[0])};;;`,
+          e.org ? `ORG:${vcardEscape(e.org)}` : "",
+          e.role ? `TITLE:${vcardEscape(e.role)}` : "",
+          e.phone ? `TEL;TYPE=CELL:${vcardEscape(e.phone)}` : "",
+          e.email ? `EMAIL;TYPE=INTERNET:${vcardEscape(e.email)}` : "",
+          e.notes ? `NOTE:${vcardEscape(e.notes)}` : "",
+          "END:VCARD",
+        ]
+          .filter(Boolean)
+          .join("\r\n"),
+      );
+    if (!cards.length) {
+      fam.note = "None of these contacts has a phone or email to save.";
+      renderFamily();
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([cards.join("\r\n") + "\r\n"], { type: "text/vcard" }));
+    const a = el("a", { href: url, download: "team-contacts.vcf" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    fam.note = `Saved ${plural(cards.length, "contact")} to team-contacts.vcf. Open it on your phone to add them to your contacts.`;
+    renderFamily();
+  }
+
+  function familyEmails(players) {
+    const ids = new Set(players.map((p) => p.id));
+    return fam.contacts.filter((c) => c.email && (c.player_ids || []).some((id) => ids.has(id))).map((c) => c.email);
+  }
+
+  function familyPlayerCard(p, edit) {
+    const contacts = contactsForPlayer(p.id);
+    return el(
+      "article",
+      { className: "family-card" + (contacts.length ? "" : " missing") },
+      el(
+        "div",
+        { className: "family-card-head" },
+        el("span", { className: "family-num" }, jersey(p) || "—"),
+        el("button", { type: "button", className: "link-btn family-player", onClick: () => openFamilyModal(p.id) }, p.name),
+        edit
+          ? el(
+              "button",
+              { type: "button", className: "icon-btn", "aria-label": `Add a contact for ${p.name}`, title: "Add contact", onClick: () => openContactModal(null, { mode: "staff", playerIds: [p.id] }) },
+              shellIcon("plus", "ico ico-sm"),
+            )
+          : null,
+      ),
+      contacts.length
+        ? contacts.map((c) => contactCard(c, { showPlayers: true, playerId: p.id, showFamilyEdit: true, onEdit: edit ? (x) => openContactModal(x, { mode: "staff" }) : null }))
+        : el("p", { className: "meta family-none" }, "No family contact yet."),
+    );
+  }
+
+  async function copyEmails(list) {
+    const emails = [...new Set(list)];
+    if (!emails.length) {
+      fam.note = "No email addresses here yet.";
+      renderFamily();
+      return;
+    }
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(emails.join(", "));
+      copied = true;
+    } catch (_error) {
+      copied = false;
+    }
+    fam.note = copied
+      ? `Copied ${plural(emails.length, "email")}. Paste them into the Bcc line so people don't see each other's addresses.`
+      : `Couldn't copy. Here they are: ${emails.join(", ")}`;
+    renderFamily();
+  }
+
+  function printEmergencySheet(players) {
+    const root = document.getElementById("print-root");
+    const byTeam = new Map();
+    players.forEach((p) => {
+      if (!byTeam.has(p.team_id)) byTeam.set(p.team_id, []);
+      byTeam.get(p.team_id).push(p);
+    });
+    const contactLine = (c) =>
+      el(
+        "div",
+        { className: "sheet-contact" },
+        el("strong", {}, c.name),
+        c.relationship ? ` (${c.relationship})` : "",
+        c.phone ? ` · ${c.phone}` : "",
+        [c.emergency ? "Emergency" : "", c.primary ? "Primary" : "", c.pickup ? "Pickup OK" : ""].filter(Boolean).length
+          ? el("span", { className: "sheet-flags" }, ` ${[c.emergency ? "Emergency" : "", c.primary ? "Primary" : "", c.pickup ? "Pickup OK" : ""].filter(Boolean).join(", ")}`)
+          : "",
+      );
+    fill(
+      root,
+      shell.teams
+        .filter((t) => byTeam.has(t.id))
+        .map((t) =>
+          el(
+            "section",
+            { className: "sheet-team" },
+            el("h1", {}, `${t.name} · Emergency contacts`),
+            el("p", { className: "sheet-meta" }, `${t.sport} · Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })} · Private family information. Keep it with the team and shred it after the event.`),
+            el(
+              "table",
+              {},
+              el("thead", {}, el("tr", {}, el("th", {}, "#"), el("th", {}, "Player"), el("th", {}, "Contacts"))),
+              el(
+                "tbody",
+                {},
+                byTeam.get(t.id).map((p) => {
+                  const contacts = contactsForPlayer(p.id);
+                  return el(
+                    "tr",
+                    {},
+                    el("td", {}, jersey(p) || ""),
+                    el("td", {}, p.name),
+                    el("td", {}, contacts.length ? contacts.map(contactLine) : el("em", {}, "No contact on file")),
+                  );
+                }),
+              ),
+            ),
+          ),
+        ),
+    );
+    if (!root.childNodes.length) {
+      fam.note = "No players to print.";
+      renderFamily();
+      return;
+    }
+    document.body.classList.add("printing-sheet");
+    const done = () => {
+      document.body.classList.remove("printing-sheet");
+      fill(root);
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
+
+  function renderMyFamily() {
+    const me = state.player || {};
+    const mine = fam.mine;
+    const note = fam.note ? el("p", { className: "meta store-note", role: "status" }, fam.note) : null;
+    fam.note = "";
+    fill(
+      pageView,
+      pageTop("My family", [
+        el("button", { type: "button", className: "btn btn-primary", onClick: () => openContactModal(null, { mode: "family" }) }, shellIcon("plus", "ico"), "Add a contact"),
+      ]),
+      note,
+      el(
+        "section",
+        { className: "card store-section" },
+        el(
+          "div",
+          { className: "card-head" },
+          el(
+            "div",
+            {},
+            el("h2", {}, `Who coaches should contact about ${me.name || "your player"}`),
+            el("p", { className: "meta" }, "Add parents, guardians and anyone else who can be reached in an emergency or pick up after practice."),
+          ),
+        ),
+        mine.length
+          ? el("div", { className: "family-mine" }, mine.map((c) => contactCard(c, { onEdit: (x) => openContactModal(x, { mode: "family" }) })))
+          : el("p", { className: "empty" }, "No contacts yet. Add at least one parent or guardian with a phone number."),
+      ),
+      el("p", { className: "privacy-note" }, "Your coaches and team staff can see these contacts. Other families and players can't."),
+    );
+  }
+
+  function openFamilyModal(pid) {
+    fam.familyFor = pid;
+    const draw = () => {
+      if (!familyModal.open || fam.familyFor !== pid) return;
+      const p = playerById(pid) || (state.detail && state.detail.id === pid ? state.detail : { id: pid, name: "Player" });
+      const edit = canFamilyEdit();
+      const contacts = contactsForPlayer(pid);
+      document.getElementById("family-modal-title").textContent = `${p.name}'s family`;
+      const others = fam.contacts.filter((c) => c.kind !== "outside" && !(c.player_ids || []).includes(pid));
+      const linkSelect = el(
+        "select",
+        { "aria-label": "Existing contact" },
+        el("option", { value: "" }, "Link someone already listed…"),
+        others.map((c) =>
+          el("option", { value: c.id }, `${c.name}${c.relationship ? ` (${c.relationship})` : ""}, ${(c.player_ids || []).map((id) => (playerById(id) || {}).name).filter(Boolean).join(", ")}`),
+        ),
+      );
+      fill(
+        document.getElementById("family-modal-body"),
+        fam.loaded
+          ? contacts.length
+            ? el("div", { className: "family-mine" }, contacts.map((c) => contactCard(c, { showPlayers: true, playerId: pid, showFamilyEdit: true, onEdit: edit ? (x) => openContactModal(x, { mode: "staff", after: draw }) : null })))
+            : el("p", { className: "empty" }, "No family contacts yet.")
+          : el("p", { className: "empty" }, "Loading…"),
+        edit
+          ? el(
+              "div",
+              { className: "row family-modal-actions" },
+              el("button", { type: "button", className: "btn btn-primary", onClick: () => openContactModal(null, { mode: "staff", playerIds: [pid], after: draw }) }, shellIcon("plus", "ico"), "Add contact"),
+              others.length ? linkSelect : null,
+              others.length
+                ? el(
+                    "button",
+                    {
+                      type: "button",
+                      className: "btn",
+                      onClick: async () => {
+                        const c = fam.contacts.find((x) => x.id === linkSelect.value);
+                        if (!c) return;
+                        try {
+                          const saved = await request(`/api/contacts/${encodeURIComponent(c.id)}`, {
+                            method: "PUT",
+                            body: JSON.stringify({ ...c, player_ids: [...(c.player_ids || []), pid] }),
+                          });
+                          replaceContact(saved);
+                          draw();
+                          if (shell.view === "contacts") renderFamily();
+                        } catch (error) {
+                          showError(error.message);
+                        }
+                      },
+                    },
+                    "Link",
+                  )
+                : null,
+            )
+          : null,
+      );
+    };
+    showDialog(familyModal);
+    draw();
+    loadFamily().then(draw);
+  }
+
+  document.getElementById("close-family").addEventListener("click", () => hideDialog(familyModal));
+
+  function replaceContact(c) {
+    const i = fam.contacts.findIndex((x) => x.id === c.id);
+    if (i >= 0) fam.contacts[i] = c;
+    else fam.contacts.push(c);
+  }
+
+  function contactError(message) {
+    const box = document.getElementById("contact-error");
+    box.textContent = message || "";
+    box.classList.toggle("hidden", !message);
+  }
+
+  function drawContactPlayers() {
+    const box = document.getElementById("contact-players");
+    const q = document.getElementById("contact-player-search").value.trim().toLowerCase();
+    const picked = fam.pickedPlayers;
+    const list = (state.players || [])
+      .filter((p) => picked.has(p.id) || !q || `${p.name} ${p.number ?? ""}`.toLowerCase().includes(q))
+      .sort((a, b) => Number(picked.has(b.id)) - Number(picked.has(a.id)) || a.name.localeCompare(b.name));
+    fill(
+      box,
+      list.map((p) =>
+        el(
+          "label",
+          { className: "check-row" },
+          el("input", {
+            type: "checkbox",
+            checked: picked.has(p.id),
+            onChange: (e) => {
+              if (e.target.checked) picked.add(p.id);
+              else picked.delete(p.id);
+            },
+          }),
+          el("span", {}, `${jersey(p) ? `${jersey(p)} ` : ""}${p.name}`, el("span", { className: "meta" }, ` ${(teamById(p.team_id) || {}).name || ""}`)),
+        ),
+      ),
+      list.length ? null : el("p", { className: "meta" }, "No players match."),
+    );
+  }
+
+  document.getElementById("contact-player-search").addEventListener("input", drawContactPlayers);
+
+  function openContactModal(contact, opts) {
+    fam.editing = contact || null;
+    fam.mode = opts.mode;
+    fam.after = opts.after || null;
+    contactForm.reset();
+    contactError("");
+    const family = opts.mode === "family";
+    const outside = opts.mode === "outside";
+    contactForm.classList.toggle("is-outside", outside);
+    document.getElementById("contact-modal-title").textContent = outside
+      ? contact ? "Edit outside contact" : "Add outside contact"
+      : contact ? "Edit contact" : family ? "Add contact" : "Add family contact";
+    document.getElementById("contact-organization").value = contact ? contact.organization || "" : "";
+    document.getElementById("contact-category").value = contact && contact.category ? contact.category : "League official";
+    const teamPick = new Set(contact ? contact.team_ids || [] : []);
+    fill(
+      document.getElementById("contact-teams"),
+      shell.teams.map((t) =>
+        el("label", { className: "check-row" }, el("input", { type: "checkbox", value: t.id, checked: teamPick.has(t.id) }), el("span", {}, t.name, el("span", { className: "meta" }, ` ${t.sport}`))),
+      ),
+    );
+    document.getElementById("contact-name").value = contact ? contact.name : "";
+    document.getElementById("contact-relationship").value = contact ? contact.relationship || "" : "";
+    document.getElementById("contact-phone").value = contact ? contact.phone || "" : "";
+    document.getElementById("contact-email").value = contact ? contact.email || "" : "";
+    document.getElementById("contact-preferred").value = contact ? contact.preferred || "" : "";
+    document.getElementById("contact-primary").checked = Boolean(contact && contact.primary);
+    document.getElementById("contact-emergency").checked = Boolean(contact && contact.emergency);
+    document.getElementById("contact-pickup").checked = Boolean(contact && contact.pickup);
+    document.getElementById("contact-notes").value = contact ? contact.notes || "" : "";
+    document.getElementById("contact-notify-email").checked = Boolean(contact && contact.notify_email);
+    document.getElementById("contact-notify-text").checked = Boolean(contact && contact.notify_text);
+    document.getElementById("contact-notify-who").textContent = family ? "Send me team messages" : "Send them team messages";
+    drawContactLogin(!family && !outside && canFamilyEdit() ? contact : undefined);
+    document.getElementById("contact-shared-note").classList.toggle("hidden", !(family && contact && contact.shared));
+    document.getElementById("contact-players-field").classList.toggle("hidden", family || outside);
+    const del = document.getElementById("contact-delete");
+    del.classList.toggle("hidden", !contact);
+    del.textContent = family ? "Remove" : "Delete";
+    fam.pickedPlayers = new Set(contact ? contact.player_ids || [] : opts.playerIds || []);
+    if (!family && !outside) {
+      document.getElementById("contact-player-search").value = "";
+      drawContactPlayers();
+    }
+    showDialog(contactModal);
+    document.getElementById("contact-name").focus();
+  }
+
+  document.getElementById("cancel-contact").addEventListener("click", () => hideDialog(contactModal));
+
+  function drawContactLogin(contact) {
+    const field = document.getElementById("contact-login-field");
+    field.classList.toggle("hidden", contact === undefined);
+    if (contact === undefined) return;
+    const box = document.getElementById("contact-login-body");
+    if (!contact) {
+      fill(box, el("p", { className: "meta" }, "Save this contact first, then give them a login."));
+      return;
+    }
+    const user = el("input", { maxlength: "40", placeholder: "Username", "aria-label": "Parent username", value: contact.username || "", autocomplete: "off", spellcheck: "false" });
+    const pass = el("input", { type: "password", maxlength: "128", placeholder: contact.has_login ? "New password" : "Password", "aria-label": "Parent password", autocomplete: "new-password" });
+    const save = async () => {
+      try {
+        const saved = await request(`/api/contacts/${encodeURIComponent(contact.id)}/login`, { method: "PUT", body: JSON.stringify({ username: user.value, password: pass.value }) });
+        replaceContact(saved);
+        fam.editing = saved;
+        contactError("");
+        drawContactLogin(saved);
+        if (shell.view === "contacts") renderFamily();
+      } catch (error) {
+        contactError(error.message);
+      }
+    };
+    const remove = async () => {
+      if (!window.confirm(`Remove ${contact.name}'s login? They'll be signed out.`)) return;
+      try {
+        const saved = await request(`/api/contacts/${encodeURIComponent(contact.id)}/login`, { method: "DELETE" });
+        replaceContact(saved);
+        fam.editing = saved;
+        drawContactLogin(saved);
+      } catch (error) {
+        contactError(error.message);
+      }
+    };
+    fill(
+      box,
+      el("p", { className: "meta" }, contact.has_login ? `Username: ${contact.username}. They see the same pages as their players' logins, for every child linked here.` : "Give this parent their own sign-in to see their players' schedule, messages and family info."),
+      el("div", { className: "row contact-login-row" }, user, pass, el("button", { type: "button", className: "btn btn-sm", onClick: save }, contact.has_login ? "Change" : "Set login"), contact.has_login ? el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: remove }, "Remove") : null),
+    );
+  }
+
+  function contactSaved(message) {
+    hideDialog(contactModal);
+    fam.note = message;
+    if (fam.after) fam.after();
+    if (shell.view === "family" || shell.view === "contacts") renderFamily();
+  }
+
+  contactForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const family = fam.mode === "family";
+    const payload = {
+      name: document.getElementById("contact-name").value,
+      relationship: document.getElementById("contact-relationship").value,
+      phone: document.getElementById("contact-phone").value,
+      email: document.getElementById("contact-email").value,
+      preferred: document.getElementById("contact-preferred").value,
+      primary: document.getElementById("contact-primary").checked,
+      emergency: document.getElementById("contact-emergency").checked,
+      pickup: document.getElementById("contact-pickup").checked,
+      notes: document.getElementById("contact-notes").value,
+      notify_email: document.getElementById("contact-notify-email").checked,
+      notify_text: document.getElementById("contact-notify-text").checked,
+    };
+    if (payload.notify_text && !payload.phone.trim()) {
+      contactError("Add a mobile number to get texts.");
+      return;
+    }
+    if (payload.notify_email && !payload.email.trim()) {
+      contactError("Add an email address to get emails.");
+      return;
+    }
+    if (!payload.phone.trim() && !payload.email.trim()) {
+      contactError("Add a phone number or an email so they can be reached.");
+      return;
+    }
+    const outside = fam.mode === "outside";
+    if (outside) {
+      payload.kind = "outside";
+      payload.organization = document.getElementById("contact-organization").value;
+      payload.category = document.getElementById("contact-category").value;
+      payload.team_ids = Array.from(document.querySelectorAll("#contact-teams input:checked")).map((i) => i.value);
+    } else if (!family) {
+      payload.player_ids = (state.players || []).filter((p) => fam.pickedPlayers.has(p.id)).map((p) => p.id);
+      const hidden = fam.editing ? (fam.editing.player_ids || []).filter((id) => !playerById(id)) : [];
+      payload.player_ids.push(...hidden);
+      if (!payload.player_ids.length) {
+        contactError("Pick at least one player.");
+        return;
+      }
+    }
+    const base = family ? "/api/family" : "/api/contacts";
+    try {
+      const saved = fam.editing
+        ? await request(`${base}/${encodeURIComponent(fam.editing.id)}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await request(base, { method: "POST", body: JSON.stringify(payload) });
+      if (family) {
+        const i = fam.mine.findIndex((c) => c.id === saved.id);
+        if (i >= 0) fam.mine[i] = saved;
+        else fam.mine.push(saved);
+      } else {
+        replaceContact(saved);
+      }
+      contactSaved(`Saved ${saved.name}.`);
+    } catch (error) {
+      contactError(error.message);
+    }
+  });
+
+  document.getElementById("contact-delete").addEventListener("click", async () => {
+    const c = fam.editing;
+    if (!c) return;
+    const family = fam.mode === "family";
+    const question = family
+      ? `Remove ${c.name} from your family contacts?`
+      : c.kind === "outside"
+        ? `Delete ${c.name}?`
+        : (c.player_ids || []).length > 1
+        ? `Delete ${c.name}? They'll be removed from every player they're listed for.`
+        : `Delete ${c.name}?`;
+    if (!window.confirm(question)) return;
+    try {
+      await request(`${family ? "/api/family" : "/api/contacts"}/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      if (family) fam.mine = fam.mine.filter((x) => x.id !== c.id);
+      else fam.contacts = fam.contacts.filter((x) => x.id !== c.id);
+      contactSaved(`Removed ${c.name}.`);
+    } catch (error) {
+      contactError(error.message);
+    }
+  });
+
+  // ----- Messages page -----
+  const msgUi = { search: "", filter: "all", audience: "team", teamId: "", picked: new Set(), pickSearch: "", draft: "", notify: false, status: "", error: "" };
+
+  function renderParentSwitch() {
+    const old = document.getElementById("parent-switch");
+    if (old) old.remove();
+    const kids = state.parent ? state.parent.players || [] : [];
+    if (kids.length < 2 || !state.player) return;
+    const select = el(
+      "select",
+      {
+        id: "parent-switch",
+        className: "parent-switch",
+        "aria-label": "Which player",
+        title: "Switch player",
+        onChange: async (e) => {
+          try {
+            await request("/api/session/player", { method: "POST", body: JSON.stringify({ player_id: e.target.value }) });
+            window.location.reload();
+          } catch (error) {
+            showError(error.message);
+          }
+        },
+      },
+      kids.map((k) => el("option", { value: k.id, selected: k.id === state.player.id }, `Viewing ${k.name}`)),
+    );
+    sessionLabel.after(select);
+  }
+
+  function msgWhen(iso) {
+    return iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  }
+
+  function replyThread(message, playerId, canReply) {
+    const replies = (message.replies || []).filter((r) => r.player_id === playerId);
+    const input = el("textarea", { rows: "2", maxlength: "1000", placeholder: isPlayerView() ? "Reply privately to your coaches" : "Reply to this family", "aria-label": "Reply" });
+    const send = async () => {
+      const body = input.value.trim();
+      if (!body) return;
+      try {
+        await request(`/api/messages/${encodeURIComponent(message.id)}/replies`, {
+          method: "POST",
+          body: JSON.stringify(isPlayerView() ? { body } : { body, player_id: playerId }),
+        });
+        await loadMessages();
+      } catch (error) {
+        showError(error.message);
+      }
+    };
+    return el(
+      "div",
+      { className: "msg-thread" },
+      replies.map((r) =>
+        el(
+          "div",
+          { className: "msg-reply " + (r.by_role === "staff" ? "from-staff" : "from-family") },
+          el("div", { className: "msg-reply-meta meta" }, `${r.by_name || (r.by_role === "staff" ? "Coach" : "Family")} · ${msgWhen(r.created_at)}`),
+          el("p", { className: "msg-body" }, r.body),
+        ),
+      ),
+      canReply
+        ? el(
+            "div",
+            { className: "msg-reply-box" },
+            input,
+            el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: send }, menuIcon("send"), "Reply"),
+          )
+        : null,
+    );
+  }
+
+  function renderMessagesPage() {
+    if (shell.view !== "messages") return;
+    renderSide();
+    if (isPlayerView()) {
+      renderInboxPage();
+      return;
+    }
+    const content = canContent();
+    const items = (state.messages || []).filter((m) => {
+      const q = msgUi.search.trim().toLowerCase();
+      if (msgUi.filter === "pinned" && !m.pinned) return false;
+      if (msgUi.filter === "replies" && !(m.replies || []).length) return false;
+      return !q || [m.body, m.recipient_name, m.created_by, ...(m.replies || []).map((r) => `${r.body} ${r.by_name}`)].join(" ").toLowerCase().includes(q);
+    });
+    const counts = {
+      all: (state.messages || []).length,
+      replies: (state.messages || []).filter((m) => (m.replies || []).length).length,
+      pinned: (state.messages || []).filter((m) => m.pinned).length,
+    };
+    const search = el("input", {
+      type: "search",
+      className: "family-search",
+      placeholder: "Search messages and replies",
+      "aria-label": "Search messages",
+      value: msgUi.search,
+      onInput: (e) => {
+        msgUi.search = e.target.value;
+        const pos = e.target.selectionStart;
+        renderMessagesPage();
+        const next = pageView.querySelector(".family-search");
+        if (next) {
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        }
+      },
+    });
+    const chips = el(
+      "div",
+      { className: "chips", role: "group", "aria-label": "Filter messages" },
+      [["all", "All"], ["replies", "With replies"], ["pinned", "Pinned"]].map(([id, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            className: "chip" + (msgUi.filter === id ? " on" : ""),
+            "aria-pressed": String(msgUi.filter === id),
+            onClick: () => {
+              msgUi.filter = msgUi.filter === id && id !== "all" ? "all" : id;
+              renderMessagesPage();
+            },
+          },
+          label,
+          el("span", { className: "chip-count" }, String(counts[id])),
+        ),
+      ),
+    );
+    fill(
+      pageView,
+      pageTop("Messages", []),
+      content ? messageComposer() : null,
+      el(
+        "section",
+        { className: "card store-section" },
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Sent messages"), el("p", { className: "meta" }, "Families reply privately; only coaches and staff see the replies."))),
+        el("div", { className: "filters" }, chips, search),
+        items.length ? el("div", { className: "msg-list" }, items.map((m) => staffMessageCard(m, content))) : el("p", { className: "empty" }, counts.all ? "No messages match." : "No messages yet."),
+      ),
+    );
+  }
+
+  function replySummary(pid, n) {
+    return `${(playerById(pid) || {}).name || "A player"}'s family · ${n === 1 ? "1 reply" : `${n} replies`}`;
+  }
+
+  function staffMessageCard(m, content) {
+    const stats = [];
+    if (typeof m.recipient_count === "number") stats.push(`Read by ${m.read_count || 0} of ${m.recipient_count}`);
+    if (m.delivery) {
+      const d = m.delivery;
+      if (!d.done) stats.push("Sending emails and texts…");
+      else {
+        const parts = [];
+        if (d.email) parts.push(`emailed ${d.email}`);
+        if (d.text) parts.push(`texted ${d.text}`);
+        if (d.failed) parts.push(`${d.failed} failed`);
+        stats.push(parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : "No families opted in to email or text");
+      }
+    }
+    const threads = [...new Set((m.replies || []).map((r) => r.player_id))];
+    return el(
+      "article",
+      { className: "msg-card" + (m.pinned ? " pinned" : "") },
+      el(
+        "div",
+        { className: "msg-head" },
+        m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+        el("span", { className: "meta" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`].filter(Boolean).join(" · ")),
+        content
+          ? el(
+              "div",
+              { className: "msg-tools" },
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-sm",
+                  onClick: async () => {
+                    try {
+                      await request(`/api/messages/${encodeURIComponent(m.id)}/pin`, { method: "PUT", body: JSON.stringify({ pinned: !m.pinned }) });
+                      await loadMessages();
+                    } catch (error) {
+                      showError(error.message);
+                    }
+                  },
+                },
+                m.pinned ? "Unpin" : "Pin",
+              ),
+              el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": "Delete message", onClick: () => removeMessage(m.id) }, menuIcon("delete")),
+            )
+          : null,
+      ),
+      el("p", { className: "msg-body" }, m.body),
+      stats.length ? el("p", { className: "meta msg-stats" }, stats.join(" · ")) : null,
+      threads.length
+        ? el(
+            "div",
+            { className: "msg-threads" },
+            threads.map((pid) =>
+              el(
+                "details",
+                { className: "msg-thread-wrap", open: true },
+                el("summary", {}, replySummary(pid, (m.replies || []).filter((r) => r.player_id === pid).length)),
+                replyThread(m, pid, content),
+              ),
+            ),
+          )
+        : null,
+    );
+  }
+
+  function messageComposer() {
+    const delivery = state.delivery || { email: false, text: false };
+    const playerAudience = ["team", "one-team", "players"].includes(msgUi.audience);
+    const audienceSelect = el(
+      "select",
+      {
+        "aria-label": "Send to",
+        onChange: (e) => {
+          msgUi.audience = e.target.value;
+          renderMessagesPage();
+        },
+      },
+      [
+        ["team", "Every team: players and families"],
+        ["one-team", "One team: players and families"],
+        ["players", "Hand-picked players and families"],
+        ["staff", "All staff"],
+        ["staff_member", "One staff member"],
+      ].map(([v, label]) => el("option", { value: v, selected: msgUi.audience === v }, label)),
+    );
+    let extra = null;
+    if (msgUi.audience === "one-team") {
+      if (!msgUi.teamId && shell.teams.length) msgUi.teamId = shell.teams[0].id;
+      extra = el(
+        "label",
+        {},
+        "Team",
+        el("select", { onChange: (e) => (msgUi.teamId = e.target.value) }, shell.teams.map((t) => el("option", { value: t.id, selected: t.id === msgUi.teamId }, `${t.name} (${t.sport})`))),
+      );
+    } else if (msgUi.audience === "players") {
+      const q = msgUi.pickSearch.trim().toLowerCase();
+      const list = (state.players || [])
+        .filter((p) => msgUi.picked.has(p.id) || !q || p.name.toLowerCase().includes(q))
+        .sort((a, b) => Number(msgUi.picked.has(b.id)) - Number(msgUi.picked.has(a.id)) || a.name.localeCompare(b.name));
+      const box = el(
+        "div",
+        { className: "contact-players" },
+        list.map((p) =>
+          el(
+            "label",
+            { className: "check-row" },
+            el("input", {
+              type: "checkbox",
+              checked: msgUi.picked.has(p.id),
+              onChange: (e) => {
+                if (e.target.checked) msgUi.picked.add(p.id);
+                else msgUi.picked.delete(p.id);
+                const counter = pageView.querySelector(".msg-picked-count");
+                if (counter) counter.textContent = `${msgUi.picked.size} picked`;
+              },
+            }),
+            el("span", {}, p.name, el("span", { className: "meta" }, ` ${(teamById(p.team_id) || {}).name || ""}`)),
+          ),
+        ),
+      );
+      extra = el(
+        "div",
+        { className: "msg-picker" },
+        el(
+          "div",
+          { className: "msg-label-row" },
+          el("span", {}, "Players"),
+          el("span", { className: "meta msg-picked-count" }, `${msgUi.picked.size} picked`),
+        ),
+        el("input", {
+          type: "search",
+          placeholder: "Search players",
+          "aria-label": "Search players",
+          value: msgUi.pickSearch,
+          onInput: (e) => {
+            msgUi.pickSearch = e.target.value;
+            const pos = e.target.selectionStart;
+            renderMessagesPage();
+            const next = pageView.querySelector(".msg-picker input[type=search]");
+            if (next) {
+              next.focus();
+              next.setSelectionRange(pos, pos);
+            }
+          },
+        }),
+        box,
+      );
+    } else if (msgUi.audience === "staff_member") {
+      extra = el(
+        "label",
+        {},
+        "Staff member",
+        el("select", { className: "msg-staff-pick" }, (state.staff || []).map((m) => el("option", { value: m.id }, m.name))),
+      );
+    }
+    const body = el("textarea", {
+      rows: "4",
+      maxlength: "2000",
+      required: true,
+      placeholder: "e.g. Practice is moved to 6:00 at Rec Park field 2.",
+      "aria-label": "Message",
+      onInput: (e) => {
+        msgUi.draft = e.target.value;
+        const count = pageView.querySelector(".msg-count");
+        if (count) count.textContent = `${e.target.value.length} / 2000`;
+      },
+    });
+    body.value = msgUi.draft;
+    const anyChannel = delivery.email || delivery.text;
+    const notify = el("input", { type: "checkbox", checked: msgUi.notify && anyChannel, disabled: !anyChannel, onChange: (e) => (msgUi.notify = e.target.checked) });
+    const channelNote = anyChannel
+      ? `Goes to family contacts who opted in to ${[delivery.email ? "email" : "", delivery.text ? "texts" : ""].filter(Boolean).join(" and ")}.${!delivery.email ? " Email isn't set up yet." : ""}${!delivery.text ? " Texting isn't set up yet." : ""}`
+      : "Email and texting aren't set up yet. The README explains the settings.";
+    const statusEl = msgUi.status ? el("p", { className: "meta store-note", role: "status" }, msgUi.status) : null;
+    const errorEl = msgUi.error ? el("p", { className: "form-error", role: "alert" }, msgUi.error) : null;
+    msgUi.status = "";
+    msgUi.error = "";
+    const submit = async () => {
+      const text = body.value.trim();
+      if (!text) {
+        msgUi.error = "Write a message first.";
+        renderMessagesPage();
+        return;
+      }
+      const payload = { body: text };
+      if (msgUi.audience === "team") payload.audience = "team";
+      else if (msgUi.audience === "one-team") Object.assign(payload, { audience: "team", team_id: msgUi.teamId });
+      else if (msgUi.audience === "players") {
+        if (!msgUi.picked.size) {
+          msgUi.error = "Pick at least one player.";
+          renderMessagesPage();
+          return;
+        }
+        Object.assign(payload, { audience: "players", recipient_ids: [...msgUi.picked] });
+      } else if (msgUi.audience === "staff") payload.audience = "staff";
+      else {
+        const pick = pageView.querySelector(".msg-staff-pick");
+        if (!pick || !pick.value) {
+          msgUi.error = "Choose a staff member.";
+          renderMessagesPage();
+          return;
+        }
+        Object.assign(payload, { audience: "staff_member", recipient_id: pick.value });
+      }
+      if (playerAudience && notify.checked) payload.notify_family = true;
+      try {
+        const sent = await request("/api/messages", { method: "POST", body: JSON.stringify(payload) });
+        msgUi.draft = "";
+        msgUi.picked = new Set();
+        const d = sent.delivery;
+        msgUi.status = d && (d.email || d.text) ? `Sent. Emailing ${d.email} and texting ${d.text} family contacts.` : "Sent.";
+        await loadMessages();
+        if (d && !d.done) setTimeout(loadMessages, 4000);
+      } catch (error) {
+        msgUi.error = error.message;
+        renderMessagesPage();
+      }
+    };
+    return el(
+      "section",
+      { className: "card store-section msg-compose" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "New message"))),
+      statusEl,
+      el("div", { className: "form msg-form" },
+        el("label", {}, "Send to", audienceSelect),
+        extra,
+        el("label", {}, el("span", { className: "msg-label-row" }, "Message", el("span", { className: "meta msg-count" }, `${msgUi.draft.length} / 2000`)), body),
+        playerAudience
+          ? el("label", { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", el("span", { className: "meta msg-notify-note" }, channelNote)))
+          : null,
+        errorEl,
+        el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: submit }, menuIcon("send"), "Send message")),
+      ),
+    );
+  }
+
+  function renderInboxPage() {
+    const items = state.messages || [];
+    fill(
+      pageView,
+      pageTop("Messages", []),
+      el(
+        "section",
+        { className: "card store-section" },
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "From your coaches"), el("p", { className: "meta" }, "Replies go only to your coaches and team staff."))),
+        items.length
+          ? el(
+              "div",
+              { className: "msg-list" },
+              items.map((m) =>
+                el(
+                  "article",
+                  { className: "msg-card" + (m.read === false ? " unread" : "") + (m.pinned ? " pinned" : "") },
+                  el(
+                    "div",
+                    { className: "msg-head" },
+                    m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+                    m.read === false ? el("span", { className: "contact-tag emergency" }, "New") : null,
+                    el("span", { className: "meta" }, [msgWhen(m.created_at), m.audience === "player" ? "Just for you" : "Team message"].join(" · ")),
+                  ),
+                  el("p", { className: "msg-body" }, m.body),
+                  replyThread(m, state.player ? state.player.id : "", true),
+                ),
+              ),
+            )
+          : el("p", { className: "empty" }, "No messages yet."),
+      ),
+    );
+    if (unreadCount(state.messages)) {
+      request("/api/messages/read", { method: "POST" })
+        .then(() => {
+          state.messages = (state.messages || []).map((m) => ({ ...m, read: true }));
+          renderCommBadges();
+        })
+        .catch(() => {});
+    }
+  }
 
   function storeError(message) {
     const box = document.getElementById("store-error");
@@ -8864,6 +10219,9 @@
   });
 
   function startShell() {
+    fam.loaded = false;
+    fam.contacts = [];
+    fam.mine = [];
     shell.view = viewFromHash();
     shell.month = null;
     shell.events = [];
@@ -8882,6 +10240,11 @@
   }
 
   function stopShell() {
+    state.parent = null;
+    renderParentSwitch();
+    Object.assign(msgUi, { search: "", filter: "all", draft: "", picked: new Set(), status: "", error: "" });
+    Object.assign(fam, { contacts: [], mine: [], loaded: false, tab: "all", search: "", category: "", missing: false });
+    fill(pageView);
     closeEventPop();
     closeTeamMenu();
     closeDrawer();
