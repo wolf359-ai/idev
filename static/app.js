@@ -4078,12 +4078,29 @@
     node.querySelector(".menu-item").focus();
   }
 
+  // Pressing the button that opened the menu closes it; without swallowing
+  // the click that follows, that same click would open the menu again.
+  let swallowMenuClick = null;
   document.addEventListener(
     "pointerdown",
     (event) => {
+      swallowMenuClick = null;
       if (playerMenu && !playerMenu.node.contains(event.target)) {
+        const opener = event.target.closest?.('[aria-haspopup="menu"]');
+        if (opener && playerMenu.row && playerMenu.row.contains(opener)) swallowMenuClick = opener;
         closePlayerMenu();
       }
+    },
+    true,
+  );
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (swallowMenuClick && swallowMenuClick.contains(event.target)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      swallowMenuClick = null;
     },
     true,
   );
@@ -6581,6 +6598,7 @@
             type: "button",
             className: "icon-btn res-more",
             "aria-label": `More actions for ${item.title}`,
+            "aria-haspopup": "menu",
             title: "More actions",
             onClick: (e) => {
               const box = e.currentTarget.getBoundingClientRect();
