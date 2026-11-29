@@ -170,6 +170,7 @@ marked `Secure`.
 - **GameChanger stats** — common offense and defense totals (AVG, OBP, SLG, OPS, and FLD% are calculated)
 - **Skill radar** — a spider chart of every skill's current rating, so strengths and weaknesses stand out at a glance
 - **Notes** — short coaching notes for a player
+- **Family contacts** — parents and guardians linked to players, with tap-to-call, copy emails and a printable emergency sheet
 - **Progress** — see how a rating changed from the first score to the latest one
 - **Ratings colors** — the 1–5 dots shift from red (needs work) to green (strong) as a skill improves
 
@@ -252,6 +253,36 @@ Players only ever see items that were shared with them. Uploaded files are saved
 in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of
 anything important.
+
+## Family contacts
+
+**Family contacts** (in the sidebar for staff) lists every player's parents,
+guardians and other contacts, grouped by team.
+
+- **One entry per person.** Add a contact once and tick every child they're a
+  contact for, so a mom with two daughters on different teams is entered only
+  once. On a player's Player Development page, **Family contacts** shows just
+  that player's family and lets you **Link** someone already listed.
+- **Each contact** has a name, relationship, phone, email, the best way to
+  reach them, and *Primary*, *Emergency* and *Approved for pickup* flags, plus
+  notes.
+- **Reach them fast.** Tap a phone number to call, **Text** to send a text, or
+  an email address to write. **Copy emails** copies the addresses of every
+  family shown (use the team chips and search to narrow it); paste them in
+  the Bcc line. **Missing contacts** shows players with nobody listed.
+- **Emergency sheet** prints one page per team with each player's contacts,
+  emergency and primary first.
+
+**Who sees it.** The coach and *Full* staff can add and edit contacts.
+*Manager* and *Assistant* staff can see them, only for their own teams if
+they're limited to some teams. *Read-only* staff don't see family contacts at
+all.
+
+**Families keep it up to date.** On the player's login, **My family** shows
+that player's contacts. Families can add, fix or remove their own contacts
+(but never see other families'). Contacts a family changed are marked
+*Updated by the family* for coaches. Deleting a player removes them from their
+contacts, and a contact who no longer belongs to any player is deleted.
 
 ## Team store
 
