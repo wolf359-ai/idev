@@ -173,7 +173,7 @@ marked `Secure`.
 - **Notes** — short coaching notes for a player
 - **Contacts** — one directory of families, coaches and staff, and outside contacts like umpires and league officials, with tap-to-call, copy emails, a printable emergency sheet and a phone contacts export
 - **Progress** — see how a rating changed from the first score to the latest one
-- **Reports** — ready-made reports for management, coaching and staff, plus a progress report for each player to print or send home
+- **Reports** — ready-made reports for management, coaching and staff, plus a progress report for each player to print or send home and baseball cards with each player's photo and stats
 - **Ratings colors** — the 1–5 dots shift from red (needs work) to green (strong) as a skill improves
 
 ## Import a GameChanger roster
@@ -303,6 +303,35 @@ sent** to see exactly what goes out.
 
 Free websites and free API tiers may use what you send to improve their AI.
 Keys are saved in the data file and never sent back to the browser.
+
+**Families: baseball cards.** A trading card for each player, with the
+selected card on top and the players in a table below. Click a player and the
+card fills in with her photo (the original from **Edit player**), name,
+number, position, team and season stats; the back has a full stat table and
+her details. Coaches, *Full* and *Manager* staff can use it.
+
+- **Templates**: *Lightning* (dark with an orange glow, like a modern insert),
+  *Classic* (vintage card stock with a team-color border) and *Clean*. Pick the
+  card color, the season label and which four stats go on the front, and give
+  each player an optional tagline (for example "Base Bandit").
+- **Your own design**: make a 750 × 1050 px card in Canva, Adobe Express or any
+  design app with a see-through photo window (or a top window), export it as a
+  PNG and upload it. The app puts each player's photo behind it and her name
+  and stats along the bottom.
+- **Download PNG** saves a print-quality card (1500 × 2100 px) for social posts
+  or the website. **Print card** prints one front and back at real card size
+  (2.5 × 3.5 in), and **Print sheet** prints the ticked players nine to a letter
+  page, fronts then backs lined up for double-sided printing.
+- **Canva**: an admin creates a free integration at
+  [canva.com/developers](https://www.canva.com/developers/integrations), adds
+  the redirect URL shown on the page, pastes its Client ID and secret, and
+  clicks **Connect Canva**. Then choose one of your team's Canva *brand
+  templates* with data fields, match each field to player information (most are
+  matched automatically by name) and click **Make card in Canva**: the app
+  fills a copy of the template with the player's text and original photo and
+  gives you a link to open it in Canva. Brand templates and filling them need a
+  Canva Enterprise team; without one, use **Your own design**. The Canva
+  secret and sign-in are kept in the data file and never sent to the browser.
 
 ## Resources
 

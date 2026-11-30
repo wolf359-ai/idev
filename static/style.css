@@ -8210,3 +8210,335 @@ input::-webkit-calendar-picker-indicator:hover {
   flex: 1;
   min-width: 0;
 }
+
+/* ----- Baseball cards ----- */
+.bb-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 1.2rem;
+  align-items: start;
+}
+
+.bb-preview {
+  min-width: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.bb-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.2rem;
+}
+
+.bb-card {
+  width: min(320px, 100%);
+  aspect-ratio: 5 / 7;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  background: #000;
+}
+
+.bb-side-front .bb-card,
+.bb-side-back .bb-card {
+  width: min(380px, 100%);
+}
+
+.bb-card svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bb-preview-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem 1rem;
+}
+
+.bb-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bb-inline input:not([type="color"]) {
+  width: 12rem;
+}
+
+.bb-inline input[type="color"] {
+  width: 2.6rem;
+  height: 2rem;
+  padding: 0.1rem;
+}
+
+.bb-side {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.bb-side h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bb-tpls {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.bb-tpl-wrap {
+  position: relative;
+}
+
+.bb-tpl {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bb-tpl > span:last-child {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  padding-right: 1.6rem;
+}
+
+.bb-tpl:hover {
+  border-color: rgba(34, 211, 238, 0.5);
+}
+
+.bb-tpl.on {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.08);
+}
+
+.bb-tpl img,
+.bb-tpl-swatch {
+  flex: none;
+  width: 34px;
+  height: 48px;
+  border-radius: 5px;
+  object-fit: cover;
+  background: var(--panel-2);
+}
+
+.bb-sw-lightning { background: radial-gradient(circle at 55% 40%, #fb7a35, #3a0c05 70%); box-shadow: inset 0 0 0 2px #ffd27a; }
+.bb-sw-classic { background: linear-gradient(#f7efda, #e8dcbd); box-shadow: inset 0 0 0 4px #1d4e89; }
+.bb-sw-clean { background: linear-gradient(#e2e8f0 0 60%, #0ea5e9 60% 72%, #0f172a 72%); }
+.bb-sw-custom { background: repeating-linear-gradient(45deg, #334155 0 6px, #1e293b 6px 12px); }
+
+.bb-tpl-x {
+  position: absolute;
+  top: 50%;
+  right: 0.3rem;
+  transform: translateY(-50%);
+}
+
+.bb-opts {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.bb-stat-picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.bb-label {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.bb-more {
+  border-top: 1px solid var(--line);
+  padding-top: 0.6rem;
+}
+
+.bb-more summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.bb-upload,
+.bb-canva {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.6rem;
+}
+
+.bb-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.bb-steps code {
+  word-break: break-all;
+}
+
+.bb-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.bb-canva-list {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 22rem;
+  overflow: auto;
+}
+
+.bb-canva-stage {
+  display: grid;
+  grid-template-columns: minmax(200px, 300px) minmax(0, 1fr);
+  gap: 1.2rem;
+  align-items: start;
+}
+
+.bb-canva-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 5 / 7;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.bb-canva-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.bb-canva-fields {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.bb-canva-fields h3 {
+  margin: 0;
+}
+
+.bb-map td {
+  vertical-align: middle;
+}
+
+.bb-map select {
+  min-width: 10.5rem;
+}
+
+.bb-canva-photo {
+  width: 40px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.bb-players-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 1rem;
+}
+
+.bb-players-head h2 {
+  margin: 0;
+}
+
+.bb-search {
+  margin-left: auto;
+  max-width: 16rem;
+}
+
+.bb-row-pick {
+  cursor: pointer;
+}
+
+.bb-row-pick.on {
+  background: rgba(34, 211, 238, 0.1);
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+
+.bb-row-pick:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
+.bb-note {
+  margin: 0 0 0.8rem;
+}
+
+@media (max-width: 1100px) {
+  .bb-stage,
+  .bb-canva-stage {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .bb-sheet {
+    display: grid;
+    grid-template-columns: repeat(3, 2.5in);
+    grid-auto-rows: 3.5in;
+    justify-content: center;
+    align-content: start;
+    padding: 0.25in 0;
+    break-after: page;
+  }
+
+  .bb-sheet:last-child {
+    break-after: auto;
+  }
+
+  .bb-sheet-single {
+    grid-template-columns: repeat(2, 2.5in);
+    gap: 0.25in;
+    padding-top: 0.75in;
+  }
+
+  .bb-print-card {
+    width: 2.5in;
+    height: 3.5in;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    break-inside: avoid;
+    outline: 0.5pt dashed #bbb;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .bb-print-card svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.bb-upload a,
+.bb-canva a:not(.btn) {
+  color: var(--cyan);
+}

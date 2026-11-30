@@ -6706,7 +6706,7 @@
     ["Management", "How each team is doing, attendance, paperwork and money."],
     ["Coaching", "Skills, improvement, stats and who needs a closer look."],
     ["Staff", "Who's been rated and noted, and families waiting on a reply."],
-    ["Families", "Progress reports to print or send home to each player's family."],
+    ["Families", "Progress reports to print or send home, and baseball cards for each player."],
   ];
   const REPORTS = [
     { id: "overview", group: "Management", icon: "chart", title: "Program overview", desc: "Each team at a glance: players, average rating, who's been rated, sign-ins and attendance." },
@@ -6723,6 +6723,7 @@
     { id: "activity", group: "Staff", icon: "clipboard", title: "Coaching activity", desc: "Ratings and notes logged for each player this period, and who's been missed." },
     { id: "messages", group: "Staff", icon: "mail", title: "Messages & replies", desc: "Messages sent, how many were read, and family replies still waiting for an answer." },
     { id: "progress", group: "Families", icon: "printer", title: "Player progress reports", desc: "A one-page report card for each player: ratings, strengths, stats and attendance. Preview, print or send home." },
+    { id: "cards", group: "Families", icon: "star", title: "Baseball cards", desc: "Make a trading card for each player with their photo and stats. Pick a template or bring your own from Canva, then download, print or make it in Canva.", content: true },
   ];
   const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1" };
 
@@ -7336,6 +7337,14 @@
       renderProgressReports(def);
       return;
     }
+    if (def.id === "cards") {
+      if (!canContent()) {
+        openReport("");
+        return;
+      }
+      renderCardsPage();
+      return;
+    }
     const built = buildReport(def.id);
     const slug = def.id;
     fill(
@@ -7370,7 +7379,7 @@
       pageTop("Reports", []),
       el("p", { className: "meta rep-desc" }, "Pick a report. Each one follows the team switcher, can cover the last week up to a year, and prints or downloads as a spreadsheet (CSV)."),
       REPORT_GROUPS.map(([group, blurb]) => {
-        const list = REPORTS.filter((r) => r.group === group && (!r.family || famView));
+        const list = REPORTS.filter((r) => r.group === group && (!r.family || famView) && (!r.content || canContent()));
         if (!list.length) return null;
         return el(
           "section",
@@ -7851,6 +7860,981 @@
         errorBox.classList.remove("hidden");
       }
     });
+  }
+
+  // ----- Baseball cards -----
+  // Cards are drawn as SVG at 750×1050 (2.5×3.5 in at 300 dpi), so the same
+  // markup shows on screen, prints at card size and exports to PNG.
+  const CARD_W = 750;
+  const CARD_H = 1050;
+  const CARD_STATS = {
+    avg: ["AVG", "Batting avg"], obp: ["OBP", "On-base %"], slg: ["SLG", "Slugging"], ops: ["OPS", "OPS"],
+    gp: ["GP", "Games"], ab: ["AB", "At bats"], h: ["H", "Hits"], r: ["R", "Runs"], rbi: ["RBI", "RBI"],
+    hr: ["HR", "Home runs"], doubles: ["2B", "Doubles"], triples: ["3B", "Triples"], bb: ["BB", "Walks"],
+    so: ["SO", "Strikeouts"], sb: ["SB", "Stolen bases"], fpct: ["FLD%", "Fielding %"],
+  };
+  const CARD_RATE_KEYS = new Set(["avg", "obp", "slg", "ops", "fpct"]);
+  const CARD_BACK_ROWS = [
+    ["gp", "ab", "r", "h", "doubles", "triples", "hr", "rbi"],
+    ["bb", "so", "sb", "avg", "obp", "slg", "ops", "fpct"],
+  ];
+  const CARD_TEMPLATES = [
+    { id: "lightning", name: "Lightning", accent: "#fb7a35", blurb: "Dark with an orange glow, gold name and a stat bar." },
+    { id: "classic", name: "Classic", accent: "#1d4e89", blurb: "Vintage card stock with a team-color border and banner." },
+    { id: "clean", name: "Clean", accent: "#0ea5e9", blurb: "Modern and bright, with a bold color band." },
+  ];
+  const CARD_SOURCES = [
+    ["name", "Full name"], ["first_name", "First name"], ["last_name", "Last name"], ["number", "Jersey number"],
+    ["position", "Position"], ["team", "Team"], ["sport", "Sport"], ["season", "Season"], ["tagline", "Tagline"],
+    ["grad_year", "Class of"], ["photo", "Player photo"],
+    ...Object.entries(CARD_STATS).map(([k, [abbr, label]]) => [k, `${label} (${abbr})`]),
+  ];
+  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, open: new Set() };
+
+  function xmlText(value) {
+    return String(value === null || value === undefined ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function cardStatText(key, stats) {
+    const v = stats ? stats[key] : null;
+    if (v === null || v === undefined || v === "") return "—";
+    if (CARD_RATE_KEYS.has(key)) return Number(v) >= 1 ? Number(v).toFixed(3) : Number(v).toFixed(3).replace(/^0/, "");
+    return String(Math.round(Number(v)));
+  }
+
+  function cardData(p) {
+    const s = cards.settings || {};
+    const team = teamById(p.team_id) || {};
+    const parts = String(p.name || "").trim().split(/\s+/);
+    const last = parts.length > 1 ? parts.pop() : "";
+    return {
+      id: p.id,
+      name: p.name || "",
+      first: parts.join(" "),
+      last,
+      number: p.number === null || p.number === undefined || p.number === "" ? "" : String(p.number),
+      position: p.position || "",
+      position2: p.secondary_position || "",
+      team: team.name || "",
+      sport: team.sport || "Softball",
+      season: s.season || team.year || String(new Date().getFullYear()),
+      tagline: (s.taglines || {})[p.id] || "",
+      grad: p.grad_year || "",
+      stats: p.stats || {},
+      photo: p.photo_version ? `/api/players/${encodeURIComponent(p.id)}/photo?full=1&v=${encodeURIComponent(p.photo_version)}` : "",
+    };
+  }
+
+  function cardSourceValue(d, key) {
+    if (key === "name") return d.name;
+    if (key === "first_name") return d.first || d.name;
+    if (key === "last_name") return d.last;
+    if (key === "number") return d.number;
+    if (key === "position") return d.position;
+    if (key === "team") return d.team;
+    if (key === "sport") return d.sport;
+    if (key === "season") return d.season;
+    if (key === "tagline") return d.tagline;
+    if (key === "grad_year") return d.grad;
+    if (CARD_STATS[key]) return cardStatText(key, d.stats);
+    return "";
+  }
+
+  let cardMeasureCtx = null;
+
+  // Measured with the fonts this browser will actually draw the SVG in, since
+  // the condensed card font falls back differently on every OS.
+  function cardTextWidth(text, size, font) {
+    if (!cardMeasureCtx) cardMeasureCtx = document.createElement("canvas").getContext("2d");
+    const f = font || {};
+    cardMeasureCtx.font = `${f.style || "normal"} ${f.weight || 400} ${size}px ${f.family || SANS}`;
+    const str = String(text);
+    return cardMeasureCtx.measureText(str).width + (f.spacing || 0) * str.length;
+  }
+
+  function fitSize(text, base, width, font) {
+    if (!text) return base;
+    const w = cardTextWidth(text, base, font);
+    if (w <= width) return base;
+    const spacing = ((font && font.spacing) || 0) * String(text).length;
+    return Math.max(14, Math.floor((base * (width - spacing)) / (w - spacing)));
+  }
+
+  function cardTemplateInfo(id) {
+    if (id && id.startsWith("custom:")) {
+      const custom = ((cards.settings && cards.settings.custom) || []).find((t) => `custom:${t.id}` === id);
+      return custom ? { id, name: custom.name, custom } : CARD_TEMPLATES[0];
+    }
+    return CARD_TEMPLATES.find((t) => t.id === id) || CARD_TEMPLATES[0];
+  }
+
+  function cardAccent(info) {
+    return (cards.settings && cards.settings.accent) || info.accent || "#fb7a35";
+  }
+
+  const CONDENSED = "Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Oswald', 'Bebas Neue', sans-serif-condensed, sans-serif";
+  const SANS = "'Avenir Next', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+  const SERIF = "Georgia, 'Times New Roman', serif";
+
+  function photoLayer(d, src, x, y, w, h, clipId, rx) {
+    if (!src) {
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx || 0}" fill="rgba(255,255,255,0.06)"/>`
+        + `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" font-family="${SANS}" font-size="30" fill="rgba(255,255,255,0.45)">No photo yet</text>`;
+    }
+    return `<clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx || 0}"/></clipPath>`
+      + `<image href="${xmlText(src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMin slice" clip-path="url(#${clipId})"/>`;
+  }
+
+  function logoMark(x, y, size, src) {
+    return `<svg x="${x}" y="${y}" width="${size}" height="${size * (98 / 92)}" viewBox="0 0 92 98"><image href="${xmlText(src)}" width="300" height="98"/></svg>`;
+  }
+
+  function statBar(d, keys, x, y, w, opts) {
+    const n = keys.length;
+    const col = w / n;
+    let out = "";
+    keys.forEach((k, i) => {
+      const cx = x + col * i + col / 2;
+      const label = CARD_STATS[k][1].toUpperCase();
+      const value = cardStatText(k, d.stats);
+      out += `<text x="${cx}" y="${y}" text-anchor="middle" font-family="${SANS}" font-weight="700" font-size="${fitSize(label, 21, col - 14, { family: SANS, weight: 700, spacing: 1.5 })}" letter-spacing="1.5" fill="${opts.label}">${xmlText(label)}</text>`;
+      out += `<text x="${cx}" y="${y + 58}" text-anchor="middle" font-family="${CONDENSED}" font-size="${fitSize(value, 58, col - 14, { family: CONDENSED })}" fill="${opts.value}">${xmlText(value)}</text>`;
+      if (i && opts.divider) out += `<line x1="${x + col * i}" y1="${y - 22}" x2="${x + col * i}" y2="${y + 66}" stroke="${opts.divider}" stroke-width="2"/>`;
+    });
+    return out;
+  }
+
+  function lightningFront(d, a, img) {
+    const keys = (cards.settings && cards.settings.stats) || ["hr", "avg", "rbi", "sb"];
+    const lastSize = fitSize((d.last || d.first).toUpperCase(), 170, d.number ? 400 : 540, { family: CONDENSED });
+    const firstSize = fitSize(d.last ? d.first.toUpperCase() : "", 74, 420, { family: SANS, weight: 900, style: "italic" });
+    const top = 560;
+    const lastY = top + Math.round(lastSize * 0.9);
+    let streaks = "";
+    for (let i = 0; i < 26; i++) {
+      const x1 = (i * 97) % 760;
+      const y1 = 120 + ((i * 53) % 640);
+      streaks += `<line x1="${x1}" y1="${y1}" x2="${x1 + 140 + (i % 5) * 30}" y2="${y1 - 60 - (i % 4) * 20}" stroke="${i % 3 ? "#ffb35c" : "#ff4b2b"}" stroke-opacity="${0.18 + (i % 4) * 0.08}" stroke-width="${1 + (i % 3)}"/>`;
+    }
+    return `<defs>
+      <radialGradient id="lg-glow" cx="0.55" cy="0.42" r="0.75"><stop offset="0" stop-color="${a}" stop-opacity="0.85"/><stop offset="0.45" stop-color="#7a1d0c" stop-opacity="0.55"/><stop offset="1" stop-color="#050505"/></radialGradient>
+      <linearGradient id="lg-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset="0.45" stop-color="#f5b94a"/><stop offset="1" stop-color="#a8641b"/></linearGradient>
+      <linearGradient id="lg-silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9aa3b2"/></linearGradient>
+      <linearGradient id="lg-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="0.8" stop-color="#000" stop-opacity="0.75"/><stop offset="1" stop-color="#000" stop-opacity="0.95"/></linearGradient>
+      <linearGradient id="lg-frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="0.5" stop-color="${a}"/><stop offset="1" stop-color="#ffd27a"/></linearGradient>
+      <filter id="lg-shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.8"/></filter>
+    </defs>
+    <rect width="750" height="1050" fill="url(#lg-glow)"/>
+    ${streaks}
+    ${photoLayer(d, img.photo, 34, 34, 682, 982, "lg-photo", 22)}
+    <rect x="34" y="34" width="682" height="982" rx="22" fill="url(#lg-fade)"/>
+    <path d="M18 70 L70 18 H680 L732 70 V980 L680 1032 H70 L18 980 Z" fill="none" stroke="url(#lg-frame)" stroke-width="10"/>
+    <path d="M34 82 L82 34 H668 L716 82 V968 L668 1016 H82 L34 968 Z" fill="none" stroke="${a}" stroke-opacity="0.7" stroke-width="3"/>
+    ${img.logo ? logoMark(58, 58, 92, img.logo) : ""}
+    <text x="690" y="88" text-anchor="end" font-family="${SANS}" font-weight="800" font-size="24" letter-spacing="4" fill="#ffd27a">SEASON</text>
+    <text x="690" y="132" text-anchor="end" font-family="${CONDENSED}" font-size="48" fill="#ffffff">${xmlText(d.season)}</text>
+    <g filter="url(#lg-shadow)" transform="skewX(-8)">
+      ${d.last ? `<text x="${150}" y="${top}" font-family="${SANS}" font-weight="900" font-style="italic" font-size="${firstSize}" fill="url(#lg-silver)" stroke="#111" stroke-width="2">${xmlText(d.first.toUpperCase())}</text>` : ""}
+      <text x="${140}" y="${lastY}" font-family="${CONDENSED}" font-size="${lastSize}" fill="url(#lg-gold)" stroke="#1a0b02" stroke-width="${Math.max(3, lastSize / 14).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${xmlText((d.last || d.first).toUpperCase())}</text>
+    </g>
+    <text x="70" y="${lastY + 42}" font-family="${SANS}" font-weight="800" font-size="30" letter-spacing="2" fill="#38c8f0">${xmlText(d.team.toUpperCase())}</text>
+    ${d.position ? `<rect x="64" y="${lastY + 58}" width="${Math.max(170, d.position.length * 19 + 50)}" height="46" rx="10" fill="#000" fill-opacity="0.55" stroke="#ffd27a" stroke-opacity="0.6"/><text x="${89}" y="${lastY + 90}" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="2" fill="#fff">${xmlText(d.position.toUpperCase())}</text>` : ""}
+    ${d.number ? `<g transform="translate(628 ${lastY - 10})"><path d="M0 -70 L61 -35 V35 L0 70 L-61 35 V-35 Z" fill="#0b0b0b" stroke="url(#lg-frame)" stroke-width="7"/><text y="20" text-anchor="middle" font-family="${CONDENSED}" font-size="${d.number.length > 2 ? 46 : 58}" fill="#fff">#${xmlText(d.number)}</text></g>` : ""}
+    <path d="M70 858 H680 L700 878 V950 L680 970 H70 L50 950 V878 Z" fill="#000" fill-opacity="0.72" stroke="url(#lg-frame)" stroke-width="4"/>
+    <text x="375" y="850" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="19" letter-spacing="5" fill="#ffd27a">${xmlText(`${d.season} SEASON STATS`)}</text>
+    ${statBar(d, keys, 60, 892, 630, { label: "#cfd6e2", value: "#ffffff", divider: "rgba(255,210,122,0.35)" })}
+    ${d.tagline ? `<text x="375" y="1004" text-anchor="middle" font-family="${SANS}" font-weight="900" font-style="italic" font-size="24" letter-spacing="5" fill="#ffd27a">${xmlText(d.tagline.toUpperCase())}</text>` : ""}`;
+  }
+
+  function backTable(d, x, y, w, colors) {
+    let out = "";
+    CARD_BACK_ROWS.forEach((row, r) => {
+      const ty = y + r * 150;
+      const col = w / row.length;
+      const family = colors.font || CONDENSED;
+      const fits = row.map((k) => fitSize(cardStatText(k, d.stats), 44, col - 10, { family }));
+      const rateSize = Math.min(44, ...row.map((k, i) => (CARD_RATE_KEYS.has(k) ? fits[i] : 44)));
+      out += `<rect x="${x}" y="${ty}" width="${w}" height="52" rx="8" fill="${colors.head}"/>`;
+      row.forEach((k, i) => {
+        const cx = x + col * i + col / 2;
+        out += `<text x="${cx}" y="${ty + 35}" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="22" fill="${colors.headText}">${CARD_STATS[k][0]}</text>`;
+        out += `<text x="${cx}" y="${ty + 108}" text-anchor="middle" font-family="${family}" font-size="${CARD_RATE_KEYS.has(k) ? rateSize : fits[i]}" fill="${colors.value}">${xmlText(cardStatText(k, d.stats))}</text>`;
+      });
+      out += `<line x1="${x}" y1="${ty + 132}" x2="${x + w}" y2="${ty + 132}" stroke="${colors.rule}" stroke-width="2"/>`;
+    });
+    return out;
+  }
+
+  function bioLines(d) {
+    return [
+      ["Position", [d.position, d.position2].filter(Boolean).join(" / ") || "—"],
+      ["Team", d.team || "—"],
+      ["Number", d.number ? `#${d.number}` : "—"],
+      ["Class of", d.grad || "—"],
+    ];
+  }
+
+  function lightningBack(d, a, img) {
+    const lastSize = fitSize(d.name.toUpperCase(), 92, 620, { family: CONDENSED });
+    return `<defs>
+      <radialGradient id="lb-glow" cx="0.5" cy="0.25" r="0.9"><stop offset="0" stop-color="${a}" stop-opacity="0.75"/><stop offset="0.5" stop-color="#4a1208" stop-opacity="0.7"/><stop offset="1" stop-color="#050505"/></radialGradient>
+      <linearGradient id="lb-frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="0.5" stop-color="${a}"/><stop offset="1" stop-color="#ffd27a"/></linearGradient>
+      <linearGradient id="lb-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset="0.5" stop-color="#f5b94a"/><stop offset="1" stop-color="#a8641b"/></linearGradient>
+    </defs>
+    <rect width="750" height="1050" fill="url(#lb-glow)"/>
+    <path d="M18 70 L70 18 H680 L732 70 V980 L680 1032 H70 L18 980 Z" fill="none" stroke="url(#lb-frame)" stroke-width="10"/>
+    ${img.logo ? logoMark(58, 58, 80, img.logo) : ""}
+    <text x="690" y="88" text-anchor="end" font-family="${SANS}" font-weight="800" font-size="24" letter-spacing="4" fill="#ffd27a">SEASON</text>
+    <text x="690" y="132" text-anchor="end" font-family="${CONDENSED}" font-size="48" fill="#fff">${xmlText(d.season)}</text>
+    <text x="375" y="${200 + lastSize * 0.4}" text-anchor="middle" font-family="${CONDENSED}" font-size="${lastSize}" fill="url(#lb-gold)" stroke="#3b1a05" stroke-width="${Math.max(0.6, lastSize / 46).toFixed(1)}">${xmlText(d.name.toUpperCase())}</text>
+    <text x="375" y="${250 + lastSize * 0.4}" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="3" fill="#38c8f0">${xmlText([d.team, d.number ? `#${d.number}` : ""].filter(Boolean).join("  ·  ").toUpperCase())}</text>
+    <rect x="62" y="330" width="626" height="370" rx="18" fill="#000" fill-opacity="0.62" stroke="url(#lb-frame)" stroke-width="3"/>
+    <text x="375" y="380" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="28" letter-spacing="6" fill="#ffd27a">PLAYER STATS</text>
+    ${backTable(d, 86, 404, 578, { head: "rgba(251,122,53,0.25)", headText: "#ffd27a", value: "#fff", rule: "rgba(255,210,122,0.25)" })}
+    <rect x="62" y="730" width="626" height="230" rx="18" fill="#000" fill-opacity="0.55" stroke="${a}" stroke-opacity="0.5" stroke-width="2"/>
+    ${bioLines(d).map(([k, v], i) => `<text x="96" y="${788 + i * 48}" font-family="${SANS}" font-weight="800" font-size="24" letter-spacing="2" fill="#ffd27a">${xmlText(k.toUpperCase())}</text><text x="654" y="${788 + i * 48}" text-anchor="end" font-family="${SANS}" font-weight="700" font-size="28" fill="#fff">${xmlText(v)}</text>`).join("")}
+    ${d.tagline ? `<text x="375" y="1004" text-anchor="middle" font-family="${SANS}" font-weight="900" font-style="italic" font-size="24" letter-spacing="5" fill="#ffd27a">${xmlText(d.tagline.toUpperCase())}</text>` : ""}`;
+  }
+
+  function classicFront(d, a, img) {
+    const nameSize = fitSize(d.name.toUpperCase(), 64, 580, { family: SERIF, weight: 700, spacing: 2 });
+    const keys = (cards.settings && cards.settings.stats) || ["hr", "avg", "rbi", "sb"];
+    return `<defs>
+      <linearGradient id="cl-paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7efda"/><stop offset="1" stop-color="#e8dcbd"/></linearGradient>
+      <filter id="cl-shadow"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.35"/></filter>
+    </defs>
+    <rect width="750" height="1050" fill="url(#cl-paper)"/>
+    <rect x="26" y="26" width="698" height="998" rx="18" fill="${a}"/>
+    <rect x="46" y="46" width="658" height="958" rx="10" fill="#f7efda"/>
+    <rect x="70" y="70" width="610" height="700" fill="#fff" filter="url(#cl-shadow)"/>
+    ${photoLayer(d, img.photo, 84, 84, 582, 672, "cl-photo", 0)}
+    <text x="375" y="140" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="700" font-size="54" fill="#fff" stroke="${a}" stroke-width="2" paint-order="stroke">${xmlText(d.team)}</text>
+    <path d="M40 770 H710 L690 812 L710 854 H40 L60 812 Z" fill="${a}" filter="url(#cl-shadow)"/>
+    <text x="375" y="${812 + nameSize * 0.35}" text-anchor="middle" font-family="${SERIF}" font-weight="700" font-size="${nameSize}" letter-spacing="2" fill="#fff">${xmlText(d.name.toUpperCase())}</text>
+    <circle cx="640" cy="700" r="62" fill="#c8102e" stroke="#fff" stroke-width="6" filter="url(#cl-shadow)"/>
+    <text x="640" y="692" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="20" fill="#fff">${xmlText(positionAbbr(d.position) || "")}</text>
+    <text x="640" y="728" text-anchor="middle" font-family="${SERIF}" font-weight="700" font-size="36" fill="#fff">${d.number ? `#${xmlText(d.number)}` : ""}</text>
+    ${statBar(d, keys, 70, 900, 610, { label: "#5b4a2e", value: a, divider: "rgba(91,74,46,0.25)" })}
+    <text x="375" y="992" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-size="24" fill="#5b4a2e">${xmlText([d.tagline, `${d.season} ${d.sport}`].filter(Boolean).join("  ·  "))}</text>`;
+  }
+
+  function classicBack(d, a) {
+    return `<rect width="750" height="1050" fill="#d9c7a0"/>
+    <rect x="26" y="26" width="698" height="998" rx="18" fill="none" stroke="${a}" stroke-width="12"/>
+    <rect x="60" y="60" width="630" height="120" rx="8" fill="${a}"/>
+    <text x="375" y="${118 + 4}" text-anchor="middle" font-family="${SERIF}" font-weight="700" font-size="${fitSize(d.name.toUpperCase(), 52, 600, { family: SERIF, weight: 700 })}" fill="#fff">${xmlText(d.name.toUpperCase())}</text>
+    <text x="375" y="160" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-size="26" fill="#f7efda">${xmlText([d.position, d.team].filter(Boolean).join(" · "))}</text>
+    ${bioLines(d).map(([k, v], i) => `<text x="80" y="${240 + i * 44}" font-family="'Courier New', Courier, monospace" font-weight="700" font-size="26" fill="#3b2f1c">${xmlText(k.toUpperCase())}:</text><text x="670" y="${240 + i * 44}" text-anchor="end" font-family="'Courier New', Courier, monospace" font-size="28" fill="#1f180c">${xmlText(v)}</text>`).join("")}
+    <text x="375" y="460" text-anchor="middle" font-family="${SERIF}" font-weight="700" font-size="30" letter-spacing="4" fill="${a}">${xmlText(`${d.season} SEASON`)}</text>
+    ${backTable(d, 70, 490, 610, { head: a, headText: "#fff", value: "#1f180c", rule: "rgba(59,47,28,0.3)", font: "'Courier New', Courier, monospace" })}
+    ${d.tagline ? `<text x="375" y="900" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-size="34" fill="#3b2f1c">“${xmlText(d.tagline)}”</text>` : ""}
+    <text x="375" y="985" text-anchor="middle" font-family="'Courier New', Courier, monospace" font-size="20" fill="#5b4a2e">${xmlText(`${d.sport.toUpperCase()} · ${d.season}`)}</text>`;
+  }
+
+  function cleanFront(d, a, img) {
+    const lastSize = fitSize((d.last || d.first).toUpperCase(), 110, 630, { family: CONDENSED });
+    const keys = (cards.settings && cards.settings.stats) || ["hr", "avg", "rbi", "sb"];
+    return `<rect width="750" height="1050" fill="#f8fafc"/>
+    ${photoLayer(d, img.photo, 0, 0, 750, 760, "cn-photo", 0)}
+    <path d="M0 690 L750 610 V820 H0 Z" fill="${a}"/>
+    <path d="M0 760 L750 690 V1050 H0 Z" fill="#0f172a"/>
+    ${d.number ? `<text x="700" y="1010" text-anchor="end" font-family="${CONDENSED}" font-size="300" fill="#fff" fill-opacity="0.07">${xmlText(d.number)}</text>` : ""}
+    ${d.last ? `<text x="60" y="790" font-family="${SANS}" font-weight="600" font-size="38" letter-spacing="3" fill="#cbd5e1">${xmlText(d.first.toUpperCase())}</text>` : ""}
+    <text x="56" y="${800 + lastSize * 0.85}" font-family="${CONDENSED}" font-size="${lastSize}" fill="#fff">${xmlText((d.last || d.first).toUpperCase())}</text>
+    <text x="60" y="${845 + lastSize * 0.85}" font-family="${SANS}" font-weight="700" font-size="26" letter-spacing="2" fill="${a}">${xmlText([d.position, d.team].filter(Boolean).join("  ·  ").toUpperCase())}</text>
+    ${d.number ? `<rect x="590" y="40" width="120" height="84" rx="16" fill="#0f172a" fill-opacity="0.8"/><text x="650" y="100" text-anchor="middle" font-family="${CONDENSED}" font-size="54" fill="#fff">#${xmlText(d.number)}</text>` : ""}
+    <rect x="40" y="40" width="${Math.max(150, d.season.length * 22 + 40)}" height="52" rx="26" fill="#fff" fill-opacity="0.9"/>
+    <text x="${40 + Math.max(150, d.season.length * 22 + 40) / 2}" y="75" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="24" fill="#0f172a">${xmlText(d.season)}</text>
+    ${statBar(d, keys, 40, 958, 670, { label: "#94a3b8", value: "#fff", divider: "rgba(148,163,184,0.25)" })}
+    ${d.tagline ? `<text x="690" y="${845 + lastSize * 0.85}" text-anchor="end" font-family="${SANS}" font-style="italic" font-weight="700" font-size="24" fill="#e2e8f0">${xmlText(d.tagline)}</text>` : ""}`;
+  }
+
+  function cleanBack(d, a) {
+    const numW = d.number ? cardTextWidth(d.number, 140, { family: CONDENSED }) + 30 : 0;
+    return `<rect width="750" height="1050" fill="#f8fafc"/>
+    <rect width="750" height="230" fill="${a}"/>
+    <text x="60" y="120" font-family="${CONDENSED}" font-size="${fitSize(d.name.toUpperCase(), 80, 640 - numW, { family: CONDENSED })}" fill="#fff">${xmlText(d.name.toUpperCase())}</text>
+    <text x="60" y="180" font-family="${SANS}" font-weight="700" font-size="28" letter-spacing="2" fill="#e0f2fe">${xmlText([d.position, d.team].filter(Boolean).join(" · ").toUpperCase())}</text>
+    ${d.number ? `<text x="700" y="170" text-anchor="end" font-family="${CONDENSED}" font-size="140" fill="#fff" fill-opacity="0.9">${xmlText(d.number)}</text>` : ""}
+    <text x="60" y="300" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="4" fill="#0f172a">${xmlText(`${d.season} SEASON STATS`)}</text>
+    ${backTable(d, 60, 330, 630, { head: "#0f172a", headText: "#fff", value: "#0f172a", rule: "#e2e8f0" })}
+    ${bioLines(d).map(([k, v], i) => `<text x="60" y="${690 + i * 54}" font-family="${SANS}" font-weight="700" font-size="24" letter-spacing="2" fill="#64748b">${xmlText(k.toUpperCase())}</text><text x="690" y="${690 + i * 54}" text-anchor="end" font-family="${SANS}" font-weight="700" font-size="30" fill="#0f172a">${xmlText(v)}</text>`).join("")}
+    ${d.tagline ? `<text x="375" y="960" text-anchor="middle" font-family="${SANS}" font-style="italic" font-weight="700" font-size="32" fill="${a}">${xmlText(d.tagline)}</text>` : ""}`;
+  }
+
+  function customFront(d, a, img, custom) {
+    const keys = (cards.settings && cards.settings.stats) || ["hr", "avg", "rbi", "sb"];
+    const design = img.design ? `<image href="${xmlText(img.design)}" width="750" height="1050" preserveAspectRatio="none"/>` : "";
+    const lastSize = fitSize((d.last || d.first).toUpperCase(), 120, 610 - (d.number ? cardTextWidth(`#${d.number}`, 84, { family: CONDENSED }) + 30 : 0), { family: CONDENSED });
+    const text = `<rect x="0" y="720" width="750" height="330" fill="url(#cu-fade)"/>
+      ${d.last ? `<text x="60" y="790" font-family="${SANS}" font-weight="900" font-style="italic" font-size="44" fill="#fff" stroke="#000" stroke-width="1.5">${xmlText(d.first.toUpperCase())}</text>` : ""}
+      <text x="56" y="${800 + lastSize * 0.82}" font-family="${CONDENSED}" font-size="${lastSize}" fill="#fff" stroke="#000" stroke-width="2">${xmlText((d.last || d.first).toUpperCase())}</text>
+      ${d.number ? `<text x="694" y="${800 + lastSize * 0.82}" text-anchor="end" font-family="${CONDENSED}" font-size="84" fill="${a}" stroke="#000" stroke-width="2">#${xmlText(d.number)}</text>` : ""}
+      <text x="60" y="${842 + lastSize * 0.82}" font-family="${SANS}" font-weight="800" font-size="24" letter-spacing="2" fill="#fff">${xmlText([d.position, d.team].filter(Boolean).join("  ·  ").toUpperCase())}</text>
+      ${statBar(d, keys, 50, 950, 650, { label: "#e5e7eb", value: "#fff", divider: "rgba(255,255,255,0.25)" })}`;
+    const defs = `<defs><linearGradient id="cu-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.5" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/></linearGradient></defs>`;
+    if (custom.layout === "window") {
+      return `${defs}${design}${photoLayer(d, img.photo, 75, 90, 600, 640, "cu-photo", 18)}${text}`;
+    }
+    return `${defs}<rect width="750" height="1050" fill="#111"/>${photoLayer(d, img.photo, 0, 0, 750, 1050, "cu-photo", 0)}${design}${text}`;
+  }
+
+  function positionAbbr(position) {
+    return POSITION_ABBR[position] || (position ? position.slice(0, 2).toUpperCase() : "");
+  }
+
+  function cardSvgMarkup(d, side, img) {
+    const tpl = (cards.settings && cards.settings.template) || "lightning";
+    const info = cardTemplateInfo(tpl === "canva" ? "lightning" : tpl);
+    const a = cardAccent(info.custom ? { accent: "#fb7a35" } : info);
+    let body;
+    if (info.custom) body = side === "back" ? lightningBack(d, a, img) : customFront(d, a, img, info.custom);
+    else if (info.id === "classic") body = side === "back" ? classicBack(d, a, img) : classicFront(d, a, img);
+    else if (info.id === "clean") body = side === "back" ? cleanBack(d, a, img) : cleanFront(d, a, img);
+    else body = side === "back" ? lightningBack(d, a, img) : lightningFront(d, a, img);
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${CARD_W} ${CARD_H}" width="${CARD_W}" height="${CARD_H}">${body}</svg>`;
+  }
+
+  function cardImages(d) {
+    const tpl = (cards.settings && cards.settings.template) || "";
+    const info = cardTemplateInfo(tpl);
+    return {
+      photo: d.photo,
+      logo: "/static/logo.png",
+      design: info.custom ? `/api/cards/templates/${encodeURIComponent(info.custom.id)}/image?v=${encodeURIComponent(info.custom.version)}` : "",
+    };
+  }
+
+  let cardUid = 0;
+
+  function cardNode(d, side, cls) {
+    const wrap = el("div", { className: "bb-card" + (cls ? ` ${cls}` : ""), role: "img", "aria-label": `${d.name} card, ${side}` });
+    // Gradient and clip ids are document-wide, so each copy needs its own or a
+    // print copy would point at the hidden on-screen card's defs.
+    const uid = `c${++cardUid}`;
+    wrap.innerHTML = cardSvgMarkup(d, side, cardImages(d))
+      .replace(/\bid="([\w-]+)"/g, `id="$1-${uid}"`)
+      .replace(/url\(#([\w-]+)\)/g, `url(#$1-${uid})`);
+    return wrap;
+  }
+
+  async function urlToDataUrl(url) {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error("A card image couldn't be loaded.");
+    const blob = await res.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("A card image couldn't be read."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function cardPngBlob(d, side, scale) {
+    const src = cardImages(d);
+    const img = {};
+    await Promise.all(Object.entries(src).map(async ([k, url]) => {
+      img[k] = url ? await urlToDataUrl(url) : "";
+    }));
+    const svg = cardSvgMarkup(d, side, img);
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error("The card couldn't be drawn."));
+        i.src = url;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = CARD_W * scale;
+      canvas.height = CARD_H * scale;
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The card couldn't be saved."))), "image/png"));
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = el("a", { href: url, download: name, className: "hidden" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function cardFileBase(d) {
+    return (d.name || "player").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
+  }
+
+  async function downloadCard(side) {
+    const p = cardPlayer();
+    if (!p) return;
+    const d = cardData(p);
+    cards.busy = "download";
+    renderCardsPage();
+    try {
+      const sides = side === "both" ? ["front", "back"] : [side];
+      for (const s of sides) saveBlob(await cardPngBlob(d, s, 2), `${cardFileBase(d)}-card-${s}.png`);
+      cards.note = `Saved ${sides.length === 2 ? "front and back" : `the ${side}`} as PNG (1500 × 2100, 2.5 × 3.5 in at 600 dpi).`;
+    } catch (error) {
+      cards.note = error.message;
+    }
+    cards.busy = "";
+    renderCardsPage();
+  }
+
+  function preloadImages(urls) {
+    return Promise.all(
+      [...new Set(urls.filter(Boolean))].map((u) => new Promise((resolve) => {
+        const i = new Image();
+        i.onload = resolve;
+        i.onerror = resolve;
+        i.src = u;
+      })),
+    );
+  }
+
+  async function printCards(list, sheet) {
+    if (!list.length) return;
+    const data = list.map(cardData);
+    await preloadImages(data.flatMap((d) => Object.values(cardImages(d))));
+    const root = document.getElementById("print-root");
+    if (sheet) {
+      // Nine to a letter page, fronts then backs. Backs are mirrored left to
+      // right so they line up when the sheet is printed double-sided.
+      const pages = [];
+      for (let i = 0; i < data.length; i += 9) {
+        const chunk = data.slice(i, i + 9);
+        pages.push(el("div", { className: "bb-sheet" }, chunk.map((d) => cardNode(d, "front", "bb-print-card"))));
+        const rows = [];
+        for (let r = 0; r < chunk.length; r += 3) rows.push(chunk.slice(r, r + 3));
+        pages.push(el("div", { className: "bb-sheet bb-sheet-back" }, rows.flatMap((row) => {
+          const cells = row.map((d) => cardNode(d, "back", "bb-print-card"));
+          while (cells.length < 3) cells.push(el("div", { className: "bb-print-card bb-blank" }));
+          return cells.reverse();
+        })));
+      }
+      fill(root, pages);
+    } else {
+      fill(root, el("div", { className: "bb-sheet bb-sheet-single" }, data.flatMap((d) => [cardNode(d, "front", "bb-print-card"), cardNode(d, "back", "bb-print-card")])));
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    runPrint();
+  }
+
+  function cardPlayers() {
+    const list = reportPlayers();
+    const q = cards.search.trim().toLowerCase();
+    return q ? list.filter((p) => `${p.name} ${p.number ?? ""} ${p.position}`.toLowerCase().includes(q)) : list;
+  }
+
+  function cardPlayer() {
+    const all = reportPlayers();
+    return all.find((p) => p.id === cards.selected) || all[0] || null;
+  }
+
+  async function loadCardSettings() {
+    if (cards.loading) return cards.loading;
+    cards.loading = request("/api/cards")
+      .then((s) => {
+        cards.settings = s;
+        cards.error = "";
+      })
+      .catch((e) => {
+        cards.error = e.message;
+      })
+      .finally(() => {
+        cards.loading = null;
+        if (shell.view === "reports" && rep.open === "cards") renderReports();
+      });
+    return cards.loading;
+  }
+
+  async function saveCardSettings(patch, quiet) {
+    try {
+      cards.settings = await request("/api/cards", { method: "PUT", body: JSON.stringify(patch) });
+      if (!quiet) cards.note = "";
+    } catch (error) {
+      cards.note = error.message;
+    }
+    renderCardsPage();
+  }
+
+  function canvaAutoMap(field, kind) {
+    const key = field.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (kind === "image") return /photo|image|picture|headshot|portrait|player/.test(key) ? "photo" : "";
+    const table = [
+      [/^(first|firstname|fname|given)/, "first_name"], [/^(last|lastname|lname|surname|family)/, "last_name"],
+      [/(fullname|playername|^name$|^player$)/, "name"], [/(jersey|number|^no$|^num)/, "number"],
+      [/(position|^pos)/, "position"], [/(team|club|school)/, "team"], [/(season|year)$/, "season"],
+      [/(tagline|nickname|motto|title)/, "tagline"], [/(class|grad)/, "grad_year"], [/sport/, "sport"],
+      [/(homeruns?|^hr$)/, "hr"], [/(battingavg|average|^avg$|^ba$)/, "avg"], [/^rbis?$/, "rbi"],
+      [/(stolenbases?|steals|^sb$)/, "sb"], [/^(hits|h)$/, "h"], [/^(runs|r)$/, "r"], [/^obp$/, "obp"], [/^slg$/, "slg"],
+      [/^ops$/, "ops"], [/^(games|gp)$/, "gp"], [/^(atbats|ab)$/, "ab"], [/^(walks|bb)$/, "bb"], [/^(strikeouts|so|k)$/, "so"],
+      [/^(doubles|2b)$/, "doubles"], [/^(triples|3b)$/, "triples"], [/(fielding|fpct)/, "fpct"],
+    ];
+    const hit = table.find(([re]) => re.test(key));
+    return hit ? hit[1] : "";
+  }
+
+  async function loadCanvaTemplates() {
+    cards.busy = "canva-list";
+    renderCardsPage();
+    try {
+      cards.canvaTemplates = (await request("/api/cards/canva/templates")).templates;
+      cards.note = cards.canvaTemplates.length ? "" : "No brand templates with fields yet. In Canva, publish a design as a Brand Template and add data fields (text and image) to it.";
+    } catch (error) {
+      cards.note = error.message;
+      await loadCardSettings();
+    }
+    cards.busy = "";
+    renderCardsPage();
+  }
+
+  async function pickCanvaTemplate(t) {
+    cards.busy = "canva-fields";
+    renderCardsPage();
+    try {
+      const fields = (await request(`/api/cards/canva/templates/${encodeURIComponent(t.id)}`)).fields;
+      const keep = cards.settings.canva.template_id === t.id ? cards.settings.canva.field_map : {};
+      const map = {};
+      Object.entries(fields).forEach(([f, kind]) => {
+        map[f] = keep[f] !== undefined ? keep[f] : canvaAutoMap(f, kind);
+      });
+      cards.canvaFields = fields;
+      await saveCardSettings({ template: "canva", canva_template: { id: t.id, title: t.title, thumbnail: t.thumbnail, field_map: map } }, true);
+      cards.canvaTemplates = null;
+    } catch (error) {
+      cards.note = error.message;
+    }
+    cards.busy = "";
+    renderCardsPage();
+  }
+
+  async function ensureCanvaFields() {
+    const c = cards.settings && cards.settings.canva;
+    if (!c || !c.connected || !c.template_id || cards.canvaFields || cards.busy) return;
+    cards.busy = "canva-fields";
+    try {
+      cards.canvaFields = (await request(`/api/cards/canva/templates/${encodeURIComponent(c.template_id)}`)).fields;
+    } catch (error) {
+      cards.note = error.message;
+      cards.canvaFields = {};
+    }
+    cards.busy = "";
+    renderCardsPage();
+  }
+
+  async function createInCanva(list) {
+    const c = cards.settings.canva;
+    const fields = cards.canvaFields || {};
+    cards.busy = "canva-make";
+    let made = 0;
+    for (const p of list) {
+      const d = cardData(p);
+      cards.note = list.length > 1 ? `Making ${made + 1} of ${list.length} in Canva…` : "Making the card in Canva…";
+      renderCardsPage();
+      const values = {};
+      Object.entries(fields).forEach(([f, kind]) => {
+        const src = c.field_map[f];
+        if (kind === "text" && src) values[f] = cardSourceValue(d, src);
+      });
+      try {
+        cards.canvaResults[p.id] = await request("/api/cards/canva/autofill", { method: "POST", body: JSON.stringify({ player_id: p.id, values }) });
+        made += 1;
+      } catch (error) {
+        cards.note = `${p.name}: ${error.message}`;
+        cards.busy = "";
+        renderCardsPage();
+        return;
+      }
+    }
+    cards.note = `Made ${plural(made, "card")} in Canva. Open ${made === 1 ? "it" : "each one"} to download or print from Canva.`;
+    cards.busy = "";
+    renderCardsPage();
+  }
+
+  async function connectCanva() {
+    try {
+      const out = await request("/api/cards/canva/connect", { method: "POST", body: "{}" });
+      window.open(out.url, "_blank", "noopener");
+      cards.note = "Finish signing in to Canva in the new tab, then come back here.";
+      const onFocus = () => {
+        window.removeEventListener("focus", onFocus);
+        loadCardSettings().then(() => {
+          if (cards.settings && cards.settings.canva.connected) cards.note = `Connected to Canva${cards.settings.canva.account ? ` as ${cards.settings.canva.account}` : ""}.`;
+          renderCardsPage();
+        });
+      };
+      window.addEventListener("focus", onFocus);
+    } catch (error) {
+      cards.note = error.message;
+    }
+    renderCardsPage();
+  }
+
+  function canvaRedirectUrl() {
+    return `http://127.0.0.1:${window.location.port || "80"}/api/cards/canva/callback`;
+  }
+
+  function canvaSetupPanel() {
+    const c = cards.settings.canva;
+    const admin = canAdmin();
+    if (c.connected) {
+      return el(
+        "div",
+        { className: "bb-canva" },
+        el("p", { className: "meta" }, el("span", { className: "delivery-state on" }, "Connected"), ` ${c.account ? `as ${c.account}` : "to Canva"}.`),
+        el(
+          "div",
+          { className: "row bb-row" },
+          el("button", { type: "button", className: "btn btn-sm", disabled: Boolean(cards.busy), onClick: loadCanvaTemplates }, cards.busy === "canva-list" ? "Loading…" : c.template_id ? "Change brand template" : "Choose a brand template"),
+          admin ? el("button", { type: "button", className: "btn btn-sm", onClick: async () => {
+            if (!window.confirm("Disconnect Canva? Cards you already made stay in Canva.")) return;
+            try {
+              cards.settings.canva = await request("/api/cards/canva", { method: "DELETE" });
+              if (cards.settings.template === "canva") await saveCardSettings({ template: "lightning" }, true);
+            } catch (error) {
+              cards.note = error.message;
+            }
+            renderCardsPage();
+          } }, "Disconnect") : null,
+        ),
+        cards.canvaTemplates
+          ? el("div", { className: "bb-canva-list" }, cards.canvaTemplates.map((t) => el(
+            "button",
+            { type: "button", className: "bb-tpl" + (t.id === c.template_id ? " on" : ""), onClick: () => pickCanvaTemplate(t) },
+            t.thumbnail ? el("img", { src: t.thumbnail, alt: "", referrerpolicy: "no-referrer" }) : el("span", { className: "bb-tpl-swatch" }),
+            el("span", {}, t.title),
+          )))
+          : null,
+      );
+    }
+    if (!admin) return el("p", { className: "meta" }, "Ask an admin to connect Canva in this panel.");
+    const idInput = el("input", { id: "bb-canva-id", value: c.client_id, spellcheck: "false", maxlength: "100", placeholder: "OC-…" });
+    const secretInput = el("input", { id: "bb-canva-secret", type: "password", autocomplete: "new-password", maxlength: "500", placeholder: c.has_secret ? "Saved. Leave blank to keep it" : "" });
+    const redirect = canvaRedirectUrl();
+    return el(
+      "div",
+      { className: "bb-canva" },
+      el(
+        "ol",
+        { className: "meta bb-steps" },
+        el("li", {}, "Create an integration at ", el("a", { href: "https://www.canva.com/developers/integrations", target: "_blank", rel: "noopener" }, "canva.com/developers"), ". Turn on the scopes for assets, designs, brand templates and profile."),
+        el("li", {}, "Add this redirect URL to it: ", el("code", {}, redirect), " ", el("button", { type: "button", className: "link-btn delivery-link", onClick: () => copyText(redirect) }, "Copy")),
+        el("li", {}, "Paste its Client ID and secret here, save, then connect."),
+      ),
+      el("label", {}, "Client ID", idInput),
+      el("label", {}, "Client secret", secretInput),
+      el(
+        "div",
+        { className: "row bb-row" },
+        el("button", { type: "button", className: "btn btn-sm", onClick: async () => {
+          try {
+            cards.settings.canva = await request("/api/cards/canva", { method: "PUT", body: JSON.stringify({ client_id: idInput.value.trim(), client_secret: secretInput.value.trim() }) });
+            cards.note = "Saved. Now click Connect Canva.";
+          } catch (error) {
+            cards.note = error.message;
+          }
+          renderCardsPage();
+        } }, "Save"),
+        el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !(c.client_id && c.has_secret), onClick: connectCanva }, "Connect Canva"),
+      ),
+      el("p", { className: "meta" }, "Filling templates automatically uses Canva's Brand Templates and Autofill, which need a Canva Enterprise team. Without it, use Your own design below."),
+    );
+  }
+
+  function designUploadPanel() {
+    const name = el("input", { maxlength: "60", placeholder: "Team frame 2026", "aria-label": "Design name" });
+    const layout = el(
+      "select",
+      { "aria-label": "How the photo sits in the design" },
+      el("option", { value: "frame" }, "Frame: PNG with a see-through window over the photo"),
+      el("option", { value: "window" }, "Background: the photo goes in a window on top"),
+    );
+    const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "hidden" });
+    file.addEventListener("change", async () => {
+      const f = file.files && file.files[0];
+      file.value = "";
+      if (!f) return;
+      cards.busy = "upload";
+      renderCardsPage();
+      try {
+        const res = await fetch("/api/cards/templates", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRF-Token": state.csrf || "", "X-Template-Name": encodeURIComponent(name.value.trim() || f.name.replace(/\.[^.]+$/, "")), "X-Template-Layout": layout.value, "Content-Type": "application/octet-stream" },
+          body: f,
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || "The design didn't upload.");
+        cards.settings = out;
+        cards.note = "Design added and selected.";
+      } catch (error) {
+        cards.note = error.message;
+      }
+      cards.busy = "";
+      renderCardsPage();
+    });
+    return el(
+      "div",
+      { className: "bb-upload" },
+      el("p", { className: "meta" }, "Design a card in ", el("a", { href: "https://www.canva.com/search/templates?q=baseball%20card", target: "_blank", rel: "noopener" }, "Canva"), ", ", el("a", { href: "https://new.express.adobe.com/search/templates?q=sports%20card", target: "_blank", rel: "noopener" }, "Adobe Express"), " or any design app at 750 × 1050 px (2.5 × 3.5 in). Leave the photo area see-through, keep the bottom quarter clear and export a PNG. idev adds the photo behind it and the name and stats along the bottom."),
+      el("label", {}, "Name", name),
+      el("label", {}, "Photo placement", layout),
+      el("button", { type: "button", className: "btn btn-sm", disabled: cards.busy === "upload", onClick: () => file.click() }, cards.busy === "upload" ? "Uploading…" : "Upload design"),
+      file,
+    );
+  }
+
+  function templatePicker() {
+    const s = cards.settings;
+    const tile = (id, label, sub, onRemove) => el(
+      "div",
+      { className: "bb-tpl-wrap" },
+      el(
+        "button",
+        { type: "button", className: "bb-tpl" + (s.template === id ? " on" : ""), "aria-pressed": String(s.template === id), onClick: () => saveCardSettings({ template: id }, true) },
+        el("span", { className: `bb-tpl-swatch bb-sw-${id.startsWith("custom:") ? "custom" : id}` }),
+        el("span", {}, el("strong", {}, label), sub ? el("span", { className: "meta" }, sub) : null),
+      ),
+      onRemove ? el("button", { type: "button", className: "icon-btn bb-tpl-x", "aria-label": `Remove ${label}`, onClick: onRemove }, shellIcon("x", "ico")) : null,
+    );
+    return el(
+      "div",
+      { className: "bb-tpls" },
+      CARD_TEMPLATES.map((t) => tile(t.id, t.name, t.blurb)),
+      s.custom.map((t) => tile(`custom:${t.id}`, t.name, t.layout === "window" ? "Your design · photo in a window" : "Your design · frame over the photo", async () => {
+        if (!window.confirm(`Remove the design "${t.name}"?`)) return;
+        try {
+          cards.settings = await request(`/api/cards/templates/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+        } catch (error) {
+          cards.note = error.message;
+        }
+        renderCardsPage();
+      })),
+      s.canva.connected && s.canva.template_id ? tile("canva", s.canva.template_title || "Canva template", "Canva brand template") : null,
+    );
+  }
+
+  function cardOptions() {
+    const s = cards.settings;
+    const info = cardTemplateInfo(s.template);
+    const accent = el("input", { type: "color", value: s.accent || info.accent || "#fb7a35", "aria-label": "Card color" });
+    accent.addEventListener("change", () => saveCardSettings({ accent: accent.value }, true));
+    const season = el("input", { value: s.season, maxlength: "20", placeholder: String(new Date().getFullYear()), "aria-label": "Season" });
+    season.addEventListener("change", () => saveCardSettings({ season: season.value }, true));
+    const statSelects = [0, 1, 2, 3].map((i) => {
+      const sel = el("select", { "aria-label": `Front stat ${i + 1}` }, Object.entries(CARD_STATS).map(([k, [abbr, label]]) => el("option", { value: k, selected: s.stats[i] === k }, `${label} (${abbr})`)));
+      sel.addEventListener("change", () => {
+        const next = [...s.stats];
+        next[i] = sel.value;
+        saveCardSettings({ stats: [...new Set(next)] }, true);
+      });
+      return sel;
+    });
+    return el(
+      "div",
+      { className: "bb-opts" },
+      el("label", { className: "bb-inline" }, "Card color", accent, s.accent ? el("button", { type: "button", className: "link-btn delivery-link", onClick: () => saveCardSettings({ accent: "" }, true) }, "Reset") : null),
+      el("label", {}, "Season", season),
+      el("div", { className: "bb-stat-picks" }, el("span", { className: "bb-label" }, "Stats on the front"), statSelects),
+    );
+  }
+
+  function canvaStage(p) {
+    const c = cards.settings.canva;
+    ensureCanvaFields();
+    const d = p ? cardData(p) : null;
+    const fields = cards.canvaFields || {};
+    const result = p && cards.canvaResults[p.id];
+    const mapRow = (field, kind) => {
+      const sel = el(
+        "select",
+        { "aria-label": `Fill ${field} with` },
+        el("option", { value: "" }, "Leave as designed"),
+        CARD_SOURCES.filter(([k]) => (kind === "image" ? k === "photo" : k !== "photo")).map(([k, label]) => el("option", { value: k, selected: c.field_map[field] === k }, label)),
+      );
+      sel.addEventListener("change", () => saveCardSettings({ canva_template: { id: c.template_id, title: c.template_title, thumbnail: c.template_thumbnail, field_map: { ...c.field_map, [field]: sel.value } } }, true));
+      const src = c.field_map[field];
+      const value = !d || !src ? el("span", { className: "meta" }, "—")
+        : src === "photo" ? (d.photo ? el("img", { className: "bb-canva-photo", src: d.photo.replace("full=1&", ""), alt: "" }) : el("span", { className: "meta" }, "No photo"))
+          : el("strong", {}, cardSourceValue(d, src) || "—");
+      return el("tr", {}, el("td", {}, el("code", {}, field), el("span", { className: "meta" }, ` ${kind}`)), el("td", {}, sel), el("td", {}, value));
+    };
+    return el(
+      "div",
+      { className: "bb-canva-stage" },
+      el(
+        "div",
+        { className: "bb-canva-thumb" },
+        result && result.thumbnail ? el("img", { src: result.thumbnail, alt: `${d.name} card in Canva`, referrerpolicy: "no-referrer" })
+          : c.template_thumbnail ? el("img", { src: c.template_thumbnail, alt: "Canva template", referrerpolicy: "no-referrer" }) : el("span", { className: "meta" }, "Canva template"),
+      ),
+      el(
+        "div",
+        { className: "bb-canva-fields" },
+        el("h3", {}, c.template_title || "Canva template"),
+        el("p", { className: "meta" }, d ? `What goes into each field for ${d.name}:` : "Pick a player below."),
+        el("table", { className: "dir-table bb-map" }, el("tbody", {}, Object.keys(fields).length ? Object.entries(fields).map(([f, k]) => mapRow(f, k)) : el("tr", {}, el("td", { className: "meta" }, cards.busy === "canva-fields" ? "Reading the template's fields…" : "This template has no data fields.")))),
+        el(
+          "div",
+          { className: "row bb-row" },
+          el("button", { type: "button", className: "btn btn-primary", disabled: !p || Boolean(cards.busy), onClick: () => createInCanva([p]) }, cards.busy === "canva-make" ? "Working…" : `Make ${d ? d.first || d.name : "card"}'s card in Canva`),
+          cards.picked.size ? el("button", { type: "button", className: "btn", disabled: Boolean(cards.busy), onClick: () => createInCanva(reportPlayers().filter((x) => cards.picked.has(x.id))) }, `Make ${plural(cards.picked.size, "card")}`) : null,
+          result ? el("a", { className: "btn", href: result.edit_url, target: "_blank", rel: "noopener" }, "Open in Canva") : null,
+        ),
+      ),
+    );
+  }
+
+  function cardsPlayerTable(players, selectedId) {
+    const allOn = players.length && players.every((p) => cards.picked.has(p.id));
+    const keys = cards.settings.stats;
+    const search = el("input", { type: "search", value: cards.search, placeholder: "Search players", "aria-label": "Search players", className: "bb-search" });
+    search.addEventListener("input", () => {
+      cards.search = search.value;
+      const pos = search.selectionStart;
+      renderCardsPage();
+      const again = document.querySelector(".bb-search");
+      if (again) {
+        again.focus();
+        again.setSelectionRange(pos, pos);
+      }
+    });
+    return el(
+      "section",
+      { className: "card bb-players" },
+      el("div", { className: "bb-players-head" }, el("h2", {}, "Players"), el("p", { className: "meta" }, "Click a player to put them on the card. Tick players to print a sheet or make several cards at once."), search),
+      el("div", { className: "filters rep-filters" }, teamChips(renderReports)),
+      el(
+        "div",
+        { className: "rep-scroll" },
+        el(
+          "table",
+          { className: "dir-table rep-table rep-pick-table bb-table" },
+          el("thead", {}, el(
+            "tr",
+            {},
+            el("th", {}, el("input", { type: "checkbox", checked: Boolean(allOn), "aria-label": "Tick all players", onChange: (e) => {
+              players.forEach((p) => (e.target.checked ? cards.picked.add(p.id) : cards.picked.delete(p.id)));
+              renderCardsPage();
+            } })),
+            el("th", {}, "#"),
+            el("th", {}, "Player"),
+            el("th", {}, "Position"),
+            el("th", {}, "Team"),
+            el("th", {}, "Photo"),
+            keys.map((k) => el("th", { className: "num" }, CARD_STATS[k][0])),
+          )),
+          el("tbody", {}, players.length ? players.map((p) => el(
+            "tr",
+            {
+              className: "bb-row-pick" + (p.id === selectedId ? " on" : ""),
+              tabindex: "0",
+              "aria-selected": String(p.id === selectedId),
+              onClick: (e) => {
+                if (e.target.closest("input")) return;
+                cards.selected = p.id;
+                renderCardsPage();
+              },
+              onKeydown: (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  cards.selected = p.id;
+                  renderCardsPage();
+                }
+              },
+            },
+            el("td", {}, el("input", { type: "checkbox", checked: cards.picked.has(p.id), "aria-label": `Tick ${p.name}`, onChange: (e) => {
+              if (e.target.checked) cards.picked.add(p.id);
+              else cards.picked.delete(p.id);
+              renderCardsPage();
+            } })),
+            el("td", { className: "mono" }, p.number ?? "—"),
+            el("td", {}, el("strong", {}, p.name)),
+            el("td", {}, p.position || "—"),
+            el("td", {}, teamShort(p.team_id)),
+            el("td", {}, p.photo_version ? el("span", { className: "rep-up" }, "Yes") : el("span", { className: "meta" }, "None")),
+            keys.map((k) => el("td", { className: "num" }, cardStatText(k, p.stats))),
+          )) : el("tr", {}, el("td", { colspan: String(6 + keys.length), className: "meta" }, "No players match."))),
+        ),
+      ),
+    );
+  }
+
+  function cardsSection(key, title, body, forceOpen) {
+    const node = el("details", { className: "bb-more", open: forceOpen || cards.open.has(key) ? true : undefined }, el("summary", {}, title), body);
+    node.addEventListener("toggle", () => (node.open ? cards.open.add(key) : cards.open.delete(key)));
+    return node;
+  }
+
+  function renderCardsPage() {
+    if (shell.view !== "reports" || rep.open !== "cards") return;
+    const def = REPORTS.find((r) => r.id === "cards");
+    if (!cards.settings) {
+      if (!cards.loading) loadCardSettings();
+      fill(pageView, pageTop(def.title, [el("button", { type: "button", className: "btn", onClick: () => openReport("") }, "All reports")]), el("section", { className: "card" }, el("p", { className: cards.error ? "form-error" : "empty" }, cards.error || "Loading…")));
+      return;
+    }
+    const players = cardPlayers();
+    const p = cardPlayer();
+    if (p) cards.selected = p.id;
+    const d = p ? cardData(p) : null;
+    const canva = cards.settings.template === "canva" && cards.settings.canva.connected && cards.settings.canva.template_id;
+    if (cards.settings.template === "canva" && !canva) cards.settings.template = "lightning";
+    const picked = reportPlayers().filter((x) => cards.picked.has(x.id));
+    const tagline = d ? el("input", { value: d.tagline, maxlength: "40", placeholder: "Base Bandit", "aria-label": `Tagline for ${d.name}` }) : null;
+    if (tagline) tagline.addEventListener("change", () => saveCardSettings({ tagline: { player_id: p.id, text: tagline.value } }, true));
+    const sideChip = (id, label) => el("button", { type: "button", className: "chip" + (cards.side === id ? " on" : ""), "aria-pressed": String(cards.side === id), onClick: () => {
+      cards.side = id;
+      renderCardsPage();
+    } }, label);
+    const note = cards.note ? el("p", { className: "meta store-note bb-note", role: "status" }, cards.note) : null;
+    fill(
+      pageView,
+      pageTop(def.title, [
+        el("button", { type: "button", className: "btn", onClick: () => openReport("") }, "All reports"),
+        canva ? null : el("button", { type: "button", className: "btn", disabled: !p || Boolean(cards.busy), onClick: () => downloadCard(cards.side === "back" ? "back" : cards.side === "front" ? "front" : "both") }, shellIcon("download", "ico"), cards.busy === "download" ? "Saving…" : "Download PNG"),
+        canva ? null : el("button", { type: "button", className: "btn", disabled: !p, onClick: () => printCards([p], false) }, shellIcon("printer", "ico"), "Print card"),
+        canva ? null : el("button", { type: "button", className: "btn", disabled: !picked.length, title: "Nine cards to a letter page, fronts then backs for double-sided printing", onClick: () => printCards(picked, true) }, shellIcon("grid", "ico"), picked.length ? `Print sheet (${picked.length})` : "Print sheet"),
+      ]),
+      el("p", { className: "meta rep-desc" }, def.desc),
+      note,
+      el(
+        "section",
+        { className: "card bb-stage" },
+        el(
+          "div",
+          { className: "bb-preview" },
+          canva ? canvaStage(p) : d
+            ? [
+              el("div", { className: "bb-cards bb-side-" + cards.side }, cards.side !== "back" ? cardNode(d, "front") : null, cards.side !== "front" ? cardNode(d, "back") : null),
+              el(
+                "div",
+                { className: "bb-preview-foot" },
+                el("div", { className: "chips", role: "group", "aria-label": "Card side" }, sideChip("both", "Front & back"), sideChip("front", "Front"), sideChip("back", "Back")),
+                el("label", { className: "bb-inline" }, "Tagline", tagline),
+                d.photo ? null : el("span", { className: "meta" }, `${d.first || d.name} has no photo yet. Add one in Roster & Logins → Edit player.`),
+              ),
+            ]
+            : el("p", { className: "empty" }, "Add players to the roster to make cards."),
+        ),
+        el(
+          "aside",
+          { className: "bb-side" },
+          el("h3", {}, "Template"),
+          templatePicker(),
+          canva ? null : cardOptions(),
+          cardsSection("design", "Your own design", designUploadPanel()),
+          cardsSection("canva", "Canva", canvaSetupPanel(), canva || Boolean(cards.canvaTemplates)),
+        ),
+      ),
+      cardsPlayerTable(players, p && p.id),
+    );
   }
 
   const DELIVERY_PRESETS = {
