@@ -8835,6 +8835,7 @@
         el(
           "div",
           { className: "bb-preview" },
+          cardsSourceTabs(canva),
           canva ? canvaStage(p) : d
             ? [
               el("div", { className: "bb-cards bb-side-" + cards.side }, cards.side !== "back" ? cardNode(d, "front") : null, cards.side !== "front" ? cardNode(d, "back") : null),
@@ -8854,7 +8855,6 @@
           el("h3", {}, "Template"),
           templatePicker(),
           canva ? null : cardOptions(),
-          cardsSourceTabs(canva),
         ),
       ),
       cardsPlayerTable(players, p && p.id),

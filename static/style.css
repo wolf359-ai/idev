@@ -8368,8 +8368,29 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .bb-source {
-  border-top: 1px solid var(--line);
-  padding-top: 0.8rem;
+  display: grid;
+  gap: 0.7rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.bb-source .bb-tabs {
+  justify-self: start;
+  min-width: min(100%, 22rem);
+}
+
+.bb-source .bb-upload,
+.bb-source .bb-canva {
+  margin-top: 0;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  align-items: end;
+}
+
+.bb-source .bb-upload > p,
+.bb-source .bb-canva > p,
+.bb-source .bb-canva > ol,
+.bb-source .bb-canva > .bb-canva-list {
+  grid-column: 1 / -1;
 }
 
 .bb-tabs {
