@@ -108,6 +108,7 @@ CARD_FIELD_SOURCES = (
     "name", "first_name", "last_name", "number", "position", "team", "sport", "season", "tagline", "grad_year", "photo",
 ) + CARD_STAT_KEYS
 MAX_CARD_TEMPLATES = 12
+MAX_SAVED_CARD_BYTES = 15 * 1024 * 1024
 PLAYER_PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 SOCIAL_KINDS = ("post", "newsletter")
 SOCIAL_CHANNELS = ("app", "facebook", "instagram", "tiktok", "x", "linkedin")
@@ -2771,6 +2772,8 @@ def required_permission(method: str, path: str):
         return PERM_CONTENT
     if method == "PUT" and path == "/api/cards":
         return PERM_CONTENT
+    if method in ("POST", "DELETE") and re.fullmatch(rf"/api/cards/saved/{ID_RE}", path):
+        return PERM_CONTENT
     if method == "DELETE" and re.fullmatch(rf"/api/cards/templates/{ID_RE}", path):
         return PERM_CONTENT
     if method == "POST" and re.fullmatch(rf"/api/players/{ID_RE}/report-summary/(?:prompt|generate)", path):
@@ -4837,6 +4840,7 @@ class Store:
     def delete_player(self, player_id: str) -> None:
         with self.lock:
             self._remove_player_photo(self._player_unlocked(player_id).get("photo"))
+            self._remove_saved_card_files(self._cards_unlocked()["saved"].pop(player_id, None))
             self.data["players"] = [
                 player for player in self.data["players"] if player.get("id") != player_id
             ]
@@ -5356,6 +5360,8 @@ class Store:
         cards.setdefault("custom", [])
         cards.setdefault("taglines", {})
         cards.setdefault("canva", {})
+        if not isinstance(cards.get("saved"), dict):
+            cards["saved"] = {}
         return cards
 
     def _canva_view_unlocked(self) -> dict:
@@ -5511,6 +5517,107 @@ class Store:
         if not path.is_file():
             raise KeyError("The design file is missing from the card_templates folder")
         return path, entry
+
+    @property
+    def saved_card_dir(self) -> Path:
+        return self.path.parent / "saved_cards"
+
+    @staticmethod
+    def _saved_card_view(player_id: str, entry: dict) -> dict:
+        return {
+            "player_id": player_id,
+            "template": entry.get("template", ""),
+            "template_name": entry.get("template_name", ""),
+            "season": entry.get("season", ""),
+            "by": entry.get("by", ""),
+            "at": entry.get("at", ""),
+            "version": entry.get("version", ""),
+            "size": int(entry.get("size") or 0),
+        }
+
+    def _remove_saved_card_files(self, entry: dict | None) -> None:
+        for key in ("front", "back"):
+            stored = (entry or {}).get(key)
+            if stored:
+                (self.saved_card_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def saved_cards(self, scope: set | None = None) -> dict:
+        with self.lock:
+            saved = self._cards_unlocked()["saved"]
+            teams = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+            return {
+                pid: self._saved_card_view(pid, entry)
+                for pid, entry in saved.items()
+                if pid in teams and (scope is None or teams[pid] in scope)
+            }
+
+    def save_player_card(self, player_id: str, front: bytes, back: bytes, template: object = "",
+                         template_name: object = "", season: object = "", by: str = "") -> dict:
+        """Keep the finished card (front and back PNGs) for a player,
+        replacing the one saved before."""
+        for side, data in (("front", front), ("back", back)):
+            if not data:
+                raise ValueError(f"The card {side} is empty")
+            if len(data) > MAX_SAVED_CARD_BYTES:
+                raise ValueError(f"Each side can be at most {MAX_SAVED_CARD_BYTES // (1024 * 1024)} MB")
+            if sniff_image_type(data[:16]) != "image/png":
+                raise ValueError(f"The card {side} must be a PNG")
+        with self.lock:
+            self._player_unlocked(player_id)
+            cards = self._cards_unlocked()
+            self.saved_card_dir.mkdir(parents=True, exist_ok=True)
+            stored = {}
+            try:
+                for side, data in (("front", front), ("back", back)):
+                    name = f"{uuid.uuid4().hex}.png"
+                    tmp = self.saved_card_dir / f"{name}.part"
+                    try:
+                        tmp.write_bytes(data)
+                        os.replace(tmp, self.saved_card_dir / name)
+                    except BaseException:
+                        tmp.unlink(missing_ok=True)
+                        raise
+                    stored[side] = name
+            except BaseException:
+                self._remove_saved_card_files(stored)
+                raise
+            old = cards["saved"].get(player_id)
+            entry = {
+                **stored,
+                "template": clean_optional_text(template, 80),
+                "template_name": clean_optional_text(template_name, 80),
+                "season": clean_optional_text(season, 20),
+                "by": clean_optional_text(by, 80),
+                "at": utc_now(),
+                "version": uuid.uuid4().hex[:12],
+                "size": len(front) + len(back),
+            }
+            cards["saved"][player_id] = entry
+            self._save()
+        self._remove_saved_card_files(old)
+        return self._saved_card_view(player_id, entry)
+
+    def remove_saved_card(self, player_id: str) -> dict:
+        with self.lock:
+            entry = self._cards_unlocked()["saved"].pop(player_id, None)
+            if not entry:
+                raise KeyError("No saved card for this player")
+            self._save()
+        self._remove_saved_card_files(entry)
+        return {"ok": True}
+
+    def saved_card_image(self, player_id: str, side: str) -> tuple[Path, dict]:
+        if side not in ("front", "back"):
+            raise KeyError("Card side not found")
+        with self.lock:
+            entry = dict(self._cards_unlocked()["saved"].get(player_id) or {})
+            player = next((p for p in self.data["players"] if p.get("id") == player_id), None)
+        if not entry or not player:
+            raise KeyError("No saved card for this player")
+        path = self.saved_card_dir / Path(entry.get(side, "x")).name
+        if not path.is_file():
+            raise KeyError("The card file is missing from the saved_cards folder")
+        return path, {**entry, "player_name": player.get("name", "")}
 
     def save_canva_app(self, payload: object) -> dict:
         if not isinstance(payload, dict):
@@ -8278,6 +8385,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             if canva_tpl:
                 send_json(self, 200, {"fields": self.store.canva_dataset(canva_tpl.group(1))})
                 return
+            if path == "/api/cards/saved":
+                send_json(self, 200, {"saved": self.store.saved_cards(self.store.team_scope(session))})
+                return
+            saved_img = re.fullmatch(rf"/api/cards/saved/({ID_RE})/(front|back)", path)
+            if saved_img:
+                self._send_saved_card(session, saved_img.group(1), saved_img.group(2), "download" in parse_qs(parsed.query))
+                return
             card_img = re.fullmatch(rf"/api/cards/templates/({ID_RE})/image", path)
             if card_img:
                 img_path, entry = self.store.card_template_image(card_img.group(1))
@@ -8608,6 +8722,52 @@ class IdevHandler(BaseHTTPRequestHandler):
         with open(path, "rb") as handle:
             shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
 
+    def _handle_saved_card_upload(self, session: dict | None, player_id: str) -> None:
+        """The body is the front PNG (X-Front-Length bytes) followed by the back."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            front_length = int(self.headers.get("X-Front-Length", "0") or 0)
+        except ValueError:
+            length, front_length = -1, 0
+        if length < 0 or length > 2 * MAX_SAVED_CARD_BYTES:
+            self.close_connection = True
+            raise ValueError(f"Each side can be at most {MAX_SAVED_CARD_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        if not 0 < front_length < length:
+            raise ValueError("Send both sides of the card")
+        pid = self._photo_player_id(session, player_id)
+        send_json(self, 200, self.store.save_player_card(
+            pid, data[:front_length], data[front_length:],
+            unquote(self.headers.get("X-Card-Template", "")),
+            unquote(self.headers.get("X-Card-Template-Name", "")),
+            unquote(self.headers.get("X-Card-Season", "")),
+            self._actor(session),
+        ))
+
+    def _send_saved_card(self, session: dict | None, player_id: str, side: str, download: bool) -> None:
+        path, entry = self.store.saved_card_image(self._photo_player_id(session, player_id), side)
+        etag = f'"{entry.get("version", "")}-{side}"'
+        if not download and etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, no-cache")
+            self.end_headers()
+            return
+        base = re.sub(r"[^A-Za-z0-9]+", "-", entry.get("player_name") or "player").strip("-") or "player"
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(path.stat().st_size))
+        self.send_header("Content-Disposition", f'attachment; filename="{base}-card-{side}.png"' if download else "inline")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "private, no-cache")
+        self.send_header("ETag", etag)
+        self.end_headers()
+        with open(path, "rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
     def _handle_player_photo_upload(self, session: dict | None, player_id: str) -> None:
         """The body is the small preview (X-Thumb-Length bytes, may be 0)
         followed by the original photo."""
@@ -8699,6 +8859,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/cards/templates":
                 self._handle_card_template_upload()
+                return
+            saved_match = re.fullmatch(rf"/api/cards/saved/({ID_RE})", path)
+            if saved_match:
+                self._handle_saved_card_upload(session, saved_match.group(1))
                 return
             payload = json_body(self)
             if path == "/api/cards/canva/connect":
@@ -9169,6 +9333,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/cards/canva":
                 send_json(self, 200, self.store.canva_disconnect())
+                return
+            saved_match = re.fullmatch(rf"/api/cards/saved/({ID_RE})", path)
+            if saved_match:
+                send_json(self, 200, self.store.remove_saved_card(self._photo_player_id(session, saved_match.group(1))))
                 return
             card_tpl = re.fullmatch(rf"/api/cards/templates/({ID_RE})", path)
             if card_tpl:

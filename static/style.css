@@ -8606,6 +8606,44 @@ input::-webkit-calendar-picker-indicator:hover {
   cursor: pointer;
 }
 
+.bb-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem 1rem;
+  justify-self: center;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.bb-saved-thumb {
+  width: 48px;
+  height: 67px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--panel-2);
+}
+
+.bb-saved-info {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.bb-saved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.bb-saved-actions .btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
 .bb-row-pick.on {
   background: rgba(34, 211, 238, 0.1);
   box-shadow: inset 3px 0 0 var(--orange);

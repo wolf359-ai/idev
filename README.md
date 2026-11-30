@@ -318,6 +318,13 @@ her details. Coaches, *Full* and *Manager* staff can use it.
   design app with a see-through photo window (or a top window), export it as a
   PNG and upload it. The app puts each player's photo behind it and her name
   and stats along the bottom.
+- **Save card** keeps the finished card with the player: the front and back are
+  saved as print-quality PNGs in `idev data/saved_cards`, with the template,
+  season, who saved it and when. The saved card shows under the preview with
+  **Front** and **Back** downloads and **Remove**, and the players table has a
+  *Saved card* column. Saving again replaces it (the app asks first); tick
+  players and use **Save N cards** to save several at once. Deleting a player
+  removes their saved card.
 - **Download PNG** saves a print-quality card (1500 × 2100 px) for social posts
   or the website. **Print card** prints one front and back at real card size
   (2.5 × 3.5 in), and **Print sheet** prints the ticked players nine to a letter

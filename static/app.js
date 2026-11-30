@@ -7889,7 +7889,7 @@
     ["grad_year", "Class of"], ["photo", "Player photo"],
     ...Object.entries(CARD_STATS).map(([k, [abbr, label]]) => [k, `${label} (${abbr})`]),
   ];
-  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, tab: "" };
+  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, tab: "", saved: {} };
 
   function xmlText(value) {
     return String(value === null || value === undefined ? "" : value)
@@ -8278,12 +8278,106 @@
     try {
       const sides = side === "both" ? ["front", "back"] : [side];
       for (const s of sides) saveBlob(await cardPngBlob(d, s, 2), `${cardFileBase(d)}-card-${s}.png`);
-      cards.note = `Saved ${sides.length === 2 ? "front and back" : `the ${side}`} as PNG (1500 × 2100, 2.5 × 3.5 in at 600 dpi).`;
+      cards.note = `Downloaded ${sides.length === 2 ? "front and back" : `the ${side}`} as PNG (1500 × 2100, 2.5 × 3.5 in at 600 dpi).`;
     } catch (error) {
       cards.note = error.message;
     }
     cards.busy = "";
     renderCardsPage();
+  }
+
+  function savedCardUrl(pid, side, download) {
+    const saved = cards.saved[pid];
+    return `/api/cards/saved/${encodeURIComponent(pid)}/${side}?${download ? "download=1" : `v=${encodeURIComponent((saved && saved.version) || "")}`}`;
+  }
+
+  function savedCardDate(saved) {
+    return saved && saved.at ? new Date(saved.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+  }
+
+  async function uploadSavedCard(p) {
+    const d = cardData(p);
+    const info = cardTemplateInfo(cards.settings.template);
+    const front = await cardPngBlob(d, "front", 2);
+    const back = await cardPngBlob(d, "back", 2);
+    const res = await fetch(`/api/cards/saved/${encodeURIComponent(p.id)}`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "X-CSRF-Token": state.csrf || "",
+        "Content-Type": "application/octet-stream",
+        "X-Front-Length": String(front.size),
+        "X-Card-Template": encodeURIComponent(info.id),
+        "X-Card-Template-Name": encodeURIComponent(info.name),
+        "X-Card-Season": encodeURIComponent(d.season),
+      },
+      body: new Blob([front, back]),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || "The card didn't save.");
+    cards.saved[p.id] = out;
+  }
+
+  async function saveCards(list) {
+    if (!list.length) return;
+    const replacing = list.filter((p) => cards.saved[p.id]);
+    if (replacing.length) {
+      const msg = list.length === 1
+        ? `Replace ${list[0].name}'s card saved ${savedCardDate(cards.saved[list[0].id])}?`
+        : `${plural(replacing.length, "player")} already ${replacing.length === 1 ? "has" : "have"} a saved card. Replace ${replacing.length === 1 ? "it" : "them"}?`;
+      if (!window.confirm(msg)) return;
+    }
+    cards.busy = "save";
+    let done = 0;
+    try {
+      for (const p of list) {
+        cards.note = list.length > 1 ? `Saving ${done + 1} of ${list.length}…` : "";
+        renderCardsPage();
+        await uploadSavedCard(p);
+        done += 1;
+      }
+      cards.note = list.length === 1 ? `Saved ${list[0].name}'s card.` : `Saved ${plural(done, "card")}.`;
+    } catch (error) {
+      cards.note = `${done ? `Saved ${plural(done, "card")}, then: ` : ""}${error.message}`;
+    }
+    cards.busy = "";
+    renderCardsPage();
+  }
+
+  async function removeSavedCard(p) {
+    if (!window.confirm(`Remove ${p.name}'s saved card? The card above stays as it is.`)) return;
+    try {
+      await request(`/api/cards/saved/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      delete cards.saved[p.id];
+      cards.note = `Removed ${p.name}'s saved card.`;
+    } catch (error) {
+      cards.note = error.message;
+    }
+    renderCardsPage();
+  }
+
+  function savedCardPanel(p) {
+    const saved = p && cards.saved[p.id];
+    if (!saved) return null;
+    return el(
+      "div",
+      { className: "bb-saved" },
+      el("img", { className: "bb-saved-thumb", src: savedCardUrl(p.id, "front"), alt: `${p.name}'s saved card` }),
+      el(
+        "div",
+        { className: "bb-saved-info" },
+        el("strong", {}, "Saved card"),
+        el("span", { className: "meta" }, [saved.template_name, saved.season].filter(Boolean).join(" · ")),
+        el("span", { className: "meta" }, `Saved ${savedCardDate(saved)}${saved.by ? ` by ${saved.by}` : ""}`),
+      ),
+      el(
+        "div",
+        { className: "bb-saved-actions" },
+        el("a", { className: "btn btn-sm", href: savedCardUrl(p.id, "front", true) }, shellIcon("download", "ico ico-sm"), "Front"),
+        el("a", { className: "btn btn-sm", href: savedCardUrl(p.id, "back", true) }, shellIcon("download", "ico ico-sm"), "Back"),
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => removeSavedCard(p) }, "Remove"),
+      ),
+    );
   }
 
   function preloadImages(urls) {
@@ -8338,9 +8432,10 @@
 
   async function loadCardSettings() {
     if (cards.loading) return cards.loading;
-    cards.loading = request("/api/cards")
-      .then((s) => {
+    cards.loading = Promise.all([request("/api/cards"), request("/api/cards/saved")])
+      .then(([s, saved]) => {
         cards.settings = s;
+        cards.saved = saved.saved || {};
         cards.error = "";
       })
       .catch((e) => {
@@ -8728,6 +8823,7 @@
             el("th", {}, "Position"),
             el("th", {}, "Team"),
             el("th", {}, "Photo"),
+            el("th", {}, "Saved card"),
             keys.map((k) => el("th", { className: "num" }, CARD_STATS[k][0])),
           )),
           el("tbody", {}, players.length ? players.map((p) => el(
@@ -8759,8 +8855,9 @@
             el("td", {}, p.position || "—"),
             el("td", {}, teamShort(p.team_id)),
             el("td", {}, p.photo_version ? el("span", { className: "rep-up" }, "Yes") : el("span", { className: "meta" }, "None")),
+            el("td", {}, cards.saved[p.id] ? el("span", { className: "rep-up" }, savedCardDate(cards.saved[p.id])) : el("span", { className: "meta" }, "—")),
             keys.map((k) => el("td", { className: "num" }, cardStatText(k, p.stats))),
-          )) : el("tr", {}, el("td", { colspan: String(6 + keys.length), className: "meta" }, "No players match."))),
+          )) : el("tr", {}, el("td", { colspan: String(7 + keys.length), className: "meta" }, "No players match."))),
         ),
       ),
     );
@@ -8823,6 +8920,8 @@
       pageView,
       pageTop(def.title, [
         el("button", { type: "button", className: "btn", onClick: () => openReport("") }, "All reports"),
+        canva ? null : el("button", { type: "button", className: "btn btn-primary", disabled: !p || Boolean(cards.busy), title: "Keep this finished card (front and back) with the player", onClick: () => saveCards([p]) }, shellIcon("check", "ico"), cards.busy === "save" ? "Saving…" : p && cards.saved[p.id] ? "Save again" : "Save card"),
+        canva || picked.length < 2 ? null : el("button", { type: "button", className: "btn", disabled: Boolean(cards.busy), onClick: () => saveCards(picked) }, `Save ${picked.length} cards`),
         canva ? null : el("button", { type: "button", className: "btn", disabled: !p || Boolean(cards.busy), onClick: () => downloadCard(cards.side === "back" ? "back" : cards.side === "front" ? "front" : "both") }, shellIcon("download", "ico"), cards.busy === "download" ? "Saving…" : "Download PNG"),
         canva ? null : el("button", { type: "button", className: "btn", disabled: !p, onClick: () => printCards([p], false) }, shellIcon("printer", "ico"), "Print card"),
         canva ? null : el("button", { type: "button", className: "btn", disabled: !picked.length, title: "Nine cards to a letter page, fronts then backs for double-sided printing", onClick: () => printCards(picked, true) }, shellIcon("grid", "ico"), picked.length ? `Print sheet (${picked.length})` : "Print sheet"),
@@ -8846,6 +8945,7 @@
                 el("label", { className: "bb-inline" }, "Tagline", tagline),
                 d.photo ? null : el("span", { className: "meta" }, `${d.first || d.name} has no photo yet. Add one in Roster & Logins → Edit player.`),
               ),
+              savedCardPanel(p),
             ]
             : el("p", { className: "empty" }, "Add players to the roster to make cards."),
         ),
