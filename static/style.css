@@ -8116,142 +8116,76 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 /* ----- Player photos ----- */
-.player-avatar {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-}
-
-.player-avatar.no-photo {
-  background: linear-gradient(135deg, rgba(247, 178, 60, 0.18), rgba(239, 81, 56, 0.18));
-  color: var(--orange);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-
-.rail-avatar {
-  width: 24px;
-  height: 24px;
-  margin-left: -4px;
-}
-
-.rail-avatar.no-photo {
-  font-size: 0.56rem;
-}
-
-.table-avatar {
-  width: 30px;
-  height: 30px;
-}
-
-.name-with-photo {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.name-with-photo > span {
-  display: grid;
-}
-
-.hero-top {
+.edit-photo {
   display: flex;
+  gap: 1rem;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.6rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
 }
 
-.hero-photo {
-  position: relative;
+.edit-photo-preview {
   flex: none;
-  width: 84px;
-  height: 84px;
-  padding: 0;
-  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 130px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel-2);
+  border: 1px dashed var(--line);
 }
 
-.hero-avatar {
+.edit-photo-preview.has-photo {
+  border-style: solid;
+}
+
+.edit-photo-preview img {
   width: 100%;
   height: 100%;
-  border: 2px solid rgba(251, 122, 53, 0.55);
-  box-shadow: 0 0 22px rgba(251, 122, 53, 0.18);
+  object-fit: contain;
 }
 
-.hero-avatar.no-photo {
-  font-size: 1.5rem;
-}
-
-button.hero-photo {
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-
-button.hero-photo:focus-visible {
-  outline: 2px solid var(--cyan);
-  outline-offset: 3px;
-}
-
-.hero-photo-add {
+.edit-photo-empty {
   display: grid;
-  place-content: center;
   justify-items: center;
-  gap: 0.2rem;
-  border: 1.5px dashed var(--line) !important;
-  color: var(--muted) !important;
-  font-size: 0.7rem;
-  font-weight: 600;
-  transition: border-color 0.15s ease-out, color 0.15s ease-out;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 
-.hero-photo-add .ico {
-  width: 20px;
-  height: 20px;
+.edit-photo-empty .ico {
+  width: 22px;
+  height: 22px;
 }
 
-.hero-photo-add:hover {
-  border-color: var(--cyan) !important;
-  color: var(--cyan) !important;
-}
-
-.hero-photo-badge {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
+.edit-photo-info {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  color: var(--ink);
-  opacity: 0;
-  transition: opacity 0.15s ease-out;
+  gap: 0.35rem;
 }
 
-.hero-photo-badge .ico {
-  width: 14px;
-  height: 14px;
+.edit-photo-meta {
+  margin: 0;
+  display: grid;
+  gap: 0.1rem;
 }
 
-.hero-photo-edit:hover .hero-photo-badge,
-.hero-photo-edit:focus-visible .hero-photo-badge {
-  opacity: 1;
+.edit-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
-@media (hover: none) {
-  .hero-photo-badge {
-    opacity: 1;
-  }
+.edit-photo-actions a.btn {
+  text-decoration: none;
+}
+
+.edit-photo .form-error {
+  margin: 0;
 }
 
 .me-avatar img {
@@ -8259,6 +8193,7 @@ button.hero-photo:focus-visible {
   height: 100%;
   border-radius: 50%;
   object-fit: cover;
+  object-position: center 20%;
 }
 
 .rep-card-photo {
@@ -8267,6 +8202,7 @@ button.hero-photo:focus-visible {
   height: 64px;
   border-radius: 50%;
   object-fit: cover;
+  object-position: center 20%;
   border: 2px solid var(--line);
 }
 

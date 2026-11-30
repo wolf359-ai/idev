@@ -460,7 +460,6 @@
           onClick: () => selectPlayer(player.id),
         },
         el("span", { className: "player-num" }, badge),
-        playerAvatar(player, "rail-avatar"),
         el("span", { className: "player-name" }, player.name),
         el(
           "span",
@@ -2884,133 +2883,182 @@
       : "";
   }
 
-  function playerAvatar(player, cls) {
-    const url = playerPhotoUrl(player);
-    const className = "player-avatar" + (cls ? ` ${cls}` : "");
-    return url
-      ? el("img", { className, src: url, alt: "", loading: "lazy", decoding: "async" })
-      : el("span", { className: className + " no-photo", "aria-hidden": "true" }, initialsOf(player && player.name));
-  }
+  // The original is uploaded untouched for websites and social posts; this
+  // small copy (longest side 480px) is what the app itself shows.
+  const PLAYER_THUMB_SIZE = 480;
+  const PLAYER_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+  const PLAYER_PHOTO_MAX_MB = 25;
 
-  function canEditPlayerPhoto(player) {
-    if (!player) return false;
-    if (isPlayerView()) return Boolean(state.player && state.player.id === player.id);
-    return canContent();
-  }
-
-  // Phones take 3–12 MB photos; a centered square at 640px keeps uploads small
-  // and makes every avatar crop the same way.
-  const PLAYER_PHOTO_SIZE = 640;
-
-  function shrinkPlayerPhoto(file) {
+  function makePlayerThumb(file) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
         URL.revokeObjectURL(url);
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        if (!side) {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        if (!w || !h) {
           reject(new Error("That photo couldn't be read. Try a JPEG or PNG."));
           return;
         }
-        const out = Math.min(PLAYER_PHOTO_SIZE, side);
+        const scale = Math.min(1, PLAYER_THUMB_SIZE / Math.max(w, h));
         const canvas = document.createElement("canvas");
-        canvas.width = out;
-        canvas.height = out;
-        const ctx = canvas.getContext("2d");
-        // Faces sit in the upper part of most portrait shots.
-        const sx = (img.naturalWidth - side) / 2;
-        const sy = img.naturalHeight > img.naturalWidth ? (img.naturalHeight - side) * 0.25 : (img.naturalHeight - side) / 2;
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out);
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error("That photo couldn't be read. Try a JPEG or PNG."))),
+          (blob) => (blob ? resolve({ blob, width: w, height: h }) : reject(new Error("That photo couldn't be read. Try a JPEG or PNG."))),
           "image/jpeg",
-          0.88,
+          0.85,
         );
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        reject(new Error("That photo couldn't be read. Try a JPEG or PNG (iPhone HEIC photos open in Safari)."));
+        reject(new Error("That photo couldn't be read. Try a JPEG or PNG."));
       };
       img.src = url;
     });
   }
 
+  function uploadPlayerPhoto(playerId, file, thumb, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/players/${encodeURIComponent(playerId)}/photo`);
+      xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
+      xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name || "photo"));
+      xhr.setRequestHeader("X-Thumb-Length", String(thumb.blob.size));
+      xhr.setRequestHeader("X-Photo-Width", String(thumb.width));
+      xhr.setRequestHeader("X-Photo-Height", String(thumb.height));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.addEventListener("progress", (e) => {
+        if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+      });
+      xhr.addEventListener("load", () => {
+        let payload = {};
+        try {
+          payload = JSON.parse(xhr.responseText || "{}");
+        } catch (_error) {
+          payload = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The photo didn't upload. Try again."));
+      });
+      xhr.addEventListener("error", () => reject(new Error("The photo upload was interrupted. Check the connection and try again.")));
+      xhr.send(new Blob([thumb.blob, file]));
+    });
+  }
+
   function applyPlayerPhoto(playerId, view) {
     const version = (view && view.photo_version) || "";
-    const listed = state.players.find((p) => p.id === playerId);
-    if (listed) listed.photo_version = version;
-    if (state.detail && state.detail.id === playerId) state.detail.photo_version = version;
-    if (state.player && state.player.id === playerId) state.player.photo_version = version;
-    renderRoster();
-    renderManagePlayers();
-    renderDetail();
+    const photo = (view && view.photo) || null;
+    [state.players.find((p) => p.id === playerId), state.detail && state.detail.id === playerId ? state.detail : null, state.player && state.player.id === playerId ? state.player : null]
+      .filter(Boolean)
+      .forEach((p) => {
+        p.photo_version = version;
+        if (photo) p.photo = photo;
+        else delete p.photo;
+      });
+    rep.cache = {};
     renderShell();
     if (shell.view === "reports") renderReports();
   }
 
-  function pickPlayerPhoto(player) {
-    const input = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/*", className: "hidden" });
-    input.addEventListener("change", async () => {
-      const file = input.files && input.files[0];
-      input.remove();
-      if (!file) return;
-      try {
-        const blob = await shrinkPlayerPhoto(file);
-        const view = await uploadImageFile(`/api/players/${encodeURIComponent(player.id)}/photo`, new File([blob], "photo.jpg", { type: "image/jpeg" }));
-        applyPlayerPhoto(player.id, view);
-      } catch (error) {
-        showError(error.message);
-      }
-    });
-    document.body.append(input);
-    input.click();
+  function photoSizeText(bytes) {
+    if (!bytes) return "";
+    return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
 
-  async function removePlayerPhoto(player) {
-    if (!window.confirm(`Remove ${player.name.split(/\s+/)[0]}'s photo?`)) return;
+  function renderEditPlayerPhoto(player) {
+    const preview = document.getElementById("edit-player-photo-preview");
+    const meta = document.getElementById("edit-player-photo-meta");
+    const upload = document.getElementById("edit-player-photo-upload");
+    const download = document.getElementById("edit-player-photo-download");
+    const remove = document.getElementById("edit-player-photo-remove");
+    const error = document.getElementById("edit-player-photo-error");
+    if (!preview) return;
+    error.classList.add("hidden");
+    const url = playerPhotoUrl(player);
+    fill(preview, url ? el("img", { src: url, alt: `${player.name}'s photo` }) : el("span", { className: "edit-photo-empty" }, shellIcon("camera", "ico"), "No photo"));
+    preview.classList.toggle("has-photo", Boolean(url));
+    upload.textContent = url ? "Replace photo" : "Upload photo";
+    download.classList.toggle("hidden", !url);
+    remove.classList.toggle("hidden", !url);
+    if (url) {
+      download.href = `/api/players/${encodeURIComponent(player.id)}/photo?download=1&v=${encodeURIComponent(player.photo_version)}`;
+      const p = player.photo || {};
+      const parts = [
+        p.width && p.height ? `${p.width} × ${p.height}` : "",
+        photoSizeText(p.size),
+        (p.type || "").replace("image/", "").toUpperCase(),
+      ].filter(Boolean);
+      const added = p.at ? `Added ${new Date(p.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}${p.by ? ` by ${p.by}` : ""}.` : "";
+      fill(meta, el("span", {}, parts.join(" · ")), added ? el("span", {}, added) : null);
+    } else {
+      fill(meta, el("span", {}, `Upload the full-size photo (JPEG, PNG or WebP, up to ${PLAYER_PHOTO_MAX_MB} MB). It's kept at full quality for websites and social posts, and saves as soon as it uploads.`));
+    }
+  }
+
+  function editPhotoPlayer() {
+    return state.players.find((p) => p.id === editTargetId) || null;
+  }
+
+  async function handleEditPlayerPhoto(file) {
+    const player = editPhotoPlayer();
+    const error = document.getElementById("edit-player-photo-error");
+    const meta = document.getElementById("edit-player-photo-meta");
+    const upload = document.getElementById("edit-player-photo-upload");
+    if (!player || !file) return;
+    const fail = (message) => {
+      error.textContent = message;
+      error.classList.remove("hidden");
+    };
+    error.classList.add("hidden");
+    if (file.type && !PLAYER_PHOTO_TYPES.includes(file.type)) {
+      fail("Use a JPEG, PNG or WebP photo. Ask the photographer for JPEG if you have HEIC, TIFF or RAW files.");
+      return;
+    }
+    if (file.size > PLAYER_PHOTO_MAX_MB * 1024 * 1024) {
+      fail(`That photo is ${photoSizeText(file.size)}; the limit is ${PLAYER_PHOTO_MAX_MB} MB. Ask for a web or high-quality JPEG export.`);
+      return;
+    }
+    upload.disabled = true;
+    try {
+      fill(meta, el("span", {}, "Preparing…"));
+      const thumb = await makePlayerThumb(file);
+      const view = await uploadPlayerPhoto(player.id, file, thumb, (pct) => fill(meta, el("span", {}, `Uploading… ${pct}%`)));
+      applyPlayerPhoto(player.id, view);
+      renderEditPlayerPhoto(editPhotoPlayer() || view);
+    } catch (err) {
+      renderEditPlayerPhoto(player);
+      fail(err.message);
+    } finally {
+      upload.disabled = false;
+    }
+  }
+
+  async function removeEditPlayerPhoto() {
+    const player = editPhotoPlayer();
+    if (!player || !window.confirm(`Remove ${String(player.name || "this player").split(/\s+/)[0]}'s photo? Download it first if you don't have a copy.`)) return;
     try {
       const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo`, { method: "DELETE" });
       applyPlayerPhoto(player.id, view);
-    } catch (error) {
-      showError(error.message);
+      renderEditPlayerPhoto(editPhotoPlayer() || view);
+    } catch (err) {
+      const error = document.getElementById("edit-player-photo-error");
+      error.textContent = err.message;
+      error.classList.remove("hidden");
     }
   }
 
-  function playerPhotoActions(player) {
-    return [
-      { label: player.photo_version ? "Change photo" : "Add photo", icon: "camera", action: () => pickPlayerPhoto(player) },
-      ...(player.photo_version ? [{ label: "Remove photo", icon: "delete", danger: true, action: () => removePlayerPhoto(player) }] : []),
-    ];
-  }
-
-  function heroPhoto(player) {
-    const editable = canEditPlayerPhoto(player);
-    if (!editable) return player.photo_version ? el("div", { className: "hero-photo" }, playerAvatar(player, "hero-avatar")) : null;
-    if (!player.photo_version) {
-      return el(
-        "button",
-        { type: "button", className: "hero-photo hero-photo-add", title: "Add a photo", onClick: () => pickPlayerPhoto(player) },
-        shellIcon("camera", "ico"),
-        el("span", {}, "Add photo"),
-      );
-    }
-    const button = el(
-      "button",
-      {
-        type: "button",
-        className: "hero-photo hero-photo-edit",
-        title: "Change or remove the photo",
-        "aria-label": `${player.name}'s photo. Change or remove it`,
-        onClick: () => {
-          const box = button.getBoundingClientRect();
-          showContextMenu({ title: "Player photo", sub: player.name, groups: [{ label: "Photo", items: playerPhotoActions(player) }], row: button, x: box.left, y: box.bottom + 4 });
-        },
-      },
-      playerAvatar(player, "hero-avatar"),
-      el("span", { className: "hero-photo-badge", "aria-hidden": "true" }, shellIcon("camera", "ico")),
-    );
-    return button;
+  if (document.getElementById("edit-player-photo-file")) {
+    const photoInput = document.getElementById("edit-player-photo-file");
+    document.getElementById("edit-player-photo-upload").addEventListener("click", () => photoInput.click());
+    photoInput.addEventListener("change", () => {
+      const file = photoInput.files && photoInput.files[0];
+      photoInput.value = "";
+      handleEditPlayerPhoto(file);
+    });
+    document.getElementById("edit-player-photo-remove").addEventListener("click", removeEditPlayerPhoto);
   }
 
   function renderHero(player, m) {
@@ -3029,7 +3077,7 @@
     const idPanel = el(
       "section",
       { className: "card hero-id" },
-      el("div", { className: "hero-top" }, el("div", { className: "hero-num" }, jersey(player) || "—"), heroPhoto(player)),
+      el("div", { className: "hero-num" }, jersey(player) || "—"),
       el("div", { className: "hero-name" }, player.name),
       el("div", { className: "hero-sub" }, positionLabel(player) || "Athlete"),
       el("div", { className: "tags" }, tags),
@@ -3866,6 +3914,7 @@
       p.number === null || p.number === undefined ? "" : p.number;
     editPlayerForm.elements.grad_year.value = p.grad_year || "";
     editPlayerForm.elements.team_id.value = p.team_id || (shell.teams[0] && shell.teams[0].id) || "";
+    renderEditPlayerPhoto(p);
     if (typeof editPlayerModal.showModal === "function") {
       editPlayerModal.showModal();
     } else {
@@ -3930,7 +3979,6 @@
     flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   };
 
@@ -4129,12 +4177,8 @@
         el(
           "td",
           { className: "col-name" },
-          el(
-            "span",
-            { className: "name-with-photo" },
-            playerAvatar(player, "table-avatar"),
-            el("span", {}, el("strong", {}, player.name), el("span", { className: "name-team" }, (teamById(player.team_id) || {}).name || "")),
-          ),
+          el("strong", {}, player.name),
+          el("span", { className: "name-team" }, (teamById(player.team_id) || {}).name || ""),
         ),
         el("td", { className: "col-team" }, teamCell(player)),
         el("td", { className: "col-position" }, positionChip(player.position)),
@@ -4200,7 +4244,6 @@
         items: [
           { label: "Edit player", icon: "edit", action: () => editPlayer(player) },
           { label: "Skills", icon: "rate", action: () => openPlayerSkills(player) },
-          ...playerPhotoActions(player),
           {
             label: "Open in Player Development",
             icon: "view",
