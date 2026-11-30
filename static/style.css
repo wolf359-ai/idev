@@ -8722,8 +8722,8 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .swatch-classic { background: linear-gradient(135deg, #fff 50%, #222 50%); }
 .swatch-team { background: linear-gradient(135deg, #14213d 50%, #f7931e 50%); }
-.swatch-heritage { background: linear-gradient(135deg, #fdf8ee 50%, #9f1d20 50%); }
-.swatch-sky { background: linear-gradient(135deg, #0284c7, #14b8a6); }
+.swatch-matchday { background: linear-gradient(135deg, #111 45%, #ff6a00 45% 60%, #e11d2a 60% 75%, #ffc400 75%); }
+.swatch-highlight { background: repeating-linear-gradient(-45deg, #111 0 3px, #ffc400 3px 6px); }
 
 .rep-card-head {
   align-items: flex-start;
@@ -8742,8 +8742,8 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-card.design-team,
-.rep-card.design-heritage,
-.rep-card.design-sky {
+.rep-card.design-matchday,
+.rep-card.design-highlight {
   --ink: #111827;
   --muted: #4b5563;
   --line: #d7dce5;
@@ -8760,8 +8760,8 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-card.design-team .rep-card-head,
-.rep-card.design-heritage .rep-card-head,
-.rep-card.design-sky .rep-card-head {
+.rep-card.design-matchday .rep-card-head,
+.rep-card.design-highlight .rep-card-head {
   align-items: center;
   padding: 0.85rem 1rem;
   border-radius: 12px;
@@ -8769,25 +8769,25 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-card.design-team .rep-card-head h2,
-.rep-card.design-heritage .rep-card-head h2,
-.rep-card.design-sky .rep-card-head h2 {
+.rep-card.design-matchday .rep-card-head h2,
+.rep-card.design-highlight .rep-card-head h2 {
   color: #fff;
 }
 
 .rep-card.design-team .rep-card-head .eyebrow,
 .rep-card.design-team .rep-card-head .meta,
 .rep-card.design-team .rep-card-head .rep-card-num,
-.rep-card.design-heritage .rep-card-head .eyebrow,
-.rep-card.design-heritage .rep-card-head .meta,
-.rep-card.design-heritage .rep-card-head .rep-card-num,
-.rep-card.design-sky .rep-card-head .eyebrow,
-.rep-card.design-sky .rep-card-head .meta {
+.rep-card.design-matchday .rep-card-head .eyebrow,
+.rep-card.design-matchday .rep-card-head .meta,
+.rep-card.design-matchday .rep-card-head .rep-card-num,
+.rep-card.design-highlight .rep-card-head .eyebrow,
+.rep-card.design-highlight .rep-card-head .meta {
   color: rgba(255, 255, 255, 0.85);
 }
 
 .rep-card.design-team .rep-card-head .icon-btn,
-.rep-card.design-heritage .rep-card-head .icon-btn,
-.rep-card.design-sky .rep-card-head .icon-btn {
+.rep-card.design-matchday .rep-card-head .icon-btn,
+.rep-card.design-highlight .rep-card-head .icon-btn {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.4);
   background: rgba(255, 255, 255, 0.12);
@@ -8795,10 +8795,10 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .rep-card.design-team td,
 .rep-card.design-team th,
-.rep-card.design-heritage td,
-.rep-card.design-heritage th,
-.rep-card.design-sky td,
-.rep-card.design-sky th {
+.rep-card.design-matchday td,
+.rep-card.design-matchday th,
+.rep-card.design-highlight td,
+.rep-card.design-highlight th {
   color: #111827;
   background: transparent;
   border-color: #e3e6ee;
@@ -8838,132 +8838,208 @@ input::-webkit-calendar-picker-indicator:hover {
   background: #fff8f0 !important;
 }
 
-/* Heritage: vintage baseball card in cream, red and navy. */
-.rep-card.design-heritage {
-  --ink: #1f2a44;
-  --muted: #6b5e4b;
-  --line: #e2d6bf;
-  --panel-2: #fbf4e4;
-  background: #fdf8ee;
-  border: 2px solid #9f1d20;
-  box-shadow: inset 0 0 0 4px #fdf8ee, inset 0 0 0 5px #1f2a44;
+/* Matchday: black header with orange, red and yellow slashes, like a match-result post. */
+.rep-card.design-matchday {
+  border-color: #2b2b2b;
 }
 
-.rep-card.design-heritage .rep-card-head {
-  background: #9f1d20;
-  border: 2px dashed rgba(253, 248, 238, 0.65);
-  border-radius: 8px;
-}
-
-.rep-card.design-heritage .rep-card-head h2 {
-  font-family: Georgia, "Times New Roman", serif;
-  font-style: italic;
-  letter-spacing: 0.01em;
-}
-
-.rep-card.design-heritage .rep-card-head .rep-card-num { color: #f3d9a4; }
-
-.rep-card.design-heritage .rep-card-logo {
-  padding: 0.2rem 0.45rem;
-  border-radius: 8px;
-  background: #fdf8ee;
-}
-
-.rep-card.design-heritage h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  color: #9f1d20;
-  font-family: Georgia, "Times New Roman", serif;
-  letter-spacing: 0.14em;
-}
-
-.rep-card.design-heritage h3::after {
-  content: "";
-  flex: 1;
-  border-top: 1.5px dashed #9f1d20;
-  opacity: 0.55;
-}
-
-.rep-card.design-heritage .rep-card-tile,
-.rep-card.design-heritage .rep-card-stats > span {
-  border: 1.5px solid #1f2a44;
+.rep-card.design-matchday .rep-card-head {
+  background: linear-gradient(105deg, #111 0 63%, #ff6a00 63% 68%, #111 68% 70%, #e11d2a 70% 75%, #111 75% 77%, #ffc400 77% 80%, #111 80%);
   border-radius: 6px;
-  background: #fffaf0;
 }
 
-.rep-card.design-heritage .rep-card-tile strong,
-.rep-card.design-heritage .rep-card-stats strong {
-  color: #1f2a44;
-  font-family: Georgia, "Times New Roman", serif;
+.rep-card.design-matchday .rep-card-head .eyebrow { color: #ffc400; }
+.rep-card.design-matchday .rep-card-title { max-width: 60%; }
+
+.rep-card.design-matchday .rep-card-logo {
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  background: #111;
 }
 
-.rep-card.design-heritage .rep-card-tile.up strong { color: #2f6b3a; }
-.rep-card.design-heritage .rep-card-tile.down strong { color: #9f1d20; }
-.rep-card.design-heritage .rep-card-box.good { border-color: #c9d8c2; border-left-color: #2f6b3a; background: #f3f6ea; }
-.rep-card.design-heritage .rep-card-box.work { border-color: #e7c7bd; border-left-color: #9f1d20; background: #fbeee6; }
-.rep-card.design-heritage .rep-card-skills { background: #fffaf0; }
-.rep-card.design-heritage .rep-card-skills th { background: #1f2a44; color: #fdf8ee; }
-.rep-card.design-heritage td, .rep-card.design-heritage th { border-color: #eadfca; }
-.rep-card.design-heritage .rep-meter { background: #eadfca; }
-.rep-card.design-heritage .rep-meter > span { background: #9f1d20; }
-.rep-card.design-heritage .rep-card-stats .pr { border-color: #9f1d20; background: #fbeee6; }
-.rep-card.design-heritage .rep-card-stats em { color: #9f1d20; }
-
-.rep-card.design-heritage .rep-card-summary {
-  border-color: #e2d6bf !important;
-  border-left-color: #9f1d20 !important;
-  background: #fffaf0 !important;
-  font-family: Georgia, "Times New Roman", serif;
+.rep-card.design-matchday .rep-card-head h2 {
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", "Franklin Gothic Bold", sans-serif;
+  font-size: 1.9rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 
-/* Sky: light and airy, sky blue and teal on white. */
-.rep-card.design-sky .rep-card-head {
-  background: linear-gradient(120deg, #0284c7, #06b6d4 60%, #14b8a6);
-}
-
-.rep-card.design-sky .rep-card-head .rep-card-num { color: #e0f2fe; }
-
-.rep-card.design-sky .rep-card-logo {
-  padding: 0.25rem 0.45rem;
-  border-radius: 999px;
-  background: #fff;
-}
-
-.rep-card.design-sky h3 {
+.rep-card.design-matchday .rep-card-head .rep-card-num,
+.rep-card.design-highlight .rep-card-head .rep-card-num {
   display: inline-block;
-  padding-bottom: 2px;
-  border-bottom: 2px solid #06b6d4;
-  color: #0369a1;
+  margin-left: 0.3em;
+  padding: 0 0.3em;
+  border-radius: 3px;
+  transform: skewX(-10deg);
 }
 
-.rep-card.design-sky .rep-card-tile {
-  border: 1px solid #d6ecf5;
-  border-radius: 12px;
+.rep-card.design-matchday .rep-card-head .rep-card-num {
+  background: #ffc400;
+  color: #111;
+}
+
+.rep-card.design-matchday .rep-card-tile {
+  border: 0;
+  border-bottom: 4px solid #ff6a00;
+  border-radius: 6px;
+  background: #1c1c1c;
+}
+
+.rep-card.design-matchday .rep-card-tile:nth-child(3n + 2) { border-bottom-color: #e11d2a; }
+.rep-card.design-matchday .rep-card-tile:nth-child(3n + 3) { border-bottom-color: #ffc400; }
+.rep-card.design-matchday .rep-card-tile .rep-card-label,
+.rep-card.design-matchday .rep-card-tile .meta { color: #a3a3a3; }
+
+.rep-card.design-matchday .rep-card-tile strong {
+  color: #fff;
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", "Franklin Gothic Bold", sans-serif;
+  font-size: 1.45rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+.rep-card.design-matchday .rep-card-tile.up strong { color: #ffc400; }
+.rep-card.design-matchday .rep-card-tile.down strong { color: #ff4d4d; }
+
+.rep-card.design-matchday h3 {
+  display: inline-block;
+  padding: 2px 14px 2px 7px;
+  border-left: 4px solid #ff6a00;
+  background: #111;
+  color: #fff;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+
+.rep-card.design-matchday .rep-card-box {
+  border: 0;
+  border-radius: 6px;
+}
+
+.rep-card.design-matchday .rep-card-box.good {
+  border-left: 5px solid #ffc400;
+  background: #111;
+}
+
+.rep-card.design-matchday .rep-card-box.good li,
+.rep-card.design-matchday .rep-card-box.good .meta { color: #fff; }
+
+.rep-card.design-matchday .rep-card-box.good h3 {
+  border-left-color: #ffc400;
+  background: #ffc400;
+  color: #111;
+}
+
+.rep-card.design-matchday .rep-card-box.work {
+  border-left: 5px solid #e11d2a;
+  background: #ffc400;
+}
+
+.rep-card.design-matchday .rep-card-box.work h3 { border-left-color: #e11d2a; }
+
+.rep-card.design-matchday .rep-card-skills { background: #fff; }
+.rep-card.design-matchday .rep-card-skills th { background: #111; color: #fff; }
+.rep-card.design-matchday .rep-card-skills tbody tr:nth-child(even) td { background: #f2f2f2; }
+.rep-card.design-matchday .rep-meter { background: #e5e5e5; }
+.rep-card.design-matchday .rep-meter > span { background: linear-gradient(90deg, #ffc400, #ff6a00 55%, #e11d2a); }
+
+.rep-card.design-matchday .rep-card-stats > span {
+  border: 0;
+  border-top: 3px solid #111;
+  border-radius: 3px;
+  background: #f2f2f2;
+}
+
+.rep-card.design-matchday .rep-card-stats strong {
+  color: #111;
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", "Franklin Gothic Bold", sans-serif;
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+.rep-card.design-matchday .rep-card-stats .pr { border-top-color: #ff6a00; background: #fff1dc; }
+.rep-card.design-matchday .rep-card-stats em { color: #e11d2a; }
+
+.rep-card.design-matchday .rep-card-summary {
+  border-color: #e5e5e5 !important;
+  border-left: 5px solid #ff6a00 !important;
+  background: #f2f2f2 !important;
+}
+
+/* Highlight: light gray sheet with a black and yellow stripe and highlighter headings. */
+.rep-card.design-highlight {
+  border-color: #d4d4d8;
+  background: #f4f4f5;
+}
+
+.rep-card.design-highlight .rep-card-head {
+  padding-top: calc(0.85rem + 10px);
+  border: 1px solid #e4e4e7;
+  background: repeating-linear-gradient(-45deg, #111 0 10px, #ffc400 10px 20px) top / 100% 10px no-repeat, #fff;
+}
+
+.rep-card.design-highlight .rep-card-head h2 {
+  color: #111;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+.rep-card.design-highlight .rep-card-head .eyebrow { color: #e11d2a; }
+.rep-card.design-highlight .rep-card-head .meta { color: #52525b; }
+
+.rep-card.design-highlight .rep-card-head .rep-card-num {
+  background: #e11d2a;
+  color: #fff;
+}
+
+.rep-card.design-highlight .rep-card-head .icon-btn {
+  color: #111;
+  border-color: #d4d4d8;
   background: #fff;
-  box-shadow: inset 0 3px 0 #38bdf8;
 }
 
-.rep-card.design-sky .rep-card-tile:nth-child(even) { box-shadow: inset 0 3px 0 #2dd4bf; }
-.rep-card.design-sky .rep-card-tile strong { color: #0369a1; font-size: 1.3rem; }
-.rep-card.design-sky .rep-card-tile.up strong { color: #0d9488; }
-.rep-card.design-sky .rep-card-tile.down strong { color: #e11d48; }
-.rep-card.design-sky .rep-card-box.good { border-color: #bfeee6; border-left-color: #14b8a6; background: #f0fdfa; }
-.rep-card.design-sky .rep-card-box.work { border-color: #c7e6f7; border-left-color: #0284c7; background: #f0f9ff; }
-.rep-card.design-sky .rep-card-skills { background: #fff; }
-.rep-card.design-sky .rep-card-skills th { color: #0369a1; border-bottom: 2px solid #bae6fd; }
-.rep-card.design-sky .rep-card-skills tbody tr:nth-child(odd) td { background: #f0f9ff; }
-.rep-card.design-sky .rep-meter { background: #e0f2fe; }
-.rep-card.design-sky .rep-meter > span { background: linear-gradient(90deg, #38bdf8, #14b8a6); }
-.rep-card.design-sky .rep-card-stats > span { border-color: #d6ecf5; border-radius: 999px; background: #f0f9ff; padding-inline: 0.75rem; }
-.rep-card.design-sky .rep-card-stats strong { color: #0c4a6e; }
-.rep-card.design-sky .rep-card-stats .pr { border-color: #14b8a6; background: #f0fdfa; }
-.rep-card.design-sky .rep-card-stats em { color: #0d9488; }
+.rep-card.design-highlight h3 {
+  display: inline-block;
+  padding: 0 4px;
+  background: linear-gradient(transparent 40%, #ffd43b 40%);
+  color: #111;
+}
 
-.rep-card.design-sky .rep-card-summary {
-  border-color: #d6ecf5 !important;
-  border-left-color: #06b6d4 !important;
-  background: #f0f9ff !important;
+.rep-card.design-highlight .rep-card-tile {
+  border: 0;
+  border-left: 6px solid #ff6a00;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.rep-card.design-highlight .rep-card-tile:nth-child(4n + 2) { border-left-color: #e11d2a; }
+.rep-card.design-highlight .rep-card-tile:nth-child(4n + 3) { border-left-color: #ffc400; }
+.rep-card.design-highlight .rep-card-tile:nth-child(4n + 4) { border-left-color: #111; }
+.rep-card.design-highlight .rep-card-tile strong { color: #111; font-size: 1.3rem; font-weight: 900; }
+.rep-card.design-highlight .rep-card-tile.up strong { color: #c2410c; }
+.rep-card.design-highlight .rep-card-tile.down strong { color: #e11d2a; }
+.rep-card.design-highlight .rep-card-box { border: 0; border-radius: 6px; background: #fff; }
+.rep-card.design-highlight .rep-card-box.good { border-left: 6px solid #111; }
+.rep-card.design-highlight .rep-card-box.work { border-left: 6px solid #ff6a00; }
+.rep-card.design-highlight .rep-card-skills { background: #fff; }
+.rep-card.design-highlight .rep-card-skills th { background: #3f3f46; color: #fff; }
+.rep-card.design-highlight .rep-meter { background: #e4e4e7; }
+.rep-card.design-highlight .rep-meter > span { background: #ff6a00; }
+.rep-card.design-highlight .rep-meter[data-score="5"] > span,
+.rep-card.design-highlight .rep-meter[data-score="4"] > span { background: #111; }
+.rep-card.design-highlight .rep-meter[data-score="1"] > span,
+.rep-card.design-highlight .rep-meter[data-score="2"] > span { background: #e11d2a; }
+.rep-card.design-highlight .rep-card-stats > span { border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; }
+.rep-card.design-highlight .rep-card-stats strong { color: #111; font-weight: 900; }
+.rep-card.design-highlight .rep-card-stats .pr { border-color: #111; background: #ffd43b; }
+.rep-card.design-highlight .rep-card-stats em { color: #111; font-weight: 700; }
+
+.rep-card.design-highlight .rep-card-summary {
+  border-color: #e4e4e7 !important;
+  border-left: 5px solid #ffc400 !important;
+  background: #fff !important;
 }
 
 @media print {
@@ -9006,15 +9082,23 @@ input::-webkit-calendar-picker-indicator:hover {
   }
 
   .rep-card.print.design-team .rep-card-head,
-  .rep-card.print.design-heritage {
+  .rep-card.print.design-highlight {
     padding: 9pt 11pt;
-    border: 2px solid #9f1d20;
+    border: 1px solid #d4d4d8;
     border-radius: 10px;
-    background: #fdf8ee;
+    background: #f4f4f5;
   }
 
-  .rep-card.print.design-heritage .rep-card-head,
-  .rep-card.print.design-sky .rep-card-head {
+  .rep-card.print.design-matchday .rep-card-head h2 {
+    font-size: 22pt;
+  }
+
+  .rep-card.print.design-highlight .rep-card-head {
+    padding-top: 15pt;
+  }
+
+  .rep-card.print.design-matchday .rep-card-head,
+  .rep-card.print.design-highlight .rep-card-head {
     padding: 8pt 11pt;
   }
 }

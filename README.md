@@ -275,8 +275,9 @@ report sent this way opens with the summary too. The app remembers your choice
 on that device.
 
 Pick a **Design** for the report: *Classic* (black and white, easy on ink),
-*Team* (Alpha navy and orange), *Heritage* (a vintage baseball card in cream,
-red and navy) or *Sky* (light sky blue and teal). Every design
+*Team* (Alpha navy and orange), *Matchday* (bold black with orange, red and
+yellow slashes, like a match-result post) or *Highlight* (light gray with a
+black and yellow stripe and highlighter headings). Every design
 carries the Alpha logo, shows in the preview and the printout, and a report you
 send opens in the design you picked.
 
