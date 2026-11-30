@@ -6729,7 +6729,6 @@
     ["classic", "Classic", "Black and white, easy on ink"],
     ["team", "Team", "Alpha navy and orange"],
     ["matchday", "Matchday", "Bold black with orange, red and yellow slashes"],
-    ["highlight", "Highlight", "Light gray with a black and yellow stripe"],
   ];
   const reportDesign = (id) => (REPORT_DESIGNS.some(([d]) => d === id) ? id : "classic");
   const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1", design: reportDesign(readStored("idev.reportDesign", "")) };
