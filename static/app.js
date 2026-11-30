@@ -1719,8 +1719,7 @@
       gridRings.push(
         svgEl("polygon", {
           points: pts,
-          fill: ring === rings ? "rgba(34,211,238,0.03)" : "none",
-          stroke: ring === rings ? "#274152" : "#1c2735",
+          class: ring === rings ? "radar-ring-outer" : "radar-ring",
           "stroke-width": ring === rings ? 1.5 : 1,
         }),
       );
@@ -1733,7 +1732,7 @@
         y1: cy,
         x2: x.toFixed(1),
         y2: y.toFixed(1),
-        stroke: "#1c2735",
+        class: "radar-spoke",
         "stroke-width": 1,
       });
     });
@@ -4818,7 +4817,7 @@
   closeAdminBtn.addEventListener("click", closeAdminModal);
   document.getElementById("open-branding").addEventListener("click", () => {
     closeAdminModal();
-    go("branding");
+    go("site-admin");
   });
 
   adminModal.addEventListener("click", (event) => {
@@ -5394,7 +5393,7 @@
     archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
-    palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2.5a1.5 1.5 0 0 0-1 2.6A1.5 1.5 0 0 1 12 22z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/><circle cx="17.5" cy="11" r="1"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   };
 
   function shellIcon(name, cls) {
@@ -5428,8 +5427,8 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "roster", "teams", "branding", "help"];
-  const ADMIN_VIEWS = ["roster", "teams", "branding"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "roster", "teams", "site-admin", "help"];
+  const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
@@ -5663,15 +5662,15 @@
       manage.push(
         { id: "roster", label: "Roster & Logins", icon: "users" },
         { id: "teams", label: "Team & Staff", icon: "shield" },
-        { id: "branding", label: "Branding", icon: "palette" },
       );
     }
     manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
     manage.push(
       { id: "messages", label: "Messages", icon: "mail" },
       { id: "alarms", label: "Alarms", icon: "bell", badge: alarmsBadge, action: openAlarmModal },
-      { id: "help", label: "Help", icon: "help" },
     );
+    if (canAdmin()) manage.push({ id: "site-admin", label: "Site Admin", icon: "settings" });
+    manage.push({ id: "help", label: "Help", icon: "help" });
     return [
       [
         { id: "home", label: "Home", icon: "home" },
@@ -5910,7 +5909,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "branding", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -5926,7 +5925,7 @@
       messages: "Messages",
       roster: "Roster & Logins",
       teams: "Team & Staff",
-      branding: "Branding",
+      "site-admin": "Site Admin",
       help: "Help",
     };
     pageHeading.textContent = headings[view];
@@ -5956,7 +5955,7 @@
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
-    else if (shell.view === "branding") {
+    else if (shell.view === "site-admin") {
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
       renderBranding();
     }
@@ -6772,13 +6771,22 @@
   function applyBranding(view) {
     if (view) brand = { ...BRAND_DEFAULT, ...view };
     const root = document.documentElement;
-    root.style.setProperty("--brand-primary", brand.primary);
-    root.style.setProperty("--brand-secondary", brand.secondary);
-    root.style.setProperty("--brand-accent", brand.accent);
-    root.style.setProperty("--cyan", brand.primary);
-    root.style.setProperty("--green", brand.secondary);
-    root.style.setProperty("--orange", brand.accent);
-    root.dataset.mode = brand.mode;
+    const mode = brand.mode === "light" ? "light" : "dark";
+    // Colors also color text and icons, so a shade that would be unreadable
+    // on this background is nudged until it reads.
+    const shown = (hex) => (contrastRatio(hex, BRAND_SURFACE[mode]) < 3 ? readableShade(hex, mode) : hex);
+    const primary = shown(brand.primary);
+    const secondary = shown(brand.secondary);
+    const accent = shown(brand.accent);
+    root.style.setProperty("--brand-primary", primary);
+    root.style.setProperty("--brand-secondary", secondary);
+    root.style.setProperty("--brand-accent", accent);
+    root.style.setProperty("--cyan", primary);
+    root.style.setProperty("--green", secondary);
+    root.style.setProperty("--orange", accent);
+    root.style.setProperty("--on-primary", luminance(primary) > 0.4 ? "#04121a" : "#ffffff");
+    root.style.setProperty("--on-accent", luminance(accent) > 0.4 ? "#2a1405" : "#ffffff");
+    root.dataset.mode = mode;
     document.title = `${brand.club_name} · player development`;
     const custom = Boolean(brand.logo_version);
     document.querySelectorAll("img.logo, img.side-logo").forEach((img) => {
@@ -6916,7 +6924,7 @@
 
   async function refreshLogoSuggestions() {
     brandEdit.suggestions = brand.logo_version ? await logoColors(brandLogoUrl()) : await logoColors("/static/logo.png");
-    if (shell.view === "branding") renderBranding();
+    if (shell.view === "site-admin") renderBranding();
   }
 
   async function saveBranding() {
@@ -7116,7 +7124,7 @@
   }
 
   function renderBranding() {
-    if (shell.view !== "branding") return;
+    if (shell.view !== "site-admin") return;
     const d = brandDraft();
     const presetOn = (p) => p.primary === d.primary && p.secondary === d.secondary && p.accent === d.accent;
     const fileInput = (kind) => {
@@ -7311,7 +7319,13 @@
     );
     fill(
       pageView,
-      pageTop("Branding", []),
+      pageTop("Site Admin", []),
+      el(
+        "div",
+        { className: "site-admin-head" },
+        el("h2", {}, "Branding"),
+        el("p", { className: "meta" }, "The club name, logos, colors and background everyone sees, including on reports, emails and the login page."),
+      ),
       el(
         "div",
         { className: "brand-page" },
@@ -7346,7 +7360,7 @@
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
             ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
-            ["Branding", "Admins can set the club name, logo, square icon, three colors and a dark or light background on the Branding page. A live preview shows the app, reports, emails and login page before you save."],
+            ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
             ["Your data", "Everything is saved in the idev data folder in your Documents, with automatic backups."],
