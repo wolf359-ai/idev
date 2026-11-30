@@ -10222,20 +10222,49 @@
       const list = items.filter((r) => !r.pinned && r.category === c.id);
       if (list.length) groups.push({ label: c.label, cat: c.id, items: list });
     });
-    return groups.map((g) =>
-      el(
+    const collapsed = collapsedGroups();
+    const searching = Boolean(res.query.trim());
+    return groups.map((g) => {
+      const key = g.cat || "pinned";
+      const open = searching || !collapsed.has(key);
+      const listId = `res-group-${res.library}-${key}`;
+      return el(
         "section",
-        { className: "res-group" },
+        { className: "res-group" + (open ? "" : " collapsed") },
         el(
           "h2",
           { className: "res-group-title" },
-          g.cat ? el("span", { className: `type-dot c-${g.cat}` }) : menuIcon("pin"),
-          g.label,
-          el("span", { className: "chip-count" }, String(g.items.length)),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "res-group-toggle",
+              "aria-expanded": String(open),
+              "aria-controls": listId,
+              title: open ? `Collapse ${g.label}` : `Expand ${g.label}`,
+              onClick: () => toggleGroup(key),
+            },
+            shellIcon(open ? "chevD" : "chevR", "ico ico-sm res-group-chev"),
+            g.cat ? el("span", { className: `type-dot c-${g.cat}` }) : menuIcon("pin"),
+            g.label,
+            el("span", { className: "chip-count" }, String(g.items.length)),
+          ),
         ),
-        el("ul", { className: "res-list" }, g.items.map(resourceRow)),
-      ),
-    );
+        open ? el("ul", { className: "res-list", id: listId }, g.items.map(resourceRow)) : null,
+      );
+    });
+  }
+
+  function collapsedGroups() {
+    return new Set(readStored(`idev.resGroups.${res.library}`, "").split(",").filter(Boolean));
+  }
+
+  function toggleGroup(key) {
+    const collapsed = collapsedGroups();
+    if (collapsed.has(key)) collapsed.delete(key);
+    else collapsed.add(key);
+    writeStored(`idev.resGroups.${res.library}`, [...collapsed].join(","));
+    renderResources();
   }
 
   // Add / edit dialog
