@@ -6725,7 +6725,16 @@
     { id: "progress", group: "Families", icon: "printer", title: "Player progress reports", desc: "A one-page report card for each player: ratings, strengths, stats and attendance. Preview, print or send home." },
     { id: "cards", group: "Families", icon: "star", title: "Baseball cards", desc: "Make a trading card for each player with their photo and stats. Pick a template or bring your own from Canva, then download, print or make it in Canva.", content: true },
   ];
-  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1" };
+  const REPORT_DESIGNS = [
+    ["classic", "Classic", "Black and white, easy on ink"],
+    ["team", "Team", "Alpha navy and orange"],
+    ["matchday", "Matchday", "Bold black with orange, red and yellow slashes"],
+    ["scoreboard", "Scoreboard", "Full-page evaluation: black scoreboard header, season line and skill bars"],
+    ["playercard", "Player card", "Full-page evaluation: photo sidebar, rating ring and skill blocks"],
+    ["diamond", "Diamond", "Full-page evaluation: skills on a ball diamond with offense, defense and mound"],
+  ];
+  const reportDesign = (id) => (REPORT_DESIGNS.some(([d]) => d === id) ? id : "classic");
+  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1", design: reportDesign(readStored("idev.reportDesign", "")) };
 
   async function loadReports() {
     const days = rep.days;
@@ -7442,7 +7451,8 @@
     };
     window.addEventListener("afterprint", done);
     const pending = [...document.querySelectorAll("#print-root img")].filter((img) => !img.complete);
-    if (!pending.length) {
+    const needsFont = Boolean(document.querySelector("#print-root .rep-eval")) && document.fonts && !document.fonts.check("700 16px Oswald");
+    if (!pending.length && !needsFont) {
       window.print();
       return;
     }
@@ -7450,6 +7460,7 @@
       img.addEventListener("load", resolve, { once: true });
       img.addEventListener("error", resolve, { once: true });
     }));
+    if (needsFont) loaded.push(document.fonts.load("700 16px Oswald").catch(() => {}));
     Promise.race([Promise.all(loaded), new Promise((resolve) => setTimeout(resolve, 4000))]).then(() => window.print());
   }
 
@@ -7554,7 +7565,7 @@
       el(
         "div",
         { className: "rep-progress" + (rep.preview ? " has-preview" : "") },
-        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), el("div", { className: "rep-head-tools" }, reportStyleToggle(renderReports), aiBulkButton(count))), aiState.bulk ? el("p", { className: "meta rep-ai-note", role: "status" }, aiState.bulk) : null, players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
+        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), el("div", { className: "rep-head-tools" }, reportDesignPicker(renderReports), reportStyleToggle(renderReports), aiBulkButton(count))), aiState.bulk ? el("p", { className: "meta rep-ai-note", role: "status" }, aiState.bulk) : null, players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
         rep.preview ? el("div", { className: "rep-preview" }, rep.preview.report ? reportCard(rep.preview.report, { editable: content, onClose: () => { rep.preview = null; aiState.editing = ""; aiState.pasting = ""; renderReports(); } }) : el("section", { className: "card" }, el("p", { className: "empty" }, rep.preview.error || "Loading report…"))) : null,
       ),
     );
@@ -7585,7 +7596,7 @@
   }
 
   function printReportCards(reports) {
-    fill(document.getElementById("print-root"), reports.map((r) => el("section", { className: "sheet-team rep-card-print" }, reportCard(r, { print: true }))));
+    fill(document.getElementById("print-root"), reports.map((r) => el("section", { className: "sheet-team rep-card-print" + (EVAL_DESIGNS.has(rep.design) ? " rep-eval-sheet" : "") }, reportCard(r, { print: true }))));
     runPrint();
   }
 
@@ -9110,6 +9121,26 @@
     });
   }
 
+  function reportDesignPicker(rerender) {
+    return el(
+      "div",
+      { className: "rep-design-picker", role: "group", "aria-label": "Report design" },
+      el("span", { className: "rep-design-label" }, "Design"),
+      REPORT_DESIGNS.map(([id, label, hint]) =>
+        el(
+          "button",
+          { type: "button", className: `rep-design-chip${rep.design === id ? " active" : ""}`, title: hint, "aria-pressed": String(rep.design === id), onClick: () => {
+            rep.design = id;
+            writeStored("idev.reportDesign", id);
+            rerender();
+          } },
+          el("span", { className: `rep-design-swatch swatch-${id}`, "aria-hidden": "true" }),
+          label,
+        ),
+      ),
+    );
+  }
+
   function reportStyleToggle(rerender) {
     return el(
       "label",
@@ -9134,7 +9165,7 @@
     renderReports();
     try {
       const notify = rep.notify && (delivery.email || delivery.text);
-      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: notify, summary: rep.summary }) });
+      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: notify, summary: rep.summary, design: rep.design }) });
       const who = names.length <= 3 ? names.map((n) => `${n}'s`).join(", ").replace(/, ([^,]*)$/, " and $1") + (names.length === 1 ? " family" : " families") : `${out.sent} families`;
       let how = "";
       if (out.email || out.text) how = ` Also emailing ${plural(out.email, "contact")} and texting ${plural(out.text, "contact")}.`;
@@ -9153,7 +9184,208 @@
     if (result) result.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
+  const EVAL_DESIGNS = new Set(["scoreboard", "playercard", "diamond"]);
+  const EVAL_PAGE_WIDTH = 816;
+
+  function evalFit(page) {
+    const fit = el("div", { className: "ev-fit" }, page);
+    const observer = new ResizeObserver(() => {
+      if (!fit.isConnected) {
+        observer.disconnect();
+        return;
+      }
+      const width = fit.clientWidth;
+      if (width) page.style.zoom = String(Math.min(1, width / EVAL_PAGE_WIDTH));
+    });
+    observer.observe(fit);
+    return fit;
+  }
+
+  function evalReport(r, opts = {}) {
+    const kind = rep.design;
+    const p = r.player;
+    const o = r.overall;
+    const c = r.stats.counts;
+    const rates = r.stats.rates;
+    const rated = r.skills.filter((s) => s.now !== null);
+    const number = p.number !== null && p.number !== undefined && p.number !== "" ? `#${p.number}` : "";
+    const sub = [positionLabel(p), p.team_name].filter(Boolean).join(" · ");
+    const change = o.change !== null && o.change !== undefined
+      ? `/ 5 · ${o.change < 0 ? "−" : "+"}${Math.abs(o.change).toFixed(1)} this period`
+      : o.last_rated ? `/ 5 · last rated ${isoDay(o.last_rated)}` : "Not rated yet";
+    const date = new Date(r.generated_at).toLocaleDateString(undefined, { month: "2-digit", day: "2-digit", year: "2-digit" });
+    const season = r.season || String(new Date(r.generated_at).getFullYear());
+    const useSummary = rep.summary && Boolean(r.summary || r.ai_summary);
+    const hitLine = [["PA", c.pa], ["AVG", fmtRate(rates.avg)], ["OBP", fmtRate(rates.obp)], ["SLG", fmtRate(rates.slg)], ["H", c.h], ["R", c.r], ["RBI", c.rbi], ["SB", c.sb]];
+    const fieldLine = [["PO", c.po], ["A", c.a], ["E", c.e], ["FLD %", fmtRate(rates.fpct)]];
+    const heading = (text, cls = "") => el("div", { className: `ev-h${cls ? ` ${cls}` : ""}` }, text);
+    const names = (list) => (list.length ? list.join(" · ") : "Nothing flagged yet");
+    const segments = (s, dots) => el("span", { className: dots ? "ev-dots" : "ev-blocks", "aria-label": `${fmtScore(s.now)} of 5` }, [1, 2, 3, 4, 5].map((n) => el("i", { className: Math.round(s.now) >= n ? "on" : "" })));
+    const logo = (cls = "") => el("img", { className: `ev-logo${cls ? ` ${cls}` : ""}`, src: "/static/logo.png", alt: "Alpha" });
+    const coachLine = r.coach ? `Coach: ${r.coach}` : p.team_name;
+    const notesBox = (title) =>
+      el(
+        "div",
+        { className: "ev-notes" },
+        heading(title),
+        el(
+          "div",
+          { className: "ev-lines" + (useSummary ? " tight" : "") },
+          useSummary ? el("p", {}, (r.ai_summary && r.ai_summary.text) || r.summary) : null,
+          r.notes.slice(0, 3).map((n) => el("p", {}, n.text, el("span", { className: "ev-when" }, ` · ${isoDay(n.created_at)}`))),
+          r.drills.length ? el("p", {}, el("b", {}, "Drills: "), r.drills.map((d) => d.name + (d.frequency ? ` (${d.frequency})` : "")).join(" · ")) : null,
+        ),
+      );
+    const traits = (strongTitle, workTitle) =>
+      el(
+        "div",
+        { className: "ev-traits" },
+        el("div", { className: "ev-trait good" }, heading(strongTitle), el("p", {}, names(r.strengths))),
+        el("div", { className: "ev-trait work" }, heading(workTitle), el("p", {}, names(r.focus))),
+      );
+    const noSkills = el("p", { className: "ev-empty" }, "No skills rated yet.");
+    const noMetrics = el("p", { className: "ev-empty" }, "No measurables yet.");
+    let page;
+    if (kind === "playercard") {
+      const ring = 2 * Math.PI * 46;
+      page = el(
+        "div",
+        { className: "ev-page ev-playercard" },
+        el(
+          "aside",
+          { className: "ev-side" },
+          el("div", { className: "ev-photo-band" }, el("div", { className: "ev-photo" }, p.photo_version ? el("img", { src: playerPhotoUrl(p), alt: "" }) : svgEl("svg", { viewBox: "0 0 120 130", width: "120", height: "130", "aria-hidden": "true" }, svgEl("circle", { cx: "60", cy: "46", r: "26", fill: "#8a8a8a" }), svgEl("path", { d: "M8 130c0-34 22-48 52-48s52 14 52 48z", fill: "#8a8a8a" })))),
+          el(
+            "div",
+            { className: "ev-side-body" },
+            number ? el("div", { className: "ev-outline-num" }, number) : null,
+            el("div", { className: "ev-side-name" }, p.name),
+            el("div", { className: "ev-side-sub" }, sub),
+            el("div", { className: "ev-side-metrics" }, r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-side-metric" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`))) : noMetrics),
+            logo("ev-side-logo"),
+            el("div", { className: "ev-season" }, `Season ${season}`),
+          ),
+        ),
+        el(
+          "main",
+          { className: "ev-main" },
+          el(
+            "div",
+            { className: "ev-main-head" },
+            el("div", {}, el("div", { className: "ev-title" }, "Evaluation report"), el("div", { className: "ev-rule" }), el("div", { className: "ev-meta" }, [r.period_label, r.coach ? `Coach ${r.coach}` : ""].filter(Boolean).join(" · "))),
+            svgEl(
+              "svg",
+              { width: "112", height: "112", viewBox: "0 0 112 112", role: "img", "aria-label": `Overall rating ${fmtScore(o.now)} of 5` },
+              svgEl("circle", { cx: "56", cy: "56", r: "46", fill: "none", stroke: "#d3d3d0", "stroke-width": "12" }),
+              o.now !== null ? svgEl("circle", { cx: "56", cy: "56", r: "46", fill: "none", stroke: "#f26b1d", "stroke-width": "12", "stroke-dasharray": `${((o.now / 5) * ring).toFixed(1)} ${ring.toFixed(1)}`, transform: "rotate(-90 56 56)" }) : null,
+              svgEl("text", { x: "56", y: "62", "text-anchor": "middle", class: "ev-ring-num" }, fmtScore(o.now)),
+              svgEl("text", { x: "56", y: "80", "text-anchor": "middle", class: "ev-ring-label" }, "OVERALL / 5"),
+            ),
+          ),
+          el("div", {}, heading("Skill ratings"), rated.length ? el("div", { className: "ev-skill-grid" + (rated.length > 12 ? " many" : "") }, rated.map((s) => el("div", { className: "ev-skill-row" }, el("span", {}, s.name), segments(s, false)))) : noSkills),
+          el("div", {}, heading("Season hitting"), el("div", { className: "ev-table cols-8" }, hitLine.map(([k]) => el("span", { className: "k" }, k)), hitLine.map(([, v]) => el("strong", {}, String(v))))),
+          el("div", {}, heading("Fielding"), el("div", { className: "ev-table cols-4" }, fieldLine.map(([k]) => el("span", { className: "k" }, k)), fieldLine.map(([, v]) => el("strong", {}, String(v))))),
+          traits("Strongest", "Developing"),
+          notesBox("Coach notes & drills"),
+        ),
+      );
+    } else if (kind === "diamond") {
+      const find = (re) => rated.find((s) => re.test(s.name));
+      const node = (re) => {
+        const s = find(re);
+        return s ? fmtScore(s.now) : "—";
+      };
+      const groups = [["Offense", /hit|power|bunt|run|bat|slap|speed/i], ["Defense", /throw|field|foot|catch|glove|arm/i]];
+      const placed = new Set();
+      const columns = groups.map(([title, re]) => {
+        const list = rated.filter((s) => re.test(s.name) && !placed.has(s.id));
+        list.forEach((s) => placed.add(s.id));
+        return [title, list];
+      });
+      columns.push(["Mind & mound", rated.filter((s) => !placed.has(s.id))]);
+      const base = (cx, cy, label, value) => [svgEl("circle", { cx, cy, r: "26", fill: "#f26b1d" }), svgEl("text", { x: cx, y: String(cy - 3), class: "ev-node-label" }, label), svgEl("text", { x: cx, y: String(cy + 14), class: "ev-node-num" }, value)];
+      page = el(
+        "div",
+        { className: "ev-page ev-diamond" },
+        el(
+          "header",
+          { className: "ev-dhead" },
+          el("div", { className: "ev-dhead-name" }, el("div", { className: "ev-eyebrow" }, `Player evaluation · ${r.period_label}`), el("div", { className: "ev-name" }, p.name), el("div", { className: "ev-red-rule" }), el("div", { className: "ev-sub" }, [number, sub].filter(Boolean).join(" · "))),
+          el("div", { className: "ev-dhead-overall" }, el("div", { className: "ev-overall-label" }, "Overall"), el("div", { className: "ev-overall-num" }, fmtScore(o.now)), el("div", { className: "ev-overall-foot" }, change)),
+        ),
+        el(
+          "div",
+          { className: "ev-body" },
+          el(
+            "div",
+            { className: "ev-dtop" },
+            svgEl(
+              "svg",
+              { width: "330", height: "262", viewBox: "0 0 330 262", role: "img", "aria-label": "Skill ratings on a diamond" },
+              svgEl("path", { d: "M165 24 L296 134 L165 244 L34 134Z", fill: "#fff", stroke: "#141414", "stroke-width": "4" }),
+              svgEl("circle", { cx: "165", cy: "134", r: "34", fill: "#141414" }),
+              svgEl("text", { x: "165", y: "130", class: "ev-node-label light" }, "PITCHING"),
+              svgEl("text", { x: "165", y: "150", class: "ev-node-num orange" }, node(/pitch/i)),
+              base("296", 134, "HITTING", node(/hit|bat/i)),
+              base("165", 24, "FIELDING", node(/field/i)),
+              base("34", 134, "RUNNING", node(/run|speed/i)),
+              svgEl("path", { d: "M135 224 h60 v14 l-30 20 l-30 -20z", fill: "#d62828" }),
+              svgEl("text", { x: "165", y: "238", class: "ev-node-label white" }, `GAME IQ ${node(/iq|game|mental/i)}`),
+            ),
+            el("div", {}, heading("Measurables"), r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-dmetric" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", { className: "ev-dmetric-label" }, m.label), el("strong", {}, String(m.value), el("small", {}, ` ${m.unit}`)))) : noMetrics),
+          ),
+          rated.length ? el("div", { className: "ev-groups" }, columns.filter(([, list]) => list.length).map(([title, list]) => el("div", {}, heading(title, "ruled"), list.map((s) => el("div", { className: "ev-skill-row" }, el("span", {}, s.name), segments(s, true)))))) : noSkills,
+          el("div", { className: "ev-statbar" }, el("div", { className: "ev-statbar-title" }, "Season", el("br"), "stats"), [...hitLine, ...fieldLine].map(([k, v]) => el("div", { className: "ev-stat" }, el("strong", {}, String(v)), el("span", {}, k)))),
+          traits("Strongest skills", "Skills in development"),
+          notesBox("Coach notes & assigned drills"),
+        ),
+        el("footer", { className: "ev-foot orange" }, el("span", { className: "ev-foot-left" }, logo("ev-logo-chip"), coachLine), el("span", { className: "ev-slogan" }, "Play hard · Learn fast · Love the game"), el("span", {}, date)),
+      );
+    } else {
+      page = el(
+        "div",
+        { className: "ev-page ev-scoreboard" },
+        el(
+          "header",
+          { className: "ev-shead" },
+          el("div", {}, el("div", { className: "ev-eyebrow" }, `Player evaluation · ${r.period_label}`), el("div", { className: "ev-name" }, p.name), el("div", { className: "ev-sub" }, [number, sub].filter(Boolean).join(" · "))),
+          el("div", { className: "ev-overall" }, el("div", { className: "ev-overall-label" }, "Overall"), el("div", { className: "ev-overall-num" }, fmtScore(o.now)), el("div", { className: "ev-overall-foot" }, change)),
+        ),
+        el("div", { className: "ev-red-band" }),
+        el(
+          "div",
+          { className: "ev-body" },
+          el("div", {}, heading("Season line"), el("div", { className: "ev-line" }, hitLine.map(([k, v]) => el("div", {}, el("strong", {}, String(v)), el("span", {}, k))))),
+          el(
+            "div",
+            { className: "ev-split" },
+            el("div", {}, heading("Skill ratings · 1–5"), rated.length ? el("div", { className: "ev-bars" + (rated.length > 11 ? " many" : "") }, rated.map((s) => el("div", { className: "ev-bar-row" }, el("span", {}, s.name), el("span", { className: "ev-bar" }, el("i", { style: `width: ${Math.max(0, Math.min(100, (s.now / 5) * 100))}%` })), el("strong", {}, fmtScore(s.now))))) : noSkills),
+            el(
+              "div",
+              {},
+              el("div", { className: "ev-measure" }, heading("Measurables", "orange"), r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-measure-row" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`))) : noMetrics),
+              el("div", { className: "ev-fielding" }, heading("Fielding"), el("div", { className: "ev-field-grid" }, fieldLine.map(([k, v]) => el("div", {}, el("strong", {}, String(v)), el("span", {}, k))))),
+            ),
+          ),
+          traits("Strongest skills", "Still developing"),
+          notesBox("Coach notes & assigned drills"),
+        ),
+        el("footer", { className: "ev-foot" }, el("span", { className: "ev-foot-left" }, logo(), coachLine), el("span", { className: "ev-slogan" }, "Keep working. Keep growing."), el("span", {}, `Date: ${date}`)),
+      );
+    }
+    const tools = !opts.print && (opts.onClose || (opts.editable && useSummary))
+      ? el(
+          "div",
+          { className: "ev-tools" },
+          opts.editable && useSummary ? reportSummaryPanel(r) : el("span"),
+          opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
+        )
+      : null;
+    return el("article", { className: `rep-eval design-${kind}` + (opts.print ? " ev-print" : "") }, tools, opts.print ? page : evalFit(page));
+  }
+
   function reportCard(r, opts = {}) {
+    if (EVAL_DESIGNS.has(rep.design)) return evalReport(r, opts);
     const p = r.player;
     const o = r.overall;
     const att = r.attendance;
@@ -9167,7 +9399,7 @@
     const useSummary = rep.summary && Boolean(r.summary || r.ai_summary);
     return el(
       "article",
-      { className: "card rep-card" + (opts.print ? " print" : "") },
+      { className: `card rep-card design-${rep.design}` + (opts.print ? " print" : "") },
       el(
         "header",
         { className: "rep-card-head" },
@@ -9179,6 +9411,7 @@
           el("h2", {}, p.name, p.number !== null && p.number !== undefined ? el("span", { className: "rep-card-num" }, ` #${p.number}`) : null),
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),
         ),
+        el("img", { className: "rep-card-logo", src: "/static/logo.png", alt: "Alpha" }),
         opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
       ),
       useSummary
@@ -9290,7 +9523,7 @@
       el("div", { className: "filters rep-filters" }, periodChips(days, (d) => {
         rep.days = d;
         renderMyReport();
-      }), reportStyleToggle(renderMyReport)),
+      }), reportDesignPicker(renderMyReport), reportStyleToggle(renderMyReport)),
       report ? reportCard(report) : el("section", { className: "card" }, el("p", { className: rep.mine && rep.mine.error ? "form-error" : "empty" }, (rep.mine && rep.mine.error) || "Loading your report…")),
       el("p", { className: "privacy-note" }, "Your report is private to you, your family and your coaches."),
     );
@@ -12862,6 +13095,7 @@
                     ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
                         rep.days = m.report_days || 30;
                         rep.summary = Boolean(m.report_summary);
+                        if (m.report_design) rep.design = reportDesign(m.report_design);
                         go("reports");
                       } }, shellIcon("chart", "ico ico-sm"), "Open full report"))
                     : null,
