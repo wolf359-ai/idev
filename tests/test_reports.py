@@ -165,6 +165,9 @@ class ReportStoreTests(unittest.TestCase):
         self.store.add_staff({"name": "Sam Fox", "role": "Assistant Coach", "access_level": "Manager", "team_ids": [self.gold]})
         self.assertEqual(self.store.player_report(self.ava, 30, now=NOW)["coach"], "Kim Lee")
         self.assertEqual(self.store.player_report(self.zoe, 30, now=NOW)["coach"], "Pat Ray")
+        self.store.add_staff({"name": "Al Zane", "role": "Head Coach", "access_level": "Manager", "team_ids": [self.gold]})
+        self.store.add_staff({"name": "Zed Adams", "role": "head coach", "access_level": "Manager"})
+        self.assertEqual(self.store.player_report(self.ava, 30, now=NOW)["coach"], "Zed Adams, Kim Lee, Al Zane")
 
     def test_send_reports_keeps_design(self) -> None:
         self.store.send_progress_reports({"player_ids": [self.ava], "days": 30, "design": "matchday"}, None, "Coach")
