@@ -94,6 +94,19 @@ h1, h2, h3, p {
   gap: 1rem;
 }
 
+/* Keep the header's bottom line level with the sidebar logo's divider
+   (side padding + 185px-wide logo + side-head padding + border). */
+@media (min-width: 761px) {
+  .top {
+    min-height: calc(1rem + 185px * 98 / 300 + 0.75rem + 1px);
+  }
+
+  .app.collapsed .side-head {
+    min-height: calc(185px * 98 / 300 + 0.75rem + 1px);
+    align-content: center;
+  }
+}
+
 .brand {
   display: flex;
   gap: 0.75rem;
@@ -3451,7 +3464,7 @@ html {
 }
 
 .side-logo {
-  width: 112px;
+  width: 185px;
   height: auto;
 }
 
@@ -4587,7 +4600,7 @@ html {
   }
 
   .app.collapsed .side-logo {
-    width: 112px;
+    width: 185px;
     height: auto;
   }
 
