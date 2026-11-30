@@ -1105,12 +1105,21 @@ class Notifier:
     def text_ready(self) -> bool:
         return bool(self.twilio_sid and self.twilio_token and self.twilio_from)
 
-    def send_email(self, to: str, subject: str, body: str) -> None:
+    def send_email(
+        self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (),
+    ) -> None:
+        """Send a plain-text email, with an HTML version when `html_body` is
+        given. `images` are (data, subtype, content_id) shown inline."""
         msg = EmailMessage()
         msg["From"] = self.smtp_from
         msg["To"] = to
         msg["Subject"] = subject
         msg.set_content(body)
+        if html_body:
+            msg.add_alternative(html_body, subtype="html")
+            html_part = msg.get_payload()[1]
+            for data, subtype, cid in images:
+                html_part.add_related(data, maintype="image", subtype=subtype, cid=f"<{cid}>")
         context = ssl.create_default_context()
         if self.smtp_port == 465:
             with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=20, context=context) as smtp:
@@ -1141,6 +1150,36 @@ class Notifier:
             raise OSError(f"Twilio said: {reason}" if reason else f"Twilio answered {exc.code}") from exc
         except urllib.error.URLError as exc:
             raise OSError("couldn't reach Twilio; check the internet connection") from exc
+
+
+def branded_email_html(brand: dict, body: str, logo_cid: str = "") -> str:
+    """An email-safe HTML version of a plain-text message: the club's logo
+    (or name), its accent color and a footer. Styles are inline because most
+    mail apps drop style sheets."""
+    club = html.escape(brand.get("club_name") or "Your club")
+    accent = brand.get("accent") if re.fullmatch(r"#[0-9a-f]{6}", str(brand.get("accent") or "")) else "#fb923c"
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body.strip()) if p.strip()]
+    text = "".join(
+        f'<p style="margin:0 0 14px;line-height:1.5">{html.escape(p).replace(chr(10), "<br>")}</p>' for p in paragraphs
+    )
+    head = (
+        f'<img src="cid:{logo_cid}" alt="{club}" height="44" style="display:block;height:44px;width:auto;border:0">'
+        if logo_cid
+        else f'<div style="font-size:20px;font-weight:800;letter-spacing:1px;color:#111827">{club}</div>'
+    )
+    return (
+        '<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f4f6f9;'
+        'font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#111827">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="max-width:560px;background:#ffffff;border:1px solid #dde3ea;border-radius:10px">'
+        f'<tr><td style="padding:16px 22px;border-top:5px solid {accent};border-bottom:1px solid #eef1f5;'
+        f'border-radius:10px 10px 0 0">{head}</td></tr>'
+        f'<tr><td style="padding:20px 22px 8px;font-size:15px">{text}</td></tr>'
+        '<tr><td style="padding:12px 22px;background:#f8fafc;border-top:1px solid #eef1f5;'
+        f'border-radius:0 0 10px 10px;font-size:12px;color:#6b7785">Sent by {club}</td></tr>'
+        "</table></td></tr></table></body></html>"
+    )
 
 
 def delivery_error_text(exc: Exception) -> str:
@@ -6165,8 +6204,8 @@ class Store:
                     raise ValueError("Save the email settings first")
                 if not EMAIL_RE.fullmatch(to):
                     raise ValueError("Enter an email address to send the test to")
-                self.notifier.send_email(
-                    to, "Test email from the team app",
+                self.send_branded_email(
+                    to, f"Test email from {self.branding()['club_name']}",
                     f"Email is set up. Families who opt in will get messages and progress reports at their email address.\n\nSent by {by or 'an admin'}.",
                 )
             elif channel == "text":
@@ -6176,7 +6215,7 @@ class Store:
                 if not number:
                     raise ValueError("Enter a mobile number to send the test to")
                 to = number
-                self.notifier.send_text(number, "Test text from the team app: texting is set up.")
+                self.notifier.send_text(number, f"Test text from {self.branding()['club_name']}: texting is set up.")
             else:
                 raise ValueError("Choose email or text")
         except ValueError:
@@ -6184,6 +6223,29 @@ class Store:
         except Exception as exc:  # report the mail server's or Twilio's reason
             raise ValueError(f"The test didn't go through: {delivery_error_text(exc)}") from exc
         return {"ok": True, "to": to}
+
+    def _branded_email(self, body: str) -> tuple[str, tuple]:
+        """The HTML version of an email and its inline logo."""
+        brand = self.branding()
+        logo = STATIC_DIR / "logo.png"
+        subtype = "png"
+        if brand.get("logo_version"):
+            try:
+                logo, kind, _v = self.brand_image("logo")
+                subtype = kind.split("/", 1)[1]
+            except KeyError:
+                logo = STATIC_DIR / "logo.png"
+        try:
+            data = logo.read_bytes()
+        except OSError:
+            data = b""
+        if not data:
+            return branded_email_html(brand, body), ()
+        return branded_email_html(brand, body, "club-logo"), ((data, subtype, "club-logo"),)
+
+    def send_branded_email(self, to: str, subject: str, body: str) -> None:
+        html_body, images = self._branded_email(body)
+        self.notifier.send_email(to, subject, body, html_body, images)
 
     def _family_delivery_jobs_unlocked(self, message: dict) -> list[tuple[str, str, str, str]]:
         """(channel, address, subject, body) for each opted-in family contact
@@ -6199,7 +6261,7 @@ class Store:
         if not team_name:
             team_name = str((self.data["teams"][0] if self.data["teams"] else {}).get("name") or "Your team")
         sender = message.get("created_by") or "Coach"
-        footer = f"\n\nFrom {sender} in the team app. Sign in to reply."
+        footer = f"\n\nFrom {sender}, {self._branding_name_unlocked()}. Sign in to the team app to reply."
         subject = f"{team_name}: message from {sender}"
         text = f"{team_name}: {message['body']}"
         if len(text) > MAX_TEXT_LEN:
@@ -6228,7 +6290,7 @@ class Store:
             for channel, address, subject, body in jobs:
                 try:
                     if channel == "email":
-                        self.notifier.send_email(address, subject, body)
+                        self.send_branded_email(address, subject, body)
                     else:
                         self.notifier.send_text(address, body)
                     sent += 1
@@ -7294,6 +7356,10 @@ class Store:
         if not isinstance(branding, dict):
             branding = self.data["branding"] = {}
         return branding
+
+    def _branding_name_unlocked(self) -> str:
+        name = str(self._branding_unlocked().get("club_name") or "").strip()
+        return name[:MAX_CLUB_NAME] or BRAND_DEFAULTS["club_name"]
 
     def branding(self) -> dict:
         """The club's name, colors and mode, with defaults filled in, and

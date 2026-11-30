@@ -95,6 +95,87 @@ class BrandingStoreTests(unittest.TestCase):
             self.store.set_brand_image("banner", PNG)
 
 
+class BrandedEmailTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = app.Store(Path(self.tmp.name) / "data.json")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_html_uses_club_name_color_and_escapes_text(self) -> None:
+        self.store.update_branding({"club_name": "River <Hawks>", "accent": "#123abc"}, "coach")
+        html_body, images = self.store._branded_email("Hi <b>all</b>\nline two\n\nSecond paragraph")
+        self.assertIn("border-top:5px solid #123abc", html_body)
+        self.assertIn("Sent by River &lt;Hawks&gt;", html_body)
+        self.assertIn("Hi &lt;b&gt;all&lt;/b&gt;<br>line two</p>", html_body)
+        self.assertEqual(html_body.count("<p "), 2)
+        self.assertIn('src="cid:club-logo"', html_body)
+        self.assertEqual(images[0][1:], ("png", "club-logo"))
+        self.assertEqual(images[0][0], (app.STATIC_DIR / "logo.png").read_bytes())
+
+    def test_uploaded_logo_is_the_inline_image(self) -> None:
+        self.store.set_brand_image("logo", PNG, "coach")
+        _html, images = self.store._branded_email("Hello")
+        self.assertEqual(images, ((PNG, "png", "club-logo"),))
+
+    def test_email_message_has_text_html_and_logo(self) -> None:
+        sent = []
+
+        class FakeSMTP:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def starttls(self, **kwargs):
+                pass
+
+            def send_message(self, msg):
+                sent.append(msg)
+
+        notifier = app.Notifier({})
+        notifier.smtp_host, notifier.smtp_port, notifier.smtp_from = "smtp.test", 587, "club@test"
+        original = app.smtplib.SMTP
+        app.smtplib.SMTP = FakeSMTP
+        try:
+            html_body, images = self.store._branded_email("Practice moved to 6pm.")
+            notifier.send_email("mom@test", "Subject", "Practice moved to 6pm.", html_body, images)
+        finally:
+            app.smtplib.SMTP = original
+        msg = sent[0]
+        self.assertEqual(msg.get_content_type(), "multipart/alternative")
+        self.assertEqual(msg.get_body(("plain",)).get_content().strip(), "Practice moved to 6pm.")
+        self.assertIn("Practice moved to 6pm.", msg.get_body(("html",)).get_content())
+        logo = [part for part in msg.walk() if part.get_content_type() == "image/png"]
+        self.assertEqual(logo[0]["Content-ID"], "<club-logo>")
+
+    def test_test_messages_use_club_name(self) -> None:
+        sent = []
+
+        class Recorder:
+            email_ready = text_ready = True
+
+            def send_email(self, to, subject, body, html_body="", images=()):
+                sent.append((subject, "River Hawks" in html_body, len(images)))
+
+            def send_text(self, to, body):
+                sent.append((body,))
+
+        self.store.update_branding({"club_name": "River Hawks"}, "coach")
+        self.store.notifier = Recorder()
+        self.store.test_delivery({"channel": "email", "to": "me@example.com"})
+        self.store.test_delivery({"channel": "text", "to": "555-123-9999"})
+        self.assertEqual(sent, [
+            ("Test email from River Hawks", True, 1),
+            ("Test text from River Hawks: texting is set up.",),
+        ])
+
+
 class BrandingHttpTests(unittest.TestCase):
     setUp = test_app.HttpTests.setUp
     tearDown = test_app.HttpTests.tearDown
