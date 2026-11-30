@@ -38,6 +38,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse
 import urllib.error
 import urllib.request
+
+import drill_library
+from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
 from email.message import EmailMessage
 
 ROOT = Path(__file__).resolve().parent
@@ -82,6 +85,14 @@ RESOURCE_CATEGORY_LABELS = {
     "other": "Other",
 }
 MAX_RESOURCES = 500
+# Drills & Plans reuses the resource machinery as a second library with its
+# own categories, plus programs: ordered bundles of its files.
+RESOURCE_LIBRARIES = {"resources": RESOURCE_CATEGORIES, "drills": DRILL_CATEGORIES}
+RESOURCE_LIBRARY_PAGES = {"resources": "Resources", "drills": "Drills & Plans"}
+MAX_PROGRAMS = 100
+MAX_PROGRAM_ITEMS = 60
+MAX_PROGRAM_DESC_LEN = 800
+MAX_PROGRAM_LABEL_LEN = 120
 STORE_KINDS = ("item", "fundraiser")
 STORE_CATEGORIES = ("uniforms", "equipment", "workout", "other")
 STORE_CATEGORY_LABELS = {
@@ -1578,6 +1589,22 @@ def short_day(iso: str) -> str:
     return f"{day:%a %b} {day.day}"
 
 
+def parse_library(value: object) -> str:
+    library = str(value or "resources").strip().casefold()
+    if library not in RESOURCE_LIBRARIES:
+        raise ValueError("Choose Resources or Drills & Plans")
+    return library
+
+
+def resource_library(item: dict) -> str:
+    return item.get("library") or "resources"
+
+
+def resource_category_label(item: dict) -> str:
+    labels = DRILL_CATEGORY_LABELS if resource_library(item) == "drills" else RESOURCE_CATEGORY_LABELS
+    return labels.get(item.get("category"), "Resource")
+
+
 def parse_resource_url(value: object) -> str:
     text = str(value or "").strip()
     if not text:
@@ -2840,7 +2867,7 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/resources/deleted":
             return PERM_CONTENT
-        if path == "/api/resources" or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
+        if path in ("/api/resources", "/api/programs") or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
             # Players get only what was shared with them (checked in the store).
             return PERM_AUTHED
         if path == "/api/ai":
@@ -2917,6 +2944,8 @@ def required_permission(method: str, path: str):
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
         ):
             return PERM_CONTENT
+        if path == "/api/programs" or re.fullmatch(rf"/api/programs/{ID_RE}/(?:share|duplicate)", path):
+            return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
         if path in ("/api/skills", "/api/alarms", "/api/messages"):
             return PERM_CONTENT
@@ -2933,7 +2962,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/players/{ID_RE}/drills/{ID_RE}", path):
             return PERM_CONTENT
-        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store)/{ID_RE}", path):
+        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store|programs)/{ID_RE}", path):
             return PERM_CONTENT
         if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
             return PERM_CONTENT
@@ -2942,7 +2971,7 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/social/{ID_RE}(?:/image)?", path):
             return PERM_CONTENT
         return PERM_ADMIN
-    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social)/{ID_RE}", path):
+    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social|programs)/{ID_RE}", path):
         return PERM_CONTENT
     if method == "PUT" and re.fullmatch(rf"/api/messages/{ID_RE}/pin", path):
         return PERM_CONTENT
@@ -2987,6 +3016,7 @@ class Store:
             "teams": [],
             "events": [],
             "resources": [],
+            "programs": [],
             "store": [],
             "social": [],
             "social_accounts": [],
@@ -3017,6 +3047,7 @@ class Store:
             "teams",
             "events",
             "resources",
+            "programs",
             "store",
             "social",
             "social_accounts",
@@ -6408,14 +6439,14 @@ class Store:
         return view
 
     def _resource_player_view(self, item: dict, player_id: str) -> dict:
-        keep = ("id", "title", "category", "kind", "url", "file_name", "file_ext", "file_size",
+        keep = ("id", "library", "title", "category", "kind", "url", "file_name", "file_ext", "file_size",
                 "notes", "team_id", "pinned", "shared_at", "created_at", "updated_at")
         view = {k: item.get(k) for k in keep if k in item}
         view["seen"] = player_id in (item.get("seen_by") or [])
         return view
 
-    def _active_resource_count(self) -> int:
-        return sum(1 for r in self.data["resources"] if not r.get("deleted_at"))
+    def _active_resource_count(self, library: str = "resources") -> int:
+        return sum(1 for r in self.data["resources"] if not r.get("deleted_at") and resource_library(r) == library)
 
     def purge_expired_resources(self, now: datetime | None = None) -> int:
         """Permanently remove resources deleted more than the retention window ago."""
@@ -6440,14 +6471,14 @@ class Store:
         if stored:
             (self.resource_dir / Path(stored).name).unlink(missing_ok=True)
 
-    def list_deleted_resources(self, session: dict | None) -> list[dict]:
+    def list_deleted_resources(self, session: dict | None, library: str = "resources") -> list[dict]:
         """Recently deleted, newest first, with the date each will be removed."""
         self.purge_expired_resources()
         scope = self.team_scope(session)
         with self.lock:
             items = []
             for item in self.data["resources"]:
-                if not item.get("deleted_at"):
+                if not item.get("deleted_at") or resource_library(item) != library:
                     continue
                 if scope is not None and item.get("team_id") and item.get("team_id") not in scope:
                     continue
@@ -6459,7 +6490,7 @@ class Store:
         items.sort(key=lambda r: r.get("deleted_at", ""), reverse=True)
         return items
 
-    def list_resources(self, session: dict | None) -> list[dict]:
+    def list_resources(self, session: dict | None, library: str = "resources") -> list[dict]:
         if not session or session.get("role") != "player":
             self.purge_expired_resources()
         scope = self.team_scope(session)
@@ -6472,23 +6503,25 @@ class Store:
                 items = [
                     self._resource_player_view(item, pid)
                     for item in self.data["resources"]
-                    if self._resource_reaches_player(item, player)
+                    if resource_library(item) == library and self._resource_reaches_player(item, player)
                 ]
             else:
                 items = [
                     self._resource_view(item, scope)
                     for item in self.data["resources"]
                     if not item.get("deleted_at")
+                    and resource_library(item) == library
                     and (scope is None or not item.get("team_id") or item.get("team_id") in scope)
                 ]
         items.sort(key=lambda r: (not r.get("pinned"), r.get("title", "").casefold()))
         return items
 
-    def _resource_fields(self, payload: dict, scope: set | None) -> dict:
+    def _resource_fields(self, payload: dict, scope: set | None, library: str = "resources") -> dict:
         category = str(payload.get("category") or "").strip().casefold()
-        if category not in RESOURCE_CATEGORIES:
+        if category not in RESOURCE_LIBRARIES[library]:
             raise ValueError("Choose a category")
         return {
+            "library": library,
             "title": clean_text(payload.get("title"), "Title", MAX_RESOURCE_TITLE_LEN),
             "category": category,
             "notes": parse_optional_notes(payload.get("notes"))[:MAX_RESOURCE_NOTES_LEN],
@@ -6496,7 +6529,7 @@ class Store:
         }
 
     def _new_resource_unlocked(self, fields: dict, by: str) -> dict:
-        if self._active_resource_count() >= MAX_RESOURCES:
+        if self._active_resource_count(fields.get("library", "resources")) >= MAX_RESOURCES:
             raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete old ones first")
         now = utc_now()
         return {
@@ -6549,8 +6582,9 @@ class Store:
         if not isinstance(payload, dict):
             raise ValueError("Send the resource details in the request body")
         url = parse_resource_url(payload.get("url"))
+        library = parse_library(payload.get("library"))
         with self.lock:
-            fields = self._resource_fields(payload, scope)
+            fields = self._resource_fields(payload, scope, library)
             item = self._new_resource_unlocked({**fields, "kind": "link", "url": url}, by)
             self.data["resources"].append(item)
             self._save()
@@ -6570,9 +6604,10 @@ class Store:
         if length > MAX_RESOURCE_BYTES:
             raise ValueError(f"Files can be at most {MAX_RESOURCE_BYTES // (1024 * 1024)} MB. Add large videos as a link instead.")
         payload = {**meta, "title": meta.get("title") or Path(name).stem}
+        library = parse_library(meta.get("library"))
         with self.lock:
-            fields = self._resource_fields(payload, scope)
-            if self._active_resource_count() >= MAX_RESOURCES:
+            fields = self._resource_fields(payload, scope, library)
+            if self._active_resource_count(library) >= MAX_RESOURCES:
                 raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete old ones first")
         self.resource_dir.mkdir(parents=True, exist_ok=True)
         stored = f"{uuid.uuid4().hex}{ext}"
@@ -6605,7 +6640,7 @@ class Store:
             raise ValueError("Send the resource details in the request body")
         with self.lock:
             item = self._resource_unlocked(resource_id, scope)
-            fields = self._resource_fields(payload, scope)
+            fields = self._resource_fields(payload, scope, resource_library(item))
             if item.get("kind") == "link":
                 fields["url"] = parse_resource_url(payload.get("url", item.get("url")))
             if fields["team_id"] != item.get("team_id"):
@@ -6681,8 +6716,9 @@ class Store:
             item["shared_at"] = utc_now()
             notified = 0
             if notify and recipients:
-                label = RESOURCE_CATEGORY_LABELS.get(item.get("category"), "Resource").lower()
-                body = f'{by} shared a {label}: "{item.get("title")}". Open it on the Resources page.'
+                label = resource_category_label(item).lower()
+                page = RESOURCE_LIBRARY_PAGES[resource_library(item)]
+                body = f'{by} shared a {label}: "{item.get("title")}". Open it on the {page} page.'
                 if note:
                     body += f"\n\n{note}"
                 team = next((t for t in self.data["teams"] if t.get("id") == item.get("team_id")), None)
@@ -6733,7 +6769,7 @@ class Store:
     def restore_resource(self, resource_id: str, scope: set | None) -> dict:
         with self.lock:
             item = self._resource_unlocked(resource_id, scope, deleted=True)
-            if self._active_resource_count() >= MAX_RESOURCES:
+            if self._active_resource_count(resource_library(item)) >= MAX_RESOURCES:
                 raise ValueError(f"You can keep at most {MAX_RESOURCES} resources; delete one before restoring")
             item.pop("deleted_at", None)
             item.pop("deleted_by", None)
@@ -6748,11 +6784,11 @@ class Store:
             self._save()
         self._remove_resource_file(item)
 
-    def empty_deleted_resources(self, scope: set | None) -> int:
+    def empty_deleted_resources(self, scope: set | None, library: str = "resources") -> int:
         with self.lock:
             gone = [
                 r for r in self.data["resources"]
-                if r.get("deleted_at") and (scope is None or not r.get("team_id") or r.get("team_id") in scope)
+                if r.get("deleted_at") and resource_library(r) == library and (scope is None or not r.get("team_id") or r.get("team_id") in scope)
             ]
             if not gone:
                 return 0
@@ -6782,6 +6818,320 @@ class Store:
         if not path.is_file():
             raise KeyError("The file is missing from the resources folder")
         return path, info
+
+    # -- drills & plans: premade files and programs -------------------------
+    def seed_drill_library(self) -> int:
+        """Add the premade drills, plans and programs not yet offered to this
+        install. Returns how many files were added."""
+        with self.lock:
+            done = set(self.data["seeded"])
+        docs = [d for d in drill_library.seed_documents() if d["seed"] not in done]
+        programs = [p for p in drill_library.seed_programs() if p["seed"] not in done]
+        if not docs and not programs:
+            return 0
+        rendered = []
+        if docs:
+            self.resource_dir.mkdir(parents=True, exist_ok=True)
+        for doc in docs:
+            payload = drill_library.render(doc["doc"])
+            stored = f"{uuid.uuid4().hex}.pdf"
+            (self.resource_dir / stored).write_bytes(payload)
+            rendered.append((doc, stored, len(payload)))
+        added = 0
+        unused = []
+        with self.lock:
+            for doc, stored, size in rendered:
+                if doc["seed"] in self.data["seeded"] or self._active_resource_count("drills") >= MAX_RESOURCES:
+                    unused.append(stored)
+                    continue
+                slug = re.sub(r"[^A-Za-z0-9]+", "-", doc["title"]).strip("-")[:80] or "drill"
+                fields = {
+                    "library": "drills",
+                    "title": doc["title"][:MAX_RESOURCE_TITLE_LEN],
+                    "category": doc["category"],
+                    "notes": doc["notes"][:MAX_RESOURCE_NOTES_LEN],
+                    "team_id": "",
+                    "kind": "file",
+                    "url": "",
+                    "file_name": f"{slug}.pdf",
+                    "file_ext": "pdf",
+                    "file_size": size,
+                    "stored": stored,
+                }
+                item = self._new_resource_unlocked(fields, "")
+                item["seed"] = doc["seed"]
+                self.data["resources"].append(item)
+                self.data["seeded"].append(doc["seed"])
+                added += 1
+            by_seed = {
+                r.get("seed"): r.get("id") for r in self.data["resources"]
+                if r.get("seed") and not r.get("deleted_at") and resource_library(r) == "drills"
+            }
+            for prog in programs:
+                if prog["seed"] in self.data["seeded"]:
+                    continue
+                items = [{"resource_id": by_seed[s], "label": label} for label, s in prog["items"] if s in by_seed]
+                if items and len(self.data["programs"]) < MAX_PROGRAMS:
+                    self.data["programs"].append(
+                        self._new_program({"title": prog["title"], "description": prog["description"],
+                                           "team_id": "", "items": items}, "")
+                        | {"seed": prog["seed"]}
+                    )
+                self.data["seeded"].append(prog["seed"])
+            self._save()
+        for stored in unused:
+            (self.resource_dir / stored).unlink(missing_ok=True)
+        return added
+
+    @staticmethod
+    def _new_program(fields: dict, by: str) -> dict:
+        now = utc_now()
+        return {
+            "id": new_id("prog"),
+            **fields,
+            "shared": "none",
+            "shared_player_ids": [],
+            "shared_at": "",
+            "created_by": by,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    def _program_unlocked(self, program_id: str, scope: set | None) -> dict:
+        for prog in self.data["programs"]:
+            if prog.get("id") == program_id:
+                if scope is not None and prog.get("team_id") and prog.get("team_id") not in scope:
+                    break
+                return prog
+        raise KeyError("Program not found")
+
+    def _program_resources_unlocked(self, prog: dict) -> list[tuple[dict, str]]:
+        """The program's live files, in order, with their labels."""
+        team_id = prog.get("team_id") or ""
+        live = {
+            r.get("id"): r for r in self.data["resources"]
+            if not r.get("deleted_at") and resource_library(r) == "drills"
+            and (not r.get("team_id") or r.get("team_id") == team_id)
+        }
+        return [
+            (live[entry.get("resource_id")], entry.get("label") or "")
+            for entry in prog.get("items") or []
+            if entry.get("resource_id") in live
+        ]
+
+    def _program_view(self, prog: dict, scope: set | None) -> dict:
+        view = {k: v for k, v in prog.items() if k != "items"}
+        view["items"] = [
+            {"resource_id": r.get("id"), "label": label or r.get("title", ""), "resource": self._resource_view(r, scope)}
+            for r, label in self._program_resources_unlocked(prog)
+        ]
+        view["audience_count"] = sum(
+            1 for p in self._resource_players_unlocked(prog, scope) if self._resource_reaches_player(prog, p)
+        )
+        return view
+
+    def _program_player_view(self, prog: dict, player: dict) -> dict:
+        pid = player.get("id", "")
+        view = {k: prog.get(k) for k in ("id", "title", "description", "team_id", "shared_at", "created_at")}
+        view["items"] = [
+            {"resource_id": r.get("id"), "label": label or r.get("title", ""),
+             "resource": self._resource_player_view(r, pid)}
+            for r, label in self._program_resources_unlocked(prog)
+            if self._resource_reaches_player(r, player)
+        ]
+        return view
+
+    def list_programs(self, session: dict | None) -> list[dict]:
+        scope = self.team_scope(session)
+        with self.lock:
+            if session and session.get("role") == "player":
+                player = next((p for p in self.data["players"] if p.get("id") == session.get("player_id")), None)
+                if not player:
+                    return []
+                items = [
+                    self._program_player_view(prog, player)
+                    for prog in self.data["programs"]
+                    if self._resource_reaches_player(prog, player)
+                ]
+                items = [view for view in items if view["items"]]
+            else:
+                items = [
+                    self._program_view(prog, scope)
+                    for prog in self.data["programs"]
+                    if scope is None or not prog.get("team_id") or prog.get("team_id") in scope
+                ]
+        items.sort(key=lambda p: (not p.get("seed"), p.get("title", "").casefold()))
+        return items
+
+    def _program_fields(self, payload: dict, scope: set | None) -> dict:
+        title = clean_text(payload.get("title"), "Program name", MAX_RESOURCE_TITLE_LEN)
+        description = parse_optional_notes(payload.get("description"))[:MAX_PROGRAM_DESC_LEN]
+        team_id = self._resource_team_unlocked(payload.get("team_id"), scope)
+        raw = payload.get("items")
+        if not isinstance(raw, list) or not raw:
+            raise ValueError("Add at least one drill or plan to the program")
+        if len(raw) > MAX_PROGRAM_ITEMS:
+            raise ValueError(f"A program can hold at most {MAX_PROGRAM_ITEMS} files")
+        items = []
+        chosen = set()
+        for entry in raw:
+            if not isinstance(entry, dict):
+                raise ValueError("Each program file needs a resource_id")
+            rid = str(entry.get("resource_id") or "")
+            if rid in chosen:
+                continue
+            try:
+                item = self._resource_unlocked(rid, scope)
+            except KeyError:
+                raise ValueError("One of the program's files was deleted; refresh and try again") from None
+            if resource_library(item) != "drills":
+                raise ValueError("Programs can only hold files from Drills & Plans")
+            if item.get("team_id") and item.get("team_id") != team_id:
+                raise ValueError(f'"{item.get("title")}" belongs to another team')
+            label = parse_optional_name(entry.get("label"), "File label", MAX_PROGRAM_LABEL_LEN)
+            items.append({"resource_id": rid, "label": label})
+            chosen.add(rid)
+        return {"title": title, "description": description, "team_id": team_id, "items": items}
+
+    def add_program(self, payload: object, scope: set | None, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the program in the request body")
+        with self.lock:
+            if len(self.data["programs"]) >= MAX_PROGRAMS:
+                raise ValueError(f"You can keep at most {MAX_PROGRAMS} programs; delete old ones first")
+            prog = self._new_program(self._program_fields(payload, scope), by)
+            self.data["programs"].append(prog)
+            self._save()
+            return self._program_view(prog, scope)
+
+    def update_program(self, program_id: str, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the program in the request body")
+        with self.lock:
+            prog = self._program_unlocked(program_id, scope)
+            fields = self._program_fields(payload, scope)
+            if fields["team_id"] != prog.get("team_id"):
+                prog["shared_player_ids"] = []
+                if prog.get("shared") == "players":
+                    prog["shared"] = "none"
+            prog.update(fields)
+            prog["updated_at"] = utc_now()
+            self._save()
+            return self._program_view(prog, scope)
+
+    def duplicate_program(self, program_id: str, scope: set | None, by: str) -> dict:
+        """Copy a program (usually a premade one) so coaches can adapt it."""
+        with self.lock:
+            source = self._program_unlocked(program_id, scope)
+            if len(self.data["programs"]) >= MAX_PROGRAMS:
+                raise ValueError(f"You can keep at most {MAX_PROGRAMS} programs; delete old ones first")
+            fields = {
+                "title": f"Copy of {source.get('title', 'program')}"[:MAX_RESOURCE_TITLE_LEN],
+                "description": source.get("description", ""),
+                "team_id": source.get("team_id", ""),
+                "items": [dict(entry) for entry in source.get("items") or []],
+            }
+            prog = self._new_program(fields, by)
+            self.data["programs"].append(prog)
+            self._save()
+            return self._program_view(prog, scope)
+
+    def delete_program(self, program_id: str, scope: set | None) -> None:
+        """Remove the bundle only; its files stay in Drills & Plans."""
+        with self.lock:
+            prog = self._program_unlocked(program_id, scope)
+            self.data["programs"] = [p for p in self.data["programs"] if p is not prog]
+            self._save()
+
+    def share_program(self, program_id: str, payload: object, scope: set | None, by: str) -> dict:
+        """Share every file in the program with the team or chosen players and
+        send one message, or stop sharing it."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send who to share with in the request body")
+        audience = payload.get("audience")
+        if audience not in ("team", "players", "none"):
+            raise ValueError("Choose the team, some players, or stop sharing")
+        notify = payload.get("notify", True)
+        if not isinstance(notify, bool):
+            raise ValueError("Notify must be true or false")
+        note = parse_optional_notes(payload.get("message"))[:MAX_MESSAGE_LEN - 300]
+        with self.lock:
+            prog = self._program_unlocked(program_id, scope)
+            files = [r for r, _ in self._program_resources_unlocked(prog)]
+            if audience == "none":
+                still_shared = {
+                    entry.get("resource_id")
+                    for other in self.data["programs"]
+                    if other is not prog and other.get("shared") in ("team", "players")
+                    for entry in other.get("items") or []
+                }
+                for item in files:
+                    if item.get("id") not in still_shared:
+                        item["shared"] = "none"
+                        item["shared_player_ids"] = []
+                        item["shared_at"] = ""
+                prog["shared"] = "none"
+                prog["shared_player_ids"] = []
+                prog["shared_at"] = ""
+                self._save()
+                return {**self._program_view(prog, scope), "notified": 0}
+            if not files:
+                raise ValueError("This program has no files to share")
+            eligible = {p.get("id"): p for p in self._resource_players_unlocked(prog, scope)}
+            if audience == "players":
+                ids = payload.get("player_ids")
+                if not isinstance(ids, list) or not ids:
+                    raise ValueError("Choose at least one player")
+                if any(pid not in eligible for pid in ids):
+                    raise ValueError("Choose players on this program's team")
+                before = set(prog.get("shared_player_ids") or []) if prog.get("shared") == "players" else set()
+                prog["shared"] = "players"
+                prog["shared_player_ids"] = sorted(before | set(ids))
+                recipients = [pid for pid in eligible if pid in set(ids)]
+            else:
+                prog["shared"] = "team"
+                prog["shared_player_ids"] = []
+                recipients = list(eligible)
+            now = utc_now()
+            prog["shared_at"] = now
+            for item in files:
+                if audience == "team" and item.get("team_id") == prog.get("team_id"):
+                    item["shared"] = "team"
+                    item["shared_player_ids"] = []
+                elif item.get("shared") != "team":
+                    before = set(item.get("shared_player_ids") or []) if item.get("shared") == "players" else set()
+                    item["shared"] = "players"
+                    item["shared_player_ids"] = sorted(before | set(recipients))
+                item["shared_at"] = now
+            notified = 0
+            if notify and recipients:
+                count = f"{len(files)} file" + ("" if len(files) == 1 else "s")
+                body = f'{by} shared the program "{prog.get("title")}" ({count}). Open it on the Drills & Plans page.'
+                if note:
+                    body += f"\n\n{note}"
+                team = next((t for t in self.data["teams"] if t.get("id") == prog.get("team_id")), None)
+                if audience == "team":
+                    name = team.get("name", "Team") if team else "All teams"
+                else:
+                    name = eligible[recipients[0]].get("name", "") if len(recipients) == 1 else f"{len(recipients)} players"
+                self.data["messages"].append(
+                    {
+                        "id": new_id("msg"),
+                        "body": body[:MAX_MESSAGE_LEN],
+                        "audience": "players",
+                        "recipient_id": None,
+                        "recipient_ids": recipients,
+                        "recipient_name": name,
+                        "program_id": prog.get("id"),
+                        "created_at": now,
+                        "reads": [],
+                    }
+                )
+                if len(self.data["messages"]) > MAX_BROADCASTS:
+                    self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
+                notified = len(recipients)
+            self._save()
+            return {**self._program_view(prog, scope), "notified": notified}
 
     # -- team store & fundraising ------------------------------------------
     def _team_sports_unlocked(self) -> dict:
@@ -8779,7 +9129,11 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, self.store.get_player(player_match.group(1)))
                 return
             if path == "/api/resources":
-                send_json(self, 200, {"resources": self.store.list_resources(session)})
+                library = parse_library(parse_qs(parsed.query).get("library", [""])[0])
+                send_json(self, 200, {"resources": self.store.list_resources(session, library)})
+                return
+            if path == "/api/programs":
+                send_json(self, 200, {"programs": self.store.list_programs(session)})
                 return
             if path == "/api/store":
                 self.store.deliver_due_store_notices()
@@ -8813,7 +9167,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources/deleted":
                 send_json(
                     self, 200,
-                    {"resources": self.store.list_deleted_resources(session), "retention_days": RESOURCE_RETENTION_DAYS},
+                    {
+                        "resources": self.store.list_deleted_resources(
+                            session, parse_library(parse_qs(parsed.query).get("library", [""])[0])
+                        ),
+                        "retention_days": RESOURCE_RETENTION_DAYS,
+                    },
                 )
                 return
             logo_match = re.fullmatch(rf"/api/store/({ID_RE})/logo", path)
@@ -9284,6 +9643,18 @@ class IdevHandler(BaseHTTPRequestHandler):
                         self.store.notify_store_entry(sid, payload, self.store.team_scope(session), self._actor(session)),
                     )
                 return
+            if path == "/api/programs":
+                send_json(self, 201, self.store.add_program(payload, self.store.team_scope(session), self._actor(session)))
+                return
+            prog_match = re.fullmatch(rf"/api/programs/({ID_RE})/(share|duplicate)", path)
+            if prog_match:
+                pid, action = prog_match.groups()
+                scope = self.store.team_scope(session)
+                if action == "share":
+                    send_json(self, 200, self.store.share_program(pid, payload, scope, self._actor(session)))
+                else:
+                    send_json(self, 201, self.store.duplicate_program(pid, scope, self._actor(session)))
+                return
             restore_match = re.fullmatch(rf"/api/resources/({ID_RE})/restore", path)
             if restore_match:
                 send_json(self, 200, self.store.restore_resource(restore_match.group(1), self.store.team_scope(session)))
@@ -9586,6 +9957,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self.store.update_resource(res_match.group(1), payload, self.store.team_scope(session)),
                 )
                 return
+            prog_match = re.fullmatch(rf"/api/programs/({ID_RE})", path)
+            if prog_match:
+                send_json(self, 200, self.store.update_program(prog_match.group(1), payload, self.store.team_scope(session)))
+                return
             event_match = re.fullmatch(rf"/api/events/({ID_RE})", path)
             if event_match:
                 send_json(
@@ -9684,7 +10059,15 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"ok": True})
                 return
             if path == "/api/resources/deleted":
-                send_json(self, 200, {"removed": self.store.empty_deleted_resources(self.store.team_scope(session))})
+                library = parse_library(parse_qs(parsed.query).get("library", [""])[0])
+                send_json(
+                    self, 200, {"removed": self.store.empty_deleted_resources(self.store.team_scope(session), library)}
+                )
+                return
+            prog_match = re.fullmatch(rf"/api/programs/({ID_RE})", path)
+            if prog_match:
+                self.store.delete_program(prog_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
                 return
             notice_match = re.fullmatch(rf"/api/store/({ID_RE})/notify", path)
             if notice_match:
@@ -9805,6 +10188,7 @@ def main() -> None:
     store = Store(DATA_PATH)
     store.seed_demo_if_empty()
     store.seed_starter_resources()
+    store.seed_drill_library()
     store.purge_expired_resources()
     generated_password = store.ensure_admin_password(ADMIN_PASSWORD_ENV)
     server = make_server(store, HOST, PORT)

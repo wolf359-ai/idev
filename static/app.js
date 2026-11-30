@@ -5638,6 +5638,7 @@
           { id: "schedule", label: "Schedule", icon: "calendar" },
           { id: "dev", label: "My Development", icon: "trend" },
           { id: "reports", label: "My report", icon: "chart" },
+          { id: "drills", label: "Drills & Plans", icon: "clipboard", badge: unseenResources("drills") },
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
           { id: "store", label: "Team store", icon: "bag", badge: unseenStore("item") },
           { id: "fundraising", label: "Fundraising", icon: "dollar", badge: unseenStore("fundraiser") },
@@ -5933,7 +5934,10 @@
     renderSide();
     if (shell.view === "home") renderHome();
     else if (shell.view === "schedule") renderSchedule();
-    else if (shell.view === "resources") renderResources();
+    else if (shell.view === "resources" || shell.view === "drills") {
+      res = libraries[shell.view];
+      renderResources();
+    }
     else if (shell.view === "store" || shell.view === "fundraising") renderStore();
     else if (shell.view === "social") renderSocial();
     else if (shell.view === "family" || shell.view === "contacts") renderFamily();
@@ -5941,7 +5945,7 @@
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
-    else if (["drills", "help"].includes(shell.view)) renderPage(shell.view);
+    else if (shell.view === "help") renderPage(shell.view);
   }
 
   // ----- shared pieces -----
@@ -6272,8 +6276,8 @@
       { icon: "calendar", title: "Schedule", desc: "Practices, games, tournaments, training and scrimmages across every team.", live: `${plural(weekCount, "event")} this week`, action: () => go("schedule") },
       { icon: "trend", title: "Player Development", desc: "Skill ratings, performance profiles and progress tables.", live: improved ? `${improved} improved this week` : "", action: () => go("dev") },
       { icon: "chart", title: "Reports", desc: "Program overview, attendance, skills, stats leaders, forms and fundraising, plus progress reports for families.", live: `${REPORTS.length} reports`, action: () => go("reports") },
-      { icon: "clipboard", title: "Drills & Practice Plans", desc: "A team drill library and practice plans for schedule events.", live: "Coming next", action: () => go("drills") },
-      { icon: "book", title: "Resources", desc: "Rule books, league documents, waivers, training videos and links to send to players.", live: res.items.some((r) => r.flagged) ? `${res.items.filter((r) => r.flagged).length} flagged for review` : "", action: () => go("resources") },
+      { icon: "clipboard", title: "Drills & Practice Plans", desc: "A team drill library, practice plans, workouts and multi-week programs to send to players.", live: progs.items.length ? plural(progs.items.length, "program") : "", action: () => go("drills") },
+      { icon: "book", title: "Resources", desc: "Rule books, league documents, waivers, training videos and links to send to players.", live: libraries.resources.items.some((r) => r.flagged) ? `${libraries.resources.items.filter((r) => r.flagged).length} flagged for review` : "", action: () => go("resources") },
     ];
     if (canAdmin()) {
       list.push(
@@ -6293,6 +6297,7 @@
     return [
       { icon: "calendar", title: "Schedule", desc: "Practices, games, tournaments, training and scrimmages for your team.", live: `${plural(weekCount, "event")} this week`, action: () => go("schedule") },
       { icon: "trend", title: "My Development", desc: "Skill ratings, performance profile, progress history and coach notes.", live: metrics && metrics.rated ? `Overall ${metrics.overall}%` : "", action: () => go("dev") },
+      { icon: "clipboard", title: "Drills & Plans", desc: "Drills, workouts and programs from your coaches.", live: unseenResources("drills") ? `${unseenResources("drills")} new` : "", action: () => go("drills") },
       { icon: "book", title: "Resources", desc: "Rule books, forms and training videos from your coaches.", live: unseenResources() ? `${unseenResources()} new` : "", action: () => go("resources") },
       { icon: "mail", title: "Messages", desc: "Messages from your coaches.", live: unreadCount(state.messages) ? `${unreadCount(state.messages)} unread` : "", action: openMessageModal },
       { icon: "help", title: "Help", desc: "How to read your ratings and use the app.", live: "", action: () => go("help") },
@@ -6748,18 +6753,6 @@
       );
       return;
     }
-    const info = ["Drills & practice plans", "One drill library for the whole team and practice plans you can attach to schedule events. This page is next on the list. Drills assigned to a single player are still on their Player Development page."];
-    fill(
-      pageView,
-      pageTop(info[0], []),
-      el(
-        "section",
-        { className: "card placeholder" },
-        el("h2", {}, "Coming next"),
-        el("p", { className: "meta" }, info[1]),
-        el("button", { type: "button", className: "btn", onClick: () => go("home") }, "Back to Home"),
-      ),
-    );
   }
 
   // ----- Reports -----
@@ -9726,7 +9719,32 @@
     { id: "unshared", label: "Not shared" },
   ];
   const VIDEO_EXTS = ["mp4", "m4v", "mov", "webm"];
-  const res = { items: [], loaded: false, cat: "all", status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null, deleted: [], retention: 30, bin: false, undo: null };
+  const DRILL_CATEGORIES = [
+    { id: "hitting", label: "Hitting", one: "Hitting drill" },
+    { id: "pitching", label: "Pitching", one: "Pitching drill" },
+    { id: "fielding", label: "Fielding", one: "Fielding drill" },
+    { id: "throwing", label: "Throwing", one: "Throwing drill" },
+    { id: "baserunning", label: "Baserunning", one: "Baserunning drill" },
+    { id: "catching", label: "Catching", one: "Catching drill" },
+    { id: "conditioning", label: "Conditioning", one: "Conditioning drill" },
+    { id: "practice", label: "Practice plans", one: "Practice plan" },
+    { id: "workout", label: "Workout plans", one: "Workout plan" },
+    { id: "program", label: "Program sessions", one: "Program session" },
+    { id: "other", label: "Other", one: "Other" },
+  ];
+  // Resources and Drills & Plans share this page code; each has its own state.
+  const LIBRARIES = {
+    resources: { id: "resources", title: "Resources", cats: RESOURCE_CATEGORIES, noun: "resource", fallback: "rulebook" },
+    drills: { id: "drills", title: "Drills & Plans", cats: DRILL_CATEGORIES, noun: "file", fallback: "hitting" },
+  };
+  function newLibraryState(library) {
+    return { library, items: [], loaded: false, cat: "all", status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null, deleted: [], retention: 30, bin: false, undo: null, note: "" };
+  }
+  const libraries = { resources: newLibraryState("resources"), drills: newLibraryState("drills") };
+  let res = libraries.resources;
+  function lib() {
+    return LIBRARIES[res.library];
+  }
   const resourceModal = document.getElementById("resource-modal");
   const resourceForm = document.getElementById("resource-form");
   const resourceFile = document.getElementById("resource-file");
@@ -9735,8 +9753,9 @@
   const resourceSharePlayers = document.getElementById("resource-share-players");
   const resourceFlagModal = document.getElementById("resource-flag-modal");
 
-  function resourceCategory(id) {
-    return RESOURCE_CATEGORIES.find((c) => c.id === id) || RESOURCE_CATEGORIES[RESOURCE_CATEGORIES.length - 1];
+  function resourceCategory(id, library) {
+    const cats = LIBRARIES[library || res.library].cats;
+    return cats.find((c) => c.id === id) || cats[cats.length - 1];
   }
 
   function fmtBytes(n) {
@@ -9758,35 +9777,38 @@
     return `/api/resources/${encodeURIComponent(item.id)}/file${download ? "?download=1" : ""}`;
   }
 
-  function unseenResources() {
-    return isPlayerView() ? res.items.filter((r) => !r.seen).length : 0;
+  function unseenResources(library = "resources") {
+    return isPlayerView() ? libraries[library].items.filter((r) => !r.seen).length : 0;
   }
 
-  async function loadResources() {
+  async function loadResources(library = "resources") {
     if (!state.role) return;
+    const st = libraries[library];
     try {
-      const data = await request("/api/resources");
-      res.items = data.resources || [];
+      const data = await request(`/api/resources?library=${library}`);
+      st.items = data.resources || [];
     } catch (_error) {
-      res.items = [];
+      st.items = [];
     }
-    await loadDeletedResources();
-    res.loaded = true;
-    if (shell.view === "resources") renderResources();
-    else renderSide();
+    await loadDeletedResources(st);
+    st.loaded = true;
+    if (shell.view === library) {
+      res = st;
+      renderResources();
+    } else renderSide();
   }
 
-  async function loadDeletedResources() {
+  async function loadDeletedResources(st = res) {
     if (!canContent()) {
-      res.deleted = [];
+      st.deleted = [];
       return;
     }
     try {
-      const data = await request("/api/resources/deleted");
-      res.deleted = data.resources || [];
-      res.retention = data.retention_days || 30;
+      const data = await request(`/api/resources/deleted?library=${st.library}`);
+      st.deleted = data.resources || [];
+      st.retention = data.retention_days || 30;
     } catch (_error) {
-      res.deleted = [];
+      st.deleted = [];
     }
   }
 
@@ -9892,13 +9914,13 @@
     });
   }
 
-  function shareStatus(item) {
+  function shareStatus(item, noSeen) {
     if (!item.shared || item.shared === "none") return el("span", { className: "res-share off" }, "Not shared");
     const who = item.shared === "team" ? "Team" : plural(item.audience_count || 0, "player");
-    const opened = item.audience_count ? `${item.seen_count || 0} of ${item.audience_count} opened` : "";
+    const opened = item.audience_count && !noSeen ? `${item.seen_count || 0} of ${item.audience_count} opened` : "";
     return el(
       "span",
-      { className: "res-share on", title: item.seen_names && item.seen_names.length ? `Opened by ${item.seen_names.join(", ")}` : "No one has opened it yet" },
+      { className: "res-share on", title: noSeen ? "" : item.seen_names && item.seen_names.length ? `Opened by ${item.seen_names.join(", ")}` : "No one has opened it yet" },
       el("span", { className: "res-share-who" }, shellIcon("users", "ico ico-sm"), `Shared · ${who}`),
       opened ? el("span", { className: "res-share-seen" }, opened) : null,
     );
@@ -9982,7 +10004,7 @@
   }
 
   function renderResources() {
-    if (shell.view !== "resources") return;
+    if (shell.view !== res.library) return;
     renderSide();
     const player = isPlayerView();
     const content = canContent();
@@ -9992,7 +10014,8 @@
     }
     const scoped = res.items.filter(resourceInScope);
     const counts = { all: scoped.length };
-    RESOURCE_CATEGORIES.forEach((c) => {
+    const cats = lib().cats;
+    cats.forEach((c) => {
       counts[c.id] = scoped.filter((r) => r.category === c.id).length;
     });
     const statusCounts = {
@@ -10008,6 +10031,9 @@
           el("button", { type: "button", className: "btn btn-primary", onClick: () => openResourceModal(null, "file") }, menuIcon("upload"), "Upload document"),
         ]
       : [];
+    if (content && res.library === "drills") {
+      actions.unshift(el("button", { type: "button", className: "btn", onClick: () => openProgramModal(null) }, menuIcon("copy"), "New program"));
+    }
 
     const search = el("input", {
       type: "search",
@@ -10039,7 +10065,7 @@
         "Everything",
         el("span", { className: "chip-count" }, String(counts.all)),
       ),
-      RESOURCE_CATEGORIES.map((c) =>
+      cats.filter((c) => res.library !== "drills" || counts[c.id] || res.cat === c.id).map((c) =>
         el(
           "button",
           {
@@ -10103,9 +10129,9 @@
     const listHost = el("div", { className: "res-groups" }, resourceList(shown, content, player));
     function updateSummary() {
       const n = scoped.filter(resourceMatches).length;
-      const parts = [`Showing ${plural(n, "resource")}${n !== scoped.length ? ` of ${scoped.length}` : ""}`];
+      const parts = [`Showing ${plural(n, lib().noun)}${n !== scoped.length ? ` of ${scoped.length}` : ""}`];
       if (!player && statusCounts.review) parts.push(`${statusCounts.review} flagged for review`);
-      if (player && unseenResources()) parts.push(`${unseenResources()} new`);
+      if (player && unseenResources(res.library)) parts.push(`${unseenResources(res.library)} new`);
       fill(summary, parts.join(" · "), resourceNote());
     }
     updateSummary();
@@ -10114,10 +10140,12 @@
 
     fill(
       pageView,
-      pageTop("Resources", actions),
+      pageTop(lib().title, actions),
+      res.library === "drills" ? programsSection(content, player) : null,
       el(
         "section",
         { className: "card res-card" },
+        res.library === "drills" ? el("h2", { className: "res-card-title" }, "Library") : null,
         el(
           "div",
           { className: "res-toolbar" },
@@ -10127,20 +10155,35 @@
         el("div", { className: "filters" }, catChips, teamChips(renderResources)),
         summary,
         listHost,
-        player ? el("p", { className: "privacy-note" }, "You see the resources your coaches have shared with you.") : null,
+        player ? el("p", { className: "privacy-note" }, `You see the ${res.library === "drills" ? "drills and plans" : "resources"} your coaches have shared with you.`) : null,
       ),
     );
   }
 
   function resourceList(items, content, player) {
-    if (!res.loaded) return el("p", { className: "empty" }, "Loading resources…");
+    const drills = res.library === "drills";
+    if (!res.loaded) return el("p", { className: "empty" }, drills ? "Loading drills and plans…" : "Loading resources…");
     if (!res.items.length) {
-      if (player) return el("p", { className: "empty res-empty" }, "Nothing has been shared with you yet. Rule books, forms and videos from your coaches will show up here.");
+      if (player) {
+        return el(
+          "p",
+          { className: "empty res-empty" },
+          drills
+            ? "No drills or plans have been shared with you yet. Workouts and drills from your coaches will show up here."
+            : "Nothing has been shared with you yet. Rule books, forms and videos from your coaches will show up here.",
+        );
+      }
       return el(
         "div",
         { className: "res-empty" },
-        el("h2", {}, "Keep the team's paperwork in one place"),
-        el("p", { className: "meta" }, "Upload rule books, league documents and waivers, or add links to training videos and league sites. Then send them to players and see who has opened them."),
+        el("h2", {}, drills ? "Build the team's drill library" : "Keep the team's paperwork in one place"),
+        el(
+          "p",
+          { className: "meta" },
+          drills
+            ? "Upload drill sheets, practice plans and workouts, or add links to drill videos. Then send them to players and see who has opened them."
+            : "Upload rule books, league documents and waivers, or add links to training videos and league sites. Then send them to players and see who has opened them.",
+        ),
         content
           ? el(
               "div",
@@ -10175,7 +10218,7 @@
     const groups = [];
     const pinned = items.filter((r) => r.pinned);
     if (pinned.length) groups.push({ label: "Pinned", items: pinned });
-    RESOURCE_CATEGORIES.forEach((c) => {
+    lib().cats.forEach((c) => {
       const list = items.filter((r) => !r.pinned && r.category === c.id);
       if (list.length) groups.push({ label: c.label, cat: c.id, items: list });
     });
@@ -10227,9 +10270,14 @@
       shell.teams.filter((t) => !t.archived || (item && item.team_id === t.id)).map((t) => el("option", { value: t.id }, t.name)),
     );
     document.getElementById("resource-team-label").classList.toggle("hidden", shell.teams.length < 2 && !limited);
+    fill(document.getElementById("resource-category"), lib().cats.map((c) => el("option", { value: c.id }, c.one)));
+    const drills = res.library === "drills";
+    document.getElementById("resource-title").placeholder = drills ? "e.g. Soft toss drill" : "e.g. 2027 USA Softball rule book";
     resourceForm.querySelector(".resource-kind").classList.toggle("hidden", Boolean(item));
-    document.getElementById("resource-modal-title").textContent = item ? "Edit resource" : "Add a resource";
-    document.getElementById("resource-save").textContent = item ? "Save changes" : "Add resource";
+    document.getElementById("resource-modal-title").textContent = item
+      ? drills ? "Edit drill or plan" : "Edit resource"
+      : drills ? "Add a drill or plan" : "Add a resource";
+    document.getElementById("resource-save").textContent = item ? "Save changes" : drills ? "Add to library" : "Add resource";
     document.getElementById("resource-drop-title").textContent = "Choose a file or drop it here";
     if (item) {
       document.getElementById("resource-title").value = item.title;
@@ -10241,7 +10289,8 @@
     } else {
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
       teamSelect.value = picked.length === 1 ? picked[0].id : teamSelect.options[0] ? teamSelect.options[0].value : "";
-      document.getElementById("resource-category").value = kind === "link" ? "link" : res.cat !== "all" ? res.cat : "rulebook";
+      document.getElementById("resource-category").value =
+        res.cat !== "all" ? res.cat : kind === "link" && !drills ? "link" : lib().fallback;
       setResourceKind(kind || "file");
     }
     showDialog(resourceModal);
@@ -10250,6 +10299,18 @@
 
   function guessCategory(name) {
     const lower = name.toLowerCase();
+    if (res.library === "drills") {
+      if (/practice|pre-?game|warm-?up plan/.test(lower)) return "practice";
+      if (/workout|strength|lift|conditioning plan|arm care/.test(lower)) return "workout";
+      if (/pitch|changeup|drop ?ball|rise ?ball|windmill/.test(lower)) return "pitching";
+      if (/catch(er|ing)|block/.test(lower)) return "catching";
+      if (/hit|swing|tee|toss|bunt|batting/.test(lower)) return "hitting";
+      if (/field|ground ?ball|fly ?ball|infield|outfield/.test(lower)) return "fielding";
+      if (/throw|long toss/.test(lower)) return "throwing";
+      if (/base ?run|steal|slide|sprint/.test(lower)) return "baserunning";
+      if (/agility|speed|conditioning|stretch|warm/.test(lower)) return "conditioning";
+      return "";
+    }
     if (/\.(mp4|m4v|mov|webm)$/.test(lower) || /youtube\.com|youtu\.be|vimeo\.com|hudl\.com/.test(lower)) return "training";
     if (/uniform|jersey|equipment|helmet|cleat|glove|mitt|\bbats?\b|gear|sizing/.test(lower)) return "equipment";
     if (/waiver|release|consent|medical|form|registration/.test(lower)) return "waiver";
@@ -10294,7 +10355,7 @@
   });
   document.getElementById("resource-url").addEventListener("change", (e) => {
     const guess = guessCategory(e.target.value);
-    if (guess === "training") document.getElementById("resource-category").value = "training";
+    if (guess === "training" && res.library === "resources") document.getElementById("resource-category").value = "training";
   });
   document.getElementById("cancel-resource").addEventListener("click", () => hideDialog(resourceModal));
 
@@ -10335,6 +10396,7 @@
       category: document.getElementById("resource-category").value,
       team_id: document.getElementById("resource-team").value,
       notes: document.getElementById("resource-notes").value,
+      library: res.library,
     };
     save.disabled = true;
     try {
@@ -10365,9 +10427,10 @@
   });
 
   // Send to players
-  function openShareModal(item) {
+  function openShareModal(item, program) {
     closePlayerMenu();
     res.sharing = item;
+    res.sharingProgram = Boolean(program);
     resourceShareForm.reset();
     const roster = state.players
       .filter((p) => (item.team_id ? p.team_id === item.team_id : teamSelected(p.team_id)))
@@ -10376,8 +10439,10 @@
     document.getElementById("resource-share-title").textContent = `Send "${item.title}"`;
     document.getElementById("resource-share-intro").textContent =
       item.shared && item.shared !== "none"
-        ? `Already shared with ${item.shared === "team" ? "the whole team" : plural(item.audience_count || 0, "player")}; ${item.seen_count || 0} opened it. Sending again reminds them.`
-        : "Players see it on their Resources page. Only shared items are visible to players.";
+        ? `Already shared with ${item.shared === "team" ? "the whole team" : plural(item.audience_count || 0, "player")}${program ? "" : `; ${item.seen_count || 0} opened it`}. Sending again reminds them.`
+        : program
+          ? `Players get all ${plural((item.items || []).length, "file")} in this program on their Drills & Plans page, with one message about it.`
+          : `Players see it on their ${lib().title} page. Only shared items are visible to players.`;
     document.getElementById("resource-share-team-label").textContent = `The whole team${team ? ` (${team.name})` : ""} · ${plural(roster.length, "player")}`;
     const already = new Set(item.shared === "players" ? item.shared_player_ids || [] : []);
     fill(
@@ -10420,7 +10485,8 @@
     const send = document.getElementById("resource-share-send");
     send.disabled = true;
     try {
-      const result = await request(`/api/resources/${encodeURIComponent(item.id)}/share`, {
+      const base = res.sharingProgram ? "programs" : "resources";
+      const result = await request(`/api/${base}/${encodeURIComponent(item.id)}/share`, {
         method: "POST",
         body: JSON.stringify({
           audience,
@@ -10430,8 +10496,10 @@
         }),
       });
       hideDialog(resourceShareModal);
+      if (res.sharingProgram) await loadResources("drills");
       res.note = result.notified ? `Sent "${item.title}" to ${plural(result.notified, "player")}.` : `Shared "${item.title}".`;
-      replaceResource(result);
+      if (res.sharingProgram) replaceProgram(result);
+      else replaceResource(result);
       loadMessages();
     } catch (error) {
       showError(error.message);
@@ -10441,7 +10509,7 @@
   });
 
   async function stopSharing(item) {
-    if (!window.confirm(`Stop sharing "${item.title}"? Players won't see it on their Resources page anymore.`)) return;
+    if (!window.confirm(`Stop sharing "${item.title}"? Players won't see it on their ${lib().title} page anymore.`)) return;
     try {
       const result = await request(`/api/resources/${encodeURIComponent(item.id)}/share`, { method: "POST", body: JSON.stringify({ audience: "none" }) });
       res.note = `"${item.title}" is no longer shared.`;
@@ -10541,7 +10609,7 @@
     if (!count) return;
     if (!window.confirm(`Delete all ${plural(count, "item")} in Recently deleted forever? This can't be undone.`)) return;
     try {
-      await request("/api/resources/deleted", { method: "DELETE" });
+      await request(`/api/resources/deleted?library=${res.library}`, { method: "DELETE" });
       await loadDeletedResources();
       res.note = `Emptied Recently deleted.`;
       renderResources();
@@ -10568,7 +10636,7 @@
         },
       },
       shellIcon("chevL", "ico"),
-      "Back to resources",
+      `Back to ${lib().title}`,
     );
     const rows = items.map((item) => {
       const left = item.purge_at ? daysLeft(item.purge_at) : res.retention;
@@ -10620,7 +10688,7 @@
           el(
             "p",
             { className: "res-bin-intro" },
-            `Deleted resources stay here for ${res.retention} days so you can restore them, then they and their files are removed for good. Players can't see anything in here.`,
+            `Deleted ${res.library === "drills" ? "drills and plans" : "resources"} stay here for ${res.retention} days so you can restore them, then they and their files are removed for good. Players can't see anything in here.`,
           ),
           items.length
             ? el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: emptyResourceBin }, "Empty Recently deleted")
@@ -10633,6 +10701,417 @@
       ),
     );
   }
+
+  // ----- Drills & Plans: programs (ordered bundles of library files) -----
+  const progs = { items: [], loaded: false, open: new Set(), editing: null, chosen: [], query: "" };
+  const programModal = document.getElementById("program-modal");
+  const programForm = document.getElementById("program-form");
+
+  async function loadPrograms() {
+    if (!state.role) return;
+    try {
+      const data = await request("/api/programs");
+      progs.items = data.programs || [];
+    } catch (_error) {
+      progs.items = [];
+    }
+    progs.loaded = true;
+    if (shell.view === "drills") renderResources();
+    else if (shell.view === "home") renderHome();
+  }
+
+  function replaceProgram(item) {
+    const index = progs.items.findIndex((p) => p.id === item.id);
+    if (index >= 0) progs.items[index] = item;
+    else progs.items.push(item);
+    progs.items.sort((a, b) => Number(Boolean(b.seed)) - Number(Boolean(a.seed)) || String(a.title).localeCompare(String(b.title)));
+    renderResources();
+  }
+
+  function programInScope(p) {
+    return !p.team_id || isPlayerView() || teamSelected(p.team_id);
+  }
+
+  function programsSection(content, player) {
+    const items = progs.items.filter(programInScope);
+    if (player && !items.length) return null;
+    let body;
+    if (!progs.loaded) body = el("p", { className: "empty" }, "Loading programs…");
+    else if (!items.length) {
+      body = el(
+        "p",
+        { className: "empty" },
+        "No programs yet. ",
+        content ? el("button", { type: "button", className: "link-btn", onClick: () => openProgramModal(null) }, "Create one") : null,
+      );
+    } else body = el("div", { className: "prog-grid" }, items.map((p) => programTile(p, content, player)));
+    return el(
+      "section",
+      { className: "card prog-card", "aria-labelledby": "prog-heading" },
+      el(
+        "div",
+        { className: "prog-head" },
+        el("h2", { id: "prog-heading" }, "Programs"),
+        el(
+          "p",
+          { className: "meta" },
+          player
+            ? "Multi-week plans from your coaches. Work through the files in order."
+            : "Premade bundles of drills and plans, like a 10-week hitting plan. Send a whole program to players at once, or make a copy and adapt it.",
+        ),
+      ),
+      body,
+    );
+  }
+
+  function programTile(p, content, player) {
+    const open = progs.open.has(p.id);
+    const files = p.items || [];
+    const team = p.team_id ? teamById(p.team_id) : null;
+    const fresh = player ? files.filter((f) => !f.resource.seen).length : 0;
+    const facts = [
+      !player && shell.teams.length > 1 ? (team ? team.name : "All teams") : "",
+      player ? (p.shared_at ? `Sent ${formatDay(p.shared_at)}` : "") : p.seed ? "Premade" : p.created_by ? `Made by ${p.created_by}` : "",
+    ].filter(Boolean);
+    const toggle = () => {
+      if (progs.open.has(p.id)) progs.open.delete(p.id);
+      else progs.open.add(p.id);
+      renderResources();
+    };
+    const tile = el(
+      "article",
+      {
+        className: "prog" + (open ? " open" : ""),
+        onContextmenu: (e) => {
+          if (!content) return;
+          e.preventDefault();
+          programMenu(p, tile, e.clientX, e.clientY);
+        },
+      },
+      el(
+        "div",
+        { className: "prog-top" },
+        el("span", { className: "prog-count", "aria-hidden": "true" }, el("b", {}, String(files.length)), files.length === 1 ? "file" : "files"),
+        el(
+          "div",
+          { className: "prog-main" },
+          el("h3", { className: "prog-title" }, p.title, fresh ? el("span", { className: "res-new" }, `${fresh} new`) : null),
+          facts.length ? el("p", { className: "res-meta" }, facts.join(" · ")) : null,
+          p.description ? el("p", { className: "prog-desc", title: p.description }, p.description) : null,
+        ),
+      ),
+      el(
+        "div",
+        { className: "prog-actions" },
+        player ? null : shareStatus(p, true),
+        el(
+          "button",
+          { type: "button", className: "btn btn-sm", "aria-expanded": String(open), onClick: toggle },
+          shellIcon(open ? "chevU" : "chevD", "ico ico-sm"),
+          open ? "Hide files" : `View ${plural(files.length, "file")}`,
+        ),
+        content ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openShareModal(p, true) }, menuIcon("send"), "Send") : null,
+        content
+          ? el(
+              "button",
+              {
+                type: "button",
+                className: "icon-btn res-more",
+                "aria-label": `More actions for ${p.title}`,
+                "aria-haspopup": "menu",
+                title: "More actions",
+                onClick: (e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  programMenu(p, tile, box.right - 220, box.bottom + 4);
+                },
+              },
+              menuIcon("more"),
+            )
+          : null,
+      ),
+      open
+        ? el(
+            "ol",
+            { className: "prog-files" },
+            files.map((f, i) => {
+              const r = f.resource;
+              const unseen = player && !r.seen;
+              return el(
+                "li",
+                { className: "prog-file" + (unseen ? " unseen" : "") },
+                el("span", { className: "prog-step", "aria-hidden": "true" }, String(i + 1)),
+                resourceBadge(r),
+                el(
+                  "button",
+                  { type: "button", className: "res-title", onClick: () => openProgramFile(r) },
+                  f.label,
+                  unseen ? el("span", { className: "res-new" }, "New") : null,
+                ),
+                el("span", { className: "res-meta prog-file-cat" }, resourceCategory(r.category, "drills").one),
+                el("button", { type: "button", className: "btn btn-sm", onClick: () => openProgramFile(r) }, "Open"),
+              );
+            }),
+          )
+        : null,
+    );
+    return tile;
+  }
+
+  function openProgramFile(r) {
+    if (isPlayerView() && !r.seen) {
+      const copy = libraries.drills.items.find((x) => x.id === r.id);
+      if (copy) copy.seen = true;
+    }
+    openResource(r);
+  }
+
+  function programMenu(p, row, x, y) {
+    const shared = p.shared && p.shared !== "none";
+    const open = progs.open.has(p.id);
+    showContextMenu({
+      title: p.title,
+      sub: `Program · ${plural((p.items || []).length, "file")}`,
+      badge: el("span", { className: "res-badge c-program", "aria-hidden": "true" }, "PLAN"),
+      groups: [
+        {
+          label: "Open",
+          items: [
+            {
+              label: open ? "Hide files" : "View files",
+              icon: "view",
+              action: () => {
+                if (open) progs.open.delete(p.id);
+                else progs.open.add(p.id);
+                renderResources();
+              },
+            },
+          ],
+        },
+        {
+          label: "Players",
+          items: [
+            { label: shared ? "Send to more players" : "Send to players", icon: "send", action: () => openShareModal(p, true) },
+            shared ? { label: "Stop sharing", icon: "unshare", action: () => stopSharingProgram(p) } : null,
+          ].filter(Boolean),
+        },
+        {
+          label: "Organize",
+          items: [
+            { label: "Edit program", icon: "edit", action: () => openProgramModal(p) },
+            { label: "Make a copy", icon: "copy", action: () => duplicateProgram(p) },
+          ],
+        },
+        { label: "Remove", items: [{ label: "Delete program", icon: "delete", danger: true, action: () => deleteProgram(p) }] },
+      ],
+      row,
+      x,
+      y,
+    });
+  }
+
+  async function stopSharingProgram(p) {
+    if (!window.confirm(`Stop sharing "${p.title}"? Players won't see the program or its files on their Drills & Plans page anymore.`)) return;
+    try {
+      const result = await request(`/api/programs/${encodeURIComponent(p.id)}/share`, { method: "POST", body: JSON.stringify({ audience: "none" }) });
+      await loadResources("drills");
+      res.note = `"${p.title}" is no longer shared.`;
+      replaceProgram(result);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function duplicateProgram(p) {
+    try {
+      const copy = await request(`/api/programs/${encodeURIComponent(p.id)}/duplicate`, { method: "POST", body: "{}" });
+      res.note = `Made a copy of "${p.title}".`;
+      progs.open.add(copy.id);
+      replaceProgram(copy);
+      openProgramModal(copy);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function deleteProgram(p) {
+    if (!window.confirm(`Delete the program "${p.title}"? Its drills and plans stay in the library.`)) return;
+    try {
+      await request(`/api/programs/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      progs.items = progs.items.filter((x) => x.id !== p.id);
+      res.note = `Deleted the program "${p.title}".`;
+      renderResources();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  // Program editor: pick library files on the left, order and label them on the right.
+  function programError(message) {
+    const box = document.getElementById("program-error");
+    box.textContent = message || "";
+    box.classList.toggle("hidden", !message);
+  }
+
+  function openProgramModal(p) {
+    closePlayerMenu();
+    progs.editing = p;
+    programForm.reset();
+    programError("");
+    progs.query = "";
+    const teamSelect = document.getElementById("program-team");
+    const limited = state.role === "staff" && !canAdmin();
+    fill(
+      teamSelect,
+      limited ? null : el("option", { value: "" }, "All teams"),
+      shell.teams.filter((t) => !t.archived || (p && p.team_id === t.id)).map((t) => el("option", { value: t.id }, t.name)),
+    );
+    document.getElementById("program-team-label").classList.toggle("hidden", shell.teams.length < 2 && !limited);
+    document.getElementById("program-modal-title").textContent = p ? "Edit program" : "New program";
+    document.getElementById("program-save").textContent = p ? "Save changes" : "Create program";
+    if (p) {
+      document.getElementById("program-title").value = p.title;
+      document.getElementById("program-description").value = p.description || "";
+      teamSelect.value = p.team_id || "";
+      progs.chosen = (p.items || []).map((f) => ({ id: f.resource_id, label: f.label === f.resource.title ? "" : f.label }));
+    } else {
+      const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
+      teamSelect.value = picked.length === 1 ? picked[0].id : teamSelect.options[0] ? teamSelect.options[0].value : "";
+      progs.chosen = [];
+    }
+    renderProgramBuilder();
+    showDialog(programModal);
+    document.getElementById("program-title").focus();
+  }
+
+  function programFits(item) {
+    const team = document.getElementById("program-team").value;
+    return !item.team_id || item.team_id === team;
+  }
+
+  function renderProgramBuilder() {
+    const byId = new Map(libraries.drills.items.map((r) => [r.id, r]));
+    progs.chosen = progs.chosen.filter((c) => byId.has(c.id) && programFits(byId.get(c.id)));
+    const chosenIds = new Set(progs.chosen.map((c) => c.id));
+    const q = progs.query.trim().toLowerCase();
+    const available = libraries.drills.items.filter(
+      (r) => !chosenIds.has(r.id) && programFits(r) && (!q || [r.title, r.notes, r.file_name].join(" ").toLowerCase().includes(q)),
+    );
+    const groups = DRILL_CATEGORIES.map((c) => ({ c, items: available.filter((r) => r.category === c.id) })).filter((g) => g.items.length);
+    fill(
+      document.getElementById("program-library"),
+      groups.length
+        ? groups.map((g) =>
+            el(
+              "div",
+              { className: "prog-lib-group" },
+              el("h5", {}, el("span", { className: `type-dot c-${g.c.id}` }), g.c.label),
+              g.items.map((r) =>
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "prog-lib-item",
+                    title: `Add "${r.title}"`,
+                    onClick: () => {
+                      progs.chosen.push({ id: r.id, label: "" });
+                      renderProgramBuilder();
+                    },
+                  },
+                  el("span", { className: "prog-lib-title" }, r.title),
+                  el("span", { className: "prog-lib-add", "aria-hidden": "true" }, "+ Add"),
+                ),
+              ),
+            ),
+          )
+        : el("p", { className: "meta" }, libraries.drills.items.length ? "Everything that fits is already in the program." : "Add drills and plans to the library first."),
+    );
+    document.getElementById("program-count").textContent = String(progs.chosen.length);
+    const move = (i, d) => {
+      const [entry] = progs.chosen.splice(i, 1);
+      progs.chosen.splice(i + d, 0, entry);
+      renderProgramBuilder();
+    };
+    fill(
+      document.getElementById("program-items"),
+      progs.chosen.length
+        ? progs.chosen.map((c, i) => {
+            const r = byId.get(c.id);
+            return el(
+              "li",
+              { className: "prog-order-row" },
+              el("span", { className: "prog-step", "aria-hidden": "true" }, String(i + 1)),
+              el(
+                "div",
+                { className: "prog-order-main" },
+                el("input", {
+                  type: "text",
+                  maxLength: 120,
+                  value: c.label,
+                  placeholder: r.title,
+                  "aria-label": `Label for ${r.title}`,
+                  onInput: (e) => {
+                    c.label = e.target.value;
+                  },
+                }),
+                c.label ? el("span", { className: "meta" }, r.title) : el("span", { className: "meta" }, resourceCategory(r.category, "drills").one),
+              ),
+              el("button", { type: "button", className: "icon-btn", "aria-label": `Move ${r.title} up`, disabled: i === 0, onClick: () => move(i, -1) }, shellIcon("chevU", "ico ico-sm")),
+              el("button", { type: "button", className: "icon-btn", "aria-label": `Move ${r.title} down`, disabled: i === progs.chosen.length - 1, onClick: () => move(i, 1) }, shellIcon("chevD", "ico ico-sm")),
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "icon-btn",
+                  "aria-label": `Remove ${r.title}`,
+                  onClick: () => {
+                    progs.chosen.splice(i, 1);
+                    renderProgramBuilder();
+                  },
+                },
+                shellIcon("x", "ico ico-sm"),
+              ),
+            );
+          })
+        : el("li", { className: "prog-order-empty meta" }, "Add drills and plans from the list. Put them in the order players should do them."),
+    );
+  }
+
+  document.getElementById("program-search").addEventListener("input", (e) => {
+    progs.query = e.target.value;
+    renderProgramBuilder();
+  });
+  document.getElementById("program-team").addEventListener("change", renderProgramBuilder);
+  document.getElementById("cancel-program").addEventListener("click", () => hideDialog(programModal));
+  programForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    programError("");
+    if (!progs.chosen.length) {
+      programError("Add at least one drill or plan to the program.");
+      return;
+    }
+    const save = document.getElementById("program-save");
+    const body = {
+      title: document.getElementById("program-title").value.trim(),
+      description: document.getElementById("program-description").value,
+      team_id: document.getElementById("program-team").value,
+      items: progs.chosen.map((c) => ({ resource_id: c.id, label: c.label.trim() })),
+    };
+    save.disabled = true;
+    try {
+      const editing = progs.editing;
+      const item = editing
+        ? await request(`/api/programs/${encodeURIComponent(editing.id)}`, { method: "PUT", body: JSON.stringify(body) })
+        : await request("/api/programs", { method: "POST", body: JSON.stringify(body) });
+      hideDialog(programModal);
+      res.note = editing ? `Saved "${item.title}".` : `Created the program "${item.title}".`;
+      progs.open.add(item.id);
+      replaceProgram(item);
+    } catch (error) {
+      programError(error.message);
+    } finally {
+      save.disabled = false;
+    }
+  });
 
   // ----- team store & fundraising -----
   const STORE_CATEGORIES = [
@@ -13890,9 +14369,14 @@
     showView(shell.view);
     loadTeams().catch((error) => showError(error.message));
     loadEvents().catch((error) => showError(error.message));
-    res.loaded = false;
-    res.items = [];
+    libraries.resources = newLibraryState("resources");
+    libraries.drills = newLibraryState("drills");
+    res = libraries[shell.view === "drills" ? "drills" : "resources"];
+    progs.items = [];
+    progs.loaded = false;
     loadResources();
+    loadResources("drills");
+    loadPrograms();
     shop.loaded = false;
     shop.items = [];
     loadStore();
