@@ -4614,6 +4614,9 @@
     rep.summary = readStored("idev.reportSummary", "") === "1";
     rep.openedMsg = null;
     rep.backTo = "";
+    rep.open = "";
+    rep.preview = null;
+    clearViewHash();
     state.staff = [];
     state.selectedId = null;
     state.detail = null;
@@ -4703,6 +4706,8 @@
         loginError.textContent = payload.error || "Could not sign in";
         return;
       }
+      // A fresh sign-in starts on Home, not wherever the last session left off.
+      clearViewHash();
       if (loginForm) loginForm.reset();
       applySession(payload);
     } catch (_error) {
@@ -5867,6 +5872,10 @@
   }
 
   // ----- routing -----
+  function clearViewHash() {
+    if (window.location.hash) history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+
   function viewFromHash() {
     const name = (window.location.hash || "").replace(/^#/, "");
     return viewAllowed(name) ? name : "home";
