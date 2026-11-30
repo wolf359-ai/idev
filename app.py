@@ -2592,6 +2592,16 @@ def parse_login_username(value: object) -> str:
     return username
 
 
+def parse_parent_username(value: object) -> str:
+    """A parent sign-in username: 3-254 characters with no spaces, so an email works."""
+    if not isinstance(value, str):
+        raise ValueError("Enter a username")
+    username = value.strip()
+    if not 3 <= len(username) <= 254 or any(ch.isspace() or not ch.isprintable() for ch in username):
+        raise ValueError("Username must be 3-254 characters with no spaces (an email address works)")
+    return username
+
+
 def parse_login_password(value: object) -> str:
     """A sign-in password: 4-128 characters."""
     if not isinstance(value, str) or not value:
@@ -7571,7 +7581,7 @@ class Store:
 
     def set_contact_login(self, contact_id: str, username: object, password: object) -> dict:
         """Give a family contact their own parent sign-in."""
-        clean_username = parse_login_username(username)
+        clean_username = parse_parent_username(username)
         secret = parse_login_password(password)
         folded = clean_username.casefold()
         if folded == ADMIN_USERNAME.casefold():

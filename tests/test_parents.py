@@ -170,6 +170,18 @@ class ParentLoginStoreTests(unittest.TestCase):
             self.store.set_contact_login(ump["id"], "ump", "ump-pass")
 
 
+    def test_parent_username_can_be_email_or_use_symbols(self) -> None:
+        self.store.set_contact_login(self.mom["id"], "  Dana.Smith+ava@example.com ", "p@ss w0rd!")
+        self.assertEqual(self.store.find_parent_by_login("dana.smith+ava@example.com", "p@ss w0rd!")["player_ids"], [self.ava])
+        self.store.set_contact_login(self.mom["id"], "dana#1!$", "family-pass")
+        self.assertIsNotNone(self.store.find_parent_by_login("DANA#1!$", "family-pass"))
+        for bad in ("da", "dana smith", "x" * 255, "dana\tx"):
+            with self.assertRaises(ValueError):
+                self.store.set_contact_login(self.mom["id"], bad, "family-pass")
+        with self.assertRaises(ValueError):
+            self.store.set_player_login(self.ava, "ava@example.com", "player-pass")
+
+
 class ParentHttpTests(unittest.TestCase):
     setUp = test_app.HttpTests.setUp
     tearDown = test_app.HttpTests.tearDown
