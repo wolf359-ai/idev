@@ -5457,6 +5457,40 @@ html {
   height: 0.85rem;
 }
 
+.res-group-toggle {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0.35rem 0.15rem 0.1rem;
+  margin-left: -0.1rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 160ms ease-out;
+}
+
+.res-group-toggle:hover {
+  color: var(--ink);
+}
+
+.res-group-toggle:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.res-group-chev {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.res-group.collapsed .res-group-title {
+  margin-bottom: 0;
+}
+
+.res-group.collapsed + .res-group {
+  margin-top: 0.6rem;
+}
+
 .res-list {
   display: grid;
   gap: 0.35rem;
