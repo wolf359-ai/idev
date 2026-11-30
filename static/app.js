@@ -12567,7 +12567,7 @@
       fill(box, el("p", { className: "meta" }, "Save this contact first, then give them a login."));
       return;
     }
-    const user = el("input", { maxlength: "40", placeholder: "Username", "aria-label": "Parent username", value: contact.username || "", autocomplete: "off", spellcheck: "false" });
+    const user = el("input", { maxlength: "254", placeholder: "Username or email", "aria-label": "Parent username or email", value: contact.username || "", autocomplete: "off", spellcheck: "false" });
     const pass = el("input", { type: "password", maxlength: "128", placeholder: contact.has_login ? "New password" : "Password", "aria-label": "Parent password", autocomplete: "new-password" });
     const save = async () => {
       try {
