@@ -160,8 +160,8 @@ class ReportStoreTests(unittest.TestCase):
         self.assertNotIn("Overall rating:", message["body"])
 
     def test_send_reports_keeps_design(self) -> None:
-        self.store.send_progress_reports({"player_ids": [self.ava], "days": 30, "design": "bright"}, None, "Coach")
-        self.assertEqual(self.store.messages_for_player(self.ava)[0]["report_design"], "bright")
+        self.store.send_progress_reports({"player_ids": [self.ava], "days": 30, "design": "heritage"}, None, "Coach")
+        self.assertEqual(self.store.messages_for_player(self.ava)[0]["report_design"], "heritage")
         self.store.send_progress_reports({"player_ids": [self.zoe], "days": 30, "design": "neon<script>"}, None, "Coach")
         self.assertNotIn("report_design", self.store.messages_for_player(self.zoe)[0])
 

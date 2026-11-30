@@ -8722,8 +8722,8 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .swatch-classic { background: linear-gradient(135deg, #fff 50%, #222 50%); }
 .swatch-team { background: linear-gradient(135deg, #14213d 50%, #f7931e 50%); }
-.swatch-bright { background: linear-gradient(135deg, #7c3aed, #db2777, #f59e0b); }
-.swatch-scoreboard { background: linear-gradient(135deg, #0f3d2e 50%, #facc15 50%); }
+.swatch-heritage { background: linear-gradient(135deg, #fdf8ee 50%, #9f1d20 50%); }
+.swatch-sky { background: linear-gradient(135deg, #0284c7, #14b8a6); }
 
 .rep-card-head {
   align-items: flex-start;
@@ -8742,8 +8742,8 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-card.design-team,
-.rep-card.design-bright,
-.rep-card.design-scoreboard {
+.rep-card.design-heritage,
+.rep-card.design-sky {
   --ink: #111827;
   --muted: #4b5563;
   --line: #d7dce5;
@@ -8760,8 +8760,8 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-card.design-team .rep-card-head,
-.rep-card.design-bright .rep-card-head,
-.rep-card.design-scoreboard .rep-card-head {
+.rep-card.design-heritage .rep-card-head,
+.rep-card.design-sky .rep-card-head {
   align-items: center;
   padding: 0.85rem 1rem;
   border-radius: 12px;
@@ -8769,25 +8769,25 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-card.design-team .rep-card-head h2,
-.rep-card.design-bright .rep-card-head h2,
-.rep-card.design-scoreboard .rep-card-head h2 {
+.rep-card.design-heritage .rep-card-head h2,
+.rep-card.design-sky .rep-card-head h2 {
   color: #fff;
 }
 
 .rep-card.design-team .rep-card-head .eyebrow,
 .rep-card.design-team .rep-card-head .meta,
 .rep-card.design-team .rep-card-head .rep-card-num,
-.rep-card.design-bright .rep-card-head .eyebrow,
-.rep-card.design-bright .rep-card-head .meta,
-.rep-card.design-bright .rep-card-head .rep-card-num,
-.rep-card.design-scoreboard .rep-card-head .eyebrow,
-.rep-card.design-scoreboard .rep-card-head .meta {
+.rep-card.design-heritage .rep-card-head .eyebrow,
+.rep-card.design-heritage .rep-card-head .meta,
+.rep-card.design-heritage .rep-card-head .rep-card-num,
+.rep-card.design-sky .rep-card-head .eyebrow,
+.rep-card.design-sky .rep-card-head .meta {
   color: rgba(255, 255, 255, 0.85);
 }
 
 .rep-card.design-team .rep-card-head .icon-btn,
-.rep-card.design-bright .rep-card-head .icon-btn,
-.rep-card.design-scoreboard .rep-card-head .icon-btn {
+.rep-card.design-heritage .rep-card-head .icon-btn,
+.rep-card.design-sky .rep-card-head .icon-btn {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.4);
   background: rgba(255, 255, 255, 0.12);
@@ -8795,10 +8795,10 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .rep-card.design-team td,
 .rep-card.design-team th,
-.rep-card.design-bright td,
-.rep-card.design-bright th,
-.rep-card.design-scoreboard td,
-.rep-card.design-scoreboard th {
+.rep-card.design-heritage td,
+.rep-card.design-heritage th,
+.rep-card.design-sky td,
+.rep-card.design-sky th {
   color: #111827;
   background: transparent;
   border-color: #e3e6ee;
@@ -8838,92 +8838,132 @@ input::-webkit-calendar-picker-indicator:hover {
   background: #fff8f0 !important;
 }
 
-/* Bright: gradient header and a different color per tile. */
-.rep-card.design-bright .rep-card-head {
-  background: linear-gradient(115deg, #6d28d9, #db2777 55%, #f59e0b);
+/* Heritage: vintage baseball card in cream, red and navy. */
+.rep-card.design-heritage {
+  --ink: #1f2a44;
+  --muted: #6b5e4b;
+  --line: #e2d6bf;
+  --panel-2: #fbf4e4;
+  background: #fdf8ee;
+  border: 2px solid #9f1d20;
+  box-shadow: inset 0 0 0 4px #fdf8ee, inset 0 0 0 5px #1f2a44;
 }
 
-.rep-card.design-bright .rep-card-logo {
+.rep-card.design-heritage .rep-card-head {
+  background: #9f1d20;
+  border: 2px dashed rgba(253, 248, 238, 0.65);
+  border-radius: 8px;
+}
+
+.rep-card.design-heritage .rep-card-head h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+
+.rep-card.design-heritage .rep-card-head .rep-card-num { color: #f3d9a4; }
+
+.rep-card.design-heritage .rep-card-logo {
+  padding: 0.2rem 0.45rem;
+  border-radius: 8px;
+  background: #fdf8ee;
+}
+
+.rep-card.design-heritage h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #9f1d20;
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: 0.14em;
+}
+
+.rep-card.design-heritage h3::after {
+  content: "";
+  flex: 1;
+  border-top: 1.5px dashed #9f1d20;
+  opacity: 0.55;
+}
+
+.rep-card.design-heritage .rep-card-tile,
+.rep-card.design-heritage .rep-card-stats > span {
+  border: 1.5px solid #1f2a44;
+  border-radius: 6px;
+  background: #fffaf0;
+}
+
+.rep-card.design-heritage .rep-card-tile strong,
+.rep-card.design-heritage .rep-card-stats strong {
+  color: #1f2a44;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.rep-card.design-heritage .rep-card-tile.up strong { color: #2f6b3a; }
+.rep-card.design-heritage .rep-card-tile.down strong { color: #9f1d20; }
+.rep-card.design-heritage .rep-card-box.good { border-color: #c9d8c2; border-left-color: #2f6b3a; background: #f3f6ea; }
+.rep-card.design-heritage .rep-card-box.work { border-color: #e7c7bd; border-left-color: #9f1d20; background: #fbeee6; }
+.rep-card.design-heritage .rep-card-skills { background: #fffaf0; }
+.rep-card.design-heritage .rep-card-skills th { background: #1f2a44; color: #fdf8ee; }
+.rep-card.design-heritage td, .rep-card.design-heritage th { border-color: #eadfca; }
+.rep-card.design-heritage .rep-meter { background: #eadfca; }
+.rep-card.design-heritage .rep-meter > span { background: #9f1d20; }
+.rep-card.design-heritage .rep-card-stats .pr { border-color: #9f1d20; background: #fbeee6; }
+.rep-card.design-heritage .rep-card-stats em { color: #9f1d20; }
+
+.rep-card.design-heritage .rep-card-summary {
+  border-color: #e2d6bf !important;
+  border-left-color: #9f1d20 !important;
+  background: #fffaf0 !important;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+/* Sky: light and airy, sky blue and teal on white. */
+.rep-card.design-sky .rep-card-head {
+  background: linear-gradient(120deg, #0284c7, #06b6d4 60%, #14b8a6);
+}
+
+.rep-card.design-sky .rep-card-head .rep-card-num { color: #e0f2fe; }
+
+.rep-card.design-sky .rep-card-logo {
   padding: 0.25rem 0.45rem;
-  border-radius: 10px;
+  border-radius: 999px;
   background: #fff;
 }
 
-.rep-card.design-bright h3 { color: #7c3aed; }
-.rep-card.design-bright .rep-card-tile { border: 0; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 1) { background: #e0f2fe; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 2) { background: #fce7f3; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 3) { background: #dcfce7; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 4) { background: #fef3c7; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 1) strong { color: #0369a1; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 2) strong { color: #be185d; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 3) strong { color: #15803d; }
-.rep-card.design-bright .rep-card-tile:nth-child(4n + 4) strong { color: #b45309; }
-.rep-card.design-bright .rep-card-box.good { border: 0; border-left: 4px solid #16a34a; background: #dcfce7; }
-.rep-card.design-bright .rep-card-box.work { border: 0; border-left: 4px solid #db2777; background: #fce7f3; }
-.rep-card.design-bright .rep-card-skills { background: #faf5ff; }
-.rep-card.design-bright .rep-card-skills th { color: #6d28d9; }
-.rep-card.design-bright .rep-meter { background: #ede9fe; }
-.rep-card.design-bright .rep-meter > span { background: linear-gradient(90deg, #7c3aed, #db2777, #f59e0b); }
-.rep-card.design-bright .rep-card-stats > span { border: 0; background: #e0f2fe; }
-.rep-card.design-bright .rep-card-stats > span:nth-child(even) { background: #fce7f3; }
-.rep-card.design-bright .rep-card-stats .pr { background: #dcfce7; box-shadow: inset 0 0 0 1px #16a34a; }
-.rep-card.design-bright .rep-card-stats em { color: #15803d; }
-
-.rep-card.design-bright .rep-card-summary {
-  border-color: #e9d5ff !important;
-  border-left-color: #db2777 !important;
-  background: #faf5ff !important;
+.rep-card.design-sky h3 {
+  display: inline-block;
+  padding-bottom: 2px;
+  border-bottom: 2px solid #06b6d4;
+  color: #0369a1;
 }
 
-/* Scoreboard: ballpark green with yellow numbers. */
-.rep-card.design-scoreboard .rep-card-head {
-  background: #0f3d2e;
-  border: 3px solid #facc15;
+.rep-card.design-sky .rep-card-tile {
+  border: 1px solid #d6ecf5;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 3px 0 #38bdf8;
 }
 
-.rep-card.design-scoreboard .rep-card-head .rep-card-num { color: #facc15; }
+.rep-card.design-sky .rep-card-tile:nth-child(even) { box-shadow: inset 0 3px 0 #2dd4bf; }
+.rep-card.design-sky .rep-card-tile strong { color: #0369a1; font-size: 1.3rem; }
+.rep-card.design-sky .rep-card-tile.up strong { color: #0d9488; }
+.rep-card.design-sky .rep-card-tile.down strong { color: #e11d48; }
+.rep-card.design-sky .rep-card-box.good { border-color: #bfeee6; border-left-color: #14b8a6; background: #f0fdfa; }
+.rep-card.design-sky .rep-card-box.work { border-color: #c7e6f7; border-left-color: #0284c7; background: #f0f9ff; }
+.rep-card.design-sky .rep-card-skills { background: #fff; }
+.rep-card.design-sky .rep-card-skills th { color: #0369a1; border-bottom: 2px solid #bae6fd; }
+.rep-card.design-sky .rep-card-skills tbody tr:nth-child(odd) td { background: #f0f9ff; }
+.rep-card.design-sky .rep-meter { background: #e0f2fe; }
+.rep-card.design-sky .rep-meter > span { background: linear-gradient(90deg, #38bdf8, #14b8a6); }
+.rep-card.design-sky .rep-card-stats > span { border-color: #d6ecf5; border-radius: 999px; background: #f0f9ff; padding-inline: 0.75rem; }
+.rep-card.design-sky .rep-card-stats strong { color: #0c4a6e; }
+.rep-card.design-sky .rep-card-stats .pr { border-color: #14b8a6; background: #f0fdfa; }
+.rep-card.design-sky .rep-card-stats em { color: #0d9488; }
 
-.rep-card.design-scoreboard h3 {
-  padding: 2pt 6pt;
-  border-radius: 4px;
-  background: #0f3d2e;
-  color: #facc15;
-}
-
-.rep-card.design-scoreboard .rep-card-tile,
-.rep-card.design-scoreboard .rep-card-stats > span {
-  border: 0;
-  background: #0f3d2e;
-}
-
-.rep-card.design-scoreboard .rep-card-tile .rep-card-label,
-.rep-card.design-scoreboard .rep-card-tile .meta,
-.rep-card.design-scoreboard .rep-card-stats small {
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.rep-card.design-scoreboard .rep-card-tile strong,
-.rep-card.design-scoreboard .rep-card-stats strong {
-  color: #facc15;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-
-.rep-card.design-scoreboard .rep-card-tile.up strong { color: #4ade80; }
-.rep-card.design-scoreboard .rep-card-tile.down strong { color: #f87171; }
-.rep-card.design-scoreboard .rep-card-stats .pr { box-shadow: inset 0 0 0 2px #facc15; }
-.rep-card.design-scoreboard .rep-card-stats em { color: #4ade80; }
-.rep-card.design-scoreboard .rep-card-box.good { border-color: #cfe3d9; border-left-color: #15803d; background: #f0f7f3; }
-.rep-card.design-scoreboard .rep-card-box.work { border-color: #f3e3a1; border-left-color: #ca8a04; background: #fefbea; }
-.rep-card.design-scoreboard .rep-card-skills { background: #f0f7f3; }
-.rep-card.design-scoreboard .rep-card-skills th { background: #14513c; color: #fff; }
-.rep-card.design-scoreboard .rep-meter { background: #d5e5dc; }
-.rep-card.design-scoreboard .rep-meter > span { background: #0f3d2e; }
-
-.rep-card.design-scoreboard .rep-card-summary {
-  border-color: #cfe3d9 !important;
-  border-left-color: #facc15 !important;
-  background: #f0f7f3 !important;
+.rep-card.design-sky .rep-card-summary {
+  border-color: #d6ecf5 !important;
+  border-left-color: #06b6d4 !important;
+  background: #f0f9ff !important;
 }
 
 @media print {
@@ -8966,12 +9006,15 @@ input::-webkit-calendar-picker-indicator:hover {
   }
 
   .rep-card.print.design-team .rep-card-head,
-  .rep-card.print.design-bright .rep-card-head,
-  .rep-card.print.design-scoreboard .rep-card-head {
-    padding: 8pt 11pt;
+  .rep-card.print.design-heritage {
+    padding: 9pt 11pt;
+    border: 2px solid #9f1d20;
+    border-radius: 10px;
+    background: #fdf8ee;
   }
 
-  .rep-card.print.design-scoreboard h3 {
-    padding: 1.5pt 5pt;
+  .rep-card.print.design-heritage .rep-card-head,
+  .rep-card.print.design-sky .rep-card-head {
+    padding: 8pt 11pt;
   }
 }
