@@ -7247,6 +7247,44 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.35rem;
 }
 
+.msg-tool {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.msg-card.collapsed {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.msg-card.collapsed .msg-head {
+  flex-wrap: nowrap;
+}
+
+.msg-card.collapsed .meta {
+  flex: none;
+}
+
+.msg-preview {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.msg-preview:hover {
+  color: var(--cyan);
+}
+
 .msg-body {
   margin: 0;
   white-space: pre-line;
