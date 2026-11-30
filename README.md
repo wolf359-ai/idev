@@ -274,6 +274,12 @@ so the preview, the printout and the message sent home all match, and a
 report sent this way opens with the summary too. The app remembers your choice
 on that device.
 
+Pick a **Design** for the report: *Classic* (black and white, easy on ink),
+*Team* (Alpha navy and orange), *Bright* (a gradient header and a color for
+each tile) or *Scoreboard* (ballpark green with yellow numbers). Every design
+carries the Alpha logo, shows in the preview and the printout, and a report you
+send opens in the design you picked.
+
 **AI-written summaries.** In a player's preview, pick an AI and click **Write
 with AI** for a warmer, more thoughtful paragraph that celebrates her progress
 and encourages her to keep working as a developing player. Only her first name

@@ -8671,3 +8671,307 @@ input::-webkit-calendar-picker-indicator:hover {
 .bb-canva a:not(.btn) {
   color: var(--cyan);
 }
+
+/* Report designs and logo. Rules come last so they win over the plain print styles above. */
+.rep-design-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.rep-design-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rep-design-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.85rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.rep-design-chip:hover {
+  border-color: var(--muted);
+}
+
+.rep-design-chip.active {
+  border-color: var(--accent);
+  background: var(--panel-2);
+  font-weight: 600;
+}
+
+.rep-design-swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.swatch-classic { background: linear-gradient(135deg, #fff 50%, #222 50%); }
+.swatch-team { background: linear-gradient(135deg, #14213d 50%, #f7931e 50%); }
+.swatch-bright { background: linear-gradient(135deg, #7c3aed, #db2777, #f59e0b); }
+.swatch-scoreboard { background: linear-gradient(135deg, #0f3d2e 50%, #facc15 50%); }
+
+.rep-card-head {
+  align-items: flex-start;
+}
+
+.rep-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.rep-card-logo {
+  flex: none;
+  width: auto;
+  height: 2.4rem;
+  align-self: center;
+}
+
+.rep-card.design-team,
+.rep-card.design-bright,
+.rep-card.design-scoreboard {
+  --ink: #111827;
+  --muted: #4b5563;
+  --line: #d7dce5;
+  --panel: #fff;
+  --panel-2: #f6f7fb;
+  --green: #0a8f5a;
+  --red: #c81e3a;
+  --orange: #e8590c;
+  border-color: #d7dce5;
+  background: #fff;
+  color: #111827;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.rep-card.design-team .rep-card-head,
+.rep-card.design-bright .rep-card-head,
+.rep-card.design-scoreboard .rep-card-head {
+  align-items: center;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  color: #fff;
+}
+
+.rep-card.design-team .rep-card-head h2,
+.rep-card.design-bright .rep-card-head h2,
+.rep-card.design-scoreboard .rep-card-head h2 {
+  color: #fff;
+}
+
+.rep-card.design-team .rep-card-head .eyebrow,
+.rep-card.design-team .rep-card-head .meta,
+.rep-card.design-team .rep-card-head .rep-card-num,
+.rep-card.design-bright .rep-card-head .eyebrow,
+.rep-card.design-bright .rep-card-head .meta,
+.rep-card.design-bright .rep-card-head .rep-card-num,
+.rep-card.design-scoreboard .rep-card-head .eyebrow,
+.rep-card.design-scoreboard .rep-card-head .meta {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.rep-card.design-team .rep-card-head .icon-btn,
+.rep-card.design-bright .rep-card-head .icon-btn,
+.rep-card.design-scoreboard .rep-card-head .icon-btn {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.rep-card.design-team td,
+.rep-card.design-team th,
+.rep-card.design-bright td,
+.rep-card.design-bright th,
+.rep-card.design-scoreboard td,
+.rep-card.design-scoreboard th {
+  color: #111827;
+  background: transparent;
+  border-color: #e3e6ee;
+}
+
+/* Team: Alpha navy and orange. */
+.rep-card.design-team .rep-card-head {
+  background: #14213d;
+  border-bottom: 4px solid #f7931e;
+}
+
+.rep-card.design-team .rep-card-head .rep-card-num { color: #f7931e; }
+.rep-card.design-team h3 { color: #c2570c; }
+
+.rep-card.design-team .rep-card-tile {
+  border-color: #d7dce5;
+  border-top: 3px solid #f7931e;
+  background: #fff8f0;
+}
+
+.rep-card.design-team .rep-card-tile strong { color: #14213d; }
+.rep-card.design-team .rep-card-tile.up strong { color: #0a8f5a; }
+.rep-card.design-team .rep-card-tile.down strong { color: #c81e3a; }
+.rep-card.design-team .rep-card-box.good { border-color: #b7e4cf; border-left-color: #0a8f5a; background: #effaf4; }
+.rep-card.design-team .rep-card-box.work { border-color: #f9d3b4; border-left-color: #f7931e; background: #fff4ea; }
+.rep-card.design-team .rep-card-skills { background: #f4f6fb; }
+.rep-card.design-team .rep-card-skills th { background: #14213d; color: #fff; }
+.rep-card.design-team .rep-meter { background: #e1e5ee; }
+.rep-card.design-team .rep-meter > span { background: linear-gradient(90deg, #f7931e, #e8590c); }
+.rep-card.design-team .rep-card-stats > span { border-color: #d7dce5; background: #f4f6fb; }
+.rep-card.design-team .rep-card-stats .pr { border-color: #f7931e; background: #fff4ea; }
+.rep-card.design-team .rep-card-stats em { color: #c2570c; }
+
+.rep-card.design-team .rep-card-summary {
+  border-color: #f9d3b4 !important;
+  border-left-color: #f7931e !important;
+  background: #fff8f0 !important;
+}
+
+/* Bright: gradient header and a different color per tile. */
+.rep-card.design-bright .rep-card-head {
+  background: linear-gradient(115deg, #6d28d9, #db2777 55%, #f59e0b);
+}
+
+.rep-card.design-bright .rep-card-logo {
+  padding: 0.25rem 0.45rem;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.rep-card.design-bright h3 { color: #7c3aed; }
+.rep-card.design-bright .rep-card-tile { border: 0; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 1) { background: #e0f2fe; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 2) { background: #fce7f3; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 3) { background: #dcfce7; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 4) { background: #fef3c7; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 1) strong { color: #0369a1; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 2) strong { color: #be185d; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 3) strong { color: #15803d; }
+.rep-card.design-bright .rep-card-tile:nth-child(4n + 4) strong { color: #b45309; }
+.rep-card.design-bright .rep-card-box.good { border: 0; border-left: 4px solid #16a34a; background: #dcfce7; }
+.rep-card.design-bright .rep-card-box.work { border: 0; border-left: 4px solid #db2777; background: #fce7f3; }
+.rep-card.design-bright .rep-card-skills { background: #faf5ff; }
+.rep-card.design-bright .rep-card-skills th { color: #6d28d9; }
+.rep-card.design-bright .rep-meter { background: #ede9fe; }
+.rep-card.design-bright .rep-meter > span { background: linear-gradient(90deg, #7c3aed, #db2777, #f59e0b); }
+.rep-card.design-bright .rep-card-stats > span { border: 0; background: #e0f2fe; }
+.rep-card.design-bright .rep-card-stats > span:nth-child(even) { background: #fce7f3; }
+.rep-card.design-bright .rep-card-stats .pr { background: #dcfce7; box-shadow: inset 0 0 0 1px #16a34a; }
+.rep-card.design-bright .rep-card-stats em { color: #15803d; }
+
+.rep-card.design-bright .rep-card-summary {
+  border-color: #e9d5ff !important;
+  border-left-color: #db2777 !important;
+  background: #faf5ff !important;
+}
+
+/* Scoreboard: ballpark green with yellow numbers. */
+.rep-card.design-scoreboard .rep-card-head {
+  background: #0f3d2e;
+  border: 3px solid #facc15;
+}
+
+.rep-card.design-scoreboard .rep-card-head .rep-card-num { color: #facc15; }
+
+.rep-card.design-scoreboard h3 {
+  padding: 2pt 6pt;
+  border-radius: 4px;
+  background: #0f3d2e;
+  color: #facc15;
+}
+
+.rep-card.design-scoreboard .rep-card-tile,
+.rep-card.design-scoreboard .rep-card-stats > span {
+  border: 0;
+  background: #0f3d2e;
+}
+
+.rep-card.design-scoreboard .rep-card-tile .rep-card-label,
+.rep-card.design-scoreboard .rep-card-tile .meta,
+.rep-card.design-scoreboard .rep-card-stats small {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.rep-card.design-scoreboard .rep-card-tile strong,
+.rep-card.design-scoreboard .rep-card-stats strong {
+  color: #facc15;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.rep-card.design-scoreboard .rep-card-tile.up strong { color: #4ade80; }
+.rep-card.design-scoreboard .rep-card-tile.down strong { color: #f87171; }
+.rep-card.design-scoreboard .rep-card-stats .pr { box-shadow: inset 0 0 0 2px #facc15; }
+.rep-card.design-scoreboard .rep-card-stats em { color: #4ade80; }
+.rep-card.design-scoreboard .rep-card-box.good { border-color: #cfe3d9; border-left-color: #15803d; background: #f0f7f3; }
+.rep-card.design-scoreboard .rep-card-box.work { border-color: #f3e3a1; border-left-color: #ca8a04; background: #fefbea; }
+.rep-card.design-scoreboard .rep-card-skills { background: #f0f7f3; }
+.rep-card.design-scoreboard .rep-card-skills th { background: #14513c; color: #fff; }
+.rep-card.design-scoreboard .rep-meter { background: #d5e5dc; }
+.rep-card.design-scoreboard .rep-meter > span { background: #0f3d2e; }
+
+.rep-card.design-scoreboard .rep-card-summary {
+  border-color: #cfe3d9 !important;
+  border-left-color: #facc15 !important;
+  background: #f0f7f3 !important;
+}
+
+@media print {
+  html:has(body.printing-sheet),
+  body.printing-sheet {
+    height: auto !important;
+    min-height: 0 !important;
+    page: sheet;
+  }
+
+  body.printing-sheet .print-root > .sheet-team:first-child {
+    break-before: auto;
+    page-break-before: auto;
+  }
+
+  /* WebKit can't split a flex column across pages, so a report a little over one page went blank on page one. */
+  .rep-card.print {
+    display: block;
+  }
+
+  .rep-card.print > * + * {
+    margin-top: 7pt;
+  }
+
+  .rep-card.print .rep-card-section,
+  .rep-card.print .rep-card-cols {
+    break-inside: auto;
+  }
+
+  .rep-card.print h3 {
+    break-after: avoid;
+  }
+
+  .rep-card.print .rep-card-logo {
+    height: 0.42in;
+  }
+
+  .rep-card.print .rep-card-head {
+    break-inside: avoid;
+  }
+
+  .rep-card.print.design-team .rep-card-head,
+  .rep-card.print.design-bright .rep-card-head,
+  .rep-card.print.design-scoreboard .rep-card-head {
+    padding: 8pt 11pt;
+  }
+
+  .rep-card.print.design-scoreboard h3 {
+    padding: 1.5pt 5pt;
+  }
+}

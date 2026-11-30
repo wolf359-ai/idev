@@ -6725,7 +6725,14 @@
     { id: "progress", group: "Families", icon: "printer", title: "Player progress reports", desc: "A one-page report card for each player: ratings, strengths, stats and attendance. Preview, print or send home." },
     { id: "cards", group: "Families", icon: "star", title: "Baseball cards", desc: "Make a trading card for each player with their photo and stats. Pick a template or bring your own from Canva, then download, print or make it in Canva.", content: true },
   ];
-  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1" };
+  const REPORT_DESIGNS = [
+    ["classic", "Classic", "Black and white, easy on ink"],
+    ["team", "Team", "Alpha navy and orange"],
+    ["bright", "Bright", "Colorful header and tiles"],
+    ["scoreboard", "Scoreboard", "Bold ballpark scoreboard"],
+  ];
+  const reportDesign = (id) => (REPORT_DESIGNS.some(([d]) => d === id) ? id : "classic");
+  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1", design: reportDesign(readStored("idev.reportDesign", "")) };
 
   async function loadReports() {
     const days = rep.days;
@@ -7554,7 +7561,7 @@
       el(
         "div",
         { className: "rep-progress" + (rep.preview ? " has-preview" : "") },
-        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), el("div", { className: "rep-head-tools" }, reportStyleToggle(renderReports), aiBulkButton(count))), aiState.bulk ? el("p", { className: "meta rep-ai-note", role: "status" }, aiState.bulk) : null, players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
+        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), el("div", { className: "rep-head-tools" }, reportDesignPicker(renderReports), reportStyleToggle(renderReports), aiBulkButton(count))), aiState.bulk ? el("p", { className: "meta rep-ai-note", role: "status" }, aiState.bulk) : null, players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
         rep.preview ? el("div", { className: "rep-preview" }, rep.preview.report ? reportCard(rep.preview.report, { editable: content, onClose: () => { rep.preview = null; aiState.editing = ""; aiState.pasting = ""; renderReports(); } }) : el("section", { className: "card" }, el("p", { className: "empty" }, rep.preview.error || "Loading report…"))) : null,
       ),
     );
@@ -9010,6 +9017,26 @@
     });
   }
 
+  function reportDesignPicker(rerender) {
+    return el(
+      "div",
+      { className: "rep-design-picker", role: "group", "aria-label": "Report design" },
+      el("span", { className: "rep-design-label" }, "Design"),
+      REPORT_DESIGNS.map(([id, label, hint]) =>
+        el(
+          "button",
+          { type: "button", className: `rep-design-chip${rep.design === id ? " active" : ""}`, title: hint, "aria-pressed": String(rep.design === id), onClick: () => {
+            rep.design = id;
+            writeStored("idev.reportDesign", id);
+            rerender();
+          } },
+          el("span", { className: `rep-design-swatch swatch-${id}`, "aria-hidden": "true" }),
+          label,
+        ),
+      ),
+    );
+  }
+
   function reportStyleToggle(rerender) {
     return el(
       "label",
@@ -9034,7 +9061,7 @@
     renderReports();
     try {
       const notify = rep.notify && (delivery.email || delivery.text);
-      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: notify, summary: rep.summary }) });
+      const out = await request("/api/reports/send", { method: "POST", body: JSON.stringify({ player_ids: ids, days: rep.days, note: rep.note, notify_family: notify, summary: rep.summary, design: rep.design }) });
       const who = names.length <= 3 ? names.map((n) => `${n}'s`).join(", ").replace(/, ([^,]*)$/, " and $1") + (names.length === 1 ? " family" : " families") : `${out.sent} families`;
       let how = "";
       if (out.email || out.text) how = ` Also emailing ${plural(out.email, "contact")} and texting ${plural(out.text, "contact")}.`;
@@ -9067,7 +9094,7 @@
     const useSummary = rep.summary && Boolean(r.summary || r.ai_summary);
     return el(
       "article",
-      { className: "card rep-card" + (opts.print ? " print" : "") },
+      { className: `card rep-card design-${rep.design}` + (opts.print ? " print" : "") },
       el(
         "header",
         { className: "rep-card-head" },
@@ -9079,6 +9106,7 @@
           el("h2", {}, p.name, p.number !== null && p.number !== undefined ? el("span", { className: "rep-card-num" }, ` #${p.number}`) : null),
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),
         ),
+        el("img", { className: "rep-card-logo", src: "/static/logo.png", alt: "Alpha" }),
         opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
       ),
       useSummary
@@ -9190,7 +9218,7 @@
       el("div", { className: "filters rep-filters" }, periodChips(days, (d) => {
         rep.days = d;
         renderMyReport();
-      }), reportStyleToggle(renderMyReport)),
+      }), reportDesignPicker(renderMyReport), reportStyleToggle(renderMyReport)),
       report ? reportCard(report) : el("section", { className: "card" }, el("p", { className: rep.mine && rep.mine.error ? "form-error" : "empty" }, (rep.mine && rep.mine.error) || "Loading your report…")),
       el("p", { className: "privacy-note" }, "Your report is private to you, your family and your coaches."),
     );
@@ -12762,6 +12790,7 @@
                     ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
                         rep.days = m.report_days || 30;
                         rep.summary = Boolean(m.report_summary);
+                        if (m.report_design) rep.design = reportDesign(m.report_design);
                         go("reports");
                       } }, shellIcon("chart", "ico ico-sm"), "Open full report"))
                     : null,
