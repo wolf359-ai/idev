@@ -260,6 +260,58 @@ class CanvaStoreTests(unittest.TestCase):
             self.store.canva_autofill({"player_id": self.ava["id"], "values": {}})
 
 
+class SavedCardStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = app.Store(Path(self.tmp.name) / "data.json")
+        self.ava = self.store.add_player({"name": "Ava Martinez", "number": 12, "position": "Pitcher"})["id"]
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def files(self) -> list[str]:
+        folder = self.store.saved_card_dir
+        return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+
+    def test_save_replace_and_remove(self) -> None:
+        front, back = PNG + b"front", PNG + b"back"
+        saved = self.store.save_player_card(self.ava, front, back, "lightning", "Lightning", "2026", "Coach")
+        self.assertEqual(
+            {k: saved[k] for k in ("player_id", "template", "template_name", "season", "by", "size")},
+            {"player_id": self.ava, "template": "lightning", "template_name": "Lightning", "season": "2026", "by": "Coach", "size": len(front) + len(back)},
+        )
+        self.assertEqual(len(self.files()), 2)
+        path, entry = self.store.saved_card_image(self.ava, "back")
+        self.assertEqual((path.read_bytes(), entry["player_name"]), (back, "Ava Martinez"))
+        again = self.store.save_player_card(self.ava, PNG + b"f2", PNG + b"b2", "classic", "Classic")
+        self.assertNotEqual(again["version"], saved["version"])
+        self.assertEqual(len(self.files()), 2)
+        self.assertEqual(self.store.saved_card_image(self.ava, "front")[0].read_bytes(), PNG + b"f2")
+        self.assertEqual(list(app.Store(self.store.path).saved_cards()), [self.ava])
+        self.assertNotIn("front", json.dumps(self.store.saved_cards()[self.ava]))
+        self.store.remove_saved_card(self.ava)
+        self.assertEqual((self.store.saved_cards(), self.files()), ({}, []))
+        with self.assertRaises(KeyError):
+            self.store.remove_saved_card(self.ava)
+        with self.assertRaises(KeyError):
+            self.store.saved_card_image(self.ava, "front")
+
+    def test_rejects_bad_cards(self) -> None:
+        for front, back in ((b"", PNG), (PNG, b""), (JPEG, PNG), (PNG, b"<svg/>"), (PNG + b"\x00" * app.MAX_SAVED_CARD_BYTES, PNG)):
+            with self.assertRaises(ValueError):
+                self.store.save_player_card(self.ava, front, back)
+        with self.assertRaises(KeyError):
+            self.store.save_player_card("player-nope", PNG, PNG)
+        with self.assertRaises(KeyError):
+            self.store.saved_card_image(self.ava, "side")
+        self.assertEqual(self.files(), [])
+
+    def test_deleting_player_removes_card(self) -> None:
+        self.store.save_player_card(self.ava, PNG, PNG)
+        self.store.delete_player(self.ava)
+        self.assertEqual((self.store.saved_cards(), self.files()), ({}, []))
+
+
 class CardHttpTests(unittest.TestCase):
     tearDown = test_app.HttpTests.tearDown
     call = test_app.HttpTests.call
@@ -352,6 +404,47 @@ class CardHttpTests(unittest.TestCase):
         self.assertEqual((status, made["edit_url"]), (200, "https://www.canva.com/design/D1/edit"))
         status, s = self.call("DELETE", "/api/cards/canva")
         self.assertEqual((status, s["connected"]), (200, False))
+
+
+    def test_saved_cards(self) -> None:
+        body = PNG + b"front" + PNG + b"back"
+        headers = {"X-Front-Length": str(len(PNG) + 5), "X-Card-Template": "lightning", "X-Card-Template-Name": "Lightning", "X-Card-Season": "2026"}
+        status, data, _ = self.raw("POST", f"/api/cards/saved/{self.ava['id']}", body, headers)
+        saved = json.loads(data)
+        self.assertEqual((status, saved["template_name"], saved["by"]), (200, "Lightning", "Coach"))
+        status, out = self.call("GET", "/api/cards/saved")
+        self.assertEqual((status, list(out["saved"])), (200, [self.ava["id"]]))
+        status, data, headers = self.raw("GET", f"/api/cards/saved/{self.ava['id']}/back?download=1")
+        self.assertEqual((status, data, headers["content-type"]), (200, PNG + b"back", "image/png"))
+        self.assertIn('filename="Ava-Martinez-card-back.png"', headers["content-disposition"])
+        status, _, headers = self.raw("GET", f"/api/cards/saved/{self.ava['id']}/front")
+        self.assertEqual(self.raw("GET", f"/api/cards/saved/{self.ava['id']}/front", headers={"If-None-Match": headers["etag"]})[0], 304)
+        self.assertEqual(self.raw("POST", f"/api/cards/saved/{self.ava['id']}", body, {"X-Front-Length": "0"})[0], 400)
+        self.assertEqual(self.raw("POST", "/api/cards/saved/player-nope", body, {"X-Front-Length": str(len(PNG) + 5)})[0], 404)
+        self.make_staff("Rita", "Read-only", "reader-pass")
+        coach = (self.cookie, self.csrf)
+        self.login_staff("Rita", "reader-pass")
+        self.assertEqual(self.call("GET", "/api/cards/saved")[0], 403)
+        self.assertEqual(self.raw("GET", f"/api/cards/saved/{self.ava['id']}/front")[0], 403)
+        self.assertEqual(self.call("DELETE", f"/api/cards/saved/{self.ava['id']}")[0], 403)
+        self.cookie, self.csrf = coach
+        self.assertEqual(self.call("DELETE", f"/api/cards/saved/{self.ava['id']}")[0], 200)
+        self.assertEqual(self.raw("GET", f"/api/cards/saved/{self.ava['id']}/front")[0], 404)
+
+    def test_saved_cards_follow_team_scope(self) -> None:
+        other = self.store.add_team({"name": "Alpha-2032", "sport": "Softball"})["id"]
+        mine = self.store.list_teams()[0]["id"]
+        bea = self.store.add_player({"name": "Bea Lopez", "position": "Catcher", "team_id": other})["id"]
+        self.store.update_player(self.ava["id"], {"team_id": mine})
+        for pid in (self.ava["id"], bea):
+            self.store.save_player_card(pid, PNG, PNG)
+        sid = self.make_staff("Morgan", "Manager", "manager-pass")
+        self.store.update_staff(sid, {"team_ids": [mine]})
+        self.login_staff("Morgan", "manager-pass")
+        self.assertEqual(list(self.call("GET", "/api/cards/saved")[1]["saved"]), [self.ava["id"]])
+        self.assertEqual(self.raw("GET", f"/api/cards/saved/{bea}/front")[0], 404)
+        self.assertEqual(self.call("DELETE", f"/api/cards/saved/{bea}")[0], 404)
+        self.assertEqual(self.raw("POST", f"/api/cards/saved/{bea}", PNG + PNG, {"X-Front-Length": str(len(PNG))})[0], 404)
 
 
 if __name__ == "__main__":
