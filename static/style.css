@@ -8040,3 +8040,58 @@ input::-webkit-calendar-picker-indicator:hover {
     justify-content: flex-start;
   }
 }
+
+/* ----- Email & texting settings ----- */
+.modal-delivery {
+  width: min(640px, 94vw);
+}
+
+.delivery-state {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.delivery-state.on {
+  color: var(--green);
+}
+
+.delivery-advanced summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+
+.delivery-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.delivery-test input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.delivery-result {
+  margin: 0.3rem 0 0;
+  min-height: 1em;
+}
+
+.delivery-result.ok {
+  color: var(--green);
+}
+
+.delivery-result.bad {
+  color: var(--red);
+}
+
+.delivery-link {
+  margin-left: 0.3rem;
+  color: var(--cyan);
+  text-decoration: underline;
+  cursor: pointer;
+}
