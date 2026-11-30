@@ -7482,6 +7482,25 @@ input::-webkit-calendar-picker-indicator:hover {
   line-height: 1.55;
 }
 
+.rep-send-result {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.rep-send-result.ok {
+  border-left-color: var(--green);
+}
+
+.rep-send-result.bad {
+  border-left-color: var(--red);
+  color: var(--red);
+}
+
 .rep-card-summary.busy {
   color: var(--muted);
   font-style: italic;
