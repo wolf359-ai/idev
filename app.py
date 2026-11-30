@@ -62,7 +62,7 @@ REPORT_PERIODS = (7, 30, 60, 90, 180, 365)
 REPORT_STALE_DAYS = 21
 MAX_REPORT_SENDS = 200
 MAX_REPORT_NOTE_LEN = 600
-REPORT_DESIGNS = ("classic", "team", "matchday")
+REPORT_DESIGNS = ("classic", "team", "matchday", "scoreboard", "playercard", "diamond")
 REPORT_COUNT_KEYS = ("gp", "pa", "ab", "h", "doubles", "triples", "hr", "r", "rbi", "bb", "so", "sb", "po", "a", "e")
 REPORT_RATE_KEYS = ("avg", "obp", "slg", "ops", "fpct")
 MESSAGE_AUDIENCES = ("team", "staff", "player", "players", "staff_member")
@@ -3870,6 +3870,11 @@ class Store:
             ]
             attendance = self._player_attendance_unlocked(record, cutoff.date().isoformat(), today)
             saved = self._report_summary_unlocked(player_id, days)
+            coaches = sorted(
+                str(m.get("name") or "").strip() for m in self.data.get("staff") or []
+                if str(m.get("role") or "").strip().lower() == "head coach" and str(m.get("name") or "").strip()
+                and (not m.get("team_ids") or record.get("team_id") in m.get("team_ids"))
+            )
         report = {
             "generated_at": now.isoformat(),
             "days": days,
@@ -3884,6 +3889,8 @@ class Store:
                 "team_name": team.get("name", ""),
                 "sport": team.get("sport", DEFAULT_SPORT),
             },
+            "coach": ", ".join(coaches),
+            "season": " ".join(str(team.get(k) or "").strip() for k in ("season", "year") if str(team.get(k) or "").strip()),
             "overall": {"now": snap["avg"], "then": snap["avg_then"], "change": snap["change"], "last_rated": snap["last_rated"]},
             "skills": skills,
             "strengths": strengths,
@@ -7971,6 +7978,7 @@ CONTENT_TYPES = {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".gif": "image/gif",
+    ".woff2": "font/woff2",
 }
 
 

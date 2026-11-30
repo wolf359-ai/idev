@@ -276,7 +276,14 @@ on that device.
 
 Pick a **Design** for the report: *Classic* (black and white, easy on ink),
 *Team* (Alpha navy and orange) or *Matchday* (bold black with orange, red and
-yellow slashes, like a match-result post). Every design
+yellow slashes, like a match-result post). Three more are full-page player
+evaluations in black, orange and red: *Scoreboard* (season line, skill bars and
+a measurables panel), *Player card* (photo sidebar with jersey number and
+measurables, an overall rating ring and skill blocks) and *Diamond* (key skills
+on a ball diamond, offense, defense and mound dot ratings, and a season stats
+bar). They name the team's head coach and season, and leave ruled lines for
+notes. The headline font is Oswald, served from `static/fonts` under the SIL
+Open Font License (`static/fonts/OFL.txt`). Every design
 carries the Alpha logo, shows in the preview and the printout, and a report you
 send opens in the design you picked.
 

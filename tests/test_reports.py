@@ -159,6 +159,13 @@ class ReportStoreTests(unittest.TestCase):
         self.assertIn("Ava is rated 4.0 out of 5 overall.", message["body"])
         self.assertNotIn("Overall rating:", message["body"])
 
+    def test_player_report_names_head_coach_for_her_team(self) -> None:
+        self.store.add_staff({"name": "Kim Lee", "role": "Head Coach", "access_level": "Manager", "team_ids": [self.gold]})
+        self.store.add_staff({"name": "Pat Ray", "role": "Head Coach", "access_level": "Manager", "team_ids": [self.blue]})
+        self.store.add_staff({"name": "Sam Fox", "role": "Assistant Coach", "access_level": "Manager", "team_ids": [self.gold]})
+        self.assertEqual(self.store.player_report(self.ava, 30, now=NOW)["coach"], "Kim Lee")
+        self.assertEqual(self.store.player_report(self.zoe, 30, now=NOW)["coach"], "Pat Ray")
+
     def test_send_reports_keeps_design(self) -> None:
         self.store.send_progress_reports({"player_ids": [self.ava], "days": 30, "design": "matchday"}, None, "Coach")
         self.assertEqual(self.store.messages_for_player(self.ava)[0]["report_design"], "matchday")
