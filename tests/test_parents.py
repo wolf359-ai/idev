@@ -236,6 +236,39 @@ class ParentHttpTests(unittest.TestCase):
         status, _ = self.login_player("dana", "family-pass")
         self.assertEqual(status, 401)
 
+    def test_parent_acknowledges_reminder_and_coach_sees_it(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
+        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "phone": "555-123-4567", "player_ids": [ava["id"]]})
+        self.call("PUT", f"/api/contacts/{mom['id']}/login", {"username": "dana", "password": "family-pass"})
+        _s, alarm = self.call("POST", "/api/alarms", {"text": "Bring water", "target": "all"})
+        status, _ = self.call("POST", f"/api/alarms/{alarm['id']}/ack")
+        self.assertEqual(status, 403)
+        self.sign_out()
+
+        self.login_player("dana", "family-pass")
+        _s, mine = self.call("GET", "/api/alarms")
+        self.assertEqual(mine["alarms"][0]["acknowledged_at"], "")
+        self.assertNotIn("acks", mine["alarms"][0])
+        status, saved = self.call("POST", f"/api/alarms/{alarm['id']}/ack")
+        self.assertEqual(status, 200, saved)
+        _s, again = self.call("POST", f"/api/alarms/{alarm['id']}/ack")
+        self.assertEqual(again["acknowledged_at"], saved["acknowledged_at"])
+        _s, mine = self.call("GET", "/api/alarms")
+        self.assertEqual((mine["alarms"][0]["acknowledged_at"], mine["alarms"][0]["read"]), (saved["acknowledged_at"], True))
+        status, _ = self.call("POST", "/api/alarms/acks/seen")
+        self.assertEqual(status, 403)
+        self.sign_out()
+
+        self.login_coach()
+        _s, out = self.call("GET", "/api/alarms")
+        acks = out["alarms"][0]["acks"]
+        self.assertEqual([(a["by_name"], a["by_role"], a["player_name"], a["new"]) for a in acks], [("Dana", "parent", "Ava", True)])
+        self.assertNotIn("seen_by", acks[0])
+        self.assertEqual(self.call("POST", "/api/alarms/acks/seen")[0], 200)
+        _s, out = self.call("GET", "/api/alarms")
+        self.assertFalse(out["alarms"][0]["acks"][0]["new"])
+
     def test_removed_login_ends_live_session(self) -> None:
         _s, teams = self.call("GET", "/api/teams")
         _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
