@@ -14,6 +14,7 @@ import base64
 import csv
 import hashlib
 import hmac
+import html
 import http.client
 import io
 import ipaddress
@@ -34,7 +35,7 @@ from html.parser import HTMLParser
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse
 import urllib.error
 import urllib.request
 from email.message import EmailMessage
@@ -99,6 +100,14 @@ STORE_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 # Player photos are kept at full quality for websites and social posts.
 MAX_PLAYER_PHOTO_BYTES = 25 * 1024 * 1024
 MAX_PLAYER_THUMB_BYTES = 1024 * 1024
+CARD_TEMPLATES = ("lightning", "classic", "clean")
+CARD_STAT_KEYS = ("avg", "obp", "slg", "ops", "gp", "ab", "h", "r", "rbi", "hr", "doubles", "triples", "bb", "so", "sb", "fpct")
+CARD_DEFAULT_STATS = ("hr", "avg", "rbi", "sb")
+# What a Canva template field can be filled with.
+CARD_FIELD_SOURCES = (
+    "name", "first_name", "last_name", "number", "position", "team", "sport", "season", "tagline", "grad_year", "photo",
+) + CARD_STAT_KEYS
+MAX_CARD_TEMPLATES = 12
 PLAYER_PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 SOCIAL_KINDS = ("post", "newsletter")
 SOCIAL_CHANNELS = ("app", "facebook", "instagram", "tiktok", "x", "linkedin")
@@ -780,6 +789,162 @@ def clean_ai_text(text: object) -> str:
     return text[:MAX_REPORT_SUMMARY_LEN]
 
 
+# Canva Connect API. Brand templates and autofill need a Canva Enterprise
+# team; the hosts can be pointed at a fake server for tests.
+CANVA_AUTH_URL = os.environ.get("IDEV_CANVA_AUTH_URL", "https://www.canva.com/api/oauth/authorize")
+CANVA_API = os.environ.get("IDEV_CANVA_API", "https://api.canva.com/rest").rstrip("/")
+CANVA_SCOPES = (
+    "profile:read asset:read asset:write design:meta:read design:content:write "
+    "brandtemplate:meta:read brandtemplate:content:read"
+)
+
+
+class CanvaClient:
+    """Talks to Canva Connect. Raises ValueError with Canva's reason."""
+
+    poll_seconds = 1.0
+    poll_limit = 40
+
+    def _call(self, method: str, path: str, token: str = "", body: object = None,
+              raw: bytes | None = None, headers: dict | None = None, form: dict | None = None,
+              basic: tuple[str, str] | None = None) -> dict:
+        url = path if path.startswith("http") else f"{CANVA_API}{path}"
+        send = dict(headers or {})
+        data = None
+        if form is not None:
+            data = urlencode(form).encode()
+            send["Content-Type"] = "application/x-www-form-urlencoded"
+        elif raw is not None:
+            data = raw
+            send.setdefault("Content-Type", "application/octet-stream")
+        elif body is not None:
+            data = json.dumps(body).encode()
+            send["Content-Type"] = "application/json"
+        if basic:
+            send["Authorization"] = "Basic " + base64.b64encode(f"{basic[0]}:{basic[1]}".encode()).decode()
+        elif token:
+            send["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(url, data=data, method=method, headers=send)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                text = resp.read()
+        except urllib.error.HTTPError as exc:
+            reason = social_error_text(exc.read() or b"")
+            if exc.code == 401:
+                raise CanvaAuthError(reason or "Canva needs you to connect again") from exc
+            if exc.code == 403:
+                raise ValueError(
+                    reason or "Canva refused: brand templates and autofill need a Canva Enterprise team"
+                ) from exc
+            raise ValueError(f"Canva said: {reason}" if reason else f"Canva answered {exc.code}") from exc
+        except urllib.error.URLError as exc:
+            raise ValueError("Couldn't reach Canva; check the internet connection") from exc
+        try:
+            return json.loads(text or b"{}")
+        except ValueError as exc:
+            raise ValueError("Canva sent an answer idev couldn't read") from exc
+
+    def authorize_url(self, client_id: str, redirect_uri: str, state: str, challenge: str) -> str:
+        return CANVA_AUTH_URL + "?" + urlencode({
+            "code_challenge_method": "s256",
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "scope": CANVA_SCOPES,
+            "code_challenge": challenge,
+            "state": state,
+        })
+
+    def exchange(self, client_id: str, secret: str, code: str, verifier: str, redirect_uri: str) -> dict:
+        return self._call("POST", "/v1/oauth/token", basic=(client_id, secret), form={
+            "grant_type": "authorization_code", "code": code, "code_verifier": verifier, "redirect_uri": redirect_uri,
+        })
+
+    def refresh(self, client_id: str, secret: str, refresh_token: str) -> dict:
+        return self._call("POST", "/v1/oauth/token", basic=(client_id, secret), form={
+            "grant_type": "refresh_token", "refresh_token": refresh_token,
+        })
+
+    def profile_name(self, token: str) -> str:
+        try:
+            out = self._call("GET", "/v1/users/me/profile", token)
+        except ValueError:
+            return ""
+        return str((out.get("profile") or {}).get("display_name") or "")[:120]
+
+    def brand_templates(self, token: str) -> list[dict]:
+        items: list[dict] = []
+        path = "/v1/brand-templates?dataset=non_empty"
+        for _ in range(10):
+            out = self._call("GET", path, token)
+            for item in out.get("items") or []:
+                if isinstance(item, dict) and item.get("id"):
+                    items.append({
+                        "id": str(item["id"]),
+                        "title": str(item.get("title") or "Untitled template")[:200],
+                        "thumbnail": str((item.get("thumbnail") or {}).get("url") or ""),
+                        "view_url": str(item.get("view_url") or ""),
+                    })
+            cont = out.get("continuation")
+            if not cont:
+                break
+            path = f"/v1/brand-templates?dataset=non_empty&continuation={quote(str(cont))}"
+        return items
+
+    def dataset(self, token: str, template_id: str) -> dict:
+        out = self._call("GET", f"/v1/brand-templates/{quote(template_id)}/dataset", token)
+        fields = {}
+        for name, info in (out.get("dataset") or {}).items():
+            kind = (info or {}).get("type")
+            if kind in ("text", "image"):
+                fields[str(name)] = kind
+        return fields
+
+    def _wait(self, token: str, path: str) -> dict:
+        for _ in range(self.poll_limit):
+            job = self._call("GET", path, token).get("job") or {}
+            status = job.get("status")
+            if status == "success":
+                return job
+            if status == "failed":
+                err = job.get("error") or {}
+                raise ValueError(f"Canva couldn't finish: {err.get('message') or err.get('code') or 'unknown error'}")
+            time.sleep(self.poll_seconds)
+        raise ValueError("Canva is taking too long; try again in a minute")
+
+    def upload_asset(self, token: str, data: bytes, name: str) -> str:
+        meta = json.dumps({"name_base64": base64.b64encode(name.encode()).decode()})
+        job = self._call("POST", "/v1/asset-uploads", token, raw=data, headers={"Asset-Upload-Metadata": meta}).get("job") or {}
+        if job.get("status") != "success":
+            job = self._wait(token, f"/v1/asset-uploads/{quote(str(job.get('id', '')))}")
+        asset = job.get("asset") or {}
+        if not asset.get("id"):
+            raise ValueError("Canva didn't return the uploaded photo")
+        return str(asset["id"])
+
+    def autofill(self, token: str, template_id: str, title: str, data: dict) -> dict:
+        job = self._call("POST", "/v1/autofills", token, body={
+            "brand_template_id": template_id, "title": title[:255], "data": data,
+        }).get("job") or {}
+        if job.get("status") != "success":
+            job = self._wait(token, f"/v1/autofills/{quote(str(job.get('id', '')))}")
+        design = (job.get("result") or {}).get("design") or {}
+        urls = design.get("urls") or {}
+        edit = urls.get("edit_url") or design.get("url") or ""
+        if not edit:
+            raise ValueError("Canva didn't return the new design")
+        return {
+            "edit_url": str(edit),
+            "view_url": str(urls.get("view_url") or ""),
+            "thumbnail": str((design.get("thumbnail") or {}).get("url") or ""),
+            "title": str(design.get("title") or title),
+        }
+
+
+class CanvaAuthError(ValueError):
+    pass
+
+
 class AiWriter:
     """Sends a report prompt to the chosen AI service and returns its paragraph,
     or raises ValueError with the service's reason."""
@@ -982,6 +1147,13 @@ def clean_text(value: object, field: str, max_len: int) -> str:
     if len(text) > max_len:
         raise ValueError(f"{field} must be {max_len} characters or fewer")
     return text
+
+
+def clean_optional_text(value: object, max_len: int) -> str:
+    """Single-line text with spaces tidied, cut to max_len; blank when missing."""
+    if value is None:
+        return ""
+    return " ".join(str(value).split())[:max_len]
 
 
 def clean_text_block(value: object, field: str, max_len: int) -> str:
@@ -2558,6 +2730,12 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC  # login page and static assets
         if path in ("/api/health", "/api/session"):
             return PERM_PUBLIC
+        if path == "/api/cards/canva/callback":
+            # Canva sends the browser back here without the SameSite=Strict
+            # session cookie; the one-time state value proves who started it.
+            return PERM_PUBLIC
+        if path == "/api/cards" or path.startswith("/api/cards/"):
+            return PERM_CONTENT
         if path in ("/api/team", "/api/teams", "/api/events"):
             # Team name/season is shown in the header for any signed-in user;
             # team and event lists are narrowed to the viewer's teams in do_GET.
@@ -2588,6 +2766,12 @@ def required_permission(method: str, path: str):
     if method == "POST" and path in ("/api/login", "/api/logout"):
         return PERM_PUBLIC
     if method == "POST" and path == "/api/reports/send":
+        return PERM_CONTENT
+    if method == "POST" and path in ("/api/cards/templates", "/api/cards/canva/autofill"):
+        return PERM_CONTENT
+    if method == "PUT" and path == "/api/cards":
+        return PERM_CONTENT
+    if method == "DELETE" and re.fullmatch(rf"/api/cards/templates/{ID_RE}", path):
         return PERM_CONTENT
     if method == "POST" and re.fullmatch(rf"/api/players/{ID_RE}/report-summary/(?:prompt|generate)", path):
         return PERM_CONTENT
@@ -2680,6 +2864,8 @@ class Store:
         self.notifier = Notifier()
         self.social_publisher = SocialPublisher()
         self.ai_writer = AiWriter()
+        self.canva = CanvaClient()
+        self._canva_pending: dict | None = None
         self.notify_async = True
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
@@ -2710,6 +2896,7 @@ class Store:
             "report_summaries": [],
             "ai": {},
             "delivery": {},
+            "cards": {},
             "seeded": [],
             "team": {},
             "auth": {},
@@ -2756,6 +2943,9 @@ class Store:
         delivery = raw.get("delivery")
         if isinstance(delivery, dict):
             data["delivery"] = delivery
+        cards = raw.get("cards")
+        if isinstance(cards, dict):
+            data["cards"] = cards
         return data
 
     def _read_file(self, path: Path) -> dict | None:
@@ -3504,6 +3694,8 @@ class Store:
                     "position": record.get("position", ""),
                     "secondary_position": record.get("secondary_position", ""),
                     "team_id": record.get("team_id"),
+                    "grad_year": record.get("grad_year", ""),
+                    "photo_version": (record.get("photo") or {}).get("version", ""),
                     "login": self._player_login_kind_unlocked(record),
                     "avg": snap["avg"],
                     "avg_then": snap["avg_then"],
@@ -5158,6 +5350,317 @@ class Store:
         return view
 
     # -- email & texting settings ------------------------------------------
+    # -- baseball cards -------------------------------------------------------
+    def _cards_unlocked(self) -> dict:
+        cards = self.data["cards"]
+        cards.setdefault("custom", [])
+        cards.setdefault("taglines", {})
+        cards.setdefault("canva", {})
+        return cards
+
+    def _canva_view_unlocked(self) -> dict:
+        canva = self._cards_unlocked()["canva"]
+        return {
+            "client_id": canva.get("client_id", ""),
+            "has_secret": bool(canva.get("client_secret")),
+            "connected": bool(canva.get("access_token")),
+            "account": canva.get("account", ""),
+            "connected_at": canva.get("connected_at", ""),
+            "template_id": canva.get("template_id", ""),
+            "template_title": canva.get("template_title", ""),
+            "template_thumbnail": canva.get("template_thumbnail", ""),
+            "field_map": dict(canva.get("field_map") or {}),
+        }
+
+    def card_settings(self) -> dict:
+        with self.lock:
+            cards = self._cards_unlocked()
+            valid = {p.get("id") for p in self.data["players"]}
+            return {
+                "template": cards.get("template") or "lightning",
+                "accent": cards.get("accent", ""),
+                "stats": list(cards.get("stats") or CARD_DEFAULT_STATS),
+                "season": cards.get("season", ""),
+                "taglines": {k: v for k, v in cards["taglines"].items() if k in valid},
+                "custom": [
+                    {"id": t["id"], "name": t.get("name", ""), "layout": t.get("layout", "frame"), "version": t.get("version", "")}
+                    for t in cards["custom"]
+                ],
+                "canva": self._canva_view_unlocked(),
+            }
+
+    def update_card_settings(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the card settings in the request body")
+        with self.lock:
+            cards = self._cards_unlocked()
+            if "template" in payload:
+                template = str(payload.get("template") or "")
+                custom_ids = {t["id"] for t in cards["custom"]}
+                if not (
+                    template in CARD_TEMPLATES
+                    or (template.startswith("custom:") and template[7:] in custom_ids)
+                    or template == "canva"
+                ):
+                    raise ValueError("Choose a card template")
+                cards["template"] = template
+            if "accent" in payload:
+                accent = str(payload.get("accent") or "").strip()
+                if accent and not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+                    raise ValueError("Pick a color")
+                cards["accent"] = accent.lower()
+            if "stats" in payload:
+                stats = payload.get("stats")
+                if not isinstance(stats, list) or not 1 <= len(stats) <= 4 or any(s not in CARD_STAT_KEYS for s in stats):
+                    raise ValueError("Pick up to four stats for the front of the card")
+                cards["stats"] = list(dict.fromkeys(stats))
+            if "season" in payload:
+                cards["season"] = clean_optional_text(payload.get("season"), 20)
+            if "tagline" in payload:
+                item = payload.get("tagline")
+                if not isinstance(item, dict):
+                    raise ValueError("Send a player and a tagline")
+                pid = str(item.get("player_id") or "")
+                self._player_unlocked(pid)
+                text = clean_optional_text(item.get("text"), 40)
+                if text:
+                    cards["taglines"][pid] = text
+                else:
+                    cards["taglines"].pop(pid, None)
+            if "canva_template" in payload:
+                item = payload.get("canva_template")
+                if not isinstance(item, dict):
+                    raise ValueError("Choose a Canva template")
+                canva = cards["canva"]
+                canva["template_id"] = clean_optional_text(item.get("id"), 120)
+                canva["template_title"] = clean_optional_text(item.get("title"), 200)
+                thumb = str(item.get("thumbnail") or "")
+                canva["template_thumbnail"] = thumb if thumb.startswith("https://") and len(thumb) <= 2000 else ""
+                fields = item.get("field_map")
+                if fields is not None:
+                    if not isinstance(fields, dict) or len(fields) > 60:
+                        raise ValueError("Match each Canva field to player information")
+                    canva["field_map"] = {
+                        str(k)[:100]: str(v) for k, v in fields.items() if str(v) in CARD_FIELD_SOURCES
+                    }
+            self._save()
+        return self.card_settings()
+
+    @property
+    def card_template_dir(self) -> Path:
+        return self.path.parent / "card_templates"
+
+    def add_card_template(self, name: object, layout: object, data: bytes) -> dict:
+        title = clean_optional_text(name, 60) or "My design"
+        layout = str(layout or "frame")
+        if layout not in ("frame", "window"):
+            raise ValueError("Choose how the photo sits in the design")
+        if not data:
+            raise ValueError("The file is empty")
+        if len(data) > MAX_STORE_IMAGE_BYTES:
+            raise ValueError(f"Designs can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        kind = sniff_image_type(data[:16])
+        if kind not in PLAYER_PHOTO_TYPES:
+            raise ValueError("Export the design as a PNG (or JPEG) and upload that")
+        with self.lock:
+            cards = self._cards_unlocked()
+            if len(cards["custom"]) >= MAX_CARD_TEMPLATES:
+                raise ValueError(f"Keep at most {MAX_CARD_TEMPLATES} designs; remove one first")
+            self.card_template_dir.mkdir(parents=True, exist_ok=True)
+            stored = f"{uuid.uuid4().hex}{PLAYER_PHOTO_TYPES[kind]}"
+            tmp = self.card_template_dir / f"{stored}.part"
+            try:
+                tmp.write_bytes(data)
+                os.replace(tmp, self.card_template_dir / stored)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
+            entry = {
+                "id": new_id("card"),
+                "name": title,
+                "layout": layout,
+                "stored": stored,
+                "type": kind,
+                "version": uuid.uuid4().hex[:12],
+                "created_at": utc_now(),
+            }
+            cards["custom"].append(entry)
+            cards["template"] = f"custom:{entry['id']}"
+            self._save()
+        return self.card_settings()
+
+    def remove_card_template(self, template_id: str) -> dict:
+        with self.lock:
+            cards = self._cards_unlocked()
+            entry = next((t for t in cards["custom"] if t.get("id") == template_id), None)
+            if not entry:
+                raise KeyError("Design not found")
+            cards["custom"].remove(entry)
+            if cards.get("template") == f"custom:{template_id}":
+                cards["template"] = "lightning"
+            self._save()
+        (self.card_template_dir / Path(entry.get("stored", "x")).name).unlink(missing_ok=True)
+        return self.card_settings()
+
+    def card_template_image(self, template_id: str) -> tuple[Path, dict]:
+        with self.lock:
+            entry = next((dict(t) for t in self._cards_unlocked()["custom"] if t.get("id") == template_id), None)
+        if not entry:
+            raise KeyError("Design not found")
+        path = self.card_template_dir / Path(entry["stored"]).name
+        if not path.is_file():
+            raise KeyError("The design file is missing from the card_templates folder")
+        return path, entry
+
+    def save_canva_app(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the Canva app details in the request body")
+        with self.lock:
+            canva = self._cards_unlocked()["canva"]
+            if payload.get("clear"):
+                self.data["cards"]["canva"] = {}
+                self._save()
+                return self._canva_view_unlocked()
+            client_id = str(payload.get("client_id") or "").strip()
+            secret = str(payload.get("client_secret") or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{6,100}", client_id):
+                raise ValueError("Paste the Client ID from your Canva integration")
+            if not secret and not canva.get("client_secret"):
+                raise ValueError("Paste the Client secret from your Canva integration")
+            if client_id != canva.get("client_id"):
+                for key in ("access_token", "refresh_token", "expires_at", "account"):
+                    canva.pop(key, None)
+            canva["client_id"] = client_id
+            if secret:
+                if len(secret) > 500:
+                    raise ValueError("That Client secret is too long")
+                canva["client_secret"] = secret
+            self._save()
+            return self._canva_view_unlocked()
+
+    def canva_start(self, redirect_uri: str) -> str:
+        with self.lock:
+            canva = self._cards_unlocked()["canva"]
+            if not canva.get("client_id") or not canva.get("client_secret"):
+                raise ValueError("Save your Canva Client ID and secret first")
+            verifier = secrets.token_urlsafe(64)[:96]
+            state = secrets.token_urlsafe(32)
+            self._canva_pending = {"state": state, "verifier": verifier, "redirect": redirect_uri, "at": time.time()}
+            client_id = canva["client_id"]
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+        return self.canva.authorize_url(client_id, redirect_uri, state, challenge)
+
+    def canva_finish(self, state: str, code: str) -> str:
+        with self.lock:
+            pending = getattr(self, "_canva_pending", None) or {}
+            self._canva_pending = None
+            canva = self._cards_unlocked()["canva"]
+            client_id, secret = canva.get("client_id", ""), canva.get("client_secret", "")
+        if (
+            not pending
+            or not state
+            or not hmac.compare_digest(str(pending.get("state", "")), str(state))
+            or time.time() - pending.get("at", 0) > 600
+        ):
+            raise ValueError("That Canva sign-in link expired. Go back to idev and click Connect Canva again.")
+        if not code:
+            raise ValueError("Canva didn't send a sign-in code")
+        tokens = self.canva.exchange(client_id, secret, code, pending["verifier"], pending["redirect"])
+        if not tokens.get("access_token"):
+            raise ValueError("Canva didn't send an access token")
+        account = self.canva.profile_name(tokens["access_token"])
+        with self.lock:
+            canva = self._cards_unlocked()["canva"]
+            canva["access_token"] = tokens["access_token"]
+            canva["refresh_token"] = tokens.get("refresh_token", "")
+            canva["expires_at"] = time.time() + float(tokens.get("expires_in") or 3600) - 60
+            canva["account"] = account
+            canva["connected_at"] = utc_now()
+            self._save()
+        return account
+
+    def canva_disconnect(self) -> dict:
+        with self.lock:
+            canva = self._cards_unlocked()["canva"]
+            for key in ("access_token", "refresh_token", "expires_at", "account", "connected_at"):
+                canva.pop(key, None)
+            self._save()
+            return self._canva_view_unlocked()
+
+    def _canva_token(self) -> str:
+        with self.lock:
+            canva = dict(self._cards_unlocked()["canva"])
+        if not canva.get("access_token"):
+            raise ValueError("Connect Canva first")
+        if time.time() < float(canva.get("expires_at") or 0):
+            return canva["access_token"]
+        if not canva.get("refresh_token"):
+            self.canva_disconnect()
+            raise ValueError("The Canva connection expired; connect again")
+        try:
+            tokens = self.canva.refresh(canva["client_id"], canva["client_secret"], canva["refresh_token"])
+        except ValueError as exc:
+            self.canva_disconnect()
+            raise ValueError("The Canva connection expired; connect again") from exc
+        with self.lock:
+            live = self._cards_unlocked()["canva"]
+            live["access_token"] = tokens.get("access_token", "")
+            live["refresh_token"] = tokens.get("refresh_token") or canva["refresh_token"]
+            live["expires_at"] = time.time() + float(tokens.get("expires_in") or 3600) - 60
+            self._save()
+            return live["access_token"]
+
+    def _canva_call(self, fn, *args):
+        token = self._canva_token()
+        try:
+            return fn(token, *args)
+        except CanvaAuthError as exc:
+            self.canva_disconnect()
+            raise ValueError("Canva signed idev out; connect again") from exc
+
+    def canva_templates(self) -> list[dict]:
+        return self._canva_call(self.canva.brand_templates)
+
+    def canva_dataset(self, template_id: str) -> dict:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", template_id or ""):
+            raise ValueError("Choose a Canva template")
+        return self._canva_call(self.canva.dataset, template_id)
+
+    def canva_autofill(self, payload: object) -> dict:
+        """Fill the chosen Canva brand template for one player and return the
+        new design's links. Text values come from the browser; the photo is
+        the player's original file."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the card details in the request body")
+        pid = str(payload.get("player_id") or "")
+        values = payload.get("values")
+        if not isinstance(values, dict) or len(values) > 60:
+            raise ValueError("Send the card text")
+        with self.lock:
+            canva = dict(self._cards_unlocked()["canva"])
+            player = self._player_unlocked(pid)
+            name = player.get("name", "Player")
+        template_id = canva.get("template_id")
+        if not template_id:
+            raise ValueError("Choose a Canva template first")
+        fields = self.canva_dataset(template_id)
+        data: dict = {}
+        for field, kind in fields.items():
+            source = (canva.get("field_map") or {}).get(field, "")
+            if kind == "text" and field in values:
+                data[field] = {"type": "text", "text": str(values[field])[:500]}
+            elif kind == "image" and source == "photo":
+                try:
+                    path, _kind, _photo = self.player_photo(pid, full=True)
+                except KeyError:
+                    continue
+                asset = self._canva_call(self.canva.upload_asset, path.read_bytes(), f"{name} photo")
+                data[field] = {"type": "image", "asset_id": asset}
+        if not data:
+            raise ValueError("None of the template's fields are matched to player information")
+        title = f"{name} {canva.get('template_title') or 'card'}".strip()
+        return self._canva_call(self.canva.autofill, template_id, title, data)
+
     def delivery_settings(self) -> dict:
         n = self.notifier
         with self.lock:
@@ -7428,7 +7931,7 @@ def send_bytes(
     if content_type.startswith("text/html"):
         handler.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' blob: data: https://*.canva.com; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
         )
         handler.send_header("Referrer-Policy", "no-referrer")
     handler.end_headers()
@@ -7762,6 +8265,31 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/delivery":
                 send_json(self, 200, self.store.delivery_settings())
                 return
+            if path == "/api/cards":
+                send_json(self, 200, self.store.card_settings())
+                return
+            if path == "/api/cards/canva/callback":
+                self._canva_callback(parse_qs(parsed.query))
+                return
+            if path == "/api/cards/canva/templates":
+                send_json(self, 200, {"templates": self.store.canva_templates()})
+                return
+            canva_tpl = re.fullmatch(r"/api/cards/canva/templates/([A-Za-z0-9_-]{1,120})", path)
+            if canva_tpl:
+                send_json(self, 200, {"fields": self.store.canva_dataset(canva_tpl.group(1))})
+                return
+            card_img = re.fullmatch(rf"/api/cards/templates/({ID_RE})/image", path)
+            if card_img:
+                img_path, entry = self.store.card_template_image(card_img.group(1))
+                self.send_response(200)
+                self.send_header("Content-Type", entry.get("type") if entry.get("type") in PLAYER_PHOTO_TYPES else "application/octet-stream")
+                self.send_header("Content-Length", str(img_path.stat().st_size))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "private, max-age=86400")
+                self.end_headers()
+                with open(img_path, "rb") as handle:
+                    shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+                return
             photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
             if photo_match:
                 query = parse_qs(parsed.query)
@@ -8007,6 +8535,46 @@ class IdevHandler(BaseHTTPRequestHandler):
         with open(path, "rb") as handle:
             shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
 
+    def _handle_card_template_upload(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_STORE_IMAGE_BYTES:
+            self.close_connection = True
+            raise ValueError(f"Designs can be at most {MAX_STORE_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        name = unquote(self.headers.get("X-Template-Name", ""))
+        layout = self.headers.get("X-Template-Layout", "frame")
+        send_json(self, 201, self.store.add_card_template(name, layout, data))
+
+    def _canva_callback(self, query: dict) -> None:
+        error = (query.get("error_description") or query.get("error") or [""])[0]
+        try:
+            if error:
+                raise ValueError(f"Canva said: {error[:200]}")
+            account = self.store.canva_finish((query.get("state") or [""])[0], (query.get("code") or [""])[0])
+            title, message = "Canva connected", f"idev is connected to Canva{' as ' + account if account else ''}. You can close this tab and go back to idev."
+        except ValueError as exc:
+            title, message = "Canva didn't connect", str(exc)
+        body = (
+            "<!doctype html><meta charset=utf-8><title>" + html.escape(title) + "</title>"
+            "<body style=\"font:16px system-ui;background:#0b0f17;color:#e6edf6;display:grid;place-items:center;min-height:90vh\">"
+            "<main style=\"max-width:28rem;text-align:center\"><h1>" + html.escape(title) + "</h1><p>" + html.escape(message) + "</p>"
+            "<p><a style=\"color:#22d3ee\" href=\"/\">Back to idev</a></p></main>"
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _photo_player_id(self, session: dict | None, player_id: str) -> str:
         """Staff limited to some teams only reach those teams' players."""
         scope = self.store.team_scope(session)
@@ -8129,7 +8697,18 @@ class IdevHandler(BaseHTTPRequestHandler):
             if photo_match:
                 self._handle_player_photo_upload(session, photo_match.group(1))
                 return
+            if path == "/api/cards/templates":
+                self._handle_card_template_upload()
+                return
             payload = json_body(self)
+            if path == "/api/cards/canva/connect":
+                port = self.server.server_address[1]
+                redirect = f"http://127.0.0.1:{port}/api/cards/canva/callback"
+                send_json(self, 200, {"url": self.store.canva_start(redirect), "redirect_uri": redirect})
+                return
+            if path == "/api/cards/canva/autofill":
+                send_json(self, 200, self.store.canva_autofill(payload))
+                return
             if path == "/api/social":
                 send_json(self, 201, self.store.add_social_post(payload, self.store.team_scope(session), self._actor(session)))
                 return
@@ -8446,6 +9025,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/ai":
                 send_json(self, 200, self.store.update_ai_settings(payload))
                 return
+            if path == "/api/cards":
+                send_json(self, 200, self.store.update_card_settings(payload))
+                return
+            if path == "/api/cards/canva":
+                send_json(self, 200, self.store.save_canva_app(payload))
+                return
             if path == "/api/delivery":
                 send_json(self, 200, self.store.update_delivery_settings(payload))
                 return
@@ -8581,6 +9166,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             notice_match = re.fullmatch(rf"/api/store/({ID_RE})/notify", path)
             if notice_match:
                 send_json(self, 200, self.store.cancel_store_notice(notice_match.group(1), self.store.team_scope(session)))
+                return
+            if path == "/api/cards/canva":
+                send_json(self, 200, self.store.canva_disconnect())
+                return
+            card_tpl = re.fullmatch(rf"/api/cards/templates/({ID_RE})", path)
+            if card_tpl:
+                send_json(self, 200, self.store.remove_card_template(card_tpl.group(1)))
                 return
             photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
             if photo_match:
