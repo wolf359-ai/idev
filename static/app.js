@@ -6093,13 +6093,13 @@
   }
 
   function greeting() {
-    const hour = new Date().getHours();
-    const part = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+    const firstName = (name) => (name || "").trim().split(/\s+/)[0];
     if (isPlayerView()) {
-      const first = ((state.player && state.player.name) || "").split(/\s+/)[0];
+      const first = firstName(state.player && state.player.name);
       return first ? `Hi ${first}` : "Hi there";
     }
-    return state.role === "staff" && state.staffName ? `${part}, ${state.staffName}` : `${part}, Coach`;
+    const first = state.role === "staff" ? firstName(state.staffName) : "";
+    return `Hey ${first || "Coach"}`;
   }
 
   function pageTop(title, actions) {
