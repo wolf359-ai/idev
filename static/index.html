@@ -717,6 +717,42 @@
       </form>
     </dialog>
 
+    <dialog id="program-modal" class="modal modal-program" aria-labelledby="program-modal-title">
+      <form id="program-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="program-modal-title">New program</h3>
+        <div class="resource-grid">
+          <label>
+            Program name
+            <input id="program-title" maxlength="120" required placeholder="e.g. 6-Week Fielding Program">
+          </label>
+          <label id="program-team-label">
+            Team
+            <select id="program-team"></select>
+          </label>
+        </div>
+        <label>
+          Description <span class="meta">(optional)</span>
+          <textarea id="program-description" rows="2" maxlength="800" placeholder="Who it's for, how many weeks, how often to do each session"></textarea>
+        </label>
+        <div class="prog-builder">
+          <section class="prog-pick" aria-labelledby="program-pick-title">
+            <h4 id="program-pick-title">Drills &amp; plans</h4>
+            <input id="program-search" type="search" placeholder="Search the library" aria-label="Search drills and plans">
+            <div id="program-library" class="prog-library"></div>
+          </section>
+          <section class="prog-chosen" aria-labelledby="program-chosen-title">
+            <h4 id="program-chosen-title">In this program <span id="program-count" class="chip-count">0</span></h4>
+            <ol id="program-items" class="prog-order"></ol>
+          </section>
+        </div>
+        <p class="form-error hidden" id="program-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary" id="program-save">Create program</button>
+          <button type="button" id="cancel-program" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="social-modal" class="modal modal-social" aria-labelledby="social-modal-title">
       <form id="social-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="social-modal-title">New post</h3>

@@ -391,6 +391,28 @@ in a `resource_files` folder next to your data file; the automatic data backups
 cover the list of resources but not the files themselves, so keep originals of
 anything important.
 
+## Drills & Plans
+
+**Drills & Plans** works just like Resources (upload files or add links, search
+and filter, send to the team or chosen players, see who opened what, pin, flag,
+and Recently deleted), with drill categories: hitting, pitching, fielding,
+throwing, baserunning, catching, conditioning, practice plans, workout plans and
+program sessions. Players see the drills and plans shared with them on their
+own Drills & Plans page.
+
+**Programs** bundle several files into one ordered plan, like a 10-week hitting
+plan. Send a whole program to players at once (they get one message and every
+file in it), **Make a copy** of a program to adapt it, or create your own with
+**New program**: pick files from the library, put them in order and give each a
+label such as "Week 3". Deleting a program keeps its files in the library.
+
+The first time the app runs it adds printable PDF drill sheets (tee work, front
+toss, wrist snaps, ground balls, catcher blocking and more), practice plans
+(90-minute, 2-hour and pre-game), workouts (in-season strength, at-home and arm
+care), and four premade programs: the **10-Week Hitting Plan**, an 8-week
+**Pitching Program**, **4-Week Preseason Conditioning** and a **Practice Starter
+Kit**. They start unshared, and deleted ones don't come back.
+
 ## Contacts
 
 **Contacts** (in the sidebar for staff) is one searchable directory with four

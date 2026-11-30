@@ -5363,6 +5363,15 @@ html {
 .c-training { --tc: var(--green); }
 .c-link { --tc: var(--cyan); }
 .c-other { --tc: var(--purple); }
+.c-hitting { --tc: var(--orange); }
+.c-pitching { --tc: var(--blue); }
+.c-fielding { --tc: var(--green); }
+.c-throwing { --tc: var(--lime); }
+.c-baserunning { --tc: var(--yellow); }
+.c-catching { --tc: var(--red); }
+.c-conditioning { --tc: var(--cyan); }
+.c-practice { --tc: var(--purple); }
+.c-program { --tc: var(--orange); }
 .s-review { --tc: var(--red); }
 .s-shared { --tc: var(--green); }
 .s-unshared { --tc: var(--muted); }
@@ -5687,6 +5696,325 @@ html {
 
   .res-search {
     max-width: none;
+  }
+}
+
+/* Drills & Plans: programs */
+.res-card-title,
+.prog-head h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+.prog-head {
+  margin-bottom: 0.9rem;
+}
+
+.prog-head h2 {
+  margin-bottom: 0.2rem;
+}
+
+.prog-head .meta {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.prog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 0.75rem;
+}
+
+.prog {
+  display: grid;
+  align-content: start;
+  gap: 0.7rem;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  transition: border-color 160ms ease-out, background-color 160ms ease-out;
+}
+
+.prog:hover,
+.prog.menu-open {
+  border-color: color-mix(in srgb, var(--orange) 35%, var(--line));
+}
+
+.prog.open {
+  grid-column: 1 / -1;
+  background: var(--panel-3);
+}
+
+.prog-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: start;
+}
+
+.prog-count {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
+  color: var(--orange);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.prog-count b {
+  font-size: 1.2rem;
+  letter-spacing: 0;
+}
+
+.prog-main {
+  min-width: 0;
+}
+
+.prog-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.prog-desc {
+  display: -webkit-box;
+  margin: 0.3rem 0 0;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.prog.open .prog-desc {
+  display: block;
+}
+
+.prog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.prog-actions .res-share {
+  margin-right: auto;
+}
+
+.prog-files {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.7rem 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.prog-file {
+  display: grid;
+  grid-template-columns: 1.6rem auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-2);
+}
+
+.prog-file.unseen {
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--line));
+}
+
+.prog-file .res-badge {
+  margin-top: 0;
+}
+
+.prog-step {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.prog-file-cat {
+  margin: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .prog-file {
+    grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  }
+
+  .prog-file .res-badge,
+  .prog-file-cat {
+    display: none;
+  }
+}
+
+.modal-program {
+  width: min(880px, 96vw);
+}
+
+.prog-builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 0.9rem;
+}
+
+.prog-builder section {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.prog-builder h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.prog-library,
+.prog-order {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  height: min(46vh, 26rem);
+  margin: 0;
+  padding: 0 0.15rem 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.prog-chosen .prog-order {
+  grid-row: 2 / 4;
+}
+
+.prog-lib-group h5 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.prog-lib-group:first-child h5 {
+  margin-top: 0;
+}
+
+.prog-lib-item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.prog-lib-item:hover,
+.prog-lib-item:focus-visible {
+  background: var(--panel-3);
+}
+
+.prog-lib-item:focus-visible {
+  outline: 2px solid var(--cyan);
+}
+
+.prog-lib-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.prog-lib-add {
+  flex: none;
+  color: var(--orange);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.prog-order-row {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-3);
+}
+
+.prog-order-main {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.form .prog-order-main input {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.prog-order-main .meta {
+  overflow: hidden;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prog-order-row .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.prog-order-empty {
+  padding: 1rem 0.5rem;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .prog-builder {
+    grid-template-columns: 1fr;
+  }
+
+  .prog-library,
+  .prog-order {
+    height: 14rem;
   }
 }
 
