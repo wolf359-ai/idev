@@ -7960,7 +7960,7 @@
     ["grad_year", "Class of"], ["photo", "Player photo"],
     ...Object.entries(CARD_STATS).map(([k, [abbr, label]]) => [k, `${label} (${abbr})`]),
   ];
-  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, tab: "", saved: {} };
+  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, tab: "", saved: {}, sending: false, sendNote: "", sendNotify: false };
 
   function xmlText(value) {
     return String(value === null || value === undefined ? "" : value)
@@ -8302,13 +8302,30 @@
     });
   }
 
-  async function cardPngBlob(d, side, scale) {
+  let cardFontFace = null;
+
+  // An SVG drawn as an image can't see the page's web fonts, so the export
+  // carries Oswald inline for machines without Impact.
+  function cardFontCss() {
+    if (!cardFontFace) {
+      cardFontFace = urlToDataUrl("/static/fonts/oswald-latin.woff2")
+        .then((data) => `<style>@font-face{font-family:'Oswald';src:url(${data}) format('woff2');font-weight:200 700;}</style>`)
+        .catch(() => {
+          cardFontFace = null;
+          return "";
+        });
+    }
+    return cardFontFace;
+  }
+
+  async function cardPngBlob(d, side, scale, type = "image/png") {
     const src = cardImages(d);
     const img = {};
     await Promise.all(Object.entries(src).map(async ([k, url]) => {
       img[k] = url ? await urlToDataUrl(url) : "";
     }));
-    const svg = cardSvgMarkup(d, side, img);
+    const fontCss = await cardFontCss();
+    const svg = cardSvgMarkup(d, side, img).replace(/<svg\b[^>]*>/, (open) => open + fontCss);
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     try {
       const image = await new Promise((resolve, reject) => {
@@ -8320,8 +8337,13 @@
       const canvas = document.createElement("canvas");
       canvas.width = CARD_W * scale;
       canvas.height = CARD_H * scale;
-      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The card couldn't be saved."))), "image/png"));
+      const ctx = canvas.getContext("2d");
+      if (type === "image/jpeg") {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The card couldn't be saved."))), type, 0.92));
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -8355,6 +8377,76 @@
     }
     cards.busy = "";
     renderCardsPage();
+  }
+
+  async function sendCardToFamily(p) {
+    const d = cardData(p);
+    cards.busy = "send";
+    renderCardsPage();
+    try {
+      const front = await cardPngBlob(d, "front", 2, "image/jpeg");
+      const back = await cardPngBlob(d, "back", 2, "image/jpeg");
+      const res = await fetch(`/api/cards/send/${encodeURIComponent(p.id)}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "X-CSRF-Token": state.csrf || "",
+          "Content-Type": "application/octet-stream",
+          "X-Front-Length": String(front.size),
+          "X-Card-Note": encodeURIComponent(cards.sendNote || ""),
+          "X-Notify-Family": cards.sendNotify ? "1" : "0",
+        },
+        body: new Blob([front, back]),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || "The card wasn't sent.");
+      const how = out.delivery && (out.delivery.email || out.delivery.text) ? " and emailed or texted to families who opted in" : "";
+      cards.note = `Sent ${d.name}'s card to the family in Messages as a PDF${how}.`;
+      cards.sending = false;
+      cards.sendNote = "";
+      loadMessages().catch(() => {});
+    } catch (error) {
+      cards.note = `Not sent: ${error.message}`;
+    }
+    cards.busy = "";
+    renderCardsPage();
+  }
+
+  function cardSendPanel(p) {
+    if (!cards.sending || !p) return null;
+    const note = el("textarea", { rows: "2", maxlength: "500", placeholder: "e.g. Great season! Print it at 100% for a real-size card.", "aria-label": "Note to the family" });
+    note.value = cards.sendNote || "";
+    note.addEventListener("input", () => { cards.sendNote = note.value; });
+    const channels = state.delivery || {};
+    const anyChannel = channels.email || channels.text;
+    const notify = el("input", { type: "checkbox", disabled: !anyChannel });
+    notify.checked = Boolean(anyChannel && cards.sendNotify);
+    notify.addEventListener("change", () => { cards.sendNotify = notify.checked; });
+    return el(
+      "section",
+      { className: "card bb-send" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, `Send ${p.name}'s card to the family`), el("p", { className: "meta" }, "They get it in Messages as a PDF (front and back at real card size) to download or print."))),
+      el("label", { className: "form" }, el("span", { className: "meta" }, "Note from the coach (optional)"), note),
+      el("label", { className: "check-row" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", anyChannel ? null : el("span", { className: "meta" }, " (email and texting aren't set up yet)"))),
+      el("div", { className: "row" },
+        el("button", { type: "button", className: "btn btn-primary", disabled: Boolean(cards.busy), onClick: () => sendCardToFamily(p) }, menuIcon("send"), cards.busy === "send" ? "Sending…" : "Send card"),
+        el("button", { type: "button", className: "btn", onClick: () => { cards.sending = false; renderCardsPage(); } }, "Cancel"),
+      ),
+    );
+  }
+
+  function messageAttachment(m) {
+    const a = m.attachment;
+    if (!a) return null;
+    const url = `/api/messages/${encodeURIComponent(m.id)}/attachment`;
+    const size = a.size ? ` · ${Math.max(1, Math.round(a.size / 1024))} KB` : "";
+    return el(
+      "div",
+      { className: "msg-attachment" },
+      el("span", { className: "msg-file" }, shellIcon("clipboard", "ico ico-sm"), el("span", {}, a.name || "Attachment", el("span", { className: "meta" }, ` PDF${size}`))),
+      el("a", { className: "btn btn-sm", href: `${url}?download=1`, download: a.name || "" }, shellIcon("download", "ico ico-sm"), "Download PDF"),
+      el("a", { className: "btn btn-sm", href: url, target: "_blank", rel: "noopener" }, shellIcon("printer", "ico ico-sm"), "Open to print"),
+    );
   }
 
   function savedCardUrl(pid, side, download) {
@@ -8995,10 +9087,12 @@
         canva || picked.length < 2 ? null : el("button", { type: "button", className: "btn", disabled: Boolean(cards.busy), onClick: () => saveCards(picked) }, `Save ${picked.length} cards`),
         canva ? null : el("button", { type: "button", className: "btn", disabled: !p || Boolean(cards.busy), onClick: () => downloadCard(cards.side === "back" ? "back" : cards.side === "front" ? "front" : "both") }, shellIcon("download", "ico"), cards.busy === "download" ? "Saving…" : "Download PNG"),
         canva ? null : el("button", { type: "button", className: "btn", disabled: !p, onClick: () => printCards([p], false) }, shellIcon("printer", "ico"), "Print card"),
+        canva || !canContent() ? null : el("button", { type: "button", className: "btn", disabled: !p || Boolean(cards.busy), title: "Message the family this card as a PDF they can download or print", onClick: () => { cards.sending = !cards.sending; renderCardsPage(); } }, shellIcon("mail", "ico"), "Send to family"),
         canva ? null : el("button", { type: "button", className: "btn", disabled: !picked.length, title: "Nine cards to a letter page, fronts then backs for double-sided printing", onClick: () => printCards(picked, true) }, shellIcon("grid", "ico"), picked.length ? `Print sheet (${picked.length})` : "Print sheet"),
       ]),
       el("p", { className: "meta rep-desc" }, def.desc),
       note,
+      canva ? null : cardSendPanel(p),
       el(
         "section",
         { className: "card bb-stage" },
@@ -12955,6 +13049,7 @@
           : null,
       ),
       el("p", { className: "msg-body" }, m.body),
+      messageAttachment(m),
       stats.length ? el("p", { className: "meta msg-stats" }, stats.join(" · ")) : null,
       threads.length
         ? el(
@@ -13242,6 +13337,7 @@
                     inboxTools(m, false),
                   ),
                   el("p", { className: "msg-body" }, m.body),
+                  messageAttachment(m),
                   m.kind === "report"
                     ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
                         rep.days = m.report_days || 30;

@@ -1592,6 +1592,83 @@ def parse_resource_url(value: object) -> str:
     return text
 
 
+def jpeg_size(data: bytes) -> tuple[int, int, int]:
+    """Width, height and colour components of a baseline or progressive JPEG."""
+    if data[:2] != b"\xff\xd8":
+        raise ValueError("Send the card as a JPEG")
+    i = 2
+    while i + 4 <= len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7 or marker == 0xFF:
+            i += 1 if marker == 0xFF else 2
+            continue
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            if i + 10 > len(data):
+                break
+            height = int.from_bytes(data[i + 5:i + 7], "big")
+            width = int.from_bytes(data[i + 7:i + 9], "big")
+            return width, height, data[i + 9]
+        i += 2 + length
+    raise ValueError("The card image couldn't be read")
+
+
+def _pdf_text(value: str) -> bytes:
+    raw = str(value).encode("latin-1", "replace")
+    return b"(" + raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
+
+
+def player_card_pdf(title: str, front: bytes, back: bytes) -> bytes:
+    """A letter page with the card front and back side by side at actual
+    trading-card size (2.5 x 3.5 in), ready to view, save or print."""
+    images = []
+    for data in (front, back):
+        width, height, components = jpeg_size(data)
+        if components not in (1, 3) or not (0 < width <= 6000 and 0 < height <= 6000):
+            raise ValueError("The card image must be an RGB JPEG")
+        images.append((data, width, height, "/DeviceGray" if components == 1 else "/DeviceRGB"))
+    card_w, card_h, gap = 180, 252, 36
+    left = (612 - (2 * card_w + gap)) / 2
+    bottom = 792 - 108 - card_h
+    content = b"".join([
+        b"BT /F2 18 Tf 72 720 Td " + _pdf_text(title) + b" Tj ET\n",
+        b"BT /F1 10 Tf 72 702 Td " + _pdf_text("Player card - front and back") + b" Tj ET\n",
+        f"q {card_w} 0 0 {card_h} {left:.2f} {bottom} cm /Im1 Do Q\n".encode(),
+        f"q {card_w} 0 0 {card_h} {left + card_w + gap:.2f} {bottom} cm /Im2 Do Q\n".encode(),
+        f"0.6 G 0.5 w {left:.2f} {bottom} {card_w} {card_h} re S {left + card_w + gap:.2f} {bottom} {card_w} {card_h} re S\n".encode(),
+        f"BT /F1 9 Tf {left:.2f} {bottom - 16} Td ".encode() + _pdf_text("Front") + b" Tj ET\n",
+        f"BT /F1 9 Tf {left + card_w + gap:.2f} {bottom - 16} Td ".encode() + _pdf_text("Back") + b" Tj ET\n",
+        f"BT /F1 9 Tf 72 {bottom - 48} Td ".encode() + _pdf_text("To print a real-size card, print at 100% (Actual size) and cut along the gray lines.") + b" Tj ET\n",
+    ])
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R "
+        b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Im1 6 0 R /Im2 7 0 R >> >> >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    ]
+    for data, width, height, space in images:
+        objects.append(
+            f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace {space} "
+            f"/BitsPerComponent 8 /Filter /DCTDecode /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream"
+        )
+    objects.append(f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"endstream")
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
 def sniff_image_type(data: bytes) -> str | None:
     """The image type from the file's first bytes, for the formats we accept."""
     if data.startswith(b"\xff\xd8\xff"):
@@ -2752,7 +2829,7 @@ def required_permission(method: str, path: str):
             # Team name/season is shown in the header for any signed-in user;
             # team and event lists are narrowed to the viewer's teams in do_GET.
             return PERM_AUTHED
-        if path in ("/api/alarms", "/api/messages"):
+        if path in ("/api/alarms", "/api/messages") or re.fullmatch(rf"/api/messages/{ID_RE}/attachment", path):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
         if path == "/api/contacts":
@@ -2778,6 +2855,8 @@ def required_permission(method: str, path: str):
     if method == "POST" and path in ("/api/login", "/api/logout"):
         return PERM_PUBLIC
     if method == "POST" and path == "/api/reports/send":
+        return PERM_CONTENT
+    if method == "POST" and re.fullmatch(rf"/api/cards/send/{ID_RE}", path):
         return PERM_CONTENT
     if method == "POST" and path in ("/api/cards/templates", "/api/cards/canva/autofill"):
         return PERM_CONTENT
@@ -4891,6 +4970,10 @@ class Store:
                     alarm["reads"] = [r for r in alarm["reads"] if r != player_id]
                 if isinstance(alarm.get("acks"), list):
                     alarm["acks"] = [a for a in alarm["acks"] if a.get("player_id") != player_id]
+            gone_messages = [
+                m for m in self.data["messages"]
+                if m.get("audience") == "player" and m.get("recipient_id") == player_id
+            ]
             self.data["messages"] = [
                 m
                 for m in self.data["messages"]
@@ -4907,6 +4990,7 @@ class Store:
                 if isinstance(message.get("replies"), list):
                     message["replies"] = [r for r in message["replies"] if r.get("player_id") != player_id]
             self._save()
+        self._remove_message_files(gone_messages)
 
     def add_rating(self, player_id: str, payload: dict) -> dict:
         score = parse_score(payload.get("score"))
@@ -5328,6 +5412,8 @@ class Store:
                     item["recipient_count"] = len(recipients)
                     item["read_count"] = len([r for r in m.get("reads") or [] if r in recipients])
                 item.pop("reads", None)
+                if isinstance(item.get("attachment"), dict):
+                    item["attachment"] = {k: v for k, v in item["attachment"].items() if k != "file"}
                 item.pop("archived_by", None)
                 item.pop("deleted_by", None)
                 item["replies"] = [dict(r) for r in m.get("replies") or []]
@@ -5336,7 +5422,7 @@ class Store:
         out.sort(key=lambda m: not m.get("pinned"))
         return out
 
-    def add_message(self, payload: dict, scope: set | None = None, by: str = "") -> dict:
+    def add_message(self, payload: dict, scope: set | None = None, by: str = "", attachment: dict | None = None) -> dict:
         body = clean_text_block(payload.get("body"), "Message", MAX_MESSAGE_LEN)
         audience = payload.get("audience")
         if audience not in MESSAGE_AUDIENCES:
@@ -5415,6 +5501,8 @@ class Store:
                     message["report_design"] = payload["report_design"]
             if team_id:
                 message["team_id"] = team_id
+            if attachment:
+                message["attachment"] = dict(attachment)
             jobs = []
             if payload.get("notify_family") and audience in ("team", "player", "players"):
                 jobs = self._family_delivery_jobs_unlocked(message)
@@ -5426,14 +5514,96 @@ class Store:
                     "done": not jobs,
                 }
             self.data["messages"].append(message)
+            dropped = []
             if len(self.data["messages"]) > MAX_BROADCASTS:
+                dropped = self.data["messages"][:-MAX_BROADCASTS]
                 self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
             self._save()
-            view = dict(message)
+            view = self._message_public(message)
             view.pop("reads", None)
+        self._remove_message_files(dropped)
         if jobs:
             self._run_deliveries(message["id"], jobs)
         return view
+
+    @property
+    def message_file_dir(self) -> Path:
+        return self.path.parent / "message_files"
+
+    @staticmethod
+    def _message_public(message: dict) -> dict:
+        view = dict(message)
+        if isinstance(view.get("attachment"), dict):
+            view["attachment"] = {k: v for k, v in view["attachment"].items() if k != "file"}
+        return view
+
+    def _remove_message_files(self, messages: list) -> None:
+        for message in messages or []:
+            stored = (message.get("attachment") or {}).get("file")
+            if stored:
+                (self.message_file_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def send_player_card(self, player_id: str, front: bytes, back: bytes, note: object, notify: bool,
+                         scope: set | None, by: str) -> dict:
+        """Message a player's family her card (front and back) as a printable PDF."""
+        for side, data in (("front", front), ("back", back)):
+            if not data:
+                raise ValueError(f"The card {side} is empty")
+            if len(data) > MAX_SAVED_CARD_BYTES:
+                raise ValueError(f"Each side can be at most {MAX_SAVED_CARD_BYTES // (1024 * 1024)} MB")
+            if sniff_image_type(data[:16]) != "image/jpeg":
+                raise ValueError(f"The card {side} must be a JPEG")
+        with self.lock:
+            player = dict(self._player_unlocked(player_id))
+        if scope is not None and player.get("team_id") not in scope:
+            raise PermissionError("Pick players on your own teams")
+        name = player.get("name", "") or "Player"
+        pdf = player_card_pdf(name, front, back)
+        self.message_file_dir.mkdir(parents=True, exist_ok=True)
+        stored = f"{uuid.uuid4().hex}.pdf"
+        tmp = self.message_file_dir / f"{stored}.part"
+        try:
+            tmp.write_bytes(pdf)
+            os.replace(tmp, self.message_file_dir / stored)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        base = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-") or "player"
+        text = " ".join(str(note or "").split())[:MAX_REPORT_NOTE_LEN]
+        body = f"Here's {name}'s player card. Download the PDF to keep it or print it." + (f"\n\n{text}" if text else "")
+        try:
+            return self.add_message(
+                {"audience": "player", "recipient_id": player_id, "body": body, "notify_family": notify},
+                scope, by,
+                attachment={"file": stored, "name": f"{base}-player-card.pdf", "type": "application/pdf", "size": len(pdf), "kind": "card"},
+            )
+        except BaseException:
+            (self.message_file_dir / stored).unlink(missing_ok=True)
+            raise
+
+    def message_attachment(self, message_id: str, session: dict | None, scope: set | None) -> tuple[Path, dict]:
+        with self.lock:
+            message = next((m for m in self.data["messages"] if m.get("id") == message_id), None)
+            entry = dict((message or {}).get("attachment") or {})
+            if not message or not entry:
+                raise KeyError("Attachment not found")
+            if session and session.get("role") == "player":
+                pid = session.get("player_id", "")
+                if not self._message_targets_player(message, pid, self._player_team_unlocked(pid)) or pid in (message.get("deleted_by") or []):
+                    raise KeyError("Attachment not found")
+            elif scope is not None and message.get("audience") != "staff":
+                team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+                recipients = self._message_recipients_unlocked(message)
+                if message.get("audience") == "team":
+                    allowed = not message.get("team_id") or message.get("team_id") in scope
+                else:
+                    allowed = any(team_of.get(r) in scope for r in recipients)
+                if not allowed:
+                    raise KeyError("Attachment not found")
+        path = self.message_file_dir / Path(entry.get("file", "x")).name
+        if not path.is_file():
+            raise KeyError("The attachment is missing from the message_files folder")
+        return path, entry
 
     # -- email & texting settings ------------------------------------------
     # -- baseball cards -------------------------------------------------------
@@ -6069,7 +6239,7 @@ class Store:
                 raise KeyError("Message not found")
             message["pinned"] = bool(pinned)
             self._save()
-            view = dict(message)
+            view = self._message_public(message)
             view.pop("reads", None)
             return view
 
@@ -6081,13 +6251,14 @@ class Store:
 
     def delete_message(self, message_id: str) -> None:
         with self.lock:
-            before = len(self.data["messages"])
+            gone = [m for m in self.data["messages"] if m.get("id") == message_id]
+            if not gone:
+                raise KeyError("Message not found")
             self.data["messages"] = [
                 m for m in self.data["messages"] if m.get("id") != message_id
             ]
-            if len(self.data["messages"]) == before:
-                raise KeyError("Message not found")
             self._save()
+        self._remove_message_files(gone)
 
     def _message_targets_player(self, message: dict, player_id: str, team_id: str | None = None) -> bool:
         if message.get("audience") == "team":
@@ -6111,6 +6282,8 @@ class Store:
                 item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by")}
                 item["read"] = player_id in (message.get("reads") or [])
                 item["archived"] = player_id in (message.get("archived_by") or [])
+                if isinstance(item.get("attachment"), dict):
+                    item["attachment"] = {k: v for k, v in item["attachment"].items() if k != "file"}
                 item["replies"] = [dict(r) for r in message.get("replies") or [] if r.get("player_id") == player_id]
                 result.append(item)
             result.sort(key=lambda m: m.get("created_at", ""), reverse=True)
@@ -8506,6 +8679,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/cards/saved":
                 send_json(self, 200, {"saved": self.store.saved_cards(self.store.team_scope(session))})
                 return
+            msg_file = re.fullmatch(rf"/api/messages/({ID_RE})/attachment", path)
+            if msg_file:
+                self._send_message_attachment(session, msg_file.group(1), "download" in parse_qs(parsed.query))
+                return
             saved_img = re.fullmatch(rf"/api/cards/saved/({ID_RE})/(front|back)", path)
             if saved_img:
                 self._send_saved_card(session, saved_img.group(1), saved_img.group(2), "download" in parse_qs(parsed.query))
@@ -8871,6 +9048,43 @@ class IdevHandler(BaseHTTPRequestHandler):
             self._actor(session),
         ))
 
+    def _handle_card_send(self, session: dict | None, player_id: str) -> None:
+        """The body is the front JPEG (X-Front-Length bytes) followed by the back."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            front_length = int(self.headers.get("X-Front-Length", "0") or 0)
+        except ValueError:
+            length, front_length = -1, 0
+        if length < 0 or length > 2 * MAX_SAVED_CARD_BYTES:
+            self.close_connection = True
+            raise ValueError(f"Each side can be at most {MAX_SAVED_CARD_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        if not 0 < front_length < length:
+            raise ValueError("Send both sides of the card")
+        send_json(self, 201, self.store.send_player_card(
+            player_id, data[:front_length], data[front_length:],
+            unquote(self.headers.get("X-Card-Note", "")),
+            self.headers.get("X-Notify-Family") == "1",
+            self.store.team_scope(session),
+            self._actor(session),
+        ))
+
+    def _send_message_attachment(self, session: dict | None, message_id: str, download: bool) -> None:
+        path, entry = self.store.message_attachment(message_id, session, self.store.team_scope(session))
+        name = re.sub(r'[^A-Za-z0-9._-]', "_", entry.get("name") or "attachment.pdf")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(path.stat().st_size))
+        self.send_header("Content-Disposition", f'{"attachment" if download else "inline"}; filename="{name}"')
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "private, no-cache")
+        self.end_headers()
+        with open(path, "rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
     def _send_saved_card(self, session: dict | None, player_id: str, side: str, download: bool) -> None:
         path, entry = self.store.saved_card_image(self._photo_player_id(session, player_id), side)
         etag = f'"{entry.get("version", "")}-{side}"'
@@ -8987,6 +9201,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             saved_match = re.fullmatch(rf"/api/cards/saved/({ID_RE})", path)
             if saved_match:
                 self._handle_saved_card_upload(session, saved_match.group(1))
+                return
+            send_card = re.fullmatch(rf"/api/cards/send/({ID_RE})", path)
+            if send_card:
+                self._handle_card_send(session, send_card.group(1))
                 return
             payload = json_body(self)
             if path == "/api/cards/canva/connect":

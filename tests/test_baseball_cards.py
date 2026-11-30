@@ -26,6 +26,13 @@ JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 GIF = b"GIF89a" + b"\x00" * 64
 
 
+def real_jpeg(width: int = 750, height: int = 1050) -> bytes:
+    """Enough of a JPEG (header plus frame size) for the PDF builder."""
+    app0 = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof = b"\xff\xc0\x00\x11\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+    return b"\xff\xd8" + app0 + sof + b"\x00" * 32 + b"\xff\xd9"
+
+
 class FakeCanva:
     """Stands in for CanvaClient so no request leaves the machine."""
 
@@ -312,6 +319,58 @@ class SavedCardStoreTests(unittest.TestCase):
         self.assertEqual((self.store.saved_cards(), self.files()), ({}, []))
 
 
+class CardPdfTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = app.Store(Path(self.tmp.name) / "data.json")
+        team = self.store.list_teams()[0]["id"]
+        self.ava = self.store.add_player({"name": "Ava (Ace) Martinez", "position": "Pitcher", "team_id": team})["id"]
+        self.zoe = self.store.add_player({"name": "Zoe", "position": "Catcher", "team_id": team})["id"]
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_pdf_embeds_both_sides_at_card_size(self) -> None:
+        front, back = real_jpeg(), real_jpeg(1500, 2100)
+        self.assertEqual(app.jpeg_size(back), (1500, 2100, 3))
+        pdf = app.player_card_pdf("Ava (Ace) Martinez", front, back)
+        self.assertTrue(pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF"))
+        self.assertIn(front, pdf)
+        self.assertIn(back, pdf)
+        self.assertIn(b"/Width 1500 /Height 2100", pdf)
+        self.assertIn(b"q 180 0 0 252 ", pdf)
+        self.assertIn(b"(Ava \\(Ace\\) Martinez)", pdf)
+        xref = int(pdf.rsplit(b"startxref\n", 1)[1].split(b"\n")[0])
+        self.assertTrue(pdf[xref:].startswith(b"xref"))
+        with self.assertRaises(ValueError):
+            app.player_card_pdf("x", PNG, back)
+
+    def test_send_card_messages_family_with_pdf(self) -> None:
+        sent = self.store.send_player_card(self.ava, real_jpeg(), real_jpeg(), "  Great   season ", False, None, "Coach")
+        self.assertEqual(sent["attachment"]["name"], "Ava-Ace-Martinez-player-card.pdf")
+        self.assertNotIn("file", sent["attachment"])
+        self.assertTrue(sent["body"].endswith("Great season"))
+        inbox = self.store.messages_for_player(self.ava)
+        self.assertEqual((inbox[0]["attachment"]["type"], "file" in inbox[0]["attachment"]), ("application/pdf", False))
+        self.assertEqual(self.store.messages_for_player(self.zoe), [])
+        family = {"role": "player", "player_id": self.ava}
+        path, entry = self.store.message_attachment(sent["id"], family, None)
+        self.assertTrue(path.read_bytes().startswith(b"%PDF"))
+        with self.assertRaises(KeyError):
+            self.store.message_attachment(sent["id"], {"role": "player", "player_id": self.zoe}, None)
+        with self.assertRaises(KeyError):
+            self.store.message_attachment(sent["id"], {"role": "staff"}, {"team-other"})
+        self.assertNotIn("file", json.dumps(self.store.list_messages()))
+        self.store.delete_message(sent["id"])
+        self.assertFalse(path.exists())
+        for front, back in ((b"", real_jpeg()), (PNG, real_jpeg()), (real_jpeg(), b"\xff\xd8junk")):
+            with self.assertRaises(ValueError):
+                self.store.send_player_card(self.ava, front, back, "", False, None, "Coach")
+        self.assertEqual(list(self.store.message_file_dir.iterdir()), [])
+        with self.assertRaises(PermissionError):
+            self.store.send_player_card(self.ava, real_jpeg(), real_jpeg(), "", False, {"team-other"}, "Coach")
+
+
 class CardHttpTests(unittest.TestCase):
     tearDown = test_app.HttpTests.tearDown
     call = test_app.HttpTests.call
@@ -430,6 +489,22 @@ class CardHttpTests(unittest.TestCase):
         self.cookie, self.csrf = coach
         self.assertEqual(self.call("DELETE", f"/api/cards/saved/{self.ava['id']}")[0], 200)
         self.assertEqual(self.raw("GET", f"/api/cards/saved/{self.ava['id']}/front")[0], 404)
+
+    def test_send_card_to_family_and_download(self) -> None:
+        front, back = real_jpeg(), real_jpeg()
+        headers = {"X-Front-Length": str(len(front)), "X-Card-Note": "Nice%20work"}
+        status, data, _ = self.raw("POST", f"/api/cards/send/{self.ava['id']}", front + back, headers)
+        sent = json.loads(data)
+        self.assertEqual((status, sent["attachment"]["name"]), (201, "Ava-Martinez-player-card.pdf"), sent)
+        status, data, out = self.raw("GET", f"/api/messages/{sent['id']}/attachment?download=1")
+        self.assertEqual((status, out["content-type"], data[:5]), (200, "application/pdf", b"%PDF-"))
+        self.assertIn('attachment; filename="Ava-Martinez-player-card.pdf"', out["content-disposition"])
+        self.assertTrue(self.raw("GET", f"/api/messages/{sent['id']}/attachment")[2]["content-disposition"].startswith("inline"))
+        self.store.set_player_login(self.ava["id"], "avam", "player-pass")
+        self.sign_out()
+        self._login({"username": "avam", "password": "player-pass"})
+        self.assertEqual(self.raw("GET", f"/api/messages/{sent['id']}/attachment")[0], 200)
+        self.assertEqual(self.raw("POST", f"/api/cards/send/{self.ava['id']}", front + back, headers)[0], 403)
 
     def test_saved_cards_follow_team_scope(self) -> None:
         other = self.store.add_team({"name": "Alpha-2032", "sport": "Softball"})["id"]
