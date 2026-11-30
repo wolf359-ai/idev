@@ -444,6 +444,9 @@ MAX_CONTACTS = 3000
 MAX_CONTACTS_PER_PLAYER = 8
 MAX_CONTACT_NOTES = 500
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+DELIVERY_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+TWILIO_SID_RE = re.compile(r"AC[0-9a-fA-F]{32}")
+TWILIO_SERVICE_RE = re.compile(r"MG[0-9a-fA-F]{32}")
 PHONE_RE = re.compile(r"^[0-9+().\-\s]*(?:(?:ext\.?|x)\s*[0-9]+)?$", re.IGNORECASE)
 
 POSITIONS = (
@@ -853,19 +856,48 @@ class AiWriter:
 
 
 class Notifier:
-    """Sends email over SMTP and texts through Twilio, when configured with
-    environment variables. Either channel may be left unconfigured."""
+    """Sends email over SMTP and texts through Twilio. Settings come from
+    environment variables, and anything saved in Admin > Email & texting
+    takes their place. Either channel may be left unconfigured."""
 
     def __init__(self, env: dict | None = None):
         env = os.environ if env is None else env
-        self.smtp_host = env.get("IDEV_SMTP_HOST", "").strip()
-        self.smtp_port = int(env.get("IDEV_SMTP_PORT", "587") or 587)
-        self.smtp_user = env.get("IDEV_SMTP_USER", "")
-        self.smtp_password = env.get("IDEV_SMTP_PASSWORD", "")
-        self.smtp_from = env.get("IDEV_SMTP_FROM", "").strip() or self.smtp_user
-        self.twilio_sid = env.get("IDEV_TWILIO_SID", "").strip()
-        self.twilio_token = env.get("IDEV_TWILIO_TOKEN", "")
-        self.twilio_from = env.get("IDEV_TWILIO_FROM", "").strip()
+        try:
+            port = int(env.get("IDEV_SMTP_PORT", "587") or 587)
+        except ValueError:
+            port = 587
+        self._env = {
+            "smtp_host": env.get("IDEV_SMTP_HOST", "").strip(),
+            "smtp_port": port,
+            "smtp_user": env.get("IDEV_SMTP_USER", "").strip(),
+            "smtp_password": env.get("IDEV_SMTP_PASSWORD", ""),
+            "smtp_from": env.get("IDEV_SMTP_FROM", "").strip(),
+            "twilio_sid": env.get("IDEV_TWILIO_SID", "").strip(),
+            "twilio_token": env.get("IDEV_TWILIO_TOKEN", ""),
+            "twilio_from": env.get("IDEV_TWILIO_FROM", "").strip(),
+        }
+        self.configure({})
+
+    def configure(self, saved: dict) -> None:
+        email = saved.get("email") if isinstance(saved.get("email"), dict) else {}
+        text = saved.get("text") if isinstance(saved.get("text"), dict) else {}
+        env = self._env
+        if email.get("host"):
+            self.smtp_host = email["host"]
+            self.smtp_port = int(email.get("port") or 587)
+            self.smtp_user = email.get("user", "")
+            self.smtp_password = email.get("password", "")
+            self.smtp_from = email.get("from", "") or self.smtp_user
+        else:
+            self.smtp_host, self.smtp_port = env["smtp_host"], env["smtp_port"]
+            self.smtp_user, self.smtp_password = env["smtp_user"], env["smtp_password"]
+            self.smtp_from = env["smtp_from"] or env["smtp_user"]
+        self.email_source = "saved" if email.get("host") else ("env" if env["smtp_host"] else "")
+        if text.get("sid"):
+            self.twilio_sid, self.twilio_token, self.twilio_from = text["sid"], text.get("token", ""), text.get("from", "")
+        else:
+            self.twilio_sid, self.twilio_token, self.twilio_from = env["twilio_sid"], env["twilio_token"], env["twilio_from"]
+        self.text_source = "saved" if text.get("sid") else ("env" if env["twilio_sid"] else "")
 
     @property
     def email_ready(self) -> bool:
@@ -896,12 +928,41 @@ class Notifier:
 
     def send_text(self, to: str, body: str) -> None:
         url = f"https://api.twilio.com/2010-04-01/Accounts/{quote(self.twilio_sid)}/Messages.json"
-        data = "&".join(f"{k}={quote(v)}" for k, v in (("To", to), ("From", self.twilio_from), ("Body", body))).encode()
+        sender = ("MessagingServiceSid", self.twilio_from) if self.twilio_from.startswith("MG") else ("From", self.twilio_from)
+        data = "&".join(f"{k}={quote(v)}" for k, v in (("To", to), sender, ("Body", body))).encode()
         token = base64.b64encode(f"{self.twilio_sid}:{self.twilio_token}".encode()).decode()
         req = urllib.request.Request(url, data=data, headers={"Authorization": f"Basic {token}"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            if resp.status >= 300:
-                raise OSError(f"Twilio answered {resp.status}")
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                if resp.status >= 300:
+                    raise OSError(f"Twilio answered {resp.status}")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 404):
+                raise OSError("Twilio didn't accept the Account SID and Auth Token; copy both again from the Twilio console") from exc
+            reason = social_error_text(exc.read() or b"")
+            raise OSError(f"Twilio said: {reason}" if reason else f"Twilio answered {exc.code}") from exc
+        except urllib.error.URLError as exc:
+            raise OSError("couldn't reach Twilio; check the internet connection") from exc
+
+
+def delivery_error_text(exc: Exception) -> str:
+    """A short, plain reason an email or text failed."""
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return "the mail server didn't accept the username or password (Gmail, Yahoo and iCloud need an app password)"
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return "the mail server refused that address"
+    if isinstance(exc, smtplib.SMTPSenderRefused):
+        return "the mail server won't send from that From address; use the address you sign in with"
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
+        return "the mail server hung up; check the server name and port, and that this network allows outgoing mail"
+    if isinstance(exc, (socket.gaierror, ConnectionRefusedError)):
+        return "couldn't reach the mail server; check the server name and port"
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return "the server took too long to answer; check the server name and port"
+    if isinstance(exc, ssl.SSLError):
+        return "secure connection failed; try port 587, or 465 for servers that need SSL"
+    text = str(exc).strip()
+    return text[:200] or exc.__class__.__name__
 
 
 def new_id(prefix: str) -> str:
@@ -2501,6 +2562,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/ai":
             return PERM_CONTENT
+        if path == "/api/delivery":
+            return PERM_ADMIN
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report)?", path)
         if match:
             return (PERM_PLAYER_VIEW, match.group(1))
@@ -2597,6 +2660,7 @@ class Store:
         self.notify_async = True
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
+        self.notifier.configure(self.data["delivery"])
         had_file = self.path.exists()
         with self.lock:
             changed = self._ensure_teams_unlocked()
@@ -2622,6 +2686,7 @@ class Store:
             "contacts": [],
             "report_summaries": [],
             "ai": {},
+            "delivery": {},
             "seeded": [],
             "team": {},
             "auth": {},
@@ -2665,6 +2730,9 @@ class Store:
         ai = raw.get("ai")
         if isinstance(ai, dict):
             data["ai"] = ai
+        delivery = raw.get("delivery")
+        if isinstance(delivery, dict):
+            data["delivery"] = delivery
         return data
 
     def _read_file(self, path: Path) -> dict | None:
@@ -4968,6 +5036,119 @@ class Store:
         if jobs:
             self._run_deliveries(message["id"], jobs)
         return view
+
+    # -- email & texting settings ------------------------------------------
+    def delivery_settings(self) -> dict:
+        n = self.notifier
+        with self.lock:
+            saved = self.data["delivery"]
+            email = saved.get("email") if isinstance(saved.get("email"), dict) else {}
+            text = saved.get("text") if isinstance(saved.get("text"), dict) else {}
+        sid = getattr(n, "twilio_sid", "")
+        return {
+            "email": {
+                "ready": bool(n.email_ready),
+                "source": getattr(n, "email_source", ""),
+                "host": getattr(n, "smtp_host", ""),
+                "port": getattr(n, "smtp_port", 587),
+                "user": getattr(n, "smtp_user", ""),
+                "from": getattr(n, "smtp_from", ""),
+                "has_password": bool(getattr(n, "smtp_password", "")),
+                "saved": bool(email.get("host")),
+            },
+            "text": {
+                "ready": bool(n.text_ready),
+                "source": getattr(n, "text_source", ""),
+                "sid": sid,
+                "from": getattr(n, "twilio_from", ""),
+                "has_token": bool(getattr(n, "twilio_token", "")),
+                "saved": bool(text.get("sid")),
+            },
+        }
+
+    def update_delivery_settings(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the email and texting settings in the request body")
+        with self.lock:
+            saved = dict(self.data["delivery"])
+            email_in = payload.get("email")
+            if isinstance(email_in, dict):
+                current = saved.get("email") if isinstance(saved.get("email"), dict) else {}
+                if email_in.get("clear"):
+                    saved.pop("email", None)
+                else:
+                    host = str(email_in.get("host") or "").strip().lower()
+                    if not DELIVERY_HOST_RE.fullmatch(host):
+                        raise ValueError("Enter the mail server, e.g. smtp.gmail.com")
+                    try:
+                        port = int(email_in.get("port") or 587)
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError("The port is a number, usually 587 or 465") from exc
+                    if not 1 <= port <= 65535:
+                        raise ValueError("The port is a number, usually 587 or 465")
+                    user = str(email_in.get("user") or "").strip()[:200]
+                    sender = str(email_in.get("from") or "").strip()[:200] or user
+                    if not EMAIL_RE.fullmatch(sender):
+                        raise ValueError("Enter the email address messages come from")
+                    password = str(email_in.get("password") or "")
+                    if not password and current.get("host"):
+                        password = current.get("password", "")
+                    if user and not password:
+                        raise ValueError("Enter the email password (or app password)")
+                    saved["email"] = {"host": host, "port": port, "user": user, "password": password[:500], "from": sender}
+            text_in = payload.get("text")
+            if isinstance(text_in, dict):
+                current = saved.get("text") if isinstance(saved.get("text"), dict) else {}
+                if text_in.get("clear"):
+                    saved.pop("text", None)
+                else:
+                    sid = str(text_in.get("sid") or "").strip()
+                    if not TWILIO_SID_RE.fullmatch(sid):
+                        raise ValueError("The Twilio Account SID starts with AC and is 34 characters")
+                    token = str(text_in.get("token") or "").strip() or current.get("token", "")
+                    if not token:
+                        raise ValueError("Enter the Twilio Auth Token")
+                    sender = str(text_in.get("from") or "").strip().replace(" ", "")
+                    if not (TWILIO_SERVICE_RE.fullmatch(sender) or re.fullmatch(r"\+[1-9]\d{7,14}", sender)):
+                        sender = sms_number(sender) or ""
+                    if not sender:
+                        raise ValueError("Enter your Twilio phone number, like +15551234567")
+                    saved["text"] = {"sid": sid, "token": token[:200], "from": sender}
+            self.data["delivery"] = saved
+            self.notifier.configure(saved)
+            self._save()
+        return self.delivery_settings()
+
+    def test_delivery(self, payload: object, by: str = "") -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the test details in the request body")
+        channel = payload.get("channel")
+        to = str(payload.get("to") or "").strip()
+        try:
+            if channel == "email":
+                if not self.notifier.email_ready:
+                    raise ValueError("Save the email settings first")
+                if not EMAIL_RE.fullmatch(to):
+                    raise ValueError("Enter an email address to send the test to")
+                self.notifier.send_email(
+                    to, "Test email from the team app",
+                    f"Email is set up. Families who opt in will get messages and progress reports at their email address.\n\nSent by {by or 'an admin'}.",
+                )
+            elif channel == "text":
+                if not self.notifier.text_ready:
+                    raise ValueError("Save the texting settings first")
+                number = sms_number(to)
+                if not number:
+                    raise ValueError("Enter a mobile number to send the test to")
+                to = number
+                self.notifier.send_text(number, "Test text from the team app: texting is set up.")
+            else:
+                raise ValueError("Choose email or text")
+        except ValueError:
+            raise
+        except Exception as exc:  # report the mail server's or Twilio's reason
+            raise ValueError(f"The test didn't go through: {delivery_error_text(exc)}") from exc
+        return {"ok": True, "to": to}
 
     def _family_delivery_jobs_unlocked(self, message: dict) -> list[tuple[str, str, str, str]]:
         """(channel, address, subject, body) for each opted-in family contact
@@ -7458,6 +7639,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/ai":
                 send_json(self, 200, self.store.ai_settings())
                 return
+            if path == "/api/delivery":
+                send_json(self, 200, self.store.delivery_settings())
+                return
             report_match = re.fullmatch(rf"/api/players/({ID_RE})/report", path)
             if report_match:
                 pid = report_match.group(1)
@@ -7925,6 +8109,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self.store.send_progress_reports(payload, self.store.team_scope(session), self._actor(session)),
                 )
                 return
+            if path == "/api/delivery/test":
+                send_json(self, 200, self.store.test_delivery(payload, self._actor(session)))
+                return
             summary_match = re.fullmatch(rf"/api/players/({ID_RE})/report-summary/(prompt|generate)", path)
             if summary_match:
                 pid, action = summary_match.groups()
@@ -8064,6 +8251,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/ai":
                 send_json(self, 200, self.store.update_ai_settings(payload))
+                return
+            if path == "/api/delivery":
+                send_json(self, 200, self.store.update_delivery_settings(payload))
                 return
             summary_save = re.fullmatch(rf"/api/players/({ID_RE})/report-summary", path)
             if summary_save:

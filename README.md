@@ -421,9 +421,28 @@ family.
 
 Tick **Also email or text families** when sending to players to also send the
 message to family contacts who opted in (**By email** and **By text** on each
-contact; only tick texts if the family agreed to get them). This only works
-once you set up a mail server or a Twilio account by setting these before
-starting idev:
+contact; only tick texts if the family agreed to get them). Progress reports
+sent from **Reports** use the same email and texting.
+
+Set them up in **Admin > Email & texting** (admins only):
+
+- **Email.** Pick your provider, enter the email address and password, and
+  click **Send test email**. Gmail needs an *app password*: turn on 2-Step
+  Verification in your Google Account, create one at
+  myaccount.google.com/apppasswords, and paste the 16-letter code. Yahoo and
+  iCloud also need app passwords. For other providers choose **Other** and
+  enter the SMTP server and port under **Server settings**.
+- **Texting** goes through [Twilio](https://www.twilio.com). Sign up, buy a
+  phone number, and copy the Account SID and Auth Token from the Twilio
+  Console. A Messaging Service SID (`MG…`) also works in place of the phone
+  number. US carriers only deliver texts from numbers registered for A2P 10DLC
+  (or toll-free verification), which you do in the Twilio Console.
+
+Passwords and tokens are saved in the data file on this computer and are never
+sent back to the browser; leave the box blank to keep the saved one.
+**Turn off email** / **Turn off texting** remove them.
+
+You can instead set these before starting idev (settings saved in Admin win):
 
 | Setting | What it is |
 | --- | --- |

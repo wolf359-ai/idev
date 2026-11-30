@@ -4528,6 +4528,7 @@
 
   function openAdminModal(tabName) {
     if (tabName) selectAdminTab(tabName);
+    request("/api/delivery").then(renderDeliveryState).catch(() => {});
     if (typeof adminModal.showModal === "function") {
       if (!adminModal.open) adminModal.showModal();
     } else {
@@ -7328,7 +7329,7 @@
               "label",
               { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") },
               el("input", { type: "checkbox", checked: rep.notify && anyChannel, disabled: !anyChannel, onChange: (e) => (rep.notify = e.target.checked) }),
-              el("span", {}, "Also email or text it to families", el("span", { className: "meta msg-notify-note" }, anyChannel ? "Goes to family contacts who opted in." : "Email and texting aren't set up yet. The README explains the settings.")),
+              el("span", {}, "Also email or text it to families", el("span", { className: "meta msg-notify-note" }, anyChannel ? "Goes to family contacts who opted in." : "Email and texting aren't set up yet.", anyChannel ? null : deliverySetupLink())),
             ),
             el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", disabled: !count || rep.sending, onClick: sendReports }, menuIcon("send"), rep.sending ? "Sending…" : count ? `Send ${plural(count, "report")}` : "Pick players to send")),
             rep.sent ? el("p", { className: "rep-send-result" + (rep.sent.ok ? " ok" : " bad"), role: rep.sent.ok ? "status" : "alert" }, rep.sent.text) : null,
@@ -7652,6 +7653,155 @@
         errorBox.textContent = error.message;
         errorBox.classList.remove("hidden");
       }
+    });
+  }
+
+  const DELIVERY_PRESETS = {
+    gmail: { host: "smtp.gmail.com", port: 587, hint: "(app password)", help: "Gmail needs an app password: turn on 2-Step Verification in your Google Account, then create one at myaccount.google.com/apppasswords and paste the 16-letter code below. Gmail sends up to about 500 emails a day." },
+    outlook: { host: "smtp-mail.outlook.com", port: 587, hint: "", help: "Use your Outlook.com password, or an app password if you use two-step verification. If Microsoft refuses the sign-in, use a Gmail account instead." },
+    office365: { host: "smtp.office365.com", port: 587, hint: "", help: "Use your work or school email and password. Your IT admin may need to turn on Authenticated SMTP for the mailbox." },
+    yahoo: { host: "smtp.mail.yahoo.com", port: 465, hint: "(app password)", help: "Yahoo needs an app password: Account Info > Account Security > Generate app password." },
+    icloud: { host: "smtp.mail.me.com", port: 587, hint: "(app-specific password)", help: "iCloud needs an app-specific password from account.apple.com > Sign-In and Security. Use your @icloud.com address." },
+    other: { host: "", port: 587, hint: "", help: "Enter your mail provider's SMTP server and port under Server settings." },
+  };
+  const deliveryModal = document.getElementById("delivery-modal");
+  let deliverySettings = null;
+
+  function deliverySetupLink() {
+    if (!canAdmin()) return el("span", {}, " Ask an admin to set them up.");
+    return el("button", { type: "button", className: "link-btn delivery-link", onClick: (e) => { e.preventDefault(); openDelivery(); } }, "Set up email & texting");
+  }
+
+  function deliveryField(id) {
+    return document.getElementById(id);
+  }
+
+  function applyDeliveryPreset(key, keepServer) {
+    const preset = DELIVERY_PRESETS[key] || DELIVERY_PRESETS.other;
+    deliveryField("delivery-email-help").textContent = preset.help;
+    deliveryField("delivery-password-hint").textContent = preset.hint;
+    if (!keepServer && key !== "other") {
+      deliveryField("delivery-host").value = preset.host;
+      deliveryField("delivery-port").value = String(preset.port);
+    }
+    deliveryField("delivery-advanced").open = key === "other";
+  }
+
+  function renderDeliveryState(s) {
+    deliverySettings = s;
+    const state = (channel, ready, source) => {
+      const node = deliveryField(`delivery-${channel}-state`);
+      node.textContent = ready ? (source === "env" ? "· on (from computer settings)" : "· on") : "· off";
+      node.className = "delivery-state" + (ready ? " on" : "");
+    };
+    state("email", s.email.ready, s.email.source);
+    state("text", s.text.ready, s.text.source);
+    deliveryField("delivery-email-clear").classList.toggle("hidden", !s.email.saved);
+    deliveryField("delivery-text-clear").classList.toggle("hidden", !s.text.saved);
+    deliveryField("delivery-password").placeholder = s.email.has_password ? "Saved. Leave blank to keep it" : "";
+    deliveryField("delivery-token").placeholder = s.text.has_token ? "Saved. Leave blank to keep it" : "";
+    const status = deliveryField("delivery-admin-status");
+    if (status) {
+      const on = s.email.ready && s.text.ready ? "Email and texting are" : s.email.ready ? "Email is" : s.text.ready ? "Texting is" : "";
+      status.textContent = on ? `${on} on. Families who opt in get messages and reports.` : "Email and texting are off. Set them up so families can get messages and reports by email or text.";
+    }
+  }
+
+  async function openDelivery() {
+    let s;
+    try {
+      s = await request("/api/delivery");
+    } catch (error) {
+      showError(error.message);
+      return;
+    }
+    const preset = Object.keys(DELIVERY_PRESETS).find((k) => k !== "other" && DELIVERY_PRESETS[k].host === s.email.host) || (s.email.host ? "other" : "gmail");
+    deliveryField("delivery-preset").value = preset;
+    deliveryField("delivery-user").value = s.email.user;
+    deliveryField("delivery-password").value = "";
+    deliveryField("delivery-host").value = s.email.host || DELIVERY_PRESETS[preset].host;
+    deliveryField("delivery-port").value = String(s.email.host ? s.email.port : DELIVERY_PRESETS[preset].port);
+    deliveryField("delivery-from").value = s.email.from && s.email.from !== s.email.user ? s.email.from : "";
+    deliveryField("delivery-sid").value = s.text.sid;
+    deliveryField("delivery-token").value = "";
+    deliveryField("delivery-sms-from").value = s.text.from;
+    ["delivery-email-result", "delivery-text-result"].forEach((id) => (deliveryField(id).textContent = ""));
+    deliveryField("delivery-error").classList.add("hidden");
+    applyDeliveryPreset(preset, Boolean(s.email.host));
+    renderDeliveryState(s);
+    if (!deliveryModal.open) showDialog(deliveryModal);
+  }
+
+  function deliveryPayload() {
+    const payload = {};
+    const user = deliveryField("delivery-user").value.trim();
+    const host = deliveryField("delivery-host").value.trim();
+    const emailTouched = user || deliveryField("delivery-password").value || deliveryField("delivery-from").value.trim();
+    if (emailTouched && (deliverySettings.email.saved || user || deliveryField("delivery-password").value)) {
+      payload.email = { host, port: deliveryField("delivery-port").value.trim(), user, password: deliveryField("delivery-password").value, from: deliveryField("delivery-from").value.trim() };
+    }
+    const sid = deliveryField("delivery-sid").value.trim();
+    if (sid || deliveryField("delivery-token").value) {
+      payload.text = { sid, token: deliveryField("delivery-token").value.trim(), from: deliveryField("delivery-sms-from").value.trim() };
+    }
+    return payload;
+  }
+
+  async function saveDelivery(payload) {
+    const errorBox = deliveryField("delivery-error");
+    errorBox.classList.add("hidden");
+    try {
+      const s = await request("/api/delivery", { method: "PUT", body: JSON.stringify(payload) });
+      deliveryField("delivery-password").value = "";
+      deliveryField("delivery-token").value = "";
+      renderDeliveryState(s);
+      loadMessages();
+      if (shell.view === "reports") renderReports();
+      return s;
+    } catch (error) {
+      errorBox.textContent = error.message;
+      errorBox.classList.remove("hidden");
+      return null;
+    }
+  }
+
+  async function testDelivery(channel) {
+    const result = deliveryField(`delivery-${channel}-result`);
+    const to = deliveryField(`delivery-${channel}-test`).value.trim();
+    const payload = deliveryPayload();
+    if (payload[channel] && !(await saveDelivery({ [channel]: payload[channel] }))) return;
+    result.className = "meta delivery-result";
+    result.textContent = "Sending…";
+    try {
+      const out = await request("/api/delivery/test", { method: "POST", body: JSON.stringify({ channel, to }) });
+      result.className = "meta delivery-result ok";
+      result.textContent = `Sent a test ${channel === "email" ? "email" : "text"} to ${out.to}. Check that it arrived${channel === "email" ? " (and the spam folder)" : ""}.`;
+    } catch (error) {
+      result.className = "meta delivery-result bad";
+      result.textContent = error.message;
+    }
+  }
+
+  if (deliveryModal) {
+    deliveryField("open-delivery").addEventListener("click", openDelivery);
+    deliveryField("close-delivery").addEventListener("click", () => hideDialog(deliveryModal));
+    deliveryField("delivery-preset").addEventListener("change", (e) => applyDeliveryPreset(e.target.value, false));
+    deliveryField("delivery-email-test-btn").addEventListener("click", () => testDelivery("email"));
+    deliveryField("delivery-text-test-btn").addEventListener("click", () => testDelivery("text"));
+    deliveryField("delivery-email-clear").addEventListener("click", async () => {
+      if (window.confirm("Turn off email? Families won't get emails until it's set up again.")) await saveDelivery({ email: { clear: true } });
+    });
+    deliveryField("delivery-text-clear").addEventListener("click", async () => {
+      if (window.confirm("Turn off texting? Families won't get texts until it's set up again.")) await saveDelivery({ text: { clear: true } });
+    });
+    deliveryField("delivery-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = deliveryPayload();
+      if (!payload.email && !payload.text) {
+        hideDialog(deliveryModal);
+        return;
+      }
+      if (await saveDelivery(payload)) hideDialog(deliveryModal);
     });
   }
 
@@ -11238,7 +11388,7 @@
     const notify = el("input", { type: "checkbox", checked: msgUi.notify && anyChannel, disabled: !anyChannel, onChange: (e) => (msgUi.notify = e.target.checked) });
     const channelNote = anyChannel
       ? `Goes to family contacts who opted in to ${[delivery.email ? "email" : "", delivery.text ? "texts" : ""].filter(Boolean).join(" and ")}.${!delivery.email ? " Email isn't set up yet." : ""}${!delivery.text ? " Texting isn't set up yet." : ""}`
-      : "Email and texting aren't set up yet. The README explains the settings.";
+      : "Email and texting aren't set up yet.";
     const statusEl = msgUi.status ? el("p", { className: "meta store-note", role: "status" }, msgUi.status) : null;
     const errorEl = msgUi.error ? el("p", { className: "form-error", role: "alert" }, msgUi.error) : null;
     msgUi.status = "";
@@ -11294,7 +11444,7 @@
         extra,
         el("label", {}, el("span", { className: "msg-label-row" }, "Message", el("span", { className: "meta msg-count" }, `${msgUi.draft.length} / 2000`)), body),
         playerAudience
-          ? el("label", { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", el("span", { className: "meta msg-notify-note" }, channelNote)))
+          ? el("label", { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", el("span", { className: "meta msg-notify-note" }, channelNote, anyChannel ? null : deliverySetupLink())))
           : null,
         errorEl,
         el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: submit }, menuIcon("send"), "Send message")),

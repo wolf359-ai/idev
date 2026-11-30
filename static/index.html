@@ -365,8 +365,88 @@
         </div>
       </form>
         </div>
+        <div class="admin-section">
+          <h4>Email &amp; texting</h4>
+          <p class="meta" id="delivery-admin-status">Send messages and progress reports to families by email and text.</p>
+          <div class="row">
+            <button type="button" id="open-delivery" class="btn btn-primary">Set up email &amp; texting</button>
+          </div>
+        </div>
       </section>
 
+    </dialog>
+
+    <dialog id="delivery-modal" class="modal modal-delivery" aria-labelledby="delivery-title">
+      <form id="delivery-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="delivery-title">Email &amp; texting</h3>
+        <p class="meta">Family contacts who tick "Email me" or "Text me" get team messages and progress reports this way. Passwords and tokens are saved on this computer and never shown again.</p>
+
+        <fieldset class="store-fieldset">
+          <legend>Email <span class="delivery-state" id="delivery-email-state"></span></legend>
+          <div class="store-grid">
+            <label>
+              Email provider
+              <select id="delivery-preset">
+                <option value="gmail">Gmail</option>
+                <option value="outlook">Outlook.com / Hotmail</option>
+                <option value="office365">Microsoft 365 (work or school)</option>
+                <option value="yahoo">Yahoo Mail</option>
+                <option value="icloud">iCloud Mail</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>
+              Email address
+              <input id="delivery-user" type="email" spellcheck="false" maxlength="200" placeholder="coach@gmail.com">
+            </label>
+          </div>
+          <p class="meta" id="delivery-email-help"></p>
+          <label>
+            Password <span class="meta" id="delivery-password-hint">(app password)</span>
+            <input id="delivery-password" type="password" spellcheck="false" maxlength="500" autocomplete="new-password">
+          </label>
+          <details class="delivery-advanced" id="delivery-advanced">
+            <summary>Server settings</summary>
+            <div class="store-grid">
+              <label>Mail server <input id="delivery-host" spellcheck="false" maxlength="200" placeholder="smtp.gmail.com"></label>
+              <label>Port <input id="delivery-port" inputmode="numeric" maxlength="5" placeholder="587"></label>
+            </div>
+            <label>From address <span class="meta">(optional, defaults to the email address)</span>
+              <input id="delivery-from" type="email" spellcheck="false" maxlength="200">
+            </label>
+          </details>
+          <div class="delivery-test">
+            <input id="delivery-email-test" type="email" spellcheck="false" maxlength="200" placeholder="Send a test to…" aria-label="Email address for a test">
+            <button type="button" class="btn btn-sm" id="delivery-email-test-btn">Send test email</button>
+            <button type="button" class="btn btn-sm hidden" id="delivery-email-clear">Turn off email</button>
+          </div>
+          <p class="meta delivery-result" id="delivery-email-result" role="status"></p>
+        </fieldset>
+
+        <fieldset class="store-fieldset">
+          <legend>Texting <span class="delivery-state" id="delivery-text-state"></span></legend>
+          <p class="meta">Texts go through Twilio (twilio.com). Sign up, buy a phone number (about $1–2 a month; each text is about 1¢), and copy the Account SID and Auth Token from the Twilio Console. US numbers must be registered for texting (A2P 10DLC or toll-free verification) in the Twilio Console before texts are delivered.</p>
+          <div class="store-grid">
+            <label>Account SID <input id="delivery-sid" spellcheck="false" maxlength="34" placeholder="AC…"></label>
+            <label>Auth Token <input id="delivery-token" type="password" spellcheck="false" maxlength="200" autocomplete="new-password"></label>
+          </div>
+          <label>Twilio phone number <span class="meta">(or Messaging Service SID)</span>
+            <input id="delivery-sms-from" spellcheck="false" maxlength="40" placeholder="+15551234567">
+          </label>
+          <div class="delivery-test">
+            <input id="delivery-text-test" type="tel" spellcheck="false" maxlength="40" placeholder="Send a test to…" aria-label="Mobile number for a test">
+            <button type="button" class="btn btn-sm" id="delivery-text-test-btn">Send test text</button>
+            <button type="button" class="btn btn-sm hidden" id="delivery-text-clear">Turn off texting</button>
+          </div>
+          <p class="meta delivery-result" id="delivery-text-result" role="status"></p>
+        </fieldset>
+
+        <p class="form-error hidden" id="delivery-error" role="alert"></p>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="button" class="btn" id="close-delivery">Close</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="staff-modal" class="modal" aria-labelledby="staff-modal-title">
