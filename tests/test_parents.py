@@ -236,6 +236,43 @@ class ParentHttpTests(unittest.TestCase):
         status, _ = self.login_player("dana", "family-pass")
         self.assertEqual(status, 401)
 
+    def test_parent_archives_and_deletes_only_her_copy(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        gold = teams["teams"][0]["id"]
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": gold})
+        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "phone": "555-123-4567", "player_ids": [ava["id"]]})
+        self.call("PUT", f"/api/contacts/{mom['id']}/login", {"username": "dana", "password": "family-pass"})
+        _s, keep = self.call("POST", "/api/messages", {"audience": "team", "team_id": gold, "body": "Practice moved"})
+        _s, gone = self.call("POST", "/api/messages", {"audience": "player", "recipient_id": ava["id"], "body": "Great game"})
+        self.assertEqual(self.call("POST", f"/api/messages/{keep['id']}/family", {"action": "archive"})[0], 403)
+        self.sign_out()
+
+        self.login_player("dana", "family-pass")
+        status, out = self.call("POST", f"/api/messages/{keep['id']}/family", {"action": "archive"})
+        self.assertEqual((status, out["archived"]), (200, True), out)
+        self.call("POST", f"/api/messages/{gone['id']}/replies", {"body": "Thanks coach"})
+        self.assertEqual(self.call("POST", f"/api/messages/{gone['id']}/family", {"action": "delete"})[0], 200)
+        self.assertEqual(self.call("POST", f"/api/messages/{gone['id']}/family", {"action": "archive"})[0], 404)
+        self.assertEqual(self.call("POST", f"/api/messages/{keep['id']}/family", {"action": "shred"})[0], 400)
+        _s, inbox = self.call("GET", "/api/messages")
+        self.assertEqual([(m["body"], m["archived"], m["read"]) for m in inbox["messages"]], [("Practice moved", True, True)])
+        self.assertNotIn("archived_by", inbox["messages"][0])
+        self.call("POST", f"/api/messages/{keep['id']}/family", {"action": "unarchive"})
+        _s, inbox = self.call("GET", "/api/messages")
+        self.assertFalse(inbox["messages"][0]["archived"])
+        self.sign_out()
+
+        self.login_coach()
+        _s, out = self.call("GET", "/api/messages")
+        self.assertEqual({m["body"] for m in out["messages"]}, {"Practice moved", "Great game"})
+        self.assertTrue(all("deleted_by" not in m for m in out["messages"]))
+        self.call("POST", f"/api/messages/{gone['id']}/replies", {"body": "You earned it", "player_id": ava["id"]})
+        self.sign_out()
+        self.login_player("dana", "family-pass")
+        _s, inbox = self.call("GET", "/api/messages")
+        back = next(m for m in inbox["messages"] if m["id"] == gone["id"])
+        self.assertEqual((back["archived"], back["read"]), (False, False))
+
     def test_removed_login_ends_live_session(self) -> None:
         _s, teams = self.call("GET", "/api/teams")
         _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})

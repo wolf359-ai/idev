@@ -5328,6 +5328,11 @@
     dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    chevD: '<path d="m6 9 6 6 6-6"/>',
+    chevU: '<path d="m18 15-6-6-6 6"/>',
+    archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   };
 
   function shellIcon(name, cls) {
@@ -13071,21 +13076,93 @@
     );
   }
 
+  const inboxUi = { tab: "inbox" };
+
+  function collapsedKey() {
+    return `idev.msgCollapsed.${state.player ? state.player.id : ""}`;
+  }
+
+  function collapsedMessages() {
+    try {
+      const ids = JSON.parse(readStored(collapsedKey(), "[]"));
+      return new Set(Array.isArray(ids) ? ids : []);
+    } catch (_error) {
+      return new Set();
+    }
+  }
+
+  function toggleMessageCollapsed(id) {
+    const ids = collapsedMessages();
+    if (ids.has(id)) ids.delete(id);
+    else ids.add(id);
+    writeStored(collapsedKey(), JSON.stringify([...ids].slice(-500)));
+    renderInboxPage();
+  }
+
+  async function familyMessageAction(message, action) {
+    if (action === "delete" && !window.confirm("Delete this message from your inbox? Your coaches keep their copy.")) return;
+    try {
+      await request(`/api/messages/${encodeURIComponent(message.id)}/family`, { method: "POST", body: JSON.stringify({ action }) });
+      await loadMessages();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function inboxTools(m, collapsed) {
+    const tool = (icon, label, onClick, extra = {}) => el("button", { type: "button", className: "icon-btn msg-tool", title: label, "aria-label": label, onClick, ...extra }, shellIcon(icon, "ico ico-sm"));
+    return el(
+      "div",
+      { className: "msg-tools" },
+      m.archived
+        ? tool("inbox", "Move to inbox", () => familyMessageAction(m, "unarchive"))
+        : tool("archive", "Archive", () => familyMessageAction(m, "archive")),
+      tool("trash", "Delete", () => familyMessageAction(m, "delete")),
+      tool(collapsed ? "chevD" : "chevU", collapsed ? "Expand message" : "Minimize message", () => toggleMessageCollapsed(m.id), { "aria-expanded": String(!collapsed) }),
+    );
+  }
+
   function renderInboxPage() {
-    const items = state.messages || [];
+    const all = state.messages || [];
+    const archivedCount = all.filter((m) => m.archived).length;
+    if (inboxUi.tab === "archived" && !archivedCount) inboxUi.tab = "inbox";
+    const items = all.filter((m) => Boolean(m.archived) === (inboxUi.tab === "archived"));
+    const collapsed = collapsedMessages();
+    const tabs = el(
+      "div",
+      { className: "chips", role: "group", "aria-label": "Show messages" },
+      [["inbox", "Inbox", all.length - archivedCount], ["archived", "Archived", archivedCount]].map(([id, label, count]) =>
+        el("button", { type: "button", className: "chip" + (inboxUi.tab === id ? " on" : ""), "aria-pressed": String(inboxUi.tab === id), onClick: () => {
+          inboxUi.tab = id;
+          renderInboxPage();
+        } }, label, el("span", { className: "chip-count" }, String(count))),
+      ),
+    );
     fill(
       pageView,
       pageTop("Messages", []),
       el(
         "section",
         { className: "card store-section" },
-        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "From your coaches"), el("p", { className: "meta" }, "Replies go only to your coaches and team staff."))),
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "From your coaches"), el("p", { className: "meta" }, "Replies go only to your coaches and team staff. Archiving or deleting only changes your inbox."))),
+        el("div", { className: "filters" }, tabs),
         items.length
           ? el(
               "div",
               { className: "msg-list" },
               items.map((m) =>
-                el(
+                collapsed.has(m.id) ? el(
+                  "article",
+                  { className: "msg-card collapsed" + (m.read === false ? " unread" : "") + (m.pinned ? " pinned" : "") },
+                  el(
+                    "div",
+                    { className: "msg-head" },
+                    m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+                    el("span", { className: "meta" }, msgWhen(m.created_at)),
+                    el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleMessageCollapsed(m.id) }, m.body),
+                    inboxTools(m, true),
+                  ),
+                ) : el(
                   "article",
                   { className: "msg-card" + (m.read === false ? " unread" : "") + (m.pinned ? " pinned" : "") },
                   el(
@@ -13094,6 +13171,7 @@
                     m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
                     m.read === false ? el("span", { className: "contact-tag emergency" }, "New") : null,
                     el("span", { className: "meta" }, [msgWhen(m.created_at), m.audience === "player" ? "Just for you" : "Team message"].join(" · ")),
+                    inboxTools(m, false),
                   ),
                   el("p", { className: "msg-body" }, m.body),
                   m.kind === "report"
@@ -13108,7 +13186,7 @@
                 ),
               ),
             )
-          : el("p", { className: "empty" }, "No messages yet."),
+          : el("p", { className: "empty" }, inboxUi.tab === "archived" ? "No archived messages." : archivedCount ? "Your inbox is empty. Archived messages are in the Archived tab." : "No messages yet."),
       ),
     );
     if (unreadCount(state.messages)) {

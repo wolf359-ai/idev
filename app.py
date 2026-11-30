@@ -2818,6 +2818,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if re.fullmatch(rf"/api/(?:alarms|messages)/({ID_RE})/read", path):
             return PERM_AUTHED
+        if re.fullmatch(rf"/api/messages/{ID_RE}/family", path):
+            return PERM_AUTHED  # a family archives or deletes its own copy (checked in the handler)
         # Players answer "I'll be there / can't make it" for their own team.
         if re.fullmatch(rf"/api/events/{ID_RE}/rsvp", path):
             return PERM_AUTHED
@@ -4889,6 +4891,9 @@ class Store:
             for message in self.data["messages"]:
                 if isinstance(message.get("reads"), list):
                     message["reads"] = [r for r in message["reads"] if r != player_id]
+                for key in ("archived_by", "deleted_by"):
+                    if isinstance(message.get(key), list):
+                        message[key] = [r for r in message[key] if r != player_id]
                 if isinstance(message.get("recipient_ids"), list):
                     message["recipient_ids"] = [r for r in message["recipient_ids"] if r != player_id]
                 if isinstance(message.get("replies"), list):
@@ -5270,6 +5275,8 @@ class Store:
                     item["recipient_count"] = len(recipients)
                     item["read_count"] = len([r for r in m.get("reads") or [] if r in recipients])
                 item.pop("reads", None)
+                item.pop("archived_by", None)
+                item.pop("deleted_by", None)
                 item["replies"] = [dict(r) for r in m.get("replies") or []]
                 out.append(item)
         out.sort(key=lambda m: m.get("created_at", ""), reverse=True)
@@ -5995,6 +6002,10 @@ class Store:
             replies.append(reply)
             if by_role == "staff":
                 message["reads"] = [r for r in message.get("reads") or [] if r != player_id]
+                # A new coach reply brings an archived or deleted thread back to that family's inbox.
+                for key in ("archived_by", "deleted_by"):
+                    if player_id in (message.get(key) or []):
+                        message[key] = [r for r in message[key] if r != player_id]
             self._save()
             return dict(reply)
 
@@ -6042,13 +6053,44 @@ class Store:
             for message in reversed(self.data["messages"]):
                 if not self._message_targets_player(message, player_id, team_id):
                     continue
-                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by")}
+                if player_id in (message.get("deleted_by") or []):
+                    continue
+                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by")}
                 item["read"] = player_id in (message.get("reads") or [])
+                item["archived"] = player_id in (message.get("archived_by") or [])
                 item["replies"] = [dict(r) for r in message.get("replies") or [] if r.get("player_id") == player_id]
                 result.append(item)
             result.sort(key=lambda m: m.get("created_at", ""), reverse=True)
             result.sort(key=lambda m: not m.get("pinned"))
             return result
+
+    def set_family_message_state(self, message_id: str, player_id: str, action: object) -> dict:
+        """Archive, restore or delete a message for one family only; coaches and other families keep it."""
+        if action not in ("archive", "unarchive", "delete"):
+            raise ValueError("Choose archive, unarchive or delete")
+        with self.lock:
+            message = next((m for m in self.data["messages"] if m.get("id") == message_id), None)
+            if (
+                not message
+                or not self._message_targets_player(message, player_id, self._player_team_unlocked(player_id))
+                or player_id in (message.get("deleted_by") or [])
+            ):
+                raise KeyError("Message not found")
+            archived = message.setdefault("archived_by", [])
+            if action == "unarchive":
+                if player_id in archived:
+                    archived.remove(player_id)
+            else:
+                if player_id not in archived:
+                    archived.append(player_id)
+                reads = message.setdefault("reads", [])
+                if player_id not in reads:
+                    reads.append(player_id)
+                if action == "delete":
+                    archived.remove(player_id)
+                    message.setdefault("deleted_by", []).append(player_id)
+            self._save()
+            return {"id": message_id, "archived": action == "archive", "deleted": action == "delete"}
 
     def mark_message_read(self, message_id: str, player_id: str) -> None:
         with self.lock:
@@ -9101,6 +9143,11 @@ class IdevHandler(BaseHTTPRequestHandler):
                 if pid:
                     self.store.mark_alarm_read(alarm_read.group(1), pid)
                 send_json(self, 200, {"ok": True})
+                return
+            family_msg = re.fullmatch(rf"/api/messages/({ID_RE})/family", path)
+            if family_msg:
+                pid = self._family_player(session)
+                send_json(self, 200, self.store.set_family_message_state(family_msg.group(1), pid, payload.get("action")))
                 return
             message_read = re.fullmatch(
                 r"/api/messages/([a-zA-Z0-9_-]{8,64})/read", path
