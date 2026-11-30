@@ -6706,7 +6706,7 @@
     ["Management", "How each team is doing, attendance, paperwork and money."],
     ["Coaching", "Skills, improvement, stats and who needs a closer look."],
     ["Staff", "Who's been rated and noted, and families waiting on a reply."],
-    ["Families", "Progress reports to print or send home, and baseball cards for each player."],
+    ["Families", "Progress reports to print or send home, and player cards for each player."],
   ];
   const REPORTS = [
     { id: "overview", group: "Management", icon: "chart", title: "Program overview", desc: "Each team at a glance: players, average rating, who's been rated, sign-ins and attendance." },
@@ -6723,7 +6723,7 @@
     { id: "activity", group: "Staff", icon: "clipboard", title: "Coaching activity", desc: "Ratings and notes logged for each player this period, and who's been missed." },
     { id: "messages", group: "Staff", icon: "mail", title: "Messages & replies", desc: "Messages sent, how many were read, and family replies still waiting for an answer." },
     { id: "progress", group: "Families", icon: "printer", title: "Player progress reports", desc: "A one-page report card for each player: ratings, strengths, stats and attendance. Preview, print or send home." },
-    { id: "cards", group: "Families", icon: "star", title: "Baseball cards", desc: "Make a trading card for each player with their photo and stats. Pick a template or bring your own from Canva, then download, print or make it in Canva.", content: true },
+    { id: "cards", group: "Families", icon: "star", title: "Player Cards", desc: "Make a trading card for each player with their photo and stats. Pick a template or bring your own from Canva, then download, print or make it in Canva.", content: true },
   ];
   const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1" };
 
@@ -7862,7 +7862,7 @@
     });
   }
 
-  // ----- Baseball cards -----
+  // ----- Player cards -----
   // Cards are drawn as SVG at 750×1050 (2.5×3.5 in at 300 dpi), so the same
   // markup shows on screen, prints at card size and exports to PNG.
   const CARD_W = 750;
