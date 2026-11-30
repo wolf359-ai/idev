@@ -2818,6 +2818,9 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if re.fullmatch(rf"/api/(?:alarms|messages)/({ID_RE})/read", path):
             return PERM_AUTHED
+        # Families acknowledge reminders; coaches and staff clear the new-acknowledgement badge.
+        if path == "/api/alarms/acks/seen" or re.fullmatch(rf"/api/alarms/{ID_RE}/ack", path):
+            return PERM_AUTHED
         # Players answer "I'll be there / can't make it" for their own team.
         if re.fullmatch(rf"/api/events/{ID_RE}/rsvp", path):
             return PERM_AUTHED
@@ -4881,6 +4884,8 @@ class Store:
             for alarm in self.data["alarms"]:
                 if isinstance(alarm.get("reads"), list):
                     alarm["reads"] = [r for r in alarm["reads"] if r != player_id]
+                if isinstance(alarm.get("acks"), list):
+                    alarm["acks"] = [a for a in alarm["acks"] if a.get("player_id") != player_id]
             self.data["messages"] = [
                 m
                 for m in self.data["messages"]
@@ -5158,14 +5163,56 @@ class Store:
             self._save()
 
     # -- alarms (coach -> player reminders) --------------------------------
-    def list_alarms(self) -> list[dict]:
-        """Every alarm, newest first (coach management view)."""
+    def list_alarms(self, viewer: str = "") -> list[dict]:
+        """Every alarm, newest first (coach management view). Each family
+        acknowledgement is flagged new until this viewer has seen it."""
         with self.lock:
-            return sorted(
-                (dict(a) for a in self.data["alarms"]),
-                key=lambda a: a.get("created_at", ""),
-                reverse=True,
-            )
+            out = []
+            for alarm in self.data["alarms"]:
+                item = dict(alarm)
+                item["acks"] = [
+                    {**{k: v for k, v in ack.items() if k != "seen_by"}, "new": viewer not in (ack.get("seen_by") or [])}
+                    for ack in alarm.get("acks") or []
+                ]
+                out.append(item)
+            return sorted(out, key=lambda a: a.get("created_at", ""), reverse=True)
+
+    def mark_alarm_acks_seen(self, viewer: str) -> None:
+        with self.lock:
+            changed = False
+            for alarm in self.data["alarms"]:
+                for ack in alarm.get("acks") or []:
+                    seen = ack.setdefault("seen_by", [])
+                    if viewer not in seen:
+                        seen.append(viewer)
+                        changed = True
+            if changed:
+                self._save()
+
+    def acknowledge_alarm(self, alarm_id: str, player_id: str, by_name: str, by_role: str) -> dict:
+        """Record that a player's family acknowledged a reminder (once per player)."""
+        with self.lock:
+            alarm = next((a for a in self.data["alarms"] if a.get("id") == alarm_id), None)
+            if not alarm or not self._alarm_targets_player(alarm, player_id):
+                raise KeyError("Reminder not found")
+            acks = alarm.setdefault("acks", [])
+            ack = next((a for a in acks if a.get("player_id") == player_id), None)
+            if ack is None:
+                player = self._player_unlocked(player_id)
+                ack = {
+                    "player_id": player_id,
+                    "player_name": player.get("name", ""),
+                    "by_name": by_name or player.get("name", ""),
+                    "by_role": by_role,
+                    "at": utc_now(),
+                    "seen_by": [],
+                }
+                acks.append(ack)
+            reads = alarm.setdefault("reads", [])
+            if player_id not in reads:
+                reads.append(player_id)
+            self._save()
+            return {"id": alarm_id, "acknowledged_at": ack["at"]}
 
     def add_alarm(self, payload: dict) -> dict:
         text = clean_text(payload.get("text"), "Alarm", MAX_ALARM_LEN)
@@ -5219,7 +5266,10 @@ class Store:
                     continue
                 item = dict(alarm)
                 item["read"] = player_id in (alarm.get("reads") or [])
+                mine = next((a for a in alarm.get("acks") or [] if a.get("player_id") == player_id), None)
+                item["acknowledged_at"] = mine.get("at", "") if mine else ""
                 item.pop("reads", None)
+                item.pop("acks", None)
                 result.append(item)
             result.sort(key=lambda a: a.get("created_at", ""), reverse=True)
             return result
@@ -8468,7 +8518,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                     pid = session.get("player_id", "")
                     send_json(self, 200, {"alarms": self.store.alarms_for_player(pid)})
                 else:
-                    send_json(self, 200, {"alarms": self.store.list_alarms()})
+                    send_json(self, 200, {"alarms": self.store.list_alarms(self._viewer_key(session))})
                 return
             if path == "/api/messages":
                 self.store.deliver_due_store_notices()
@@ -8599,6 +8649,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise KeyError("Player not found")
         updated = self.session_manager.set_player(self._cookie_sid(), wanted)
         send_json(self, 200, self._session_payload(updated))
+
+    @staticmethod
+    def _viewer_key(session: dict | None) -> str:
+        if session and session.get("role") == "staff" and session.get("staff_id"):
+            return f"staff:{session['staff_id']}"
+        return "coach"
 
     def _actor(self, session: dict | None) -> str:
         if session and session.get("role") == "staff" and session.get("staff_name"):
@@ -9092,6 +9148,18 @@ class IdevHandler(BaseHTTPRequestHandler):
                 if pid:
                     self.store.mark_all_messages_read(pid)
                 send_json(self, 200, {"ok": True})
+                return
+            if path == "/api/alarms/acks/seen":
+                if not session or session.get("role") == "player":
+                    raise PermissionError("Only coaches and staff can do that")
+                self.store.mark_alarm_acks_seen(self._viewer_key(session))
+                send_json(self, 200, {"ok": True})
+                return
+            alarm_ack = re.fullmatch(rf"/api/alarms/({ID_RE})/ack", path)
+            if alarm_ack:
+                pid = self._family_player(session)
+                by_role = "parent" if session.get("parent_contact_id") else "player"
+                send_json(self, 200, self.store.acknowledge_alarm(alarm_ack.group(1), pid, session.get("parent_name", ""), by_role))
                 return
             alarm_read = re.fullmatch(
                 r"/api/alarms/([a-zA-Z0-9_-]{8,64})/read", path

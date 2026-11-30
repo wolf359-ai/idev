@@ -2186,6 +2186,45 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.comm-ack {
+  margin-top: 0.5rem;
+}
+
+.comm-ack.done {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0;
+  font-size: 0.78rem;
+  color: var(--green);
+}
+
+.comm-acks {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comm-acks li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.comm-acks li .ico {
+  flex: none;
+  color: var(--green);
+}
+
+.comm-acks li strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .comm-remove {
   border: none;
   background: none;

@@ -824,13 +824,17 @@
     }
   }
 
-  // Only players have an unread inbox; coaches are the senders.
+  function newAckCount() {
+    return (state.alarms || []).reduce((sum, alarm) => sum + (alarm.acks || []).filter((ack) => ack.new).length, 0);
+  }
+
+  // Players have an unread inbox; coaches see new reminder acknowledgements on the bell.
   function renderCommBadges() {
     if (state.role === "player") {
       setBadge(alarmBadge, unreadCount(state.alarms));
       setBadge(messageBadge, unreadCount(state.messages));
     } else {
-      setBadge(alarmBadge, 0);
+      setBadge(alarmBadge, newAckCount());
       setBadge(messageBadge, 0);
     }
     if (state.role) {
@@ -844,6 +848,8 @@
     alarmBtn.classList.toggle("hidden", !show);
     messageBtn.classList.toggle("hidden", !show);
   }
+
+  let alarmPoll = 0;
 
   async function loadAlarms() {
     if (!state.role) return;
@@ -926,11 +932,42 @@
             { className: "comm-item-body" },
             el("div", { className: "comm-meta meta" }, meta),
             el("p", { className: "comm-text" }, alarm.text || ""),
+            state.role === "player" ? alarmAckControl(alarm) : alarmAckList(alarm),
           ),
           del,
         ),
       );
     });
+  }
+
+  function alarmAckControl(alarm) {
+    if (alarm.acknowledged_at) {
+      return el("p", { className: "comm-ack done" }, shellIcon("check", "ico ico-sm"), `Acknowledged ${formatWhen(alarm.acknowledged_at)}`);
+    }
+    return el("div", { className: "comm-ack" }, el("button", { type: "button", className: "btn btn-primary btn-sm", onClick: async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await request(`/api/alarms/${encodeURIComponent(alarm.id)}/ack`, { method: "POST" });
+        await loadAlarms();
+        renderAlarmList();
+      } catch (error) {
+        button.disabled = false;
+        showError(error.message);
+      }
+    } }, "Acknowledge"));
+  }
+
+  function alarmAckList(alarm) {
+    const acks = alarm.acks || [];
+    if (!acks.length) return null;
+    return el("ul", { className: "comm-acks" }, acks.map((ack) => el(
+      "li",
+      { className: ack.new ? "new" : "" },
+      shellIcon("check", "ico ico-sm"),
+      el("span", {}, el("strong", {}, ack.by_name || ack.player_name), ack.by_role === "parent" && ack.player_name ? ` (${ack.player_name}'s family)` : "", ` acknowledged · ${formatWhen(ack.at)}`),
+      ack.new ? el("span", { className: "contact-tag emergency" }, "New") : null,
+    )));
   }
 
   function openAlarmModal() {
@@ -942,6 +979,10 @@
     showDialog(alarmModal);
     if (state.role === "player") {
       request("/api/alarms/read", { method: "POST" })
+        .then(() => loadAlarms())
+        .catch(() => {});
+    } else if (newAckCount()) {
+      request("/api/alarms/acks/seen", { method: "POST" })
         .then(() => loadAlarms())
         .catch(() => {});
     }
@@ -4636,6 +4677,11 @@
     showCommIcons();
     loadAlarms().catch(() => {});
     loadMessages().catch(() => {});
+    if (state.role !== "player" && !alarmPoll) {
+      alarmPoll = window.setInterval(() => {
+        if (state.role && state.role !== "player" && !document.hidden) loadAlarms().catch(() => {});
+      }, 60000);
+    }
     startShell();
   }
 
@@ -5570,7 +5616,7 @@
   // ----- sidebar -----
   function navGroups() {
     const messagesBadge = isPlayerView() ? unreadCount(state.messages) : 0;
-    const alarmsBadge = isPlayerView() ? unreadCount(state.alarms) : 0;
+    const alarmsBadge = isPlayerView() ? unreadCount(state.alarms) : newAckCount();
     if (isPlayerView()) {
       return [
         [
@@ -5600,7 +5646,7 @@
     manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
     manage.push(
       { id: "messages", label: "Messages", icon: "mail" },
-      { id: "alarms", label: "Alarms", icon: "bell", action: openAlarmModal },
+      { id: "alarms", label: "Alarms", icon: "bell", badge: alarmsBadge, action: openAlarmModal },
       { id: "help", label: "Help", icon: "help" },
     );
     return [
