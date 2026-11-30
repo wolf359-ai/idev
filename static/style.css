@@ -11117,3 +11117,13 @@ input::-webkit-calendar-picker-indicator:hover {
 :root[data-mode="light"] .login-card {
   box-shadow: 0 24px 60px -30px rgba(15, 23, 42, 0.25);
 }
+
+.site-admin-head {
+  display: grid;
+  gap: 0.2rem;
+  margin-bottom: 0.9rem;
+}
+
+.site-admin-head h2 {
+  font-size: 1.1rem;
+}
