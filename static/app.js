@@ -2959,6 +2959,11 @@
         else delete p.photo;
       });
     rep.cache = {};
+    [rep.preview && rep.preview.report, rep.mine && rep.mine.report]
+      .filter((report) => report && report.player && report.player.id === playerId)
+      .forEach((report) => {
+        report.player.photo_version = version;
+      });
     renderShell();
     if (shell.view === "reports") renderReports();
   }
