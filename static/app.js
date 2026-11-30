@@ -4569,6 +4569,10 @@
     state.accessLevel = "";
     state.can = { admin: false, content: false, view_all: false };
     state.players = [];
+    rep.design = reportDesign(readStored("idev.reportDesign", ""));
+    rep.summary = readStored("idev.reportSummary", "") === "1";
+    rep.openedMsg = null;
+    rep.backTo = "";
     state.staff = [];
     state.selectedId = null;
     state.detail = null;
@@ -9383,7 +9387,7 @@
           "div",
           { className: "ev-tools" },
           opts.editable && useSummary ? reportSummaryPanel(r) : el("span"),
-          opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
+          opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": opts.closeLabel || "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
         )
       : null;
     return el("article", { className: `rep-eval design-${kind}` + (opts.print ? " ev-print" : "") }, tools, opts.print ? page : evalFit(page));
@@ -9417,7 +9421,7 @@
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),
         ),
         el("img", { className: "rep-card-logo", src: "/static/logo.png", alt: "Alpha" }),
-        opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
+        opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": opts.closeLabel || "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
       ),
       useSummary
         ? opts.editable
@@ -9522,14 +9526,27 @@
         });
     }
     const report = rep.mine && rep.mine.report;
+    // Families see a report the way the coach sent it; they can't change its design.
+    const sent = rep.openedMsg || [...(state.messages || [])].filter((m) => m.kind === "report").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
+    rep.design = reportDesign(sent && sent.report_design);
+    rep.summary = Boolean(sent && sent.report_summary);
+    const close = () => {
+      const back = rep.backTo || "home";
+      rep.openedMsg = null;
+      rep.backTo = "";
+      go(back);
+    };
     fill(
       pageView,
-      pageTop("My report", [report ? el("button", { type: "button", className: "btn", onClick: () => printReportCards([report]) }, shellIcon("printer", "ico"), "Print") : null].filter(Boolean)),
+      pageTop("My report", [
+        report ? el("button", { type: "button", className: "btn", onClick: () => printReportCards([report]) }, shellIcon("printer", "ico"), "Print") : null,
+        el("button", { type: "button", className: "btn", onClick: close }, shellIcon("x", "ico"), "Close"),
+      ].filter(Boolean)),
       el("div", { className: "filters rep-filters" }, periodChips(days, (d) => {
         rep.days = d;
         renderMyReport();
-      }), reportDesignPicker(renderMyReport), reportStyleToggle(renderMyReport)),
-      report ? reportCard(report) : el("section", { className: "card" }, el("p", { className: rep.mine && rep.mine.error ? "form-error" : "empty" }, (rep.mine && rep.mine.error) || "Loading your report…")),
+      })),
+      report ? reportCard(report, { onClose: close, closeLabel: "Close report" }) : el("section", { className: "card" }, el("p", { className: rep.mine && rep.mine.error ? "form-error" : "empty" }, (rep.mine && rep.mine.error) || "Loading your report…")),
       el("p", { className: "privacy-note" }, "Your report is private to you, your family and your coaches."),
     );
   }
@@ -13099,8 +13116,8 @@
                   m.kind === "report"
                     ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
                         rep.days = m.report_days || 30;
-                        rep.summary = Boolean(m.report_summary);
-                        if (m.report_design) rep.design = reportDesign(m.report_design);
+                        rep.openedMsg = m;
+                        rep.backTo = "messages";
                         go("reports");
                       } }, shellIcon("chart", "ico ico-sm"), "Open full report"))
                     : null,
