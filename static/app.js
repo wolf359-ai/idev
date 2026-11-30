@@ -460,6 +460,7 @@
           onClick: () => selectPlayer(player.id),
         },
         el("span", { className: "player-num" }, badge),
+        playerAvatar(player, "rail-avatar"),
         el("span", { className: "player-name" }, player.name),
         el(
           "span",
@@ -2877,6 +2878,141 @@
     return d.join(" ");
   }
 
+  function playerPhotoUrl(player) {
+    return player && player.photo_version
+      ? `/api/players/${encodeURIComponent(player.id)}/photo?v=${encodeURIComponent(player.photo_version)}`
+      : "";
+  }
+
+  function playerAvatar(player, cls) {
+    const url = playerPhotoUrl(player);
+    const className = "player-avatar" + (cls ? ` ${cls}` : "");
+    return url
+      ? el("img", { className, src: url, alt: "", loading: "lazy", decoding: "async" })
+      : el("span", { className: className + " no-photo", "aria-hidden": "true" }, initialsOf(player && player.name));
+  }
+
+  function canEditPlayerPhoto(player) {
+    if (!player) return false;
+    if (isPlayerView()) return Boolean(state.player && state.player.id === player.id);
+    return canContent();
+  }
+
+  // Phones take 3–12 MB photos; a centered square at 640px keeps uploads small
+  // and makes every avatar crop the same way.
+  const PLAYER_PHOTO_SIZE = 640;
+
+  function shrinkPlayerPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        if (!side) {
+          reject(new Error("That photo couldn't be read. Try a JPEG or PNG."));
+          return;
+        }
+        const out = Math.min(PLAYER_PHOTO_SIZE, side);
+        const canvas = document.createElement("canvas");
+        canvas.width = out;
+        canvas.height = out;
+        const ctx = canvas.getContext("2d");
+        // Faces sit in the upper part of most portrait shots.
+        const sx = (img.naturalWidth - side) / 2;
+        const sy = img.naturalHeight > img.naturalWidth ? (img.naturalHeight - side) * 0.25 : (img.naturalHeight - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out);
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error("That photo couldn't be read. Try a JPEG or PNG."))),
+          "image/jpeg",
+          0.88,
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("That photo couldn't be read. Try a JPEG or PNG (iPhone HEIC photos open in Safari)."));
+      };
+      img.src = url;
+    });
+  }
+
+  function applyPlayerPhoto(playerId, view) {
+    const version = (view && view.photo_version) || "";
+    const listed = state.players.find((p) => p.id === playerId);
+    if (listed) listed.photo_version = version;
+    if (state.detail && state.detail.id === playerId) state.detail.photo_version = version;
+    if (state.player && state.player.id === playerId) state.player.photo_version = version;
+    renderRoster();
+    renderManagePlayers();
+    renderDetail();
+    renderShell();
+    if (shell.view === "reports") renderReports();
+  }
+
+  function pickPlayerPhoto(player) {
+    const input = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/*", className: "hidden" });
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      try {
+        const blob = await shrinkPlayerPhoto(file);
+        const view = await uploadImageFile(`/api/players/${encodeURIComponent(player.id)}/photo`, new File([blob], "photo.jpg", { type: "image/jpeg" }));
+        applyPlayerPhoto(player.id, view);
+      } catch (error) {
+        showError(error.message);
+      }
+    });
+    document.body.append(input);
+    input.click();
+  }
+
+  async function removePlayerPhoto(player) {
+    if (!window.confirm(`Remove ${player.name.split(/\s+/)[0]}'s photo?`)) return;
+    try {
+      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo`, { method: "DELETE" });
+      applyPlayerPhoto(player.id, view);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function playerPhotoActions(player) {
+    return [
+      { label: player.photo_version ? "Change photo" : "Add photo", icon: "camera", action: () => pickPlayerPhoto(player) },
+      ...(player.photo_version ? [{ label: "Remove photo", icon: "delete", danger: true, action: () => removePlayerPhoto(player) }] : []),
+    ];
+  }
+
+  function heroPhoto(player) {
+    const editable = canEditPlayerPhoto(player);
+    if (!editable) return player.photo_version ? el("div", { className: "hero-photo" }, playerAvatar(player, "hero-avatar")) : null;
+    if (!player.photo_version) {
+      return el(
+        "button",
+        { type: "button", className: "hero-photo hero-photo-add", title: "Add a photo", onClick: () => pickPlayerPhoto(player) },
+        shellIcon("camera", "ico"),
+        el("span", {}, "Add photo"),
+      );
+    }
+    const button = el(
+      "button",
+      {
+        type: "button",
+        className: "hero-photo hero-photo-edit",
+        title: "Change or remove the photo",
+        "aria-label": `${player.name}'s photo. Change or remove it`,
+        onClick: () => {
+          const box = button.getBoundingClientRect();
+          showContextMenu({ title: "Player photo", sub: player.name, groups: [{ label: "Photo", items: playerPhotoActions(player) }], row: button, x: box.left, y: box.bottom + 4 });
+        },
+      },
+      playerAvatar(player, "hero-avatar"),
+      el("span", { className: "hero-photo-badge", "aria-hidden": "true" }, shellIcon("camera", "ico")),
+    );
+    return button;
+  }
+
   function renderHero(player, m) {
     const tags = [el("span", { className: "tag on" }, `Overall ${m.overall}%`)];
     if (player.team_year) {
@@ -2893,7 +3029,7 @@
     const idPanel = el(
       "section",
       { className: "card hero-id" },
-      el("div", { className: "hero-num" }, jersey(player) || "—"),
+      el("div", { className: "hero-top" }, el("div", { className: "hero-num" }, jersey(player) || "—"), heroPhoto(player)),
       el("div", { className: "hero-name" }, player.name),
       el("div", { className: "hero-sub" }, positionLabel(player) || "Athlete"),
       el("div", { className: "tags" }, tags),
@@ -3794,6 +3930,7 @@
     flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   };
 
@@ -3992,8 +4129,12 @@
         el(
           "td",
           { className: "col-name" },
-          el("strong", {}, player.name),
-          el("span", { className: "name-team" }, (teamById(player.team_id) || {}).name || ""),
+          el(
+            "span",
+            { className: "name-with-photo" },
+            playerAvatar(player, "table-avatar"),
+            el("span", {}, el("strong", {}, player.name), el("span", { className: "name-team" }, (teamById(player.team_id) || {}).name || "")),
+          ),
         ),
         el("td", { className: "col-team" }, teamCell(player)),
         el("td", { className: "col-position" }, positionChip(player.position)),
@@ -4059,6 +4200,7 @@
         items: [
           { label: "Edit player", icon: "edit", action: () => editPlayer(player) },
           { label: "Skills", icon: "rate", action: () => openPlayerSkills(player) },
+          ...playerPhotoActions(player),
           {
             label: "Open in Player Development",
             icon: "view",
@@ -5136,6 +5278,7 @@
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
     dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   };
 
@@ -5475,7 +5618,9 @@
     );
 
     const who = state.parent ? state.parent.name : whoAmI();
-    meAvatar.textContent = initialsOf(who);
+    const mePhoto = !state.parent && isPlayerView() ? playerPhotoUrl(state.player) : "";
+    if (mePhoto) fill(meAvatar, el("img", { src: mePhoto, alt: "" }));
+    else meAvatar.textContent = initialsOf(who);
     meName.textContent = who;
     meBox.setAttribute("data-tip", who);
     renderNextCard();
@@ -7244,7 +7389,16 @@
       window.removeEventListener("afterprint", done);
     };
     window.addEventListener("afterprint", done);
-    window.print();
+    const pending = [...document.querySelectorAll("#print-root img")].filter((img) => !img.complete);
+    if (!pending.length) {
+      window.print();
+      return;
+    }
+    const loaded = pending.map((img) => new Promise((resolve) => {
+      img.addEventListener("load", resolve, { once: true });
+      img.addEventListener("error", resolve, { once: true });
+    }));
+    Promise.race([Promise.all(loaded), new Promise((resolve) => setTimeout(resolve, 4000))]).then(() => window.print());
   }
 
   async function fetchPlayerReport(pid, days) {
@@ -7866,9 +8020,10 @@
       el(
         "header",
         { className: "rep-card-head" },
+        p.photo_version ? el("img", { className: "rep-card-photo", src: playerPhotoUrl(p), alt: "" }) : null,
         el(
           "div",
-          {},
+          { className: "rep-card-title" },
           el("p", { className: "eyebrow" }, `Progress report · ${r.period_label}`),
           el("h2", {}, p.name, p.number !== null && p.number !== undefined ? el("span", { className: "rep-card-num" }, ` #${p.number}`) : null),
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),

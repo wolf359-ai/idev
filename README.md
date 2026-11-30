@@ -162,6 +162,7 @@ marked `Secure`.
 ## What you can do
 
 - **Players** — name, position, and jersey number
+- **Player photos** — click **Add photo** on a player's card in Player Development (or right-click her row on Roster) to pick a photo. It shows on her card, the roster, the Roster table and her progress report. Photos are cropped to a square and shrunk before upload; iPhone HEIC photos work in Safari, so pick JPEG or PNG in other browsers. Coaches and staff who can rate players can add, change or remove any photo, and a player (or parent) signed in to her account can set her own. Photos are saved in `idev data/player_photos` and are only shown to signed-in coaches, staff and that player
 - **Roster import** — preview and import players from a GameChanger Stats CSV or pasted list
 - **Skills** — hitting, fielding, throwing, and other softball skills
 - **Ratings** — click 1–5 on a skill; click the left half of a circle for a half point (e.g. 3.5). Each click is saved as a new rating
