@@ -143,15 +143,19 @@ h1, h2, h3, p {
   margin: 0.35rem 0 0;
   font-size: 0.9rem;
   letter-spacing: 0.1em;
-  color: var(--muted);
+  color: #fff;
+}
+
+.brand p.brand-team .brand-accent {
+  color: var(--orange);
 }
 
 .brand p.brand-meta {
   margin: 0.2rem 0 0;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   letter-spacing: 0.06em;
   text-transform: none;
-  color: var(--muted);
+  color: #d3dce6;
 }
 
 .session-controls {
@@ -4986,7 +4990,7 @@ html {
 .brand p#page-heading.hidden + p.brand-team {
   margin-top: 0;
   font-size: 1.05rem;
-  color: var(--ink);
+  color: #fff;
 }
 
 /* ---------- GameChanger KPI drill-down ---------- */

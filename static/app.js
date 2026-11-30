@@ -1186,9 +1186,11 @@
       team = shell.teams[0];
     }
     const when = [team.season, team.year].filter(Boolean).join(" ");
-    const label = [team.name, team.sport, when].filter(Boolean).join(" \u00b7 ");
-    if (label) {
-      brandTeam.textContent = label;
+    const accents = [team.sport, when].filter(Boolean);
+    if (team.name || accents.length) {
+      const parts = accents.map((text) => el("span", { className: "brand-accent" }, text));
+      if (team.name) parts.unshift(team.name);
+      fill(brandTeam, parts.flatMap((part, i) => (i ? [" \u00b7 ", part] : [part])));
       brandTeam.classList.remove("hidden");
     } else {
       brandTeam.textContent = "";
