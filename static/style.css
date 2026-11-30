@@ -4285,10 +4285,14 @@ html {
   background: var(--panel);
   color: var(--cyan);
   box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.8);
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.module:hover .module-ico {
-  border-color: rgba(34, 211, 238, 0.45);
+.module:hover .module-ico,
+.module:focus-visible .module-ico {
+  border-color: rgba(251, 146, 60, 0.6);
+  background: rgba(251, 146, 60, 0.1);
+  color: var(--orange);
 }
 
 .module-text {
