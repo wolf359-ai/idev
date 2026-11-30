@@ -7889,7 +7889,7 @@
     ["grad_year", "Class of"], ["photo", "Player photo"],
     ...Object.entries(CARD_STATS).map(([k, [abbr, label]]) => [k, `${label} (${abbr})`]),
   ];
-  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, open: new Set() };
+  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, tab: "" };
 
   function xmlText(value) {
     return String(value === null || value === undefined ? "" : value)
@@ -8543,7 +8543,7 @@
         } }, "Save"),
         el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !(c.client_id && c.has_secret), onClick: connectCanva }, "Connect Canva"),
       ),
-      el("p", { className: "meta" }, "Filling templates automatically uses Canva's Brand Templates and Autofill, which need a Canva Enterprise team. Without it, use Your own design below."),
+      el("p", { className: "meta" }, "Filling templates automatically uses Canva's Brand Templates and Autofill, which need a Canva Enterprise team. Without it, use the Your own design tab."),
     );
   }
 
@@ -8766,10 +8766,35 @@
     );
   }
 
-  function cardsSection(key, title, body, forceOpen) {
-    const node = el("details", { className: "bb-more", open: forceOpen || cards.open.has(key) ? true : undefined }, el("summary", {}, title), body);
-    node.addEventListener("toggle", () => (node.open ? cards.open.add(key) : cards.open.delete(key)));
-    return node;
+  function cardsSourceTabs(canva) {
+    if (!cards.tab) cards.tab = canva || cards.canvaTemplates ? "canva" : "design";
+    const tabs = [["design", "Your own design", designUploadPanel], ["canva", "Canva", canvaSetupPanel]];
+    const current = tabs.find(([id]) => id === cards.tab) || tabs[0];
+    return el(
+      "div",
+      { className: "bb-source" },
+      el(
+        "div",
+        { className: "bb-tabs", role: "tablist", "aria-label": "Card design source" },
+        tabs.map(([id, label]) => el(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            id: `bb-tab-${id}`,
+            className: "bb-tab" + (id === current[0] ? " on" : ""),
+            "aria-selected": String(id === current[0]),
+            "aria-controls": "bb-tab-panel",
+            onClick: () => {
+              cards.tab = id;
+              renderCardsPage();
+            },
+          },
+          label,
+        )),
+      ),
+      el("div", { id: "bb-tab-panel", role: "tabpanel", "aria-labelledby": `bb-tab-${current[0]}` }, current[2]()),
+    );
   }
 
   function renderCardsPage() {
@@ -8810,6 +8835,7 @@
         el(
           "div",
           { className: "bb-preview" },
+          cardsSourceTabs(canva),
           canva ? canvaStage(p) : d
             ? [
               el("div", { className: "bb-cards bb-side-" + cards.side }, cards.side !== "back" ? cardNode(d, "front") : null, cards.side !== "front" ? cardNode(d, "back") : null),
@@ -8829,8 +8855,6 @@
           el("h3", {}, "Template"),
           templatePicker(),
           canva ? null : cardOptions(),
-          cardsSection("design", "Your own design", designUploadPanel()),
-          cardsSection("canva", "Canva", canvaSetupPanel(), canva || Boolean(cards.canvaTemplates)),
         ),
       ),
       cardsPlayerTable(players, p && p.id),
