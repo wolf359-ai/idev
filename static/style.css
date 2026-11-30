@@ -8840,6 +8840,31 @@ input::-webkit-calendar-picker-indicator:hover {
   border-color: #e3e6ee;
 }
 
+.rep-card.design-team .rep-ai-panel :is(.btn:not(.btn-primary), select, textarea, input),
+.rep-card.design-matchday .rep-ai-panel :is(.btn:not(.btn-primary), select, textarea, input) {
+  border-color: #c9d0da;
+  background: #fff;
+  color: #111827;
+}
+
+.rep-card.design-team .rep-ai-panel .btn:not(.btn-primary):hover,
+.rep-card.design-matchday .rep-ai-panel .btn:not(.btn-primary):hover {
+  border-color: #8a94a3;
+  background: #f3f5f8;
+}
+
+.rep-card.design-team .rep-ai-panel option,
+.rep-card.design-matchday .rep-ai-panel option {
+  background: #fff;
+  color: #111827;
+}
+
+.rep-card.design-team .rep-ai-prompt pre,
+.rep-card.design-matchday .rep-ai-prompt pre {
+  background: #f6f7fb;
+  color: #111827;
+}
+
 /* Team: Alpha navy and orange. */
 .rep-card.design-team .rep-card-head {
   background: #14213d;
@@ -9041,11 +9066,9 @@ input::-webkit-calendar-picker-indicator:hover {
     break-inside: avoid;
   }
 
-  .rep-card.print.design-team .rep-card-head {
-    padding: 9pt 11pt;
-    border: 1px solid #d4d4d8;
-    border-radius: 10px;
-    background: #f4f4f5;
+  .rep-card.print.design-team .rep-card-head,
+  .rep-card.print.design-matchday .rep-card-head {
+    padding: 8pt 11pt;
   }
 
   .rep-card.print.design-matchday .rep-card-head h2 {
@@ -9053,7 +9076,11 @@ input::-webkit-calendar-picker-indicator:hover {
   }
 
   .rep-card.print.design-matchday .rep-card-head {
-    padding: 8pt 11pt;
+    background: linear-gradient(105deg, #111 0 71%, #ff6a00 71% 74%, #111 74% 75.5%, #e11d2a 75.5% 78.5%, #111 78.5% 80%, #ffc400 80% 82%, #111 82%);
+  }
+
+  .rep-card.print.design-matchday .rep-card-logo {
+    height: 0.32in;
   }
 }
 
