@@ -96,6 +96,10 @@ MAX_STORE_MONEY = 10_000_000
 MAX_STORE_IMAGE_BYTES = 8 * 1024 * 1024
 STORE_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
 STORE_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+# Player photos are kept at full quality for websites and social posts.
+MAX_PLAYER_PHOTO_BYTES = 25 * 1024 * 1024
+MAX_PLAYER_THUMB_BYTES = 1024 * 1024
+PLAYER_PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 SOCIAL_KINDS = ("post", "newsletter")
 SOCIAL_CHANNELS = ("app", "facebook", "instagram", "tiktok", "x", "linkedin")
 SOCIAL_TARGETS = ("everyone", "players", "staff", "public")
@@ -2338,6 +2342,18 @@ def public_player(player: dict) -> dict:
     """Copy only non-sensitive player fields (never the password hash)."""
     view = {key: player.get(key) for key in PUBLIC_PLAYER_FIELDS if key in player}
     view["has_login"] = bool(player.get("password_hash"))
+    photo = player.get("photo") or {}
+    view["photo_version"] = photo.get("version", "")
+    if photo:
+        view["photo"] = {
+            "size": photo.get("size", 0),
+            "type": photo.get("type", ""),
+            "name": photo.get("name", ""),
+            "width": photo.get("width", 0),
+            "height": photo.get("height", 0),
+            "by": photo.get("by", ""),
+            "at": photo.get("at", ""),
+        }
     return view
 
 
@@ -2564,7 +2580,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if path == "/api/delivery":
             return PERM_ADMIN
-        match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report)?", path)
+        match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo)?", path)
         if match:
             return (PERM_PLAYER_VIEW, match.group(1))
         # Roster/staff/skills listings: any coach or staff member may browse.
@@ -2593,6 +2609,10 @@ def required_permission(method: str, path: str):
             # A player may log activity (e.g. opening a drill link) on their own
             # profile; a coach or content staff may log it for anyone.
             return (PERM_PLAYER_OWN, act_match.group(1))
+        photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
+        if photo_match:
+            # A player (or parent) may set her own photo; content staff anyone's.
+            return (PERM_PLAYER_OWN, photo_match.group(1))
         if re.fullmatch(rf"/api/messages/{ID_RE}/replies", path):
             return PERM_AUTHED  # families reply to their own messages; staff need content (handler)
         # Any signed-in player may mark their own alarms/messages read.
@@ -2623,6 +2643,9 @@ def required_permission(method: str, path: str):
         # Everything else (add/import players, staff, access codes) is admin.
         return PERM_ADMIN
     if method == "DELETE":
+        photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
+        if photo_match:
+            return (PERM_PLAYER_OWN, photo_match.group(1))
         # Removing notes, drills, alarms, and messages is a content action.
         if re.fullmatch(r"/api/notes/" + ID_RE, path):
             return PERM_CONTENT
@@ -3662,6 +3685,7 @@ class Store:
                 "id": record.get("id"),
                 "name": record.get("name", ""),
                 "number": record.get("number"),
+                "photo_version": (record.get("photo") or {}).get("version", ""),
                 "position": record.get("position", ""),
                 "secondary_position": record.get("secondary_position", ""),
                 "team_name": team.get("name", ""),
@@ -4522,9 +4546,105 @@ class Store:
         records.insert(0, note)
         del records[MAX_RECORDS:]
 
+    @property
+    def player_photo_dir(self) -> Path:
+        return self.path.parent / "player_photos"
+
+    def _remove_player_photo(self, photo: dict | None) -> None:
+        for key in ("stored", "thumb_stored"):
+            stored = (photo or {}).get(key)
+            if stored:
+                (self.player_photo_dir / Path(stored).name).unlink(missing_ok=True)
+
+    def _write_player_photo_file(self, data: bytes, kind: str) -> str:
+        stored = f"{uuid.uuid4().hex}{PLAYER_PHOTO_TYPES[kind]}"
+        tmp = self.player_photo_dir / f"{stored}.part"
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, self.player_photo_dir / stored)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        return stored
+
+    def set_player_photo(
+        self, player_id: str, data: bytes, by: str = "", thumb: bytes = b"", file_name: object = "",
+        width: object = 0, height: object = 0,
+    ) -> dict:
+        """Attach (or replace) a player's photo. The original is kept untouched
+        for websites and social posts; `thumb` is a small copy for the app."""
+        if not data:
+            raise ValueError("The file is empty")
+        if len(data) > MAX_PLAYER_PHOTO_BYTES:
+            raise ValueError(f"Photos can be at most {MAX_PLAYER_PHOTO_BYTES // (1024 * 1024)} MB")
+        kind = sniff_image_type(data[:16])
+        if kind not in PLAYER_PHOTO_TYPES:
+            raise ValueError("Use a JPEG, PNG or WebP photo")
+        thumb_kind = sniff_image_type(thumb[:16]) if thumb else None
+        if thumb and (thumb_kind not in PLAYER_PHOTO_TYPES or len(thumb) > MAX_PLAYER_THUMB_BYTES):
+            raise ValueError("The photo preview couldn't be made; try again")
+        name = Path(str(file_name or "")).name.strip()[:200]
+        dims = []
+        for value in (width, height):
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                number = 0
+            dims.append(number if 0 < number <= 100_000 else 0)
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            self.player_photo_dir.mkdir(parents=True, exist_ok=True)
+            stored = self._write_player_photo_file(data, kind)
+            thumb_stored = self._write_player_photo_file(thumb, thumb_kind) if thumb else ""
+            old = player.get("photo")
+            player["photo"] = {
+                "stored": stored,
+                "type": kind,
+                "size": len(data),
+                "name": name,
+                "width": dims[0],
+                "height": dims[1],
+                "thumb_stored": thumb_stored,
+                "thumb_type": thumb_kind or "",
+                "version": uuid.uuid4().hex[:12],
+                "by": str(by)[:80],
+                "at": utc_now(),
+            }
+            self._save()
+            view = public_player(player)
+        self._remove_player_photo(old)
+        return view
+
+    def remove_player_photo(self, player_id: str) -> dict:
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            old = player.pop("photo", None)
+            if old:
+                self._save()
+            view = public_player(player)
+        self._remove_player_photo(old)
+        return view
+
+    def player_photo(self, player_id: str, full: bool = False) -> tuple[Path, str, dict]:
+        """The photo file, its content type and the photo record. Without
+        `full`, the small copy is used when there is one."""
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            photo = dict(player.get("photo") or {})
+            photo["player_name"] = player.get("name", "")
+        if not photo.get("stored"):
+            raise KeyError("No photo yet")
+        use_thumb = not full and photo.get("thumb_stored")
+        stored = photo["thumb_stored"] if use_thumb else photo["stored"]
+        kind = photo.get("thumb_type") if use_thumb else photo.get("type")
+        path = self.player_photo_dir / Path(stored).name
+        if not path.is_file():
+            raise KeyError("The photo is missing from the player_photos folder")
+        return path, kind or "", photo
+
     def delete_player(self, player_id: str) -> None:
         with self.lock:
-            self._player_unlocked(player_id)
+            self._remove_player_photo(self._player_unlocked(player_id).get("photo"))
             self.data["players"] = [
                 player for player in self.data["players"] if player.get("id") != player_id
             ]
@@ -7642,6 +7762,15 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/delivery":
                 send_json(self, 200, self.store.delivery_settings())
                 return
+            photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
+            if photo_match:
+                query = parse_qs(parsed.query)
+                self._send_player_photo(
+                    self._photo_player_id(session, photo_match.group(1)),
+                    full="full" in query or "download" in query,
+                    download="download" in query,
+                )
+                return
             report_match = re.fullmatch(rf"/api/players/({ID_RE})/report", path)
             if report_match:
                 pid = report_match.group(1)
@@ -7878,6 +8007,67 @@ class IdevHandler(BaseHTTPRequestHandler):
         with open(path, "rb") as handle:
             shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
 
+    def _photo_player_id(self, session: dict | None, player_id: str) -> str:
+        """Staff limited to some teams only reach those teams' players."""
+        scope = self.store.team_scope(session)
+        if (session or {}).get("role") != "player" and scope is not None and self.store.player_team_id(player_id) not in scope:
+            raise KeyError("Player not found")
+        return player_id
+
+    def _send_player_photo(self, player_id: str, full: bool = False, download: bool = False) -> None:
+        path, kind, photo = self.store.player_photo(player_id, full)
+        etag = f'"{photo.get("version") or path.stem}{"-full" if full else ""}"'
+        if not download and etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, no-cache")
+            self.end_headers()
+            return
+        if download:
+            base = re.sub(r"[^A-Za-z0-9]+", "-", photo.get("player_name") or "player").strip("-") or "player"
+            disposition = f'attachment; filename="{base}{PLAYER_PHOTO_TYPES.get(kind, "")}"'
+        else:
+            disposition = "inline"
+        self.send_response(200)
+        self.send_header("Content-Type", kind if kind in PLAYER_PHOTO_TYPES else "application/octet-stream")
+        self.send_header("Content-Length", str(path.stat().st_size))
+        self.send_header("Content-Disposition", disposition)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "private, no-cache")
+        self.send_header("ETag", etag)
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        with open(path, "rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
+    def _handle_player_photo_upload(self, session: dict | None, player_id: str) -> None:
+        """The body is the small preview (X-Thumb-Length bytes, may be 0)
+        followed by the original photo."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            thumb_length = int(self.headers.get("X-Thumb-Length", "0") or 0)
+        except ValueError:
+            length, thumb_length = -1, 0
+        if length < 0 or length > MAX_PLAYER_PHOTO_BYTES + MAX_PLAYER_THUMB_BYTES:
+            self.close_connection = True
+            raise ValueError(f"Photos can be at most {MAX_PLAYER_PHOTO_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        if not 0 <= thumb_length <= min(length, MAX_PLAYER_THUMB_BYTES):
+            raise ValueError("The photo preview couldn't be made; try again")
+        by = "Family" if (session or {}).get("role") == "player" else self._actor(session)
+        name = unquote(self.headers.get("X-File-Name", ""))
+        send_json(
+            self,
+            200,
+            self.store.set_player_photo(
+                self._photo_player_id(session, player_id), data[thumb_length:], by, data[:thumb_length], name,
+                self.headers.get("X-Photo-Width"), self.headers.get("X-Photo-Height"),
+            ),
+        )
+
     def _handle_store_image_upload(self, session: dict | None, entry_id: str) -> None:
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -7934,6 +8124,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             social_image = re.fullmatch(rf"/api/social/({ID_RE})/image", path)
             if social_image:
                 self._handle_social_image_upload(session, social_image.group(1))
+                return
+            photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
+            if photo_match:
+                self._handle_player_photo_upload(session, photo_match.group(1))
                 return
             payload = json_body(self)
             if path == "/api/social":
@@ -8387,6 +8581,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             notice_match = re.fullmatch(rf"/api/store/({ID_RE})/notify", path)
             if notice_match:
                 send_json(self, 200, self.store.cancel_store_notice(notice_match.group(1), self.store.team_scope(session)))
+                return
+            photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
+            if photo_match:
+                send_json(self, 200, self.store.remove_player_photo(self._photo_player_id(session, photo_match.group(1))))
                 return
             image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
             if image_match:

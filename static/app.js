@@ -2877,6 +2877,190 @@
     return d.join(" ");
   }
 
+  function playerPhotoUrl(player) {
+    return player && player.photo_version
+      ? `/api/players/${encodeURIComponent(player.id)}/photo?v=${encodeURIComponent(player.photo_version)}`
+      : "";
+  }
+
+  // The original is uploaded untouched for websites and social posts; this
+  // small copy (longest side 480px) is what the app itself shows.
+  const PLAYER_THUMB_SIZE = 480;
+  const PLAYER_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+  const PLAYER_PHOTO_MAX_MB = 25;
+
+  function makePlayerThumb(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        if (!w || !h) {
+          reject(new Error("That photo couldn't be read. Try a JPEG or PNG."));
+          return;
+        }
+        const scale = Math.min(1, PLAYER_THUMB_SIZE / Math.max(w, h));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => (blob ? resolve({ blob, width: w, height: h }) : reject(new Error("That photo couldn't be read. Try a JPEG or PNG."))),
+          "image/jpeg",
+          0.85,
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("That photo couldn't be read. Try a JPEG or PNG."));
+      };
+      img.src = url;
+    });
+  }
+
+  function uploadPlayerPhoto(playerId, file, thumb, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/players/${encodeURIComponent(playerId)}/photo`);
+      xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
+      xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name || "photo"));
+      xhr.setRequestHeader("X-Thumb-Length", String(thumb.blob.size));
+      xhr.setRequestHeader("X-Photo-Width", String(thumb.width));
+      xhr.setRequestHeader("X-Photo-Height", String(thumb.height));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.addEventListener("progress", (e) => {
+        if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+      });
+      xhr.addEventListener("load", () => {
+        let payload = {};
+        try {
+          payload = JSON.parse(xhr.responseText || "{}");
+        } catch (_error) {
+          payload = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The photo didn't upload. Try again."));
+      });
+      xhr.addEventListener("error", () => reject(new Error("The photo upload was interrupted. Check the connection and try again.")));
+      xhr.send(new Blob([thumb.blob, file]));
+    });
+  }
+
+  function applyPlayerPhoto(playerId, view) {
+    const version = (view && view.photo_version) || "";
+    const photo = (view && view.photo) || null;
+    [state.players.find((p) => p.id === playerId), state.detail && state.detail.id === playerId ? state.detail : null, state.player && state.player.id === playerId ? state.player : null]
+      .filter(Boolean)
+      .forEach((p) => {
+        p.photo_version = version;
+        if (photo) p.photo = photo;
+        else delete p.photo;
+      });
+    rep.cache = {};
+    renderShell();
+    if (shell.view === "reports") renderReports();
+  }
+
+  function photoSizeText(bytes) {
+    if (!bytes) return "";
+    return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  function renderEditPlayerPhoto(player) {
+    const preview = document.getElementById("edit-player-photo-preview");
+    const meta = document.getElementById("edit-player-photo-meta");
+    const upload = document.getElementById("edit-player-photo-upload");
+    const download = document.getElementById("edit-player-photo-download");
+    const remove = document.getElementById("edit-player-photo-remove");
+    const error = document.getElementById("edit-player-photo-error");
+    if (!preview) return;
+    error.classList.add("hidden");
+    const url = playerPhotoUrl(player);
+    fill(preview, url ? el("img", { src: url, alt: `${player.name}'s photo` }) : el("span", { className: "edit-photo-empty" }, shellIcon("camera", "ico"), "No photo"));
+    preview.classList.toggle("has-photo", Boolean(url));
+    upload.textContent = url ? "Replace photo" : "Upload photo";
+    download.classList.toggle("hidden", !url);
+    remove.classList.toggle("hidden", !url);
+    if (url) {
+      download.href = `/api/players/${encodeURIComponent(player.id)}/photo?download=1&v=${encodeURIComponent(player.photo_version)}`;
+      const p = player.photo || {};
+      const parts = [
+        p.width && p.height ? `${p.width} × ${p.height}` : "",
+        photoSizeText(p.size),
+        (p.type || "").replace("image/", "").toUpperCase(),
+      ].filter(Boolean);
+      const added = p.at ? `Added ${new Date(p.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}${p.by ? ` by ${p.by}` : ""}.` : "";
+      fill(meta, el("span", {}, parts.join(" · ")), added ? el("span", {}, added) : null);
+    } else {
+      fill(meta, el("span", {}, `Upload the full-size photo (JPEG, PNG or WebP, up to ${PLAYER_PHOTO_MAX_MB} MB). It's kept at full quality for websites and social posts, and saves as soon as it uploads.`));
+    }
+  }
+
+  function editPhotoPlayer() {
+    return state.players.find((p) => p.id === editTargetId) || null;
+  }
+
+  async function handleEditPlayerPhoto(file) {
+    const player = editPhotoPlayer();
+    const error = document.getElementById("edit-player-photo-error");
+    const meta = document.getElementById("edit-player-photo-meta");
+    const upload = document.getElementById("edit-player-photo-upload");
+    if (!player || !file) return;
+    const fail = (message) => {
+      error.textContent = message;
+      error.classList.remove("hidden");
+    };
+    error.classList.add("hidden");
+    if (file.type && !PLAYER_PHOTO_TYPES.includes(file.type)) {
+      fail("Use a JPEG, PNG or WebP photo. Ask the photographer for JPEG if you have HEIC, TIFF or RAW files.");
+      return;
+    }
+    if (file.size > PLAYER_PHOTO_MAX_MB * 1024 * 1024) {
+      fail(`That photo is ${photoSizeText(file.size)}; the limit is ${PLAYER_PHOTO_MAX_MB} MB. Ask for a web or high-quality JPEG export.`);
+      return;
+    }
+    upload.disabled = true;
+    try {
+      fill(meta, el("span", {}, "Preparing…"));
+      const thumb = await makePlayerThumb(file);
+      const view = await uploadPlayerPhoto(player.id, file, thumb, (pct) => fill(meta, el("span", {}, `Uploading… ${pct}%`)));
+      applyPlayerPhoto(player.id, view);
+      renderEditPlayerPhoto(editPhotoPlayer() || view);
+    } catch (err) {
+      renderEditPlayerPhoto(player);
+      fail(err.message);
+    } finally {
+      upload.disabled = false;
+    }
+  }
+
+  async function removeEditPlayerPhoto() {
+    const player = editPhotoPlayer();
+    if (!player || !window.confirm(`Remove ${String(player.name || "this player").split(/\s+/)[0]}'s photo? Download it first if you don't have a copy.`)) return;
+    try {
+      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo`, { method: "DELETE" });
+      applyPlayerPhoto(player.id, view);
+      renderEditPlayerPhoto(editPhotoPlayer() || view);
+    } catch (err) {
+      const error = document.getElementById("edit-player-photo-error");
+      error.textContent = err.message;
+      error.classList.remove("hidden");
+    }
+  }
+
+  if (document.getElementById("edit-player-photo-file")) {
+    const photoInput = document.getElementById("edit-player-photo-file");
+    document.getElementById("edit-player-photo-upload").addEventListener("click", () => photoInput.click());
+    photoInput.addEventListener("change", () => {
+      const file = photoInput.files && photoInput.files[0];
+      photoInput.value = "";
+      handleEditPlayerPhoto(file);
+    });
+    document.getElementById("edit-player-photo-remove").addEventListener("click", removeEditPlayerPhoto);
+  }
+
   function renderHero(player, m) {
     const tags = [el("span", { className: "tag on" }, `Overall ${m.overall}%`)];
     if (player.team_year) {
@@ -3730,6 +3914,7 @@
       p.number === null || p.number === undefined ? "" : p.number;
     editPlayerForm.elements.grad_year.value = p.grad_year || "";
     editPlayerForm.elements.team_id.value = p.team_id || (shell.teams[0] && shell.teams[0].id) || "";
+    renderEditPlayerPhoto(p);
     if (typeof editPlayerModal.showModal === "function") {
       editPlayerModal.showModal();
     } else {
@@ -5136,6 +5321,7 @@
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
     dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   };
 
@@ -5475,7 +5661,9 @@
     );
 
     const who = state.parent ? state.parent.name : whoAmI();
-    meAvatar.textContent = initialsOf(who);
+    const mePhoto = !state.parent && isPlayerView() ? playerPhotoUrl(state.player) : "";
+    if (mePhoto) fill(meAvatar, el("img", { src: mePhoto, alt: "" }));
+    else meAvatar.textContent = initialsOf(who);
     meName.textContent = who;
     meBox.setAttribute("data-tip", who);
     renderNextCard();
@@ -7244,7 +7432,16 @@
       window.removeEventListener("afterprint", done);
     };
     window.addEventListener("afterprint", done);
-    window.print();
+    const pending = [...document.querySelectorAll("#print-root img")].filter((img) => !img.complete);
+    if (!pending.length) {
+      window.print();
+      return;
+    }
+    const loaded = pending.map((img) => new Promise((resolve) => {
+      img.addEventListener("load", resolve, { once: true });
+      img.addEventListener("error", resolve, { once: true });
+    }));
+    Promise.race([Promise.all(loaded), new Promise((resolve) => setTimeout(resolve, 4000))]).then(() => window.print());
   }
 
   async function fetchPlayerReport(pid, days) {
@@ -7866,9 +8063,10 @@
       el(
         "header",
         { className: "rep-card-head" },
+        p.photo_version ? el("img", { className: "rep-card-photo", src: playerPhotoUrl(p), alt: "" }) : null,
         el(
           "div",
-          {},
+          { className: "rep-card-title" },
           el("p", { className: "eyebrow" }, `Progress report · ${r.period_label}`),
           el("h2", {}, p.name, p.number !== null && p.number !== undefined ? el("span", { className: "rep-card-num" }, ` #${p.number}`) : null),
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),

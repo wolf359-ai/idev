@@ -1229,6 +1229,20 @@
     <dialog id="edit-player-modal" class="modal" aria-labelledby="edit-player-title">
       <form id="edit-player-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="edit-player-title">Edit player</h3>
+        <div class="edit-photo">
+          <div class="edit-photo-preview" id="edit-player-photo-preview"></div>
+          <div class="edit-photo-info">
+            <strong>Player photo</strong>
+            <p class="meta edit-photo-meta" id="edit-player-photo-meta" role="status"></p>
+            <div class="edit-photo-actions">
+              <button type="button" class="btn btn-sm" id="edit-player-photo-upload">Upload photo</button>
+              <a class="btn btn-sm hidden" id="edit-player-photo-download" download>Download original</a>
+              <button type="button" class="btn btn-sm hidden" id="edit-player-photo-remove">Remove</button>
+            </div>
+            <p class="form-error hidden" id="edit-player-photo-error" role="alert"></p>
+          </div>
+          <input type="file" id="edit-player-photo-file" class="hidden" accept="image/jpeg,image/png,image/webp" aria-label="Player photo file">
+        </div>
         <label>
           Name
           <input id="edit-player-name" name="name" maxlength="80" required>
