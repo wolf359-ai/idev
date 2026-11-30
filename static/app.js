@@ -9227,7 +9227,7 @@
     const names = (list) => (list.length ? list.join(" · ") : "Nothing flagged yet");
     const segments = (s, dots) => el("span", { className: dots ? "ev-dots" : "ev-blocks", "aria-label": `${fmtScore(s.now)} of 5` }, [1, 2, 3, 4, 5].map((n) => el("i", { className: Math.round(s.now) >= n ? "on" : "" })));
     const logo = (cls = "") => el("img", { className: `ev-logo${cls ? ` ${cls}` : ""}`, src: "/static/logo.png", alt: "Alpha" });
-    const coachLine = r.coach ? `Coach: ${r.coach}` : p.team_name;
+    const coachLine = r.coach ? `${headCoachLabel(r)}: ${r.coach}` : p.team_name;
     const notesBox = (title) =>
       el(
         "div",
@@ -9277,7 +9277,7 @@
           el(
             "div",
             { className: "ev-main-head" },
-            el("div", {}, el("div", { className: "ev-title" }, "Evaluation report"), el("div", { className: "ev-rule" }), el("div", { className: "ev-meta" }, [r.period_label, r.coach ? `Coach ${r.coach}` : ""].filter(Boolean).join(" · "))),
+            el("div", {}, el("div", { className: "ev-title" }, "Evaluation report"), el("div", { className: "ev-rule" }), el("div", { className: "ev-meta" }, [r.period_label, r.coach ? `${headCoachLabel(r)} ${r.coach}` : ""].filter(Boolean).join(" · "))),
             svgEl(
               "svg",
               { width: "112", height: "112", viewBox: "0 0 112 112", role: "img", "aria-label": `Overall rating ${fmtScore(o.now)} of 5` },
@@ -9389,6 +9389,10 @@
     return el("article", { className: `rep-eval design-${kind}` + (opts.print ? " ev-print" : "") }, tools, opts.print ? page : evalFit(page));
   }
 
+  function headCoachLabel(r) {
+    return String(r.coach || "").includes(",") ? "Head coaches" : "Head coach";
+  }
+
   function reportCard(r, opts = {}) {
     if (EVAL_DESIGNS.has(rep.design)) return evalReport(r, opts);
     const p = r.player;
@@ -9415,6 +9419,7 @@
           el("p", { className: "eyebrow" }, `Progress report · ${r.period_label}`),
           el("h2", {}, p.name, p.number !== null && p.number !== undefined ? el("span", { className: "rep-card-num" }, ` #${p.number}`) : null),
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),
+          r.coach ? el("p", { className: "meta rep-card-coach" }, `${headCoachLabel(r)}: ${r.coach}`) : null,
         ),
         el("img", { className: "rep-card-logo", src: "/static/logo.png", alt: "Alpha" }),
         opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
