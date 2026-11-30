@@ -6787,6 +6787,22 @@
     root.style.setProperty("--on-primary", luminance(primary) > 0.4 ? "#04121a" : "#ffffff");
     root.style.setProperty("--on-accent", luminance(accent) > 0.4 ? "#2a1405" : "#ffffff");
     root.dataset.mode = mode;
+    // Printed reports are on white paper. Until a club picks its own colors
+    // the report designs keep their original Alpha palette.
+    const paper = {
+      "--paper-dark": mixHex(brand.primary, "#0b1220", 0.72),
+      "--paper-primary": readableShade(brand.primary, "light"),
+      "--paper-accent": brand.accent,
+      "--paper-accent-ink": readableShade(brand.accent, "light"),
+      "--paper-accent-soft": mixHex(brand.accent, "#ffffff", 0.9),
+      "--paper-accent-line": mixHex(brand.accent, "#ffffff", 0.65),
+      "--paper-third": brand.secondary,
+      "--paper-on-third": luminance(brand.secondary) > 0.4 ? "#111111" : "#ffffff",
+    };
+    Object.entries(paper).forEach(([name, value]) => {
+      if (brandColorsCustom()) root.style.setProperty(name, value);
+      else root.style.removeProperty(name);
+    });
     document.title = `${brand.club_name} · player development`;
     const custom = Boolean(brand.logo_version);
     document.querySelectorAll("img.logo, img.side-logo").forEach((img) => {
@@ -6810,6 +6826,17 @@
     } catch (_error) {
       applyBranding();
     }
+  }
+
+  function brandColorsCustom() {
+    return ["primary", "secondary", "accent"].some((key) => brand[key] !== BRAND_DEFAULT[key]);
+  }
+
+  function mixHex(a, b, t) {
+    const x = hexRgb(a);
+    const y = hexRgb(b);
+    if (!x || !y) return a;
+    return rgbHex(x.map((c, i) => c + (y[i] - c) * t));
   }
 
   function hexRgb(hex) {
@@ -7412,8 +7439,8 @@
   ];
   const REPORT_DESIGNS = [
     ["classic", "Classic", "Black and white, easy on ink"],
-    ["team", "Team", "Alpha navy and orange"],
-    ["matchday", "Matchday", "Bold black with orange, red and yellow slashes"],
+    ["team", "Team", "Your club colors: a deep primary header with accent highlights"],
+    ["matchday", "Matchday", "Bold black with slashes in your club colors"],
     ["scoreboard", "Scoreboard", "Full-page evaluation: black scoreboard header, season line and skill bars"],
     ["playercard", "Player card", "Full-page evaluation: photo sidebar, rating ring and skill blocks"],
     ["diamond", "Diamond", "Full-page evaluation: skills on a ball diamond with offense, defense and mound"],
@@ -8666,7 +8693,11 @@
   }
 
   function cardAccent(info) {
-    return (cards.settings && cards.settings.accent) || info.accent || "#fb7a35";
+    return (cards.settings && cards.settings.accent) || (brandColorsCustom() ? brand.accent : info.accent) || "#fb7a35";
+  }
+
+  function cardTeamColor() {
+    return brandColorsCustom() ? mixHex(readableShade(brand.primary, "dark"), "#ffffff", 0.45) : "#38c8f0";
   }
 
   const CONDENSED = "Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Oswald', 'Bebas Neue', sans-serif-condensed, sans-serif";
@@ -8734,7 +8765,7 @@
       ${d.last ? `<text x="${150}" y="${top}" font-family="${SANS}" font-weight="900" font-style="italic" font-size="${firstSize}" fill="url(#lg-silver)" stroke="#111" stroke-width="2">${xmlText(d.first.toUpperCase())}</text>` : ""}
       <text x="${140}" y="${lastY}" font-family="${CONDENSED}" font-size="${lastSize}" fill="url(#lg-gold)" stroke="#1a0b02" stroke-width="${Math.max(3, lastSize / 14).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${xmlText((d.last || d.first).toUpperCase())}</text>
     </g>
-    <text x="70" y="${lastY + 42}" font-family="${SANS}" font-weight="800" font-size="30" letter-spacing="2" fill="#38c8f0">${xmlText(d.team.toUpperCase())}</text>
+    <text x="70" y="${lastY + 42}" font-family="${SANS}" font-weight="800" font-size="30" letter-spacing="2" fill="${cardTeamColor()}">${xmlText(d.team.toUpperCase())}</text>
     ${d.position ? `<rect x="64" y="${lastY + 58}" width="${Math.max(170, d.position.length * 19 + 50)}" height="46" rx="10" fill="#000" fill-opacity="0.55" stroke="#ffd27a" stroke-opacity="0.6"/><text x="${89}" y="${lastY + 90}" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="2" fill="#fff">${xmlText(d.position.toUpperCase())}</text>` : ""}
     ${d.number ? `<g transform="translate(628 ${lastY - 10})"><path d="M0 -70 L61 -35 V35 L0 70 L-61 35 V-35 Z" fill="#0b0b0b" stroke="url(#lg-frame)" stroke-width="7"/><text y="20" text-anchor="middle" font-family="${CONDENSED}" font-size="${d.number.length > 2 ? 46 : 58}" fill="#fff">#${xmlText(d.number)}</text></g>` : ""}
     <path d="M70 858 H680 L700 878 V950 L680 970 H70 L50 950 V878 Z" fill="#000" fill-opacity="0.72" stroke="url(#lg-frame)" stroke-width="4"/>
@@ -8784,7 +8815,7 @@
     <text x="690" y="88" text-anchor="end" font-family="${SANS}" font-weight="800" font-size="24" letter-spacing="4" fill="#ffd27a">SEASON</text>
     <text x="690" y="132" text-anchor="end" font-family="${CONDENSED}" font-size="48" fill="#fff">${xmlText(d.season)}</text>
     <text x="375" y="${200 + lastSize * 0.4}" text-anchor="middle" font-family="${CONDENSED}" font-size="${lastSize}" fill="url(#lb-gold)" stroke="#3b1a05" stroke-width="${Math.max(0.6, lastSize / 46).toFixed(1)}">${xmlText(d.name.toUpperCase())}</text>
-    <text x="375" y="${250 + lastSize * 0.4}" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="3" fill="#38c8f0">${xmlText([d.team, d.number ? `#${d.number}` : ""].filter(Boolean).join("  ·  ").toUpperCase())}</text>
+    <text x="375" y="${250 + lastSize * 0.4}" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="3" fill="${cardTeamColor()}">${xmlText([d.team, d.number ? `#${d.number}` : ""].filter(Boolean).join("  ·  ").toUpperCase())}</text>
     <rect x="62" y="330" width="626" height="370" rx="18" fill="#000" fill-opacity="0.62" stroke="url(#lb-frame)" stroke-width="3"/>
     <text x="375" y="380" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="28" letter-spacing="6" fill="#ffd27a">PLAYER STATS</text>
     ${backTable(d, 86, 404, 578, { head: "rgba(251,122,53,0.25)", headText: "#ffd27a", value: "#fff", rule: "rgba(255,210,122,0.25)" })}
@@ -9506,7 +9537,7 @@
   function cardOptions() {
     const s = cards.settings;
     const info = cardTemplateInfo(s.template);
-    const accent = el("input", { type: "color", value: s.accent || info.accent || "#fb7a35", "aria-label": "Card color" });
+    const accent = el("input", { type: "color", value: cardAccent(info), "aria-label": "Card color" });
     accent.addEventListener("change", () => saveCardSettings({ accent: accent.value }, true));
     const season = el("input", { value: s.season, maxlength: "20", placeholder: String(new Date().getFullYear()), "aria-label": "Season" });
     season.addEventListener("change", () => saveCardSettings({ season: season.value }, true));
@@ -10056,7 +10087,7 @@
               "svg",
               { width: "112", height: "112", viewBox: "0 0 112 112", role: "img", "aria-label": `Overall rating ${fmtScore(o.now)} of 5` },
               svgEl("circle", { cx: "56", cy: "56", r: "46", fill: "none", stroke: "#d3d3d0", "stroke-width": "12" }),
-              o.now !== null ? svgEl("circle", { cx: "56", cy: "56", r: "46", fill: "none", stroke: "#f26b1d", "stroke-width": "12", "stroke-dasharray": `${((o.now / 5) * ring).toFixed(1)} ${ring.toFixed(1)}`, transform: "rotate(-90 56 56)" }) : null,
+              o.now !== null ? svgEl("circle", { cx: "56", cy: "56", r: "46", fill: "none", style: "stroke: var(--ev-orange)", "stroke-width": "12", "stroke-dasharray": `${((o.now / 5) * ring).toFixed(1)} ${ring.toFixed(1)}`, transform: "rotate(-90 56 56)" }) : null,
               svgEl("text", { x: "56", y: "62", "text-anchor": "middle", class: "ev-ring-num" }, fmtScore(o.now)),
               svgEl("text", { x: "56", y: "80", "text-anchor": "middle", class: "ev-ring-label" }, "OVERALL / 5"),
             ),
@@ -10082,7 +10113,7 @@
         return [title, list];
       });
       columns.push(["Mind & mound", rated.filter((s) => !placed.has(s.id))]);
-      const base = (cx, cy, label, value) => [svgEl("circle", { cx, cy, r: "26", fill: "#f26b1d" }), svgEl("text", { x: cx, y: String(cy - 3), class: "ev-node-label" }, label), svgEl("text", { x: cx, y: String(cy + 14), class: "ev-node-num" }, value)];
+      const base = (cx, cy, label, value) => [svgEl("circle", { cx, cy, r: "26", style: "fill: var(--ev-orange)" }), svgEl("text", { x: cx, y: String(cy - 3), class: "ev-node-label" }, label), svgEl("text", { x: cx, y: String(cy + 14), class: "ev-node-num" }, value)];
       page = el(
         "div",
         { className: "ev-page ev-diamond" },
@@ -10108,7 +10139,7 @@
               base("296", 134, "HITTING", node(/hit|bat/i)),
               base("165", 24, "FIELDING", node(/field/i)),
               base("34", 134, "RUNNING", node(/run|speed/i)),
-              svgEl("path", { d: "M135 224 h60 v14 l-30 20 l-30 -20z", fill: "#d62828" }),
+              svgEl("path", { d: "M135 224 h60 v14 l-30 20 l-30 -20z", style: "fill: var(--ev-red)" }),
               svgEl("text", { x: "165", y: "238", class: "ev-node-label white" }, `GAME IQ ${node(/iq|game|mental/i)}`),
             ),
             el("div", {}, heading("Measurables"), r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-dmetric" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", { className: "ev-dmetric-label" }, m.label), el("strong", {}, String(m.value), el("small", {}, ` ${m.unit}`)))) : noMetrics),
