@@ -11591,7 +11591,7 @@
           "section",
           { className: "family-team" },
           el("h3", { className: "family-team-name" }, t.name, el("span", { className: "meta" }, ` ${t.sport} · ${plural(byTeam.get(t.id).length, "player")}`)),
-          el("div", { className: "family-grid" }, byTeam.get(t.id).map((p) => familyPlayerCard(p, edit))),
+          familyTeamTable(byTeam.get(t.id), edit),
         ),
       );
     return {
@@ -11822,27 +11822,102 @@
     return fam.contacts.filter((c) => c.email && (c.player_ids || []).some((id) => ids.has(id))).map((c) => c.email);
   }
 
-  function familyPlayerCard(p, edit) {
-    const contacts = contactsForPlayer(p.id);
+  function familyContactTags(c) {
+    const tags = [];
+    if (c.primary) tags.push(el("span", { className: "contact-tag primary" }, "Primary"));
+    if (c.emergency) tags.push(el("span", { className: "contact-tag emergency" }, "Emergency"));
+    if (c.pickup) tags.push(el("span", { className: "contact-tag" }, "Pickup OK"));
+    if (c.has_login) tags.push(el("span", { className: "contact-tag" }, "Has login"));
+    if (c.notify_email || c.notify_text) tags.push(el("span", { className: "contact-tag" }, `Gets ${[c.notify_email ? "email" : "", c.notify_text ? "texts" : ""].filter(Boolean).join(" + ")}`));
+    return tags;
+  }
+
+  // One row per contact; the player's number and name show on their first row only.
+  function familyTeamTable(players, edit) {
+    const none = el("span", { className: "meta" }, "—");
+    const rows = players.flatMap((p) => {
+      const contacts = contactsForPlayer(p.id);
+      const playerCells = (first) => [
+        el("td", { className: "family-num-cell" }, first ? el("span", { className: "family-num" }, jersey(p) || "—") : null),
+        el(
+          "td",
+          { className: "family-player-cell" },
+          first ? el("button", { type: "button", className: "link-btn family-player", onClick: () => openFamilyModal(p.id) }, p.name) : null,
+        ),
+      ];
+      const addBtn = edit
+        ? el("button", { type: "button", className: "btn btn-sm", "aria-label": `Add a contact for ${p.name}`, title: "Add contact", onClick: () => openContactModal(null, { mode: "staff", playerIds: [p.id] }) }, shellIcon("plus", "ico ico-sm"), "Add")
+        : null;
+      if (!contacts.length) {
+        return [el(
+          "tr",
+          { className: "family-row missing" },
+          ...playerCells(true),
+          el("td", { colSpan: 4, className: "family-none" }, "No family contact yet."),
+          el("td", { className: "dir-actions" }, addBtn),
+        )];
+      }
+      return contacts.map((c, i) => {
+        const digits = phoneDigits(c.phone);
+        const others = (c.player_ids || []).filter((id) => id !== p.id).map((id) => (playerById(id) || {}).name).filter(Boolean);
+        const extra = [PREFERRED_LABELS[c.preferred], others.length ? `Also for ${others.join(", ")}` : "", c.notes].filter(Boolean).join(" · ");
+        const updated = c.family_updated_at ? `Updated by the family ${new Date(c.family_updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "";
+        return el(
+          "tr",
+          { className: "family-row" + (i ? " family-more" : "") },
+          ...playerCells(i === 0),
+          el(
+            "td",
+            { className: "family-contact" },
+            el("div", { className: "family-contact-name" }, el("strong", {}, c.name), c.relationship ? el("span", { className: "meta" }, c.relationship) : null),
+            el("div", { className: "family-tags" }, familyContactTags(c)),
+          ),
+          el(
+            "td",
+            {},
+            digits
+              ? el(
+                  "div",
+                  { className: "contact-actions" },
+                  el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${c.name}` }, shellIcon("phone", "ico ico-sm"), c.phone),
+                  el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${c.name}` }, shellIcon("chat", "ico ico-sm"), "Text"),
+                )
+              : none.cloneNode(true),
+          ),
+          el("td", {}, c.email ? el("a", { className: "contact-link", href: `mailto:${c.email}`, "aria-label": `Email ${c.name}` }, shellIcon("mail", "ico ico-sm"), c.email) : none.cloneNode(true)),
+          el("td", { className: "meta family-notes" }, extra || updated ? [extra, updated ? el("div", { className: "contact-family-edit" }, updated) : null] : "—"),
+          el(
+            "td",
+            { className: "dir-actions" },
+            edit ? el("button", { type: "button", className: "btn btn-sm", "aria-label": `Edit ${c.name}`, onClick: () => openContactModal(c, { mode: "staff" }) }, menuIcon("edit"), "Edit") : null,
+            i === 0 ? addBtn : null,
+          ),
+        );
+      });
+    });
     return el(
-      "article",
-      { className: "family-card" + (contacts.length ? "" : " missing") },
+      "div",
+      { className: "table-wrap" },
       el(
-        "div",
-        { className: "family-card-head" },
-        el("span", { className: "family-num" }, jersey(p) || "—"),
-        el("button", { type: "button", className: "link-btn family-player", onClick: () => openFamilyModal(p.id) }, p.name),
-        edit
-          ? el(
-              "button",
-              { type: "button", className: "icon-btn", "aria-label": `Add a contact for ${p.name}`, title: "Add contact", onClick: () => openContactModal(null, { mode: "staff", playerIds: [p.id] }) },
-              shellIcon("plus", "ico ico-sm"),
-            )
-          : null,
+        "table",
+        { className: "dir-table family-table" },
+        el(
+          "thead",
+          {},
+          el(
+            "tr",
+            {},
+            el("th", {}, "#"),
+            el("th", {}, "Player"),
+            el("th", {}, "Contact"),
+            el("th", {}, "Phone"),
+            el("th", {}, "Email"),
+            el("th", {}, "Notes"),
+            el("th", {}, el("span", { className: "sr-only" }, "Actions")),
+          ),
+        ),
+        el("tbody", {}, rows),
       ),
-      contacts.length
-        ? contacts.map((c) => contactCard(c, { showPlayers: true, playerId: p.id, showFamilyEdit: true, onEdit: edit ? (x) => openContactModal(x, { mode: "staff" }) : null }))
-        : el("p", { className: "meta family-none" }, "No family contact yet."),
     );
   }
 
