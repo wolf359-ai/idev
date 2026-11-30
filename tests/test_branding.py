@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Tests for club branding: name, colors, background mode and logos."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from http.client import HTTPConnection
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+for path in (ROOT, HERE):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
+import app
+import test_app
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+class BrandingStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "data.json"
+        self.store = app.Store(self.path)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_defaults(self) -> None:
+        view = self.store.branding()
+        for key, value in app.BRAND_DEFAULTS.items():
+            self.assertEqual(view[key], value)
+        self.assertFalse(view["custom"])
+        self.assertEqual((view["logo_version"], view["icon_version"]), ("", ""))
+
+    def test_update_validates_and_persists(self) -> None:
+        view = self.store.update_branding(
+            {"club_name": "  Riverside   Rockets ", "primary": "#3B82F6", "secondary": "#93c5fd", "accent": "#f6c552", "mode": "light"},
+            by="Tom Harrop",
+        )
+        self.assertEqual(view["club_name"], "Riverside Rockets")
+        self.assertEqual((view["primary"], view["mode"], view["updated_by"]), ("#3b82f6", "light", "Tom Harrop"))
+        self.assertTrue(view["custom"])
+        reloaded = app.Store(self.path).branding()
+        self.assertEqual(reloaded["club_name"], "Riverside Rockets")
+        for bad in ({"primary": "blue"}, {"accent": "#12345"}, {"mode": "neon"}, {"club_name": " "}, {"club_name": "x" * 61}):
+            with self.assertRaises(ValueError):
+                self.store.update_branding(bad)
+        self.assertEqual(self.store.branding()["primary"], "#3b82f6")
+
+    def test_partial_update_keeps_other_fields(self) -> None:
+        self.store.update_branding({"club_name": "Rockets", "accent": "#ff0000"})
+        view = self.store.update_branding({"primary": "#000000"})
+        self.assertEqual((view["club_name"], view["accent"], view["secondary"]), ("Rockets", "#ff0000", app.BRAND_DEFAULTS["secondary"]))
+
+    def test_corrupt_stored_values_fall_back(self) -> None:
+        self.store.data["branding"] = {"primary": "red", "mode": "x", "club_name": 5, "logo": "nope"}
+        view = self.store.branding()
+        self.assertEqual((view["primary"], view["mode"], view["club_name"]), ("#22d3ee", "dark", "5"))
+        self.assertEqual(view["logo_version"], "")
+
+    def test_logo_upload_replace_remove_and_reset(self) -> None:
+        view = self.store.set_brand_image("logo", PNG, by="Coach")
+        self.assertTrue(view["logo_version"])
+        first = self.store.data["branding"]["logo"]["stored"]
+        self.assertTrue((self.store.brand_dir / first).is_file())
+        self.store.set_brand_image("logo", PNG)
+        self.assertFalse((self.store.brand_dir / first).exists())
+        path, kind, _v = self.store.brand_image("logo")
+        self.assertEqual((path.read_bytes(), kind), (PNG, "image/png"))
+        self.store.set_brand_image("icon", PNG)
+        self.assertEqual(self.store.remove_brand_image("icon")["icon_version"], "")
+        with self.assertRaises(KeyError):
+            self.store.brand_image("icon")
+        self.store.update_branding({"club_name": "Rockets"})
+        logo_file = path
+        view = self.store.reset_branding()
+        self.assertFalse(view["custom"])
+        self.assertEqual(view["club_name"], "Alpha")
+        self.assertFalse(logo_file.exists())
+
+    def test_logo_rejects_bad_files(self) -> None:
+        with self.assertRaises(ValueError):
+            self.store.set_brand_image("logo", b"")
+        with self.assertRaises(ValueError):
+            self.store.set_brand_image("logo", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+        with self.assertRaises(ValueError):
+            self.store.set_brand_image("logo", PNG + b"\x00" * app.MAX_BRAND_IMAGE_BYTES)
+        with self.assertRaises(KeyError):
+            self.store.set_brand_image("banner", PNG)
+
+
+class BrandingHttpTests(unittest.TestCase):
+    setUp = test_app.HttpTests.setUp
+    tearDown = test_app.HttpTests.tearDown
+    call = test_app.HttpTests.call
+    _login = test_app.HttpTests._login
+    login_coach = test_app.HttpTests.login_coach
+    login_player = test_app.HttpTests.login_player
+    give_player_login = test_app.HttpTests.give_player_login
+    sign_out = test_app.HttpTests.sign_out
+
+    def test_admin_edits_and_anyone_reads(self) -> None:
+        status, view = self.call("PUT", "/api/branding", {"club_name": "Rockets", "primary": "#3b82f6"})
+        self.assertEqual((status, view.get("club_name")), (200, "Rockets"), view)
+        status, view = self.call("PUT", "/api/branding", {"primary": "nope"})
+        self.assertEqual(status, 400)
+        status, view = self.call("POST", "/api/branding/logo", raw=PNG)
+        self.assertEqual(status, 200, view)
+        self.assertTrue(view["logo_version"])
+
+        _s, teams = self.call("GET", "/api/teams")
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
+        self.give_player_login(ava["id"], "ava7", "player-pass")
+        self.sign_out()
+
+        status, view = self.call("GET", "/api/branding")
+        self.assertEqual((status, view["club_name"], view["primary"]), (200, "Rockets", "#3b82f6"))
+        conn = HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("GET", "/api/branding/logo")
+        response = conn.getresponse()
+        self.assertEqual((response.status, response.getheader("Content-Type"), response.read()), (200, "image/png", PNG))
+        conn.close()
+        status, _ = self.call("GET", "/api/branding/icon")
+        self.assertEqual(status, 404)
+        status, _ = self.call("PUT", "/api/branding", {"club_name": "Hacked"})
+        self.assertIn(status, (401, 403))
+
+        self.login_player("ava7", "player-pass")
+        for method, path, body, raw in (
+            ("PUT", "/api/branding", {"club_name": "Hacked"}, None),
+            ("POST", "/api/branding/logo", None, PNG),
+            ("DELETE", "/api/branding/logo", None, None),
+            ("DELETE", "/api/branding", None, None),
+        ):
+            status, _ = self.call(method, path, body, raw)
+            self.assertEqual(status, 403, (method, path))
+        self.sign_out()
+        self.login_coach()
+        status, view = self.call("DELETE", "/api/branding")
+        self.assertEqual((status, view["club_name"], view["logo_version"]), (200, "Alpha", ""))
+
+    def test_branding_kept_in_data_file(self) -> None:
+        self.call("PUT", "/api/branding", {"accent": "#ff8800"})
+        data = json.loads(self.store.path.read_text(encoding="utf-8"))
+        self.assertEqual(data["branding"]["accent"], "#ff8800")
+
+
+if __name__ == "__main__":
+    unittest.main()

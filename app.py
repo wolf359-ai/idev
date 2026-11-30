@@ -122,6 +122,22 @@ CARD_FIELD_SOURCES = (
 MAX_CARD_TEMPLATES = 12
 MAX_SAVED_CARD_BYTES = 15 * 1024 * 1024
 PLAYER_PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+# Club branding: one set per install, editable in Admin. Logos are raster
+# only (SVG can carry script) and are served to the login page, so keep
+# them small.
+BRAND_DEFAULTS = {
+    "club_name": "Alpha",
+    "primary": "#22d3ee",
+    "secondary": "#34d399",
+    "accent": "#fb923c",
+    "mode": "dark",
+}
+BRAND_COLORS = ("primary", "secondary", "accent")
+BRAND_MODES = ("dark", "light")
+BRAND_IMAGES = ("logo", "icon")
+BRAND_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+MAX_BRAND_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_CLUB_NAME = 60
 SOCIAL_KINDS = ("post", "newsletter")
 SOCIAL_CHANNELS = ("app", "facebook", "instagram", "tiktok", "x", "linkedin")
 SOCIAL_TARGETS = ("everyone", "players", "staff", "public")
@@ -2846,6 +2862,8 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC  # login page and static assets
         if path in ("/api/health", "/api/session"):
             return PERM_PUBLIC
+        if path == "/api/branding" or re.fullmatch(r"/api/branding/(?:logo|icon)", path):
+            return PERM_PUBLIC  # the login page shows the club's name, colors and logo
         if path == "/api/cards/canva/callback":
             # Canva sends the browser back here without the SameSite=Strict
             # session cookie; the one-time state value proves who started it.
@@ -3027,6 +3045,7 @@ class Store:
             "cards": {},
             "seeded": [],
             "team": {},
+            "branding": {},
             "auth": {},
         }
 
@@ -3075,6 +3094,9 @@ class Store:
         cards = raw.get("cards")
         if isinstance(cards, dict):
             data["cards"] = cards
+        branding = raw.get("branding")
+        if isinstance(branding, dict):
+            data["branding"] = branding
         return data
 
     def _read_file(self, path: Path) -> dict | None:
@@ -7261,6 +7283,141 @@ class Store:
         view.update(self._store_image_view(entry))
         return self._store_logo_view(entry, view)
 
+    # -- club branding -----------------------------------------------------
+
+    @property
+    def brand_dir(self) -> Path:
+        return self.path.parent / "store_files" / "branding"
+
+    def _branding_unlocked(self) -> dict:
+        branding = self.data.get("branding")
+        if not isinstance(branding, dict):
+            branding = self.data["branding"] = {}
+        return branding
+
+    def branding(self) -> dict:
+        """The club's name, colors and mode, with defaults filled in, and
+        which logo images are set. Safe to show before sign-in."""
+        with self.lock:
+            stored = dict(self._branding_unlocked())
+        view = dict(BRAND_DEFAULTS)
+        name = str(stored.get("club_name") or "").strip()
+        if name:
+            view["club_name"] = name[:MAX_CLUB_NAME]
+        for key in BRAND_COLORS:
+            value = str(stored.get(key) or "")
+            if re.fullmatch(r"#[0-9a-f]{6}", value):
+                view[key] = value
+        if stored.get("mode") in BRAND_MODES:
+            view["mode"] = stored["mode"]
+        for kind in BRAND_IMAGES:
+            image = stored.get(kind)
+            view[f"{kind}_version"] = image.get("version", "") if isinstance(image, dict) and image.get("stored") else ""
+        view["custom"] = any(
+            stored.get(key) not in (None, "", BRAND_DEFAULTS.get(key)) for key in (*BRAND_DEFAULTS, *BRAND_IMAGES)
+        )
+        view["updated_at"] = str(stored.get("updated_at") or "")
+        view["updated_by"] = str(stored.get("updated_by") or "")
+        return view
+
+    def update_branding(self, payload: dict, by: str = "") -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the branding settings")
+        changes: dict = {}
+        if "club_name" in payload:
+            name = " ".join(str(payload.get("club_name") or "").split())
+            if not name:
+                raise ValueError("Enter the club name")
+            if len(name) > MAX_CLUB_NAME:
+                raise ValueError(f"Keep the club name to {MAX_CLUB_NAME} characters")
+            changes["club_name"] = name
+        for key in BRAND_COLORS:
+            if key in payload:
+                value = str(payload.get(key) or "").strip().lower()
+                if not re.fullmatch(r"#[0-9a-f]{6}", value):
+                    raise ValueError(f"The {key} color must look like #1a2b3c")
+                changes[key] = value
+        if "mode" in payload:
+            if payload.get("mode") not in BRAND_MODES:
+                raise ValueError("Pick a dark or light background")
+            changes["mode"] = payload["mode"]
+        with self.lock:
+            branding = self._branding_unlocked()
+            branding.update(changes)
+            branding["updated_at"] = utc_now()
+            branding["updated_by"] = str(by)[:80]
+            self._save()
+        return self.branding()
+
+    def set_brand_image(self, kind: str, data: bytes, by: str = "") -> dict:
+        if kind not in BRAND_IMAGES:
+            raise KeyError("Unknown logo")
+        if not data:
+            raise ValueError("The file is empty")
+        if len(data) > MAX_BRAND_IMAGE_BYTES:
+            raise ValueError(f"Logos can be at most {MAX_BRAND_IMAGE_BYTES // (1024 * 1024)} MB")
+        image_type = sniff_image_type(data[:16])
+        if image_type not in BRAND_IMAGE_TYPES:
+            raise ValueError("Use a PNG, JPEG or WebP image")
+        stored = f"{kind}-{uuid.uuid4().hex}{BRAND_IMAGE_TYPES[image_type]}"
+        self.brand_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.brand_dir / f"{stored}.part"
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, self.brand_dir / stored)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        with self.lock:
+            branding = self._branding_unlocked()
+            old = branding.get(kind)
+            branding[kind] = {"stored": stored, "type": image_type, "size": len(data), "version": uuid.uuid4().hex[:12]}
+            branding["updated_at"] = utc_now()
+            branding["updated_by"] = str(by)[:80]
+            self._save()
+        self._remove_brand_file(old)
+        return self.branding()
+
+    def remove_brand_image(self, kind: str, by: str = "") -> dict:
+        if kind not in BRAND_IMAGES:
+            raise KeyError("Unknown logo")
+        with self.lock:
+            branding = self._branding_unlocked()
+            old = branding.pop(kind, None)
+            if old:
+                branding["updated_at"] = utc_now()
+                branding["updated_by"] = str(by)[:80]
+                self._save()
+        self._remove_brand_file(old)
+        return self.branding()
+
+    def reset_branding(self, by: str = "") -> dict:
+        with self.lock:
+            old = self._branding_unlocked()
+            self.data["branding"] = {"updated_at": utc_now(), "updated_by": str(by)[:80]}
+            self._save()
+        for kind in BRAND_IMAGES:
+            self._remove_brand_file(old.get(kind))
+        return self.branding()
+
+    def _remove_brand_file(self, image: object) -> None:
+        if isinstance(image, dict) and image.get("stored"):
+            (self.brand_dir / Path(str(image["stored"])).name).unlink(missing_ok=True)
+
+    def brand_image(self, kind: str) -> tuple[Path, str, str]:
+        """The uploaded logo or icon file, its type and version."""
+        if kind not in BRAND_IMAGES:
+            raise KeyError("Unknown logo")
+        with self.lock:
+            image = self._branding_unlocked().get(kind)
+            image = dict(image) if isinstance(image, dict) else {}
+        if not image.get("stored"):
+            raise KeyError("No logo uploaded")
+        path = self.brand_dir / Path(str(image["stored"])).name
+        if not path.is_file():
+            raise KeyError("The logo file is missing")
+        return path, str(image.get("type") or ""), str(image.get("version") or path.stem)
+
     # -- fundraiser logos --------------------------------------------------
     @property
     def logo_dir(self) -> Path:
@@ -8987,6 +9144,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/health":
                 send_json(self, 200, {"ok": True, "app": "idev"})
                 return
+            if path == "/api/branding":
+                send_json(self, 200, self.store.branding())
+                return
+            brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
+            if brand_image:
+                self._send_brand_image(brand_image.group(1))
+                return
             if path == "/api/skills":
                 send_json(self, 200, {"skills": self.store.list_skills()})
                 return
@@ -9509,6 +9673,39 @@ class IdevHandler(BaseHTTPRequestHandler):
         name = unquote(self.headers.get("X-File-Name", ""))
         send_json(self, 200, self.store.set_store_image(entry_id, name, data, self.store.team_scope(session)))
 
+    def _handle_brand_image_upload(self, session: dict | None, kind: str) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length > MAX_BRAND_IMAGE_BYTES or length < 0:
+            self.close_connection = True
+            raise ValueError(f"Logos can be at most {MAX_BRAND_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        send_json(self, 200, self.store.set_brand_image(kind, data, self._actor(session)))
+
+    def _send_brand_image(self, kind: str) -> None:
+        path, image_type, version = self.store.brand_image(kind)
+        etag = f'"{version}"'
+        if etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", image_type if image_type in BRAND_IMAGE_TYPES else "application/octet-stream")
+        self.send_header("Content-Length", str(path.stat().st_size))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("ETag", etag)
+        self.end_headers()
+        with open(path, "rb") as handle:
+            shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
     def _handle_social_image_upload(self, session: dict | None, post_id: str) -> None:
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -9541,6 +9738,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/resources/upload":
                 self._handle_resource_upload(session, parsed.query)
+                return
+            brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
+            if brand_image:
+                self._handle_brand_image_upload(session, brand_image.group(1))
                 return
             image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
             if image_match:
@@ -9836,6 +10037,9 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             payload = json_body(self)
+            if path == "/api/branding":
+                send_json(self, 200, self.store.update_branding(payload, self._actor(session)))
+                return
             pin_match = re.fullmatch(rf"/api/messages/({ID_RE})/pin", path)
             if pin_match:
                 send_json(self, 200, self.store.set_message_pinned(pin_match.group(1), payload.get("pinned")))
@@ -9986,6 +10190,13 @@ class IdevHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         try:
+            if path == "/api/branding":
+                send_json(self, 200, self.store.reset_branding(self._actor(session)))
+                return
+            brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
+            if brand_image:
+                send_json(self, 200, self.store.remove_brand_image(brand_image.group(1), self._actor(session)))
+                return
             contact_login = re.fullmatch(rf"/api/contacts/({ID_RE})/login", path)
             if contact_login:
                 send_json(self, 200, self.store.clear_contact_login(contact_login.group(1)))

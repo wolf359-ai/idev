@@ -4816,6 +4816,10 @@
 
   adminBtn.addEventListener("click", () => openAdminModal());
   closeAdminBtn.addEventListener("click", closeAdminModal);
+  document.getElementById("open-branding").addEventListener("click", () => {
+    closeAdminModal();
+    go("branding");
+  });
 
   adminModal.addEventListener("click", (event) => {
     if (event.target === adminModal) {
@@ -5390,6 +5394,7 @@
     archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2.5a1.5 1.5 0 0 0-1 2.6A1.5 1.5 0 0 1 12 22z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/><circle cx="17.5" cy="11" r="1"/>',
   };
 
   function shellIcon(name, cls) {
@@ -5423,8 +5428,8 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "roster", "teams", "help"];
-  const ADMIN_VIEWS = ["roster", "teams"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "roster", "teams", "branding", "help"];
+  const ADMIN_VIEWS = ["roster", "teams", "branding"];
 
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
@@ -5658,6 +5663,7 @@
       manage.push(
         { id: "roster", label: "Roster & Logins", icon: "users" },
         { id: "teams", label: "Team & Staff", icon: "shield" },
+        { id: "branding", label: "Branding", icon: "palette" },
       );
     }
     manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
@@ -5904,7 +5910,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "branding", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -5920,6 +5926,7 @@
       messages: "Messages",
       roster: "Roster & Logins",
       teams: "Team & Staff",
+      branding: "Branding",
       help: "Help",
     };
     pageHeading.textContent = headings[view];
@@ -5949,6 +5956,10 @@
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
+    else if (shell.view === "branding") {
+      if (!brandEdit.suggestions.length) refreshLogoSuggestions();
+      renderBranding();
+    }
     else if (shell.view === "help") renderPage(shell.view);
   }
 
@@ -6723,6 +6734,599 @@
   });
 
   // ----- Reports / Drills / Help -----
+  // ----- club branding -----
+  const BRAND_DEFAULT = {
+    club_name: "Alpha",
+    primary: "#22d3ee",
+    secondary: "#34d399",
+    accent: "#fb923c",
+    mode: "dark",
+    logo_version: "",
+    icon_version: "",
+  };
+  const BRAND_COLOR_FIELDS = [
+    ["primary", "Primary", "Buttons, links, the selected menu item and charts."],
+    ["secondary", "Secondary", "Second chart color, progress and success highlights."],
+    ["accent", "Accent", "Sport and season in the header, menu marker and badges."],
+  ];
+  const BRAND_PRESETS = [
+    { name: "Alpha (default)", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
+    { name: "Navy & Gold", primary: "#3b82f6", secondary: "#93c5fd", accent: "#f6c552" },
+    { name: "Crimson", primary: "#f5566c", secondary: "#94a3b8", accent: "#f6c552" },
+    { name: "Forest", primary: "#10b981", secondary: "#b7f24a", accent: "#f6c552" },
+    { name: "Royal", primary: "#a78bfa", secondary: "#22d3ee", accent: "#fb923c" },
+    { name: "Sunset", primary: "#fb923c", secondary: "#f5566c", accent: "#f6c552" },
+  ];
+  const BRAND_SURFACE = { dark: "#080b11", light: "#f4f6f9" };
+  let brand = { ...BRAND_DEFAULT };
+  const brandEdit = { draft: null, suggestions: [], picked: "", busy: "", note: "", error: "" };
+
+  function brandLogoUrl() {
+    return brand.logo_version ? `/api/branding/logo?v=${encodeURIComponent(brand.logo_version)}` : "/static/logo.png";
+  }
+
+  function brandIconUrl() {
+    return brand.icon_version ? `/api/branding/icon?v=${encodeURIComponent(brand.icon_version)}` : "";
+  }
+
+  function applyBranding(view) {
+    if (view) brand = { ...BRAND_DEFAULT, ...view };
+    const root = document.documentElement;
+    root.style.setProperty("--brand-primary", brand.primary);
+    root.style.setProperty("--brand-secondary", brand.secondary);
+    root.style.setProperty("--brand-accent", brand.accent);
+    root.style.setProperty("--cyan", brand.primary);
+    root.style.setProperty("--green", brand.secondary);
+    root.style.setProperty("--orange", brand.accent);
+    root.dataset.mode = brand.mode;
+    document.title = `${brand.club_name} · player development`;
+    const custom = Boolean(brand.logo_version);
+    document.querySelectorAll("img.logo, img.side-logo").forEach((img) => {
+      if (img.getAttribute("src") !== brandLogoUrl()) img.src = brandLogoUrl();
+      img.alt = `${brand.club_name} logo`;
+      img.classList.toggle("brand-custom", custom);
+    });
+    const icon = document.getElementById("side-icon");
+    if (icon) {
+      icon.src = brandIconUrl() || brandLogoUrl();
+      icon.alt = brand.club_name;
+      icon.closest(".side-head").classList.toggle("has-icon", Boolean(brand.icon_version));
+    }
+    const favicon = document.querySelector('link[rel="icon"]');
+    if (favicon) favicon.href = brandIconUrl() || brandLogoUrl();
+  }
+
+  async function loadBranding() {
+    try {
+      applyBranding(await request("/api/branding"));
+    } catch (_error) {
+      applyBranding();
+    }
+  }
+
+  function hexRgb(hex) {
+    const v = /^#([0-9a-f]{6})$/i.exec(hex || "");
+    if (!v) return null;
+    const n = parseInt(v[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbHex(rgb) {
+    return `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  function luminance(hex) {
+    const rgb = hexRgb(hex) || [0, 0, 0];
+    const [r, g, b] = rgb.map((c) => {
+      const v = c / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function contrastRatio(a, b) {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  // Step toward black (light background) or white (dark background) until the
+  // color reads at 3:1, the minimum for buttons, icons and large text.
+  function readableShade(hex, mode) {
+    const rgb = hexRgb(hex);
+    if (!rgb) return hex;
+    const target = mode === "light" ? [0, 0, 0] : [255, 255, 255];
+    for (let t = 0.05; t <= 1; t += 0.05) {
+      const next = rgbHex(rgb.map((c, i) => c + (target[i] - c) * t));
+      if (contrastRatio(next, BRAND_SURFACE[mode]) >= 3) return next;
+    }
+    return rgbHex(target);
+  }
+
+  // The most common distinct, colorful pixels of the uploaded logo.
+  function logoColors(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.addEventListener("load", () => {
+        const size = 64;
+        const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        let pixels;
+        try {
+          pixels = ctx.getImageData(0, 0, w, h).data;
+        } catch (_error) {
+          resolve([]);
+          return;
+        }
+        const buckets = new Map();
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 3] < 200) continue;
+          const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          if (max < 40 || max - min < 40) continue;
+          const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+          const entry = buckets.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+          entry.n += 1;
+          entry.r += r;
+          entry.g += g;
+          entry.b += b;
+          buckets.set(key, entry);
+        }
+        const counted = [...buckets.values()].reduce((sum, e) => sum + e.n, 0);
+        // Edge pixels blend neighboring colors; a real logo color covers more area.
+        const ranked = [...buckets.values()]
+          .filter((e) => e.n >= counted * 0.015)
+          .sort((a, b) => b.n - a.n)
+          .map((e) => [e.r / e.n, e.g / e.n, e.b / e.n]);
+        const picked = [];
+        ranked.forEach((rgb) => {
+          if (picked.length >= 5) return;
+          if (picked.every((p) => Math.hypot(p[0] - rgb[0], p[1] - rgb[1], p[2] - rgb[2]) > 70)) picked.push(rgb);
+        });
+        resolve(picked.map(rgbHex));
+      });
+      img.addEventListener("error", () => resolve([]));
+      img.src = src;
+    });
+  }
+
+  function brandDraft() {
+    if (!brandEdit.draft) {
+      brandEdit.draft = {
+        club_name: brand.club_name,
+        primary: brand.primary,
+        secondary: brand.secondary,
+        accent: brand.accent,
+        mode: brand.mode,
+      };
+    }
+    return brandEdit.draft;
+  }
+
+  function brandDirty() {
+    const d = brandDraft();
+    return ["club_name", "primary", "secondary", "accent", "mode"].some((k) => d[k] !== brand[k]);
+  }
+
+  async function refreshLogoSuggestions() {
+    brandEdit.suggestions = brand.logo_version ? await logoColors(brandLogoUrl()) : await logoColors("/static/logo.png");
+    if (shell.view === "branding") renderBranding();
+  }
+
+  async function saveBranding() {
+    const d = brandDraft();
+    brandEdit.busy = "save";
+    brandEdit.error = "";
+    renderBranding();
+    try {
+      applyBranding(await request("/api/branding", { method: "PUT", body: JSON.stringify(d) }));
+      brandEdit.draft = null;
+      brandEdit.note = "Branding saved. Everyone sees it the next time a page loads.";
+      renderBrandTeam();
+    } catch (error) {
+      brandEdit.error = error.message;
+    }
+    brandEdit.busy = "";
+    renderBranding();
+  }
+
+  async function uploadBrandImage(kind, file) {
+    if (!file) return;
+    brandEdit.busy = kind;
+    brandEdit.error = "";
+    renderBranding();
+    try {
+      applyBranding(await uploadImageFile(`/api/branding/${kind}`, file));
+      brandEdit.note = kind === "logo" ? "Logo updated." : "Icon updated.";
+      if (kind === "logo") refreshLogoSuggestions();
+    } catch (error) {
+      brandEdit.error = error.message;
+    }
+    brandEdit.busy = "";
+    renderBranding();
+  }
+
+  async function removeBrandImage(kind) {
+    brandEdit.busy = kind;
+    try {
+      applyBranding(await request(`/api/branding/${kind}`, { method: "DELETE" }));
+      brandEdit.note = kind === "logo" ? "Back to the default logo." : "Icon removed. The menu uses the logo again.";
+      if (kind === "logo") refreshLogoSuggestions();
+    } catch (error) {
+      brandEdit.error = error.message;
+    }
+    brandEdit.busy = "";
+    renderBranding();
+  }
+
+  async function resetBranding() {
+    if (!window.confirm("Put the club name, colors and logos back to the Alpha defaults?")) return;
+    brandEdit.busy = "reset";
+    try {
+      applyBranding(await request("/api/branding", { method: "DELETE" }));
+      brandEdit.draft = null;
+      brandEdit.note = "Branding reset to the defaults.";
+      refreshLogoSuggestions();
+      renderBrandTeam();
+    } catch (error) {
+      brandEdit.error = error.message;
+    }
+    brandEdit.busy = "";
+    renderBranding();
+  }
+
+  function brandPreview(d) {
+    const name = d.club_name || "Club";
+    const logo = (cls) => el("img", { className: cls, src: brandLogoUrl(), alt: "" });
+    const root = el(
+      "div",
+      { className: `bp ${d.mode === "light" ? "bp-light" : ""}` },
+      el(
+        "div",
+        { className: "bp-app" },
+        el(
+          "div",
+          { className: "bp-side" },
+          el("div", { className: "bp-side-head" }, logo("bp-logo")),
+          ["Home", "Schedule", "Player Development", "Reports", "Messages"].map((n, i) =>
+            el("div", { className: `bp-nav${i === 0 ? " on" : ""}` }, n),
+          ),
+        ),
+        el(
+          "div",
+          { className: "bp-main" },
+          el(
+            "div",
+            { className: "bp-top" },
+            el("div", { className: "bp-team" }, `${name.toUpperCase()} · `, el("span", { className: "bp-accent" }, "SOFTBALL")),
+            el("div", { className: "bp-sub" }, "Team Roster: 14 · Head Coach: Tom Harrop"),
+          ),
+          el(
+            "div",
+            { className: "bp-body" },
+            el("div", { className: "bp-eyebrow" }, "MONDAY, NOVEMBER 30"),
+            el("div", { className: "bp-h1" }, `Hey ${(state.staffName || "Coach").split(/\s+/)[0]}`),
+            el(
+              "div",
+              { className: "bp-kpis" },
+              [
+                ["Players", "14", "p"],
+                ["Improved", "+6", "s"],
+                ["Next game", "Sat", "a"],
+              ].map(([l, v, c]) => el("div", { className: `bp-kpi bp-k-${c}` }, el("span", {}, l), el("b", {}, v))),
+            ),
+            el(
+              "div",
+              { className: "bp-bars" },
+              [
+                ["Hitting", 78],
+                ["Fielding", 64],
+                ["Speed", 52],
+              ].map(([l, v]) =>
+                el(
+                  "div",
+                  { className: "bp-bar" },
+                  el("span", {}, l),
+                  el("i", {}, el("u", { style: `width:${v}%` }), el("s", { style: `width:${Math.max(0, v - 12)}%` })),
+                ),
+              ),
+            ),
+            el(
+              "div",
+              { className: "bp-actions" },
+              el("span", { className: "bp-btn" }, "Add player"),
+              el("span", { className: "bp-btn-2" }, "Export"),
+              el("span", { className: "bp-link" }, "View schedule"),
+            ),
+          ),
+        ),
+      ),
+      el(
+        "div",
+        { className: "bp-row" },
+        el(
+          "div",
+          { className: "bp-card bp-report" },
+          el("div", { className: "bp-cap" }, "Progress report"),
+          el("div", { className: "bp-report-head" }, logo("bp-mini-logo"), el("span", {}, "PROGRESS REPORT")),
+          el("div", { className: "bp-report-body" }, el("b", {}, "Avery Lopez · #12"), el("i", {}, el("u", { style: "width:72%" }))),
+        ),
+        el(
+          "div",
+          { className: "bp-card bp-email" },
+          el("div", { className: "bp-cap" }, "Email to families"),
+          el("div", { className: "bp-email-head" }, logo("bp-mini-logo")),
+          el("div", { className: "bp-email-body" }, el("b", {}, "Avery's progress report is ready"), el("span", { className: "bp-email-btn" }, "View report")),
+          el("div", { className: "bp-email-foot" }, `Sent by ${name}`),
+        ),
+        el(
+          "div",
+          { className: "bp-card bp-login" },
+          el("div", { className: "bp-cap" }, "Login page"),
+          el("div", { className: "bp-login-card" }, logo("bp-mini-logo"), el("i", {}), el("i", {}), el("span", { className: "bp-btn" }, "Sign in")),
+        ),
+      ),
+    );
+    root.style.setProperty("--bp-p", d.primary);
+    root.style.setProperty("--bp-s", d.secondary);
+    root.style.setProperty("--bp-a", d.accent);
+    root.style.setProperty("--bp-on-p", luminance(d.primary) > 0.4 ? "#081018" : "#ffffff");
+    return root;
+  }
+
+  function brandColorField(d, key, label, help) {
+    const text = el("input", { type: "text", value: d[key], maxlength: "7", spellcheck: "false", "aria-label": `${label} color code` });
+    const picker = el("input", { type: "color", value: d[key], "aria-label": `${label} color` });
+    const set = (value) => {
+      d[key] = value.toLowerCase();
+      brandEdit.note = "";
+      renderBranding();
+    };
+    picker.addEventListener("change", () => set(picker.value));
+    picker.addEventListener("input", () => {
+      text.value = picker.value;
+    });
+    text.addEventListener("change", () => {
+      const v = text.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1");
+      if (hexRgb(v)) set(v);
+      else text.value = d[key];
+    });
+    const ratio = contrastRatio(d[key], BRAND_SURFACE[d.mode]);
+    const warn = ratio < 3;
+    return el(
+      "div",
+      { className: "brand-color" },
+      el("div", { className: "brand-color-head" }, el("b", {}, label), el("span", { className: "meta" }, help)),
+      el("div", { className: "brand-color-inputs" }, picker, text),
+      warn
+        ? el(
+            "p",
+            { className: "brand-warn" },
+            `Hard to read on a ${d.mode} background (${ratio.toFixed(1)}:1, needs 3:1). `,
+            el("button", { type: "button", className: "btn btn-sm", onclick: () => set(readableShade(d[key], d.mode)) }, "Use a readable shade"),
+          )
+        : null,
+    );
+  }
+
+  function renderBranding() {
+    if (shell.view !== "branding") return;
+    const d = brandDraft();
+    const presetOn = (p) => p.primary === d.primary && p.secondary === d.secondary && p.accent === d.accent;
+    const fileInput = (kind) => {
+      const input = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "hidden" });
+      input.addEventListener("change", () => uploadBrandImage(kind, input.files[0]));
+      return input;
+    };
+    const logoInput = fileInput("logo");
+    const iconInput = fileInput("icon");
+    const nameInput = el("input", { type: "text", value: d.club_name, maxlength: "60", id: "brand-club-name" });
+    nameInput.addEventListener("input", () => {
+      d.club_name = nameInput.value;
+      brandEdit.note = "";
+      const preview = document.getElementById("brand-preview");
+      if (preview) fill(preview, brandPreview(d));
+      saveBtn.disabled = !brandDirty() || !d.club_name.trim();
+    });
+    const saveBtn = el(
+      "button",
+      { type: "button", className: "btn btn-primary", onclick: saveBranding },
+      brandEdit.busy === "save" ? "Saving…" : "Save branding",
+    );
+    saveBtn.disabled = Boolean(brandEdit.busy) || !brandDirty() || !d.club_name.trim();
+    const settings = el(
+      "section",
+      { className: "card brand-settings" },
+      el(
+        "div",
+        { className: "brand-block" },
+        el("label", { htmlFor: "brand-club-name" }, el("b", {}, "Club name")),
+        nameInput,
+        el("p", { className: "meta" }, "Shown in the browser tab, on reports and in emails to families."),
+      ),
+      el(
+        "div",
+        { className: "brand-block" },
+        el("b", {}, "Logos"),
+        el(
+          "div",
+          { className: "brand-logos" },
+          el(
+            "div",
+            { className: "brand-logo-slot" },
+            el("img", { src: brandLogoUrl(), alt: "Current logo", className: "brand-logo-full" }),
+            el("span", { className: "meta" }, brand.logo_version ? "Your logo" : "Default logo"),
+            el(
+              "div",
+              { className: "row" },
+              el("button", { type: "button", className: "btn btn-sm", onclick: () => logoInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "logo" ? "Uploading…" : brand.logo_version ? "Replace" : "Upload"),
+              brand.logo_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("logo") }, "Remove") : null,
+            ),
+            logoInput,
+          ),
+          el(
+            "div",
+            { className: "brand-logo-slot brand-icon-slot" },
+            brand.icon_version
+              ? el("img", { src: brandIconUrl(), alt: "Current icon", className: "brand-logo-icon" })
+              : el("span", { className: "brand-icon-empty" }, "None"),
+            el("span", { className: "meta" }, "Square icon"),
+            el(
+              "div",
+              { className: "row" },
+              el("button", { type: "button", className: "btn btn-sm", onclick: () => iconInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "icon" ? "Uploading…" : brand.icon_version ? "Replace" : "Upload"),
+              brand.icon_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("icon") }, "Remove") : null,
+            ),
+            iconInput,
+          ),
+        ),
+        el("p", { className: "meta" }, "PNG, JPEG or WebP, up to 2 MB. A wide logo with a transparent background works best. The icon is used for the minimized menu and the browser tab."),
+      ),
+      el(
+        "div",
+        { className: "brand-block" },
+        el("b", {}, "Palettes"),
+        el(
+          "div",
+          { className: "brand-presets" },
+          BRAND_PRESETS.map((p) =>
+            el(
+              "button",
+              {
+                type: "button",
+                className: `brand-preset${presetOn(p) ? " on" : ""}`,
+                "aria-pressed": String(presetOn(p)),
+                onclick: () => {
+                  Object.assign(d, { primary: p.primary, secondary: p.secondary, accent: p.accent });
+                  brandEdit.note = "";
+                  renderBranding();
+                },
+              },
+              el("span", { className: "brand-dots" }, [p.primary, p.secondary, p.accent].map((c) => el("i", { style: `background:${c}` }))),
+              p.name,
+            ),
+          ),
+        ),
+      ),
+      brandEdit.suggestions.length
+        ? el(
+            "div",
+            { className: "brand-block" },
+            el("b", {}, "From your logo"),
+            el(
+              "div",
+              { className: "brand-suggest" },
+              brandEdit.suggestions.map((c) =>
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: `brand-swatch${brandEdit.picked === c ? " on" : ""}`,
+                    title: c,
+                    "aria-pressed": String(brandEdit.picked === c),
+                    style: `background:${c}`,
+                    onclick: () => {
+                      brandEdit.picked = brandEdit.picked === c ? "" : c;
+                      renderBranding();
+                    },
+                  },
+                  el("span", { className: "sr-only" }, c),
+                ),
+              ),
+            ),
+            brandEdit.picked
+              ? el(
+                  "div",
+                  { className: "row brand-use" },
+                  el("span", { className: "meta" }, `Use ${brandEdit.picked} as`),
+                  BRAND_COLOR_FIELDS.map(([key, label]) =>
+                    el(
+                      "button",
+                      {
+                        type: "button",
+                        className: "btn btn-sm",
+                        onclick: () => {
+                          d[key] = brandEdit.picked;
+                          brandEdit.picked = "";
+                          brandEdit.note = "";
+                          renderBranding();
+                        },
+                      },
+                      label,
+                    ),
+                  ),
+                )
+              : el("p", { className: "meta" }, "Click a color, then choose where to use it."),
+          )
+        : null,
+      el(
+        "div",
+        { className: "brand-block" },
+        el("b", {}, "Colors"),
+        BRAND_COLOR_FIELDS.map(([key, label, help]) => brandColorField(d, key, label, help)),
+      ),
+      el(
+        "div",
+        { className: "brand-block" },
+        el("b", {}, "Background"),
+        el(
+          "div",
+          { className: "seg brand-mode", role: "group", "aria-label": "Background" },
+          ["dark", "light"].map((m) =>
+            el(
+              "button",
+              {
+                type: "button",
+                className: `seg-btn${d.mode === m ? " on" : ""}`,
+                "aria-pressed": String(d.mode === m),
+                onclick: () => {
+                  d.mode = m;
+                  brandEdit.note = "";
+                  renderBranding();
+                },
+              },
+              m === "dark" ? "Dark" : "Light",
+            ),
+          ),
+        ),
+      ),
+      brandEdit.error ? el("p", { className: "error", role: "alert" }, brandEdit.error) : null,
+      brandEdit.note ? el("p", { className: "brand-note", role: "status" }, brandEdit.note) : null,
+      el(
+        "div",
+        { className: "row brand-save" },
+        saveBtn,
+        brandDirty() ? el("button", { type: "button", className: "btn", onclick: () => { brandEdit.draft = null; renderBranding(); } }, "Discard changes") : null,
+        el("button", { type: "button", className: "btn", onclick: resetBranding, disabled: !brand.custom && !brandDirty() }, "Reset to default"),
+      ),
+      brand.updated_at
+        ? el("p", { className: "meta" }, `Last changed ${new Date(brand.updated_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${brand.updated_by ? ` by ${brand.updated_by}` : ""}.`)
+        : null,
+    );
+    fill(
+      pageView,
+      pageTop("Branding", []),
+      el(
+        "div",
+        { className: "brand-page" },
+        settings,
+        el(
+          "section",
+          { className: "brand-preview-wrap" },
+          el("h2", { className: "brand-preview-title" }, "Live preview"),
+          el("div", { id: "brand-preview" }, brandPreview(d)),
+          el("p", { className: "meta" }, "Changes show here first. Save to use them across the app for everyone."),
+        ),
+      ),
+    );
+  }
+
   function renderPage(view) {
     if (view === "help") {
       const player = isPlayerView();
@@ -6742,6 +7346,7 @@
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
             ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
+            ["Branding", "Admins can set the club name, logo, square icon, three colors and a dark or light background on the Branding page. A live preview shows the app, reports, emails and login page before you save."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
             ["Your data", "Everything is saved in the idev data folder in your Documents, with automatic backups."],
@@ -8278,7 +8883,7 @@
     const info = cardTemplateInfo(tpl);
     return {
       photo: d.photo,
-      logo: "/static/logo.png",
+      logo: brandLogoUrl(),
       design: info.custom ? `/api/cards/templates/${encodeURIComponent(info.custom.id)}/image?v=${encodeURIComponent(info.custom.version)}` : "",
     };
   }
@@ -9381,7 +9986,7 @@
     const heading = (text, cls = "") => el("div", { className: `ev-h${cls ? ` ${cls}` : ""}` }, text);
     const names = (list) => (list.length ? list.join(" · ") : "Nothing flagged yet");
     const segments = (s, dots) => el("span", { className: dots ? "ev-dots" : "ev-blocks", "aria-label": `${fmtScore(s.now)} of 5` }, [1, 2, 3, 4, 5].map((n) => el("i", { className: Math.round(s.now) >= n ? "on" : "" })));
-    const logo = (cls = "") => el("img", { className: `ev-logo${cls ? ` ${cls}` : ""}`, src: "/static/logo.png", alt: "Alpha" });
+    const logo = (cls = "") => el("img", { className: `ev-logo${cls ? ` ${cls}` : ""}`, src: brandLogoUrl(), alt: brand.club_name });
     const coachLine = r.coach ? `${headCoachLabel(r)}: ${r.coach}` : p.team_name;
     const notesBox = (title) =>
       el(
@@ -9576,7 +10181,7 @@
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),
           r.coach ? el("p", { className: "meta rep-card-coach" }, `${headCoachLabel(r)}: ${r.coach}`) : null,
         ),
-        el("img", { className: "rep-card-logo", src: "/static/logo.png", alt: "Alpha" }),
+        el("img", { className: "rep-card-logo", src: brandLogoUrl(), alt: brand.club_name }),
         opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": opts.closeLabel || "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
       ),
       useSummary
@@ -14435,5 +15040,6 @@
     fill(pageView);
   }
 
+  loadBranding();
   bootstrap();
 })();
