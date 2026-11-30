@@ -5755,9 +5755,11 @@
       teamSwitchName.textContent = team ? team.name : "My team";
       teamSwitchSub.textContent = team ? [team.sport, team.season, team.year].filter(Boolean).join(" · ") : "";
       teamSwitchBtn.disabled = true;
+      teamSwitchBtn.classList.add("hidden");
       return;
     }
     teamSwitchBtn.disabled = false;
+    teamSwitchBtn.classList.remove("hidden");
     if (!shell.teamSel.size) {
       teamSwitchName.textContent = "All teams";
       teamSwitchSub.textContent = `${plural(shell.teams.length, "team")} · ${plural(sports.size, "sport")}`;
