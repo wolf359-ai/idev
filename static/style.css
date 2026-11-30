@@ -31,6 +31,65 @@
 
   --side-w: 256px;
   --side-w-collapsed: 76px;
+
+  /* Club branding sets --cyan, --green and --orange (primary, secondary,
+     accent) and the text colors that sit on them. */
+  --on-primary: #04121a;
+  --on-accent: #2a1405;
+  --ink-strong: #fff;
+  /* Hover washes and faint fills: white on dark, slate on light. */
+  --tint: 255, 255, 255;
+  --top-1: #0c1119;
+  --top-2: #090d14;
+  --side-1: #0b0f17;
+  --side-2: #080b11;
+  --login-bg: #05080d;
+  --ink-soft: #d3dce6;
+  --field-bg: #0b1019;
+  --btn-bg: #121826;
+  --btn-hover: #16202f;
+  --shade: rgba(0, 0, 0, 0.18);
+  color-scheme: dark;
+}
+
+:root[data-mode="light"] {
+  --bg: #f4f6f9;
+  --bg-2: #eef1f5;
+  --panel: #ffffff;
+  --panel-2: #f7f9fb;
+  --panel-3: #eef2f7;
+  --line: #d8dfe7;
+  --line-soft: #e5eaf0;
+  --ink: #0f172a;
+  --muted: #526070;
+  --muted-2: #7a8696;
+
+  --lime: #4d7c0f;
+  --yellow: #a16207;
+  --blue: #2563eb;
+  --red: #dc2645;
+  --purple: #7c3aed;
+  --good: #047857;
+  --warn: #c2410c;
+  --t-practice: #0e7490;
+  --t-game: #c2410c;
+  --t-tournament: #7c3aed;
+  --t-training: #047857;
+  --t-scrimmage: #a16207;
+
+  --ink-strong: #0b1220;
+  --tint: 15, 23, 42;
+  --top-1: #ffffff;
+  --top-2: #f8fafc;
+  --side-1: #ffffff;
+  --side-2: #f8fafc;
+  --login-bg: #eef2f6;
+  --ink-soft: #334155;
+  --field-bg: #ffffff;
+  --btn-bg: #ffffff;
+  --btn-hover: #f1f4f8;
+  --shade: rgba(15, 23, 42, 0.035);
+  color-scheme: light;
 }
 
 * {
@@ -41,8 +100,8 @@ html, body {
   margin: 0;
   min-height: 100%;
   background:
-    radial-gradient(1200px 600px at 80% -10%, rgba(34, 211, 238, 0.06), transparent 60%),
-    radial-gradient(900px 500px at -10% 10%, rgba(52, 211, 153, 0.05), transparent 55%),
+    radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--cyan) 6%, transparent), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, color-mix(in srgb, var(--green) 5%, transparent), transparent 55%),
     var(--bg);
   color: var(--ink);
   font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
@@ -85,7 +144,7 @@ h1, h2, h3, p {
 
 .top {
   padding: 0.85rem 1.4rem;
-  background: linear-gradient(180deg, #0c1119, #090d14);
+  background: linear-gradient(180deg, var(--top-1), var(--top-2));
   border-bottom: 1px solid var(--line);
   color: var(--ink);
   display: flex;
@@ -141,7 +200,7 @@ h1, h2, h3, p {
 }
 
 .brand p {
-  color: #f2ede4;
+  color: var(--ink-strong);
   font-size: 1.6rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -156,7 +215,7 @@ h1, h2, h3, p {
   margin: 0.35rem 0 0;
   font-size: 0.9rem;
   letter-spacing: 0.1em;
-  color: #fff;
+  color: var(--ink-strong);
 }
 
 .brand p.brand-team .brand-accent {
@@ -168,7 +227,7 @@ h1, h2, h3, p {
   font-size: 0.85rem;
   letter-spacing: 0.06em;
   text-transform: none;
-  color: #d3dce6;
+  color: var(--ink-soft);
 }
 
 .session-controls {
@@ -200,7 +259,7 @@ h1, h2, h3, p {
   overscroll-behavior: contain;
   border-right: 1px solid var(--line);
   padding: 14px 10px 24px;
-  background: linear-gradient(180deg, #0b0f17, #080b11);
+  background: linear-gradient(180deg, var(--side-1), var(--side-2));
 }
 
 .roster-head {
@@ -214,14 +273,14 @@ h1, h2, h3, p {
 
 /* ---------- Admin modal ---------- */
 .admin-btn {
-  border-color: rgba(251, 146, 60, 0.55);
-  color: #fdba74;
+  border-color: color-mix(in srgb, var(--orange) 55%, transparent);
+  color: color-mix(in srgb, var(--orange) 65%, #fff);
   font-weight: 700;
 }
 
 .admin-btn:hover {
   border-color: var(--orange);
-  background: rgba(251, 146, 60, 0.12);
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
 }
 
 .modal.modal-admin {
@@ -500,12 +559,12 @@ h1, h2, h3, p {
 }
 
 .manage-table tbody tr:hover {
-  background: rgba(34, 211, 238, 0.06);
+  background: color-mix(in srgb, var(--cyan) 6%, transparent);
   box-shadow: inset 3px 0 0 0 var(--cyan);
 }
 
 .manage-table tbody tr.menu-open {
-  background: rgba(34, 211, 238, 0.1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
   box-shadow: inset 3px 0 0 0 var(--cyan);
 }
 
@@ -544,9 +603,9 @@ h1, h2, h3, p {
   height: 1.5rem;
   padding: 0 0.3rem;
   box-sizing: border-box;
-  border: 1px solid rgba(251, 146, 60, 0.35);
+  border: 1px solid color-mix(in srgb, var(--orange) 35%, transparent);
   border-radius: 6px;
-  background: rgba(251, 146, 60, 0.12);
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
   color: var(--orange);
   font-weight: 700;
   font-size: 0.8rem;
@@ -592,8 +651,8 @@ h1, h2, h3, p {
 }
 
 .status-pill.on {
-  border-color: rgba(52, 211, 153, 0.4);
-  background: rgba(52, 211, 153, 0.08);
+  border-color: color-mix(in srgb, var(--green) 40%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
   color: var(--green);
 }
 
@@ -727,7 +786,7 @@ h1, h2, h3, p {
 
 .menu-item:hover,
 .menu-item:focus-visible {
-  background: rgba(34, 211, 238, 0.1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
 }
 
 .menu-item.danger {
@@ -840,7 +899,7 @@ h1, h2, h3, p {
 }
 
 .player-btn:hover {
-  background: rgba(255, 255, 255, 0.045);
+  background: rgba(var(--tint), 0.045);
 }
 
 .player-btn:focus-visible {
@@ -850,7 +909,7 @@ h1, h2, h3, p {
 
 /* Selected row: cyan tint with the team-orange left bar. */
 .player-btn.active {
-  background: rgba(34, 211, 238, 0.1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
   box-shadow: inset 3px 0 0 var(--orange);
 }
 
@@ -957,7 +1016,7 @@ h1, h2, h3, p {
   justify-content: flex-start;
   gap: 0.4rem;
   background:
-    radial-gradient(500px 260px at 120% -30%, rgba(34, 211, 238, 0.12), transparent 60%),
+    radial-gradient(500px 260px at 120% -30%, color-mix(in srgb, var(--cyan) 12%, transparent), transparent 60%),
     linear-gradient(180deg, var(--panel), var(--panel-2));
 }
 
@@ -967,7 +1026,7 @@ h1, h2, h3, p {
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--orange);
-  background: linear-gradient(95deg, #f7b23c 0%, #fb7a35 45%, #ef5138 100%);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--orange) 70%, #ffd400) 0%, var(--orange) 45%, color-mix(in srgb, var(--orange) 70%, #e0002a) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -1011,8 +1070,8 @@ h1, h2, h3, p {
 
 .tag.on {
   color: var(--green);
-  border-color: rgba(52, 211, 153, 0.4);
-  background: rgba(52, 211, 153, 0.08);
+  border-color: color-mix(in srgb, var(--green) 40%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 
 /* ---------- Metric tiles ---------- */
@@ -1423,12 +1482,12 @@ h1, h2, h3, p {
 .drill-add {
   padding: 0.32rem 0.65rem;
   font-size: 0.74rem;
-  background: linear-gradient(180deg, #fdba74, #fb923c);
-  color: #2a1405;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
+  color: var(--on-accent);
 }
 
 .drill-add:hover:not(:disabled) {
-  background: linear-gradient(180deg, #fecb94, #fca44f);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
 }
 
 .drill-add:disabled {
@@ -1492,12 +1551,12 @@ h1, h2, h3, p {
 
 .note-open:hover,
 .note-open:focus-visible {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--tint), 0.06);
   outline: none;
 }
 
 .note-open:focus-visible {
-  box-shadow: inset 0 0 0 2px rgba(34, 211, 238, 0.7);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cyan) 70%, transparent);
 }
 
 .note-when {
@@ -1564,12 +1623,12 @@ h1, h2, h3, p {
 .note-add {
   padding: 0.32rem 0.65rem;
   font-size: 0.74rem;
-  background: linear-gradient(180deg, #fdba74, #fb923c);
-  color: #2a1405;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
+  color: var(--on-accent);
 }
 
 .note-add:hover {
-  background: linear-gradient(180deg, #fecb94, #fca44f);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
 }
 
 /* ---------- Dashboard columns ---------- */
@@ -1931,7 +1990,7 @@ h1, h2, h3, p {
 .form-section {
   margin: 0.4rem 0 0.65rem;
   padding-top: 0.7rem;
-  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid var(--line, rgba(var(--tint), 0.08));
 }
 
 .form h3 {
@@ -1954,13 +2013,13 @@ h1, h2, h3, p {
 .import-warning {
   margin-top: 0.6rem;
   padding: 0.55rem 0.65rem;
-  border: 1px solid rgba(251, 146, 60, 0.45);
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
   border-radius: 8px;
-  background: rgba(251, 146, 60, 0.08);
+  background: color-mix(in srgb, var(--orange) 8%, transparent);
 }
 
 .import-warning > strong {
-  color: #fdba74;
+  color: color-mix(in srgb, var(--orange) 65%, #fff);
   font-size: 0.88rem;
 }
 
@@ -1982,7 +2041,7 @@ input, select, textarea {
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 0.5rem 0.6rem;
-  background: #0b1019;
+  background: var(--field-bg);
   color: var(--ink);
 }
 
@@ -1992,13 +2051,13 @@ input::placeholder, textarea::placeholder {
 
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: rgba(34, 211, 238, 0.6);
-  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12);
+  border-color: color-mix(in srgb, var(--cyan) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 12%, transparent);
 }
 
 select option {
   color: var(--ink);
-  background: #0b1019;
+  background: var(--field-bg);
 }
 
 textarea {
@@ -2014,7 +2073,7 @@ textarea {
 
 .btn {
   border: 1px solid var(--line);
-  background: #121826;
+  background: var(--btn-bg);
   color: var(--ink);
   border-radius: 9px;
   padding: 0.45rem 0.85rem;
@@ -2024,8 +2083,8 @@ textarea {
 }
 
 .btn:hover {
-  border-color: rgba(34, 211, 238, 0.5);
-  background: #16202f;
+  border-color: color-mix(in srgb, var(--cyan) 50%, transparent);
+  background: var(--btn-hover);
 }
 
 .btn:active {
@@ -2033,14 +2092,14 @@ textarea {
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, #22d3ee, #14b8d6);
+  background: linear-gradient(180deg, var(--cyan), color-mix(in srgb, var(--cyan) 85%, #000));
   border-color: transparent;
-  color: #04121a;
+  color: var(--on-primary);
   font-weight: 700;
 }
 
 .btn-primary:hover {
-  background: linear-gradient(180deg, #38dcf3, #17c1e0);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 88%, #fff), color-mix(in srgb, var(--cyan) 92%, #000));
 }
 
 /* Admin actions (Add/Save player, Preview roster, Add staff) use the orange accent. */
@@ -2053,8 +2112,8 @@ textarea {
 #team-form .btn-primary,
 #preview-roster,
 #preview-stats {
-  background: linear-gradient(180deg, #fdba74, #fb923c);
-  color: #2a1405;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
+  color: var(--on-accent);
 }
 
 #open-add-player:hover,
@@ -2066,7 +2125,7 @@ textarea {
 #team-form .btn-primary:hover,
 #preview-roster:hover,
 #preview-stats:hover {
-  background: linear-gradient(180deg, #fecb94, #fca44f);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
 }
 
 /* Add staff modal dialog. */
@@ -2126,7 +2185,7 @@ textarea {
   padding: 0 5px;
   border-radius: 999px;
   background: var(--orange);
-  color: #2a1405;
+  color: var(--on-accent);
   font-size: 0.68rem;
   font-weight: 700;
   line-height: 18px;
@@ -2146,12 +2205,12 @@ textarea {
 }
 
 .comm-compose .btn-primary {
-  background: linear-gradient(180deg, #fdba74, #fb923c);
-  color: #2a1405;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
+  color: var(--on-accent);
 }
 
 .comm-compose .btn-primary:hover {
-  background: linear-gradient(180deg, #fecb94, #fca44f);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
 }
 
 .comm-list {
@@ -2182,7 +2241,7 @@ textarea {
 /* Unread inbox items (players) get an accent edge + subtle tint. */
 .comm-item.unread {
   border-left: 3px solid var(--orange);
-  background: rgba(251, 146, 60, 0.08);
+  background: color-mix(in srgb, var(--orange) 8%, transparent);
 }
 
 .comm-item-body {
@@ -2303,7 +2362,7 @@ textarea {
   text-transform: uppercase;
   font-weight: 700;
   color: var(--orange);
-  border: 1px solid rgba(251, 146, 60, 0.4);
+  border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent);
   border-radius: 999px;
   padding: 0.1rem 0.45rem;
 }
@@ -2581,7 +2640,7 @@ textarea {
   height: 1.4rem;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: #0b1019;
+  background: var(--field-bg);
   cursor: pointer;
   padding: 0;
   transition: transform 0.05s;
@@ -2599,7 +2658,7 @@ textarea {
 
 /* Half rating: fill only the left half of the circle. */
 .dot.on.half {
-  background: linear-gradient(90deg, var(--dot-color) 0 50%, #0b1019 50% 100%);
+  background: linear-gradient(90deg, var(--dot-color) 0 50%, var(--field-bg) 50% 100%);
 }
 
 /* Rating dots shift from red (weak) to green (strong) with the current score. */
@@ -2678,9 +2737,9 @@ textarea {
   all: unset;
   cursor: pointer;
   padding: 0.2rem 0.55rem;
-  border: 1px solid rgba(34, 211, 238, 0.45);
+  border: 1px solid color-mix(in srgb, var(--cyan) 45%, transparent);
   border-radius: 999px;
-  background: rgba(34, 211, 238, 0.1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
   color: var(--cyan);
   font-size: 0.72rem;
   font-weight: 600;
@@ -2757,7 +2816,7 @@ textarea {
 }
 
 .prog-table tbody tr:nth-child(even):not(.sub-row) {
-  background: rgba(255, 255, 255, 0.015);
+  background: rgba(var(--tint), 0.015);
 }
 
 .prog-table:not(.log-table) tbody tr:not(.sub-row) {
@@ -2768,7 +2827,7 @@ textarea {
 
 .prog-table:not(.log-table) tbody tr:not(.sub-row):hover,
 .prog-table tbody tr.menu-open {
-  background: rgba(34, 211, 238, 0.06);
+  background: color-mix(in srgb, var(--cyan) 6%, transparent);
   box-shadow: inset 3px 0 0 0 var(--cyan);
 }
 
@@ -2778,7 +2837,7 @@ textarea {
 }
 
 .prog-table tr.expanded {
-  background: rgba(34, 211, 238, 0.05);
+  background: color-mix(in srgb, var(--cyan) 5%, transparent);
 }
 
 .prog-table .twisty {
@@ -2863,8 +2922,8 @@ textarea {
 }
 
 .prog-pill.up {
-  border-color: rgba(52, 211, 153, 0.55);
-  background: rgba(52, 211, 153, 0.08);
+  border-color: color-mix(in srgb, var(--green) 55%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
   color: var(--green);
 }
 
@@ -2875,7 +2934,7 @@ textarea {
 }
 
 .prog-pill.new {
-  border-color: rgba(34, 211, 238, 0.4);
+  border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
   color: var(--cyan);
 }
 
@@ -3096,7 +3155,7 @@ textarea {
   /* Let labels extend past the viewBox instead of being clipped at the edge. */
   overflow: visible;
   /* Neutral glow so the multi-colored score shape keeps its own colors. */
-  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.08));
+  filter: drop-shadow(0 0 8px rgba(var(--tint), 0.08));
 }
 
 .dot.static,
@@ -3112,8 +3171,8 @@ textarea {
   justify-content: center;
   padding: 1.5rem;
   background:
-    radial-gradient(900px 500px at 50% -10%, rgba(34, 211, 238, 0.10), transparent 60%),
-    #05080d;
+    radial-gradient(900px 500px at 50% -10%, color-mix(in srgb, var(--cyan) 10%, transparent), transparent 60%),
+    var(--login-bg);
 }
 
 .login-card {
@@ -3165,20 +3224,20 @@ textarea {
 }
 
 .login-tabs .tab.active {
-  background: linear-gradient(180deg, #fdba74, #fb923c);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
   border-color: transparent;
-  color: #2a1405;
+  color: var(--on-accent);
   font-weight: 700;
 }
 
 /* Login Sign in button uses the orange accent, matching the tabs. */
 .login-form .btn-primary {
-  background: linear-gradient(180deg, #fdba74, #fb923c);
-  color: #2a1405;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
+  color: var(--on-accent);
 }
 
 .login-form .btn-primary:hover {
-  background: linear-gradient(180deg, #fecb94, #fca44f);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
 }
 
 .login-form label {
@@ -3209,12 +3268,12 @@ textarea {
 
 /* ---------- Browser surfaces ---------- */
 ::selection {
-  background: rgba(34, 211, 238, 0.32);
+  background: color-mix(in srgb, var(--cyan) 32%, transparent);
   color: var(--ink);
 }
 
 html {
-  scrollbar-color: #2a3646 transparent;
+  scrollbar-color: var(--line) transparent;
 }
 
 .btn:focus-visible,
@@ -3312,8 +3371,8 @@ html {
 
   .player-btn.active {
     box-shadow: none;
-    border-color: rgba(34, 211, 238, 0.65);
-    background: rgba(34, 211, 238, 0.12);
+    border-color: color-mix(in srgb, var(--cyan) 65%, transparent);
+    background: color-mix(in srgb, var(--cyan) 12%, transparent);
   }
 
   .player-num {
@@ -3480,7 +3539,7 @@ html {
 }
 
 .team-switch:hover {
-  border-color: rgba(34, 211, 238, 0.4);
+  border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
 }
 
 .team-switch:focus-visible {
@@ -3567,7 +3626,7 @@ html {
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
   color: var(--ink);
 }
 
@@ -3577,7 +3636,7 @@ html {
 }
 
 .nav-item.active {
-  background: rgba(34, 211, 238, 0.1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
   color: var(--ink);
   box-shadow: inset 3px 0 0 var(--orange);
 }
@@ -3601,7 +3660,7 @@ html {
   place-items: center;
   border-radius: 999px;
   background: var(--orange);
-  color: #1a0e02;
+  color: var(--on-accent);
   font-size: 0.68rem;
   font-weight: 800;
 }
@@ -3619,7 +3678,7 @@ html {
   border: 1px solid var(--line);
   border-radius: 12px;
   background:
-    radial-gradient(240px 140px at 110% -20%, rgba(251, 146, 60, 0.16), transparent 60%),
+    radial-gradient(240px 140px at 110% -20%, color-mix(in srgb, var(--orange) 16%, transparent), transparent 60%),
     var(--panel-2);
 }
 
@@ -3674,7 +3733,7 @@ html {
   place-items: center;
   border-radius: 50%;
   background: linear-gradient(135deg, #f7b23c, #ef5138);
-  color: #1a0e02;
+  color: var(--on-accent);
   font-size: 0.78rem;
   font-weight: 800;
 }
@@ -3764,8 +3823,8 @@ html {
 }
 
 .app.collapsed .nav-item.active {
-  background: rgba(34, 211, 238, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.35), inset 3px 0 0 var(--orange);
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cyan) 35%, transparent), inset 3px 0 0 var(--orange);
 }
 
 .app.collapsed .nav-badge {
@@ -4074,7 +4133,7 @@ html {
 .chip-team.on .chip-check {
   border-color: var(--cyan);
   background: var(--cyan);
-  color: #031418;
+  color: var(--on-primary);
 }
 
 .chip-check .ico {
@@ -4288,7 +4347,7 @@ html {
 }
 
 .module:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--tint), 0.03);
 }
 
 .module-ico {
@@ -4307,8 +4366,8 @@ html {
 
 .module:hover .module-ico,
 .module:focus-visible .module-ico {
-  border-color: rgba(251, 146, 60, 0.6);
-  background: rgba(251, 146, 60, 0.1);
+  border-color: color-mix(in srgb, var(--orange) 60%, transparent);
+  background: color-mix(in srgb, var(--orange) 10%, transparent);
   color: var(--orange);
 }
 
@@ -4385,7 +4444,7 @@ html {
 }
 
 .seg-btn.on {
-  background: rgba(34, 211, 238, 0.14);
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
   color: var(--ink);
 }
 
@@ -4432,7 +4491,7 @@ html {
 }
 
 .cal-cell.out {
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--shade);
 }
 
 .cal-cell.out .cal-date {
@@ -4453,7 +4512,7 @@ html {
 
 .cal-cell.today .cal-date {
   background: var(--orange);
-  color: #1a0e02;
+  color: var(--on-accent);
 }
 
 .cal-ev {
@@ -4898,7 +4957,7 @@ html {
 
 .team-menu button:hover,
 .team-menu button:focus-visible {
-  background: rgba(34, 211, 238, 0.1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
 }
 
 .team-menu button[aria-checked="true"] {
@@ -4917,7 +4976,7 @@ html {
 
 .rsvp-btn.on {
   border-color: var(--green);
-  background: rgba(52, 211, 153, 0.14);
+  background: color-mix(in srgb, var(--green) 14%, transparent);
 }
 
 .rsvp-btn.on.no {
@@ -5003,7 +5062,7 @@ html {
 .brand p#page-heading.hidden + p.brand-team {
   margin-top: 0;
   font-size: 1.05rem;
-  color: #fff;
+  color: var(--ink-strong);
 }
 
 /* ---------- GameChanger KPI drill-down ---------- */
@@ -5115,8 +5174,8 @@ html {
 }
 
 .kpi-rank-row.me {
-  background: rgba(34, 211, 238, 0.1);
-  outline: 1px solid rgba(34, 211, 238, 0.4);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--cyan) 40%, transparent);
   font-weight: 700;
 }
 
@@ -5604,7 +5663,7 @@ html {
   padding: 0.05rem 0.45rem;
   border-radius: 999px;
   background: var(--orange);
-  color: #1a0e02;
+  color: var(--on-accent);
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -6500,7 +6559,7 @@ html {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
 }
 
 button.store-banner {
@@ -6661,7 +6720,7 @@ button.store-banner {
 
 .store-reminder-x:hover,
 .store-reminder-x:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--tint), 0.08);
   color: var(--ink);
 }
 
@@ -6841,7 +6900,7 @@ input::-webkit-calendar-picker-indicator:hover {
   border-radius: 999px;
   font-weight: 600;
   color: var(--cyan);
-  background: rgba(34, 211, 238, 0.12);
+  background: color-mix(in srgb, var(--cyan) 12%, transparent);
 }
 
 .social-kind-tag.newsletter {
@@ -6894,7 +6953,7 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .social-chip.done {
-  border-color: rgba(52, 211, 153, 0.45);
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
   color: var(--green);
 }
 
@@ -7172,7 +7231,7 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .family-row.missing td {
-  background: rgba(251, 146, 60, 0.04);
+  background: color-mix(in srgb, var(--orange) 4%, transparent);
 }
 
 .family-notes {
@@ -7271,7 +7330,7 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .contact-tag.primary {
   color: var(--cyan);
-  border-color: rgba(34, 211, 238, 0.4);
+  border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
 }
 
 .contact-tag.emergency {
@@ -7549,12 +7608,12 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .contact-type.staff {
   color: var(--cyan);
-  border-color: rgba(34, 211, 238, 0.4);
+  border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
 }
 
 .contact-type.outside {
   color: var(--orange);
-  border-color: rgba(251, 146, 60, 0.4);
+  border-color: color-mix(in srgb, var(--orange) 40%, transparent);
 }
 
 .dir-actions {
@@ -7610,7 +7669,7 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .msg-card.pinned {
-  border-color: rgba(34, 211, 238, 0.45);
+  border-color: color-mix(in srgb, var(--cyan) 45%, transparent);
 }
 
 .msg-card.unread {
@@ -7716,7 +7775,7 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .msg-reply.from-staff {
   align-self: flex-end;
-  border-color: rgba(34, 211, 238, 0.35);
+  border-color: color-mix(in srgb, var(--cyan) 35%, transparent);
 }
 
 .msg-reply-meta {
@@ -7846,7 +7905,7 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .rep-tile:hover,
 .rep-tile:focus-visible {
-  border-color: rgba(34, 211, 238, 0.5);
+  border-color: color-mix(in srgb, var(--cyan) 50%, transparent);
   transform: translateY(-1px);
 }
 
@@ -7857,14 +7916,14 @@ input::-webkit-calendar-picker-indicator:hover {
   width: 2.1rem;
   height: 2.1rem;
   border-radius: 9px;
-  background: rgba(34, 211, 238, 0.1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
   color: var(--cyan);
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .rep-tile:hover .rep-tile-icon,
 .rep-tile:focus-visible .rep-tile-icon {
-  background: rgba(251, 146, 60, 0.12);
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
   color: var(--orange);
 }
 
@@ -7956,7 +8015,7 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-pick-table tr.on td {
-  background: rgba(34, 211, 238, 0.06);
+  background: color-mix(in srgb, var(--cyan) 6%, transparent);
 }
 
 .rep-pick-table th:first-child,
@@ -8297,7 +8356,7 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .rep-card-stats .pr {
-  border-color: rgba(52, 211, 153, 0.5);
+  border-color: color-mix(in srgb, var(--green) 50%, transparent);
 }
 
 @media (max-width: 1100px) {
@@ -8520,7 +8579,7 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .site-facebook { border-color: rgba(59, 130, 246, 0.6); color: #8ab4ff; }
 .site-instagram { border-color: rgba(236, 72, 153, 0.6); color: #f9a8d4; }
-.site-tiktok { border-color: rgba(34, 211, 238, 0.6); color: var(--cyan); }
+.site-tiktok { border-color: color-mix(in srgb, var(--cyan) 60%, transparent); color: var(--cyan); }
 .site-x { border-color: rgba(231, 238, 246, 0.5); color: var(--ink); }
 .site-linkedin { border-color: rgba(14, 118, 168, 0.8); color: #7cc4ec; }
 
@@ -8667,7 +8726,7 @@ input::-webkit-calendar-picker-indicator:hover {
   padding: 0.8rem;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--tint), 0.02);
 }
 
 .edit-photo-preview {
@@ -11035,4 +11094,26 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .bp-login-card .bp-btn {
   text-align: center;
+}
+
+.radar-ring {
+  fill: none;
+  stroke: var(--line);
+}
+
+.radar-ring-outer {
+  fill: color-mix(in srgb, var(--cyan) 3%, transparent);
+  stroke: color-mix(in srgb, var(--line) 70%, var(--cyan));
+}
+
+.radar-spoke {
+  stroke: var(--line);
+}
+
+:root[data-mode="light"] .site-facebook { color: #1d4ed8; }
+:root[data-mode="light"] .site-instagram { color: #be185d; }
+:root[data-mode="light"] .site-linkedin { color: #0e6ba8; }
+
+:root[data-mode="light"] .login-card {
+  box-shadow: 0 24px 60px -30px rgba(15, 23, 42, 0.25);
 }

@@ -1719,8 +1719,7 @@
       gridRings.push(
         svgEl("polygon", {
           points: pts,
-          fill: ring === rings ? "rgba(34,211,238,0.03)" : "none",
-          stroke: ring === rings ? "#274152" : "#1c2735",
+          class: ring === rings ? "radar-ring-outer" : "radar-ring",
           "stroke-width": ring === rings ? 1.5 : 1,
         }),
       );
@@ -1733,7 +1732,7 @@
         y1: cy,
         x2: x.toFixed(1),
         y2: y.toFixed(1),
-        stroke: "#1c2735",
+        class: "radar-spoke",
         "stroke-width": 1,
       });
     });
@@ -6772,13 +6771,22 @@
   function applyBranding(view) {
     if (view) brand = { ...BRAND_DEFAULT, ...view };
     const root = document.documentElement;
-    root.style.setProperty("--brand-primary", brand.primary);
-    root.style.setProperty("--brand-secondary", brand.secondary);
-    root.style.setProperty("--brand-accent", brand.accent);
-    root.style.setProperty("--cyan", brand.primary);
-    root.style.setProperty("--green", brand.secondary);
-    root.style.setProperty("--orange", brand.accent);
-    root.dataset.mode = brand.mode;
+    const mode = brand.mode === "light" ? "light" : "dark";
+    // Colors also color text and icons, so a shade that would be unreadable
+    // on this background is nudged until it reads.
+    const shown = (hex) => (contrastRatio(hex, BRAND_SURFACE[mode]) < 3 ? readableShade(hex, mode) : hex);
+    const primary = shown(brand.primary);
+    const secondary = shown(brand.secondary);
+    const accent = shown(brand.accent);
+    root.style.setProperty("--brand-primary", primary);
+    root.style.setProperty("--brand-secondary", secondary);
+    root.style.setProperty("--brand-accent", accent);
+    root.style.setProperty("--cyan", primary);
+    root.style.setProperty("--green", secondary);
+    root.style.setProperty("--orange", accent);
+    root.style.setProperty("--on-primary", luminance(primary) > 0.4 ? "#04121a" : "#ffffff");
+    root.style.setProperty("--on-accent", luminance(accent) > 0.4 ? "#2a1405" : "#ffffff");
+    root.dataset.mode = mode;
     document.title = `${brand.club_name} · player development`;
     const custom = Boolean(brand.logo_version);
     document.querySelectorAll("img.logo, img.side-logo").forEach((img) => {
@@ -7346,7 +7354,7 @@
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
             ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
-            ["Branding", "Admins can set the club name, logo, square icon, three colors and a dark or light background on the Branding page. A live preview shows the app, reports, emails and login page before you save."],
+            ["Branding", "Admins can set the club name, logo, square icon, three colors and a dark or light background on the Branding page. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
             ["Your data", "Everything is saved in the idev data folder in your Documents, with automatic backups."],
