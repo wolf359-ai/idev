@@ -173,7 +173,7 @@ marked `Secure`.
 - **Notes** — short coaching notes for a player
 - **Contacts** — one directory of families, coaches and staff, and outside contacts like umpires and league officials, with tap-to-call, copy emails, a printable emergency sheet and a phone contacts export
 - **Progress** — see how a rating changed from the first score to the latest one
-- **Reports** — ready-made reports for management, coaching and staff, plus a progress report for each player to print or send home and baseball cards with each player's photo and stats
+- **Reports** — ready-made reports for management, coaching and staff, plus a progress report for each player to print or send home and player cards with each player's photo and stats
 - **Ratings colors** — the 1–5 dots shift from red (needs work) to green (strong) as a skill improves
 
 ## Import a GameChanger roster
@@ -317,7 +317,7 @@ sent** to see exactly what goes out.
 Free websites and free API tiers may use what you send to improve their AI.
 Keys are saved in the data file and never sent back to the browser.
 
-**Families: baseball cards.** A trading card for each player, with the
+**Families: player cards.** A trading card for each player, with the
 selected card on top and the players in a table below. Click a player and the
 card fills in with her photo (the original from **Edit player**), name,
 number, position, team and season stats; the back has a full stat table and

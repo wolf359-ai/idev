@@ -7399,6 +7399,13 @@ input::-webkit-calendar-picker-indicator:hover {
   border-radius: 9px;
   background: rgba(34, 211, 238, 0.1);
   color: var(--cyan);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.rep-tile:hover .rep-tile-icon,
+.rep-tile:focus-visible .rep-tile-icon {
+  background: rgba(251, 146, 60, 0.12);
+  color: var(--orange);
 }
 
 .rep-tile-text {
