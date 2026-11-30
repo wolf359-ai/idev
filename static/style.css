@@ -10024,3 +10024,46 @@ input::-webkit-calendar-picker-indicator:hover {
     height: 1054px;
   }
 }
+
+.msg-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.msg-file {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 12rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.msg-attachment a.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-decoration: none;
+}
+
+.msg-file .ico {
+  flex: none;
+  color: var(--orange);
+}
+
+.bb-send {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.bb-send textarea {
+  width: 100%;
+}
