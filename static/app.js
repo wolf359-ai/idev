@@ -748,6 +748,7 @@
     }
     renderCommBadges();
     if (shell.view === "messages") renderMessagesPage();
+    else if (shell.view === "home" && !isPlayerView() && !board.posting && !(document.activeElement && document.activeElement.classList.contains("board-input"))) renderHome();
   }
 
   function populateAlarmTargets() {
@@ -6183,6 +6184,7 @@
       siteAdmin.loadDelivery = siteAdmin.tab === "delivery";
     }
     shell.view = view;
+    if (view === "messages") markBoardSeen();
     closeEventPop();
     closeDrawer();
     homeView.classList.toggle("hidden", view !== "home");
@@ -6695,6 +6697,145 @@
     );
   }
 
+  // ----- Home: message board (staff-wide messages) -----
+  const BOARD_MAX = 4;
+  const BOARD_SEEN_KEY = "idev.boardSeen";
+  const board = { draft: "", error: "", posting: false };
+
+  function boardAuthorMe() {
+    return state.role === "staff" ? state.staffName || "" : "Coach";
+  }
+
+  function boardPosts() {
+    return (state.messages || [])
+      .filter((m) => m.audience === "staff")
+      .slice()
+      .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
+      .slice(0, BOARD_MAX);
+  }
+
+  function boardTeamTag(author) {
+    const member = (state.staff || []).find((s) => s.name === author);
+    if (!member) return author === "Coach" ? "Head coach" : "";
+    const ids = (member.team_ids || []).filter((id) => teamById(id));
+    if (ids.length === 1) return teamShort(ids[0]);
+    return shell.teams.length > 1 ? "All teams" : "";
+  }
+
+  function boardWhen(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const today = todayDate();
+    if (d >= today) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (d >= addDays(today, -1)) return "Yesterday";
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function markBoardSeen() {
+    writeStored(BOARD_SEEN_KEY, new Date().toISOString());
+  }
+
+  async function postToBoard() {
+    const text = board.draft.trim();
+    if (!text || board.posting) return;
+    board.posting = true;
+    board.error = "";
+    try {
+      await request("/api/messages", { method: "POST", body: JSON.stringify({ audience: "staff", body: text }) });
+      board.draft = "";
+      await loadMessages();
+    } catch (error) {
+      board.error = error.message;
+    }
+    board.posting = false;
+    if (shell.view === "home") renderHome();
+  }
+
+  function messageBoard() {
+    const seen = readStored(BOARD_SEEN_KEY, "");
+    const me = boardAuthorMe();
+    const posts = boardPosts();
+    const list = posts.length
+      ? el(
+          "ul",
+          { className: "board-list" },
+          posts.map((m) => {
+            const author = m.created_by || "Coach";
+            const tag = boardTeamTag(author);
+            const unread = author !== me && (!seen || String(m.created_at || "") > seen);
+            return el(
+              "li",
+              {},
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "board-post" + (unread ? " unread" : ""),
+                  onClick: () => {
+                    markBoardSeen();
+                    go("messages");
+                  },
+                },
+                el("span", { className: "board-ico", "aria-hidden": "true" }, shellIcon("users")),
+                el(
+                  "span",
+                  { className: "board-main" },
+                  el(
+                    "span",
+                    { className: "board-line" },
+                    el("strong", { className: "board-author" }, author === me ? `${author} (you)` : author),
+                    tag ? el("span", { className: "board-tag" }, tag) : null,
+                    el("span", { className: "board-time" }, boardWhen(m.created_at)),
+                    unread ? el("span", { className: "board-dot", title: "New" }, el("span", { className: "sr-only" }, "New")) : null,
+                  ),
+                  el("span", { className: "board-text" }, m.body || ""),
+                ),
+              ),
+            );
+          }),
+        )
+      : el("p", { className: "empty board-empty" }, canContent() ? "No posts yet. Start the conversation below." : "No posts from the coaches yet.");
+
+    let compose = null;
+    if (canContent()) {
+      const input = el("input", {
+        type: "text",
+        className: "board-input",
+        maxlength: "2000",
+        placeholder: "Post to the board",
+        "aria-label": "Post to the board",
+        value: board.draft,
+        onInput: (e) => (board.draft = e.target.value),
+        onKeydown: (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            postToBoard();
+          }
+        },
+      });
+      compose = el(
+        "div",
+        { className: "board-compose" },
+        input,
+        el("button", { type: "button", className: "btn btn-primary btn-brand board-send", disabled: board.posting, onClick: postToBoard }, board.posting ? "Posting…" : "Post"),
+      );
+    }
+
+    return el(
+      "section",
+      { className: "card board-card" },
+      el(
+        "div",
+        { className: "card-head" },
+        el("div", {}, el("h2", {}, "Message board"), el("p", { className: "meta" }, "Latest from the coaches")),
+        el("button", { type: "button", className: "link-btn", onClick: () => { markBoardSeen(); go("messages"); } }, "Open messages", shellIcon("chevR", "ico ico-sm")),
+      ),
+      list,
+      board.error ? el("p", { className: "form-error", role: "alert" }, board.error) : null,
+      compose,
+    );
+  }
+
   function renderHome() {
     const week = homeWeek();
     const weekCount = week.reduce((sum, d) => sum + d.list.length, 0);
@@ -6800,7 +6941,7 @@
       ),
     );
 
-    fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" }, agenda, progress), grid);
+    fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" + (player ? "" : " has-board") }, agenda, player ? progress : messageBoard()), grid);
   }
 
   // Every rated skill as a tile: rating bar, recent trend and the change since
