@@ -3225,6 +3225,13 @@ body:has(.lp:not(.hidden)) {
   width: min(58vw, 250px);
   height: auto;
   filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45));
+  opacity: 0;
+}
+
+/* Added by app.js once the image has loaded, so the ignition is never spent
+   on an empty box while the logo is still downloading. */
+.lp-logo.ignite {
+  opacity: 1;
   animation: lp-ignite 1.4s ease-out both;
 }
 
@@ -3436,8 +3443,131 @@ body:has(.lp:not(.hidden)) {
 
 .lp-row {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
   margin-top: -12px;
+}
+
+.lp .lp-check {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--lp-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lp-check input {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  z-index: 1;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.lp-box {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  background: var(--lp-line);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+  transition: background 0.15s;
+}
+
+.lp-box::before {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  background: var(--lp-field);
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
+  transition: opacity 0.15s;
+}
+
+.lp-box svg {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--lp-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.lp-check input:checked + .lp-box {
+  background: var(--lp-brand);
+}
+
+.lp-check input:checked + .lp-box::before {
+  opacity: 0;
+}
+
+.lp-check input:checked + .lp-box svg {
+  opacity: 1;
+}
+
+.lp-check:has(input:focus-visible) {
+  outline: 2px solid var(--lp-yellow);
+  outline-offset: 4px;
+}
+
+.lp-caps {
+  margin: 6px 0 0;
+  color: var(--lp-amber);
+  font-size: 13px;
+}
+
+.lp-alert {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--lp-err);
+  background: rgba(255, 138, 107, 0.09);
+  color: var(--lp-text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.lp-form.shake {
+  animation: lp-shake 0.45s;
+}
+
+.lp-form.enter {
+  animation: lp-view-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes lp-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes lp-view-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The footer belongs to the desktop layout; phones keep the compact page. */
+.lp-legal,
+.lp-copy {
+  display: none;
 }
 
 .lp-hint {
@@ -3640,7 +3770,7 @@ body:has(.lp:not(.hidden)) {
     justify-items: center;
     padding: 0 48px;
     background:
-      radial-gradient(60% 50% at 50% 42%, rgba(247, 147, 30, 0.3), rgba(217, 90, 43, 0.12) 55%, transparent 78%),
+      radial-gradient(60% 50% at var(--gx, 50%) var(--gy, 42%), rgba(247, 147, 30, 0.3), rgba(217, 90, 43, 0.12) 55%, transparent 78%),
       repeating-linear-gradient(-58deg, rgba(255, 170, 60, 0.04) 0 1px, transparent 1px 34px),
       #080504;
   }
@@ -3652,8 +3782,41 @@ body:has(.lp:not(.hidden)) {
     align-self: start;
     width: min(30vw, 440px);
     filter: drop-shadow(0 0 36px rgba(247, 147, 30, 0.5));
+  }
+
+  .lp-logo.ignite {
     animation-name: lp-ignite-wide;
     animation-duration: 1.5s;
+  }
+
+  .lp-legal {
+    grid-row: 3;
+    align-self: end;
+    display: flex;
+    gap: 24px;
+    margin-bottom: 26px;
+  }
+
+  .lp-legal .lp-link {
+    color: var(--lp-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .lp-legal .lp-link:hover {
+    color: var(--lp-yellow);
+  }
+
+  .lp-copy {
+    position: relative;
+    z-index: 2;
+    grid-row: 3;
+    align-self: end;
+    display: block;
+    margin: 0 0 26px;
+    color: var(--lp-muted);
+    font-size: 13px;
+    opacity: 0.65;
   }
 
   .lp-logo.brand-custom {
@@ -3698,6 +3861,7 @@ body:has(.lp:not(.hidden)) {
   .lp-card {
     grid-row: 2;
     align-self: start;
+    min-height: 580px;
     width: 100%;
     max-width: 400px;
     animation: lp-slide 0.7s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -3825,8 +3989,10 @@ body:has(.lp:not(.hidden)) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lp-form.shake,
+  .lp-form.enter,
   .lp-card,
-  .lp-logo,
+  .lp-logo.ignite,
   .lp-glow,
   .lp-field:focus-within,
   .lp-flash.go {
