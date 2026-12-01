@@ -3725,6 +3725,67 @@ body:has(.lp:not(.hidden)) {
   }
 }
 
+/* Phones: a fixed-height logo band and a compact form so the whole sign-in
+   fits above Safari's toolbar; the panel fills whatever height is left. */
+@media (max-width: 900px) {
+  .lp-hero {
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: calc(24px + env(safe-area-inset-top, 0px)) 24px 20px;
+  }
+
+  .lp-logo {
+    width: min(46vw, 180px);
+  }
+
+  .lp-logo.brand-custom {
+    max-height: 140px;
+  }
+
+  .lp-glow,
+  .lp-edge {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lp-sheet {
+    flex: 1 1 auto;
+    padding: 22px 22px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .lp-form,
+  .lp-step {
+    gap: 12px;
+  }
+
+  .lp-title {
+    font-size: 26px;
+  }
+
+  .lp-sub {
+    margin: -8px 0 4px;
+    font-size: 14px;
+  }
+
+  .lp label {
+    margin-bottom: 5px;
+    font-size: 13px;
+  }
+
+  .lp-field-in {
+    height: 48px;
+  }
+
+  .lp-row {
+    margin-top: -8px;
+  }
+
+  .lp-btn {
+    height: 50px;
+  }
+}
+
 @keyframes lp-ignite-wide {
   0% {
     opacity: 0;
