@@ -3578,6 +3578,15 @@ body:has(.lp:not(.hidden)) {
   100% { opacity: 0; }
 }
 
+/* The toast and flash sit outside .lp so they outlive the sign-in screen,
+   which means they don't inherit its custom properties. */
+.lp-toast,
+.lp-flash {
+  --lp-brand: linear-gradient(100deg, #fdcb0e 0%, #f7931e 45%, #e0502b 100%);
+  --lp-ink: #1a0f0c;
+  --lp-font: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
 .lp-toast {
   position: fixed;
   z-index: 51;
@@ -4656,7 +4665,7 @@ html {
 
 .home-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
   margin-bottom: 1.3rem;
   align-items: stretch;
@@ -4666,8 +4675,110 @@ html {
   margin: 0;
 }
 
-.home-row-wide {
-  grid-template-columns: minmax(0, 1fr);
+/* Full-width My progress: every rated skill as a tile, flowing into columns. */
+.home-row .movers {
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.6rem;
+}
+
+.home-row .mover {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem 0.7rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.mover-top,
+.mover-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mover-top .mover-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mover-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.mover-val small {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mover-spark {
+  width: 60px;
+  height: 20px;
+  flex: none;
+}
+
+.mover-spark polyline {
+  fill: none;
+  stroke: var(--cyan, #38bdf8);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mover-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+}
+
+.mover-bar-bg {
+  fill: var(--line-soft);
+}
+
+.mover-bar-fill {
+  fill: var(--cyan, #38bdf8);
+}
+
+.mover-bar-fill.up { fill: var(--green); }
+
+.mover-bar-fill.down { fill: var(--red); }
+
+.mover-chg.flat {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.movers-card .card-head .link-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .home-row .movers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .home-row .mover {
+    padding: 0.55rem 0.6rem 0.6rem;
+  }
+
+  .mover-spark {
+    display: none;
+  }
+}
+
+.mover-tally {
+  margin: -0.2rem 0 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
 }
 
 /* ---------- Filters ---------- */
@@ -5400,14 +5511,6 @@ html {
   margin-top: 0.35rem;
 }
 
-/* ---------- Laptop-narrow ---------- */
-
-@media (max-width: 1100px) {
-  .home-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ---------- Phone: sidebar becomes a slide-in drawer ---------- */
 
 @media (max-width: 760px) {
@@ -5792,10 +5895,6 @@ html {
   .form-grid-2 {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.movers-card .link-btn {
-  margin-top: 0.6rem;
 }
 
 .ico {
