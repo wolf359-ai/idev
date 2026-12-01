@@ -3631,9 +3631,9 @@ body:has(.lp:not(.hidden)) {
     box-shadow: none;
   }
 
-  /* The form side is see-through on desktop so the embers drift behind it too. */
+  /* Embers stay on the logo side; the sign-in panel is kept clear. */
   .lp-embers {
-    grid-column: 1 / -1;
+    grid-column: 1 / 2;
     grid-row: 1 / -1;
     z-index: 1;
   }
