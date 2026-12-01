@@ -359,7 +359,8 @@ MAX_BACKUPS = int(os.environ.get("IDEV_MAX_BACKUPS", "40"))
 # Largest backup file Site Admin → Backups accepts for a restore upload.
 MAX_RESTORE_BYTES = int(float(os.environ.get("IDEV_MAX_RESTORE_MB", "4096")) * 1024 * 1024)
 BACKUP_SCHEDULER_SECONDS = 60
-BACKUP_DESTINATION_LABELS = {"local": "this computer", "onedrive": "OneDrive", "google": "Google Drive", "folder": "another folder"}
+BACKUP_LOCATION_NAMES = {"local": "This computer", "onedrive": "OneDrive", "google": "Google Drive", "folder": "Another folder"}
+MAX_BACKUP_LOCATIONS = 6
 BACKUP_FREQUENCY_LABELS = {"daily": "Every day", "weekly": "Every week", "monthly": "Every month", "off": "Not scheduled"}
 # A scheduled backup that fails (say OneDrive isn't running) tries again this soon.
 BACKUP_RETRY = timedelta(hours=1)
@@ -2947,6 +2948,8 @@ SUPPORT_ACTIONS = (
     ("PUT", r"/api/delivery", "Changed email and text settings"),
     ("POST", r"/api/delivery/test", "Sent a test email or text"),
     ("PUT", r"/api/backups", "Changed backup settings"),
+    ("POST", r"/api/backups/locations", "Added a backup location"),
+    ("DELETE", r"/api/backups/locations/[^/]+", "Removed a backup location"),
     ("POST", r"/api/backups/run", "Made a backup"),
     ("POST", r"/api/backups/restore(?:-upload)?", "Restored a backup"),
     ("POST", r"/api/cards/send/[^/]+", "Sent a player card"),
@@ -7971,11 +7974,14 @@ class Store:
         frequency = (backup.get("schedule") or {}).get("frequency", "off")
         if last and not last.get("ok") and last.get("kind") != "restore":
             add("site_backup", "Full backups", "bad", f"The last backup failed: {last.get('error', '')}", last.get("at", ""), "Failed")
+        elif last and last.get("failed"):
+            add("site_backup", "Full backups", "warn", f"The last backup didn't reach {last['error']}", last.get("at", ""), "Last backup")
         elif not backup.get("history"):
             add("site_backup", "Full backups", "off", "None yet. Set them up in Site Admin → Backups.")
         else:
             made = next((h for h in backup["history"] if h.get("ok") and h.get("kind") != "restore"), {})
-            detail = f"{BACKUP_FREQUENCY_LABELS.get(frequency, 'Not scheduled')} to {self._backup_destination_label(backup)}"
+            where = ", ".join(t["label"] for t in self._backup_targets()) or "nowhere yet"
+            detail = f"{BACKUP_FREQUENCY_LABELS.get(frequency, 'Not scheduled')} to {where}"
             add("site_backup", "Full backups", "ok" if frequency != "off" else "warn", detail, made.get("at", ""), "Last backup")
 
         files_dir = self.path.parent / "store_files"
@@ -8100,58 +8106,100 @@ class Store:
         return settings
 
     def _backup_locations(self) -> dict:
-        """Folder per destination; None when that cloud app isn't on this computer."""
+        """Folder per kind of location; None when that cloud app isn't on this computer."""
         found = self.cloud_finder()
         cloud = {key: (Path(found[key]) / site_backup.BACKUP_FOLDER_NAME if found.get(key) else None) for key in ("onedrive", "google")}
         return {"local": self.path.parent.parent / site_backup.BACKUP_FOLDER_NAME, **cloud, "_roots": found}
 
-    def _backup_folder(self, settings: dict, locations: dict | None = None) -> Path | None:
-        destination = settings.get("destination") or "local"
-        if destination == "folder":
+    def _backup_location_records_unlocked(self) -> list[dict]:
+        """The places backups go. Settings from before there could be more
+        than one keep their single destination."""
+        settings = self._backup_settings_unlocked()
+        records = settings.get("locations")
+        if not isinstance(records, list):
+            kind = settings.get("destination") or "local"
+            if kind not in site_backup.DESTINATIONS:
+                kind = "local"
             folder = str(settings.get("folder") or "").strip()
-            return Path(folder) if folder else None
-        return (locations or self._backup_locations()).get(destination)
+            record = {"id": new_id("bkloc"), "kind": kind, "added_at": utc_now()}
+            if kind == "folder":
+                if folder:
+                    record["folder"] = folder
+                else:
+                    record = {**record, "kind": "local"}
+            records = settings["locations"] = [record]
+            settings.pop("destination", None)
+            settings.pop("folder", None)
+        return [r for r in records if isinstance(r, dict) and r.get("kind") in site_backup.DESTINATIONS]
 
-    def _backup_destination_label(self, settings: dict) -> str:
-        destination = settings.get("destination") or "local"
-        if destination == "folder":
-            return str(settings.get("folder") or "another folder")
-        return BACKUP_DESTINATION_LABELS.get(destination, "this computer")
+    def _backup_targets(self, records: list[dict] | None = None, locations: dict | None = None) -> list[dict]:
+        if records is None:
+            with self.lock:
+                records = json.loads(json.dumps(self._backup_location_records_unlocked()))
+        locations = locations or self._backup_locations()
+        targets = []
+        for record in records:
+            kind = record["kind"]
+            if kind == "folder":
+                folder = str(record.get("folder") or "")
+                path = Path(folder) if folder else None
+                label = folder or "Another folder"
+                problem = "" if path and path.is_dir() else "This folder can't be reached. Is the drive plugged in?"
+            else:
+                path = locations.get(kind)
+                label = BACKUP_LOCATION_NAMES[kind]
+                problem = "" if path else f"The {label} app isn't set up on this computer."
+            targets.append({"id": record.get("id", ""), "kind": kind, "label": label, "path": path, "problem": problem})
+        return targets
+
+    def _backup_skip_folders(self) -> set[Path]:
+        return {t["path"] for t in self._backup_targets() if t["path"]}
 
     def backup_view(self) -> dict:
         with self.lock:
+            records = json.loads(json.dumps(self._backup_location_records_unlocked()))
             settings = json.loads(json.dumps(self._backup_settings_unlocked()))
         locations = self._backup_locations()
-        folder = self._backup_folder(settings, locations)
+        targets = self._backup_targets(records, locations)
         files = []
-        for path in site_backup.list_backups(folder)[:50]:
-            try:
-                stat = path.stat()
-            except OSError:
-                continue
-            files.append({
-                "name": path.name,
-                "size": stat.st_size,
-                "size_label": human_size(stat.st_size),
-                "at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).replace(microsecond=0).isoformat(),
-                "protected": path.suffix == site_backup.ENCRYPTED_SUFFIX,
-            })
+        for target in targets:
+            for path in site_backup.list_backups(target["path"])[:50]:
+                try:
+                    stat = path.stat()
+                except OSError:
+                    continue
+                files.append({
+                    "name": path.name,
+                    "location": target["id"],
+                    "location_label": target["label"],
+                    "location_kind": target["kind"],
+                    "size": stat.st_size,
+                    "size_label": human_size(stat.st_size),
+                    "at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).replace(microsecond=0).isoformat(),
+                    "protected": path.suffix == site_backup.ENCRYPTED_SUFFIX,
+                })
+        files.sort(key=lambda f: (f["at"], f["name"]), reverse=True)
         data_dir = self.path.parent.resolve()
         synced_by = ""
         for key in ("onedrive", "google"):
             root = locations["_roots"].get(key)
             if root and Path(root).resolve() in (data_dir, *data_dir.parents):
-                synced_by = BACKUP_DESTINATION_LABELS[key]
+                synced_by = BACKUP_LOCATION_NAMES[key]
         schedule = settings.get("schedule") if isinstance(settings.get("schedule"), dict) else {}
         encrypt = settings.get("encrypt") if isinstance(settings.get("encrypt"), dict) else {}
+        added = {t["kind"] for t in targets}
         return {
-            "destination": settings.get("destination") or "local",
-            "folder": settings.get("folder") or "",
-            "locations": {
-                key: {"path": str(locations[key]) if locations[key] else "", "found": bool(locations[key])}
+            "locations": [
+                {"id": t["id"], "kind": t["kind"], "label": t["label"], "path": str(t["path"]) if t["path"] else "",
+                 "problem": t["problem"], "backups": sum(1 for f in files if f["location"] == t["id"])}
+                for t in targets
+            ],
+            "choices": {
+                key: {"label": BACKUP_LOCATION_NAMES[key], "path": str(locations[key]) if locations[key] else "",
+                      "found": bool(locations[key]), "added": key in added}
                 for key in ("local", "onedrive", "google")
             },
-            "target": str(folder) if folder else "",
+            "max_locations": MAX_BACKUP_LOCATIONS,
             "schedule": {
                 "frequency": schedule.get("frequency") or "off",
                 "time": schedule.get("time") or "02:00",
@@ -8163,22 +8211,23 @@ class Store:
             "password_set_at": encrypt.get("set_at", ""),
             "next_run": settings.get("next_run") or "",
             "last": settings.get("last") if isinstance(settings.get("last"), dict) else None,
-            "history": list(settings.get("history") or [])[:20],
-            "files": files,
+            "history": list(settings.get("history") or [])[:BACKUP_HISTORY],
+            "files": files[:100],
             "data_folder": str(self.path.parent),
             "data_synced_by": synced_by,
             "running": self.backup_lock.locked(),
         }
 
-    def update_backup_settings(self, payload: object) -> dict:
+    def add_backup_location(self, payload: object) -> dict:
         if not isinstance(payload, dict):
-            raise ValueError("Send the backup settings in the request body")
-        destination = str(payload.get("destination") or "local")
-        if destination not in site_backup.DESTINATIONS:
-            raise ValueError("Choose where backups go")
-        folder = str(payload.get("folder") or "").strip()[:500]
+            raise ValueError("Send the backup location in the request body")
+        kind = str(payload.get("kind") or "")
+        if kind not in site_backup.DESTINATIONS:
+            raise ValueError("Choose a place for backups")
         locations = self._backup_locations()
-        if destination == "folder":
+        record = {"id": new_id("bkloc"), "kind": kind, "added_at": utc_now()}
+        if kind == "folder":
+            folder = str(payload.get("folder") or "").strip()[:500]
             if not folder or not Path(folder).is_absolute():
                 raise ValueError("Enter the full path of a folder, e.g. E:\\idev backups or /Volumes/USB/idev backups")
             if Path(folder).resolve() == self.path.parent.resolve():
@@ -8187,9 +8236,39 @@ class Store:
                 Path(folder).mkdir(parents=True, exist_ok=True)
             except OSError as exc:
                 raise ValueError(f"idev can't use that folder: {exc.strerror or exc}") from exc
-        elif destination in ("onedrive", "google") and not locations[destination]:
-            label = BACKUP_DESTINATION_LABELS[destination]
-            raise ValueError(f"{label} isn't set up on this computer. Install the {label} app and sign in, then try again.")
+            record["folder"] = folder
+            path = Path(folder).resolve()
+        else:
+            if not locations[kind]:
+                label = BACKUP_LOCATION_NAMES[kind]
+                raise ValueError(f"{label} isn't set up on this computer. Install the {label} app and sign in, then try again.")
+            path = locations[kind].resolve()
+        with self.lock:
+            records = self._backup_location_records_unlocked()
+            if len(records) >= MAX_BACKUP_LOCATIONS:
+                raise ValueError(f"Backups can go to at most {MAX_BACKUP_LOCATIONS} places")
+            for target in self._backup_targets(json.loads(json.dumps(records)), locations):
+                if target["kind"] == kind and kind != "folder" or (target["path"] and target["path"].resolve() == path):
+                    raise ValueError(f"Backups already go to {target['label']}")
+            self._backup_settings_unlocked()["locations"] = [*records, record]
+            self._save()
+        return self.backup_view()
+
+    def remove_backup_location(self, location_id: str) -> dict:
+        """Stop backing up to a place. Backups already there stay put."""
+        with self.lock:
+            records = self._backup_location_records_unlocked()
+            if not any(r.get("id") == location_id for r in records):
+                raise KeyError("backup location not found")
+            if len(records) == 1:
+                raise ValueError("Backups need somewhere to go. Add another location before removing this one.")
+            self._backup_settings_unlocked()["locations"] = [r for r in records if r.get("id") != location_id]
+            self._save()
+        return self.backup_view()
+
+    def update_backup_settings(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the backup settings in the request body")
         frequency = str(payload.get("frequency") or "off")
         if frequency not in site_backup.FREQUENCIES:
             raise ValueError("Choose how often to back up")
@@ -8219,10 +8298,10 @@ class Store:
         upcoming = site_backup.next_run(schedule, datetime.now())
         with self.lock:
             settings = self._backup_settings_unlocked()
+            self._backup_location_records_unlocked()
             if protect and not key_record and not settings.get("encrypt"):
                 raise ValueError("Enter a password to protect the backups")
-            settings.update({"destination": destination, "folder": folder if destination == "folder" else "",
-                             "schedule": schedule, "keep": keep})
+            settings.update({"schedule": schedule, "keep": keep})
             if key_record:
                 settings["encrypt"] = key_record
             elif not protect:
@@ -8231,9 +8310,9 @@ class Store:
             self._save()
         return self.backup_view()
 
-    def _write_site_archive(self, folder: Path, settings: dict, name: str) -> tuple[Path, dict]:
-        """Write a full backup to folder/name. Built in the data folder first
-        so a cloud folder never syncs a half-written file."""
+    def _build_site_archive(self, settings: dict, skip: set[Path]) -> tuple[Path, dict]:
+        """The finished backup file (encrypted when a password is set), built
+        in the data folder. The caller deletes it."""
         with self.lock:
             snapshot = json.loads(json.dumps(self.data))
             counts = {key: len(self.data.get(key) or []) for key in (
@@ -8246,21 +8325,39 @@ class Store:
                     "version": app_version_info().get("version", ""), "counts": counts}
         token = secrets.token_hex(6)
         work_zip = self.path.parent / f".backup-{token}.zip.tmp"
-        part = folder / f"{name}.part"
-        skip = {folder}
+        out = self.path.parent / f".backup-{token}.out.tmp"
         try:
             info = site_backup.build_archive(json.dumps(snapshot, indent=2), self.path.parent, work_zip, manifest, skip)
             encrypt = settings.get("encrypt")
             if encrypt:
-                site_backup.encrypt_file(work_zip, part, encrypt)
+                site_backup.encrypt_file(work_zip, out, encrypt)
             else:
-                shutil.copyfile(work_zip, part)
-            final = folder / name
-            part.replace(final)
+                work_zip.replace(out)
+        except BaseException:
+            out.unlink(missing_ok=True)
+            raise
         finally:
             work_zip.unlink(missing_ok=True)
+        return out, {**info, "counts": counts}
+
+    @staticmethod
+    def _place_archive(built: Path, folder: Path, name: str) -> Path:
+        """Copy under a .part name first so a cloud folder never syncs a half-written file."""
+        part = folder / f"{name}.part"
+        try:
+            shutil.copyfile(built, part)
+            final = folder / name
+            part.replace(final)
+            return final
+        finally:
             part.unlink(missing_ok=True)
-        return final, {**info, "counts": counts}
+
+    def _write_site_archive(self, folder: Path, settings: dict, name: str) -> tuple[Path, dict]:
+        built, info = self._build_site_archive(settings, {folder, *self._backup_skip_folders()})
+        try:
+            return self._place_archive(built, folder, name), info
+        finally:
+            built.unlink(missing_ok=True)
 
     def _record_backup(self, entry: dict, scheduled: bool = False) -> None:
         with self.lock:
@@ -8269,35 +8366,59 @@ class Store:
             settings["history"] = [entry, *list(settings.get("history") or [])][:BACKUP_HISTORY]
             if scheduled:
                 upcoming = site_backup.next_run(settings.get("schedule") or {}, datetime.now())
-                if upcoming and not entry.get("ok"):
+                if upcoming and (not entry.get("ok") or entry.get("failed")):
                     upcoming = min(upcoming, datetime.now() + BACKUP_RETRY)
                 settings["next_run"] = upcoming.astimezone().isoformat() if upcoming else ""
             self._save()
 
     def run_backup(self, kind: str = "manual", by: str = "") -> dict:
-        """Back up the whole site to the chosen destination now."""
+        """Back up the whole site to every backup location now. It counts as
+        made when at least one copy was saved; the others are listed as failed."""
         if not self.backup_lock.acquire(blocking=False):
             raise ValueError("A backup or restore is already running. Try again in a minute.")
         try:
             with self.lock:
                 settings = json.loads(json.dumps(self._backup_settings_unlocked()))
-            entry = {"at": utc_now(), "kind": kind, "by": by, "where": self._backup_destination_label(settings),
+                records = json.loads(json.dumps(self._backup_location_records_unlocked()))
+            targets = self._backup_targets(records)
+            entry = {"at": utc_now(), "kind": kind, "by": by, "where": ", ".join(t["label"] for t in targets),
                      "protected": bool(settings.get("encrypt"))}
+            copies, failed = [], []
+            built = None
             try:
-                folder = self._backup_folder(settings)
-                if folder is None:
-                    label = BACKUP_DESTINATION_LABELS.get(settings.get("destination"), "The backup folder")
-                    raise ValueError(f"{label} isn't set up on this computer")
-                folder.mkdir(parents=True, exist_ok=True)
-                name = site_backup.backup_filename(datetime.now(), bool(settings.get("encrypt")), folder)
-                path, info = self._write_site_archive(folder, settings, name)
-                site_backup.prune(folder, int(settings.get("keep", 10)))
-                entry.update({"ok": True, "name": path.name, "size": path.stat().st_size,
-                              "size_label": human_size(path.stat().st_size), "files": info["files"]})
+                if not targets:
+                    raise ValueError("Add a place for backups first")
+                built, info = self._build_site_archive(settings, {t["path"] for t in targets if t["path"]})
+                when = datetime.now()
+                for target in targets:
+                    try:
+                        if target["path"] is None:
+                            raise ValueError(target["problem"])
+                        target["path"].mkdir(parents=True, exist_ok=True)
+                        name = site_backup.backup_filename(when, bool(settings.get("encrypt")), target["path"])
+                        path = self._place_archive(built, target["path"], name)
+                        site_backup.prune(target["path"], int(settings.get("keep", 10)))
+                        copies.append({"location": target["id"], "label": target["label"], "name": path.name})
+                    except (OSError, ValueError) as exc:
+                        message = str(getattr(exc, "strerror", None) or exc)[:300]
+                        failed.append({"location": target["id"], "label": target["label"], "error": message})
+                        self.support.error("Backups", f"Backup to {target['label']} failed: {message}")
+                size = built.stat().st_size
+                entry.update({"size": size, "size_label": human_size(size), "files": info["files"]})
+                if copies:
+                    entry.update({"ok": True, "name": copies[0]["name"], "copies": copies, "where": ", ".join(c["label"] for c in copies)})
+                    if failed:
+                        entry["failed"] = failed
+                        entry["error"] = "; ".join(f"{f['label']}: {f['error']}" for f in failed)
+                else:
+                    entry.update({"ok": False, "failed": failed, "error": "; ".join(f"{f['label']}: {f['error']}" for f in failed)})
             except (OSError, ValueError) as exc:
                 message = getattr(exc, "strerror", None) or str(exc)
                 entry.update({"ok": False, "error": str(message)[:300]})
-                self.support.error("Backups", f"Backup to {entry['where']} failed: {message}")
+                self.support.error("Backups", f"Backup failed: {message}")
+            finally:
+                if built:
+                    built.unlink(missing_ok=True)
             self._record_backup(entry, scheduled=kind == "scheduled")
             return entry
         finally:
@@ -8338,17 +8459,17 @@ class Store:
         finally:
             self.backup_lock.release()
 
-    def backup_file(self, name: str) -> Path:
-        """A backup in the current destination folder, by file name."""
+    def backup_file(self, name: str, location_id: str = "") -> Path:
+        """A backup in one of the backup locations, by file name."""
         if not site_backup.BACKUP_NAME_RE.fullmatch(name or ""):
             raise KeyError("backup not found")
-        with self.lock:
-            settings = dict(self._backup_settings_unlocked())
-        folder = self._backup_folder(settings)
-        path = folder / name if folder else None
-        if not path or not path.is_file():
-            raise KeyError("backup not found")
-        return path
+        for target in self._backup_targets():
+            if location_id and target["id"] != location_id:
+                continue
+            path = target["path"] / name if target["path"] else None
+            if path and path.is_file():
+                return path
+        raise KeyError("backup not found")
 
     def restore_backup(self, source: Path, password: str = "", by: str = "") -> dict:
         """Replace everything with the backup in `source`. The current site is
@@ -8373,13 +8494,11 @@ class Store:
 
             self.backup_dir.mkdir(parents=True, exist_ok=True)
             safety = site_backup.backup_filename(datetime.now(), False, self.backup_dir).replace("idev-backup-", "before-restore-")
-            with self.lock:
-                current = json.loads(json.dumps(self._backup_settings_unlocked()))
             self._write_site_archive(self.backup_dir, {}, safety)
             for old in sorted(self.backup_dir.glob("before-restore-*.zip"), reverse=True)[BEFORE_RESTORE_KEEP:]:
                 old.unlink(missing_ok=True)
 
-            skip = {p for p in (self._backup_folder(current),) if p}
+            skip = self._backup_skip_folders()
             with self.lock:
                 site_backup.swap_in_files(self.path.parent, staged, skip)
                 restored["backup"] = self._backup_settings_unlocked()
@@ -10308,7 +10427,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             backup_file = re.fullmatch(r"/api/backups/files/([^/]+)", path)
             if backup_file:
-                file_path = self.store.backup_file(unquote(backup_file.group(1)))
+                location = parse_qs(parsed.query).get("location", [""])[0]
+                file_path = self.store.backup_file(unquote(backup_file.group(1)), location)
                 self._send_backup_file(file_path, file_path.name)
                 return
             if path == "/api/skills":
@@ -11190,6 +11310,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/delivery/test":
                 send_json(self, 200, self.store.test_delivery(payload, self._actor(session)))
                 return
+            if path == "/api/backups/locations":
+                send_json(self, 201, self.store.add_backup_location(payload))
+                return
             if path == "/api/backups/run":
                 entry = self.store.run_backup("manual", self._actor(session))
                 if not entry.get("ok"):
@@ -11198,7 +11321,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {**self.store.backup_view(), "made": entry})
                 return
             if path == "/api/backups/restore":
-                source = self.store.backup_file(str(payload.get("name") or ""))
+                source = self.store.backup_file(str(payload.get("name") or ""), str(payload.get("location") or ""))
                 send_json(self, 200, self.store.restore_backup(source, str(payload.get("password") or ""), self._actor(session)))
                 return
             summary_match = re.fullmatch(rf"/api/players/({ID_RE})/report-summary/(prompt|generate)", path)
@@ -11449,6 +11572,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if feed_match:
                 games = parse_qs(parsed.query).get("games", [""])[0]
                 send_json(self, 200, self.store.delete_calendar(feed_match.group(1), delete_games=games == "delete"))
+                return
+            backup_location = re.fullmatch(rf"/api/backups/locations/({ID_RE})", path)
+            if backup_location:
+                send_json(self, 200, self.store.remove_backup_location(backup_location.group(1)))
                 return
             brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
             if brand_image:
