@@ -3663,9 +3663,7 @@ body:has(.lp:not(.hidden)) {
   }
 
   .lp-logo {
-    animation:
-      lp-ignite-wide 1.5s ease-out both,
-      lp-flare-wide 6s 1.5s ease-in-out infinite;
+    animation: lp-ignite-wide 1.5s ease-out both;
   }
 
   .lp-legal {
@@ -3852,18 +3850,6 @@ body:has(.lp:not(.hidden)) {
   100% {
     opacity: 1;
     filter: drop-shadow(0 0 36px rgba(247, 147, 30, 0.5)) brightness(1);
-  }
-}
-
-@keyframes lp-flare-wide {
-  0%,
-  78%,
-  100% {
-    filter: drop-shadow(0 0 36px rgba(247, 147, 30, 0.5)) brightness(1);
-  }
-
-  86% {
-    filter: drop-shadow(0 0 80px rgba(253, 203, 14, 0.9)) brightness(1.6);
   }
 }
 
