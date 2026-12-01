@@ -153,11 +153,11 @@ class SupportStoreTests(unittest.TestCase):
         self.assertEqual((email["status"], email["detail"], email["at_label"]), ("ok", "Set up", "Last sent"))
 
     def test_calendar_failures_logged(self) -> None:
-        with self.store.lock:
-            self.store.data["teams"][0]["gc_calendar_url"] = "https://example.invalid/cal.ics"
-        self.store.sync_team_calendar = lambda team_id: (_ for _ in ()).throw(ValueError("Calendar not found"))
-        self.store.sync_all_calendars()
+        team_id = self.store.list_teams()[0]["id"]
+        self.store.add_calendar({"url": "https://example.invalid/cal.ics", "team_id": team_id})
+        self.store.sync_all_calendars(fetcher=lambda _url: (_ for _ in ()).throw(ValueError("Calendar not found")))
         self.assertEqual(self.store.support.recent("errors")[0]["area"], "GameChanger")
+        self.assertEqual(self.checks()["gamechanger"]["status"], "warn")
 
     def test_bundle_has_no_player_or_contact_details(self) -> None:
         self.store.seed_demo_if_empty()
