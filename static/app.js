@@ -11892,14 +11892,14 @@
               "button",
               {
                 type: "button",
-                className: `chip s-${s.id}` + (res.status === s.id ? " on" : ""),
+                className: `chip s-chip s-${s.id}` + (res.status === s.id ? " on" : ""),
                 "aria-pressed": String(res.status === s.id),
                 onClick: () => {
                   res.status = res.status === s.id ? "" : s.id;
                   renderResources();
                 },
               },
-              s.id === "review" ? menuIcon("flag") : null,
+              menuIcon({ review: "flag", shared: "send", unshared: "unshare" }[s.id]),
               s.label,
               el("span", { className: "chip-count" }, String(statusCounts[s.id])),
             ),
@@ -11909,7 +11909,7 @@
                 "button",
                 {
                   type: "button",
-                  className: "chip res-bin-chip",
+                  className: "chip s-chip s-deleted res-bin-chip",
                   title: `Deleted items are kept for ${res.retention} days`,
                   onClick: () => {
                     res.bin = true;
