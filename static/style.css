@@ -7680,6 +7680,18 @@ button.store-banner {
   flex-wrap: wrap;
 }
 
+.store-notify-who {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  border: 0;
+}
+
+.store-notify-who legend {
+  margin-bottom: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .form .store-tell-later input[type="datetime-local"] {
   width: auto;
   padding: 0.25rem 0.45rem;

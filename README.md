@@ -691,6 +691,13 @@ send a note to the Messages inbox of exactly those players, so families who
 sign in with the player's login see it too. Staff limited to some teams can
 post only for their teams.
 
+**Notify one player.** When someone joins mid-season, choose **Notify one
+player** from a card's right-click (or ⋯) menu, or pick **One player** under
+**Who** in the Notify dialog. Pick the player (anyone who can see the entry;
+those who have already opened it are marked) and add an optional note. It goes
+to that player's inbox right away and doesn't change the card's "last
+notified" count.
+
 **Save, notify later and reminders.** Click **Save draft** to keep an entry
 hidden from players until you click **Post now**. Under **Tell players**,
 choose to message them right away, **later** at a date and time you pick (a
