@@ -17,9 +17,6 @@
   const openAddPlayerBtn = document.getElementById("open-add-player");
   const cancelAdd = document.getElementById("cancel-add-player");
   const importForm = document.getElementById("import-roster-form");
-  const adminBtn = document.getElementById("admin-btn");
-  const adminModal = document.getElementById("admin-modal");
-  const closeAdminBtn = document.getElementById("close-admin");
   const statsModal = document.getElementById("stats-modal");
   const statsModalTitle = document.getElementById("stats-modal-title");
   const statsModalBody = document.getElementById("stats-modal-body");
@@ -27,7 +24,6 @@
   const kpiModal = document.getElementById("kpi-modal");
   const kpiModalTitle = document.getElementById("kpi-modal-title");
   const kpiModalBody = document.getElementById("kpi-modal-body");
-  const adminTabs = Array.from(adminModal.querySelectorAll(".admin-tab"));
   const rosterView = document.getElementById("roster-view");
   const rosterTabs = Array.from(rosterView.querySelectorAll(".admin-tab"));
   const teamsView = document.getElementById("teams-view");
@@ -4758,10 +4754,6 @@
     });
   }
 
-  function selectAdminTab(name) {
-    selectTab(adminTabs, name);
-  }
-
   function openRoster(tabName) {
     if (tabName) selectTab(rosterTabs, tabName);
     go("roster");
@@ -4770,24 +4762,6 @@
   function openTeams(tabName) {
     if (tabName) selectTab(teamsTabs, tabName);
     go("teams");
-  }
-
-  function openAdminModal(tabName) {
-    if (tabName) selectAdminTab(tabName);
-    request("/api/delivery").then(renderDeliveryState).catch(() => {});
-    if (typeof adminModal.showModal === "function") {
-      if (!adminModal.open) adminModal.showModal();
-    } else {
-      adminModal.setAttribute("open", "");
-    }
-  }
-
-  function closeAdminModal() {
-    if (adminModal.open && typeof adminModal.close === "function") {
-      adminModal.close();
-    } else {
-      adminModal.removeAttribute("open");
-    }
   }
 
   closeStatsBtn.addEventListener("click", closeStatsModal);
@@ -4813,20 +4787,7 @@
     // Storage can be blocked in private browsing; nothing to clean up then.
   }
 
-  adminBtn.addEventListener("click", () => openAdminModal());
-  closeAdminBtn.addEventListener("click", closeAdminModal);
-  document.getElementById("open-branding").addEventListener("click", () => {
-    closeAdminModal();
-    go("site-admin");
-  });
-
-  adminModal.addEventListener("click", (event) => {
-    if (event.target === adminModal) {
-      closeAdminModal();
-    }
-  });
-
-  [adminTabs, rosterTabs, teamsTabs].forEach((tabs) =>
+  [rosterTabs, teamsTabs].forEach((tabs) =>
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => selectTab(tabs, tab.dataset.tab));
       tab.addEventListener("keydown", (event) => {
@@ -5221,7 +5182,6 @@
       const imported = result.imported || [];
       importForm.reset();
       resetImportPreview();
-      closeAdminModal();
       await loadPlayers(imported.length ? imported[0].id : undefined);
       loadTeams().catch(() => {});
     } catch (error) {
@@ -5280,7 +5240,8 @@
       const updated = result.updated || [];
       statsImportForm.reset();
       resetStatsImportPreview();
-      closeAdminModal();
+      statsPreview.textContent = `Updated GameChanger stats for ${updated.length} player${updated.length === 1 ? "" : "s"}.`;
+      statsPreview.classList.remove("hidden");
       await loadPlayers(updated.includes(state.selectedId) ? state.selectedId : updated[0]);
     } catch (error) {
       resetStatsImportPreview();
@@ -5314,7 +5275,6 @@
       });
       addForm.reset();
       closeAddPlayerModal();
-      closeAdminModal();
       await loadPlayers(created.id);
       loadTeams().catch(() => {});
     } catch (error) {
@@ -5901,7 +5861,11 @@
   }
 
   function showView(view) {
-    if (view === "site-admin" && shell.view !== "site-admin") siteAdmin.tab = "support";
+    if (view === "site-admin" && shell.view !== "site-admin") {
+      siteAdmin.tab = siteAdmin.nextTab || "support";
+      siteAdmin.nextTab = "";
+      siteAdmin.loadDelivery = siteAdmin.tab === "delivery";
+    }
     shell.view = view;
     closeEventPop();
     closeDrawer();
@@ -5959,6 +5923,11 @@
     else if (shell.view === "site-admin") {
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
       if (siteAdmin.tab === "support") loadSupport();
+      if (siteAdmin.tab === "backups") loadBackups();
+      if (siteAdmin.tab === "delivery" && siteAdmin.loadDelivery) {
+        siteAdmin.loadDelivery = false;
+        loadDeliveryForm();
+      }
       renderBranding();
     }
     else if (shell.view === "help") renderPage(shell.view);
@@ -7154,13 +7123,28 @@
 
   // ----- Site Admin: Support -----
   const SUPPORT_STATUS = { ok: "OK", warn: "Check", bad: "Problem", off: "Not set up" };
-  const siteAdmin = { tab: "support", support: null, busy: false, error: "", note: "", allActivity: false };
+  const siteAdmin = {
+    tab: "support",
+    nextTab: "",
+    loadDelivery: false,
+    support: null,
+    busy: false,
+    error: "",
+    note: "",
+    allActivity: false,
+    backups: null,
+    backupDraft: null,
+    backupBusy: "",
+    backupError: "",
+    backupNote: "",
+    restore: null,
+  };
 
   function siteAdminTabs() {
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["branding", "Branding"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["backups", "Backups"], ["branding", "Branding"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -7172,6 +7156,8 @@
               if (siteAdmin.tab === id) return;
               siteAdmin.tab = id;
               if (id === "support") loadSupport();
+              if (id === "delivery") loadDeliveryForm();
+              if (id === "backups") loadBackups();
               renderBranding();
             },
           },
@@ -7235,6 +7221,20 @@
       { className: "dir-table sup-table" },
       el("thead", {}, el("tr", {}, headers.map((h) => el("th", {}, h)))),
       el("tbody", {}, rows),
+    );
+  }
+
+  function renderDeliveryTab() {
+    fill(
+      pageView,
+      pageTop("Site Admin", []),
+      el(
+        "div",
+        { className: "site-admin-head" },
+        siteAdminTabs(),
+        el("p", { className: "meta" }, "How team messages and progress reports reach families by email and text."),
+      ),
+      el("section", { className: "card delivery-card" }, deliveryForm),
     );
   }
 
@@ -7345,10 +7345,514 @@
     );
   }
 
+  // ----- Site Admin: Backups -----
+  const BACKUP_WHERE = [
+    ["local", "This computer"],
+    ["onedrive", "OneDrive"],
+    ["google", "Google Drive"],
+    ["folder", "Another folder"],
+  ];
+  const BACKUP_FREQ = [["off", "Off"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]];
+  // Monday first, matching Python's weekday() on the server.
+  const BACKUP_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const BACKUP_KIND = { manual: "Backed up", scheduled: "Scheduled backup", download: "Downloaded", restore: "Restored" };
+  const BACKUP_FIELDS = ["destination", "folder", "frequency", "time", "weekday", "day", "keep", "protect"];
+
+  function backupDraftFrom(v) {
+    return {
+      destination: v.destination,
+      folder: v.folder,
+      frequency: v.schedule.frequency,
+      time: v.schedule.time,
+      weekday: v.schedule.weekday,
+      day: v.schedule.day,
+      keep: v.keep,
+      protect: v.protected,
+      password: "",
+      confirm: "",
+    };
+  }
+
+  function backupDirty() {
+    const v = siteAdmin.backups;
+    const d = siteAdmin.backupDraft;
+    if (!v || !d) return false;
+    const saved = backupDraftFrom(v);
+    return BACKUP_FIELDS.some((k) => String(saved[k]) !== String(d[k])) || Boolean(d.password);
+  }
+
+  function refreshBackupSave() {
+    const btn = document.getElementById("bk-save");
+    if (btn) btn.disabled = Boolean(siteAdmin.backupBusy) || !backupDirty();
+    const bar = document.getElementById("bk-save-bar");
+    if (bar) bar.classList.toggle("hidden", !backupDirty() && siteAdmin.backupBusy !== "save");
+  }
+
+  async function loadBackups() {
+    try {
+      const view = await request("/api/backups");
+      siteAdmin.backups = view;
+      if (!siteAdmin.backupDraft || !backupDirty()) siteAdmin.backupDraft = backupDraftFrom(view);
+      siteAdmin.backupError = "";
+    } catch (err) {
+      siteAdmin.backupError = err.message;
+    }
+    renderBranding();
+  }
+
+  async function saveBackups() {
+    const d = siteAdmin.backupDraft;
+    const v = siteAdmin.backups;
+    siteAdmin.backupNote = "";
+    if (d.protect && d.password !== d.confirm) {
+      siteAdmin.backupError = "The two passwords don't match.";
+      renderBranding();
+      return false;
+    }
+    if (d.protect && !v.protected && !d.password) {
+      siteAdmin.backupError = "Enter a password to protect the backups, or turn protection off.";
+      renderBranding();
+      return false;
+    }
+    siteAdmin.backupBusy = "save";
+    renderBranding();
+    try {
+      const body = { ...d };
+      delete body.confirm;
+      const view = await request("/api/backups", { method: "PUT", body: JSON.stringify(body) });
+      siteAdmin.backups = view;
+      siteAdmin.backupDraft = backupDraftFrom(view);
+      siteAdmin.backupError = "";
+      siteAdmin.backupNote = "Backup settings saved.";
+      return true;
+    } catch (err) {
+      siteAdmin.backupError = err.message;
+      return false;
+    } finally {
+      siteAdmin.backupBusy = "";
+      renderBranding();
+    }
+  }
+
+  async function backupNow() {
+    if (backupDirty() && !(await saveBackups())) return;
+    siteAdmin.backupBusy = "run";
+    siteAdmin.backupNote = "";
+    siteAdmin.backupError = "";
+    renderBranding();
+    try {
+      const view = await request("/api/backups/run", { method: "POST", body: "{}" });
+      siteAdmin.backups = view;
+      const made = view.made;
+      siteAdmin.backupNote = `Backed up to ${made.where}: ${made.name} (${made.size_label}).`;
+    } catch (err) {
+      siteAdmin.backupError = err.message;
+      loadBackups();
+    }
+    siteAdmin.backupBusy = "";
+    renderBranding();
+  }
+
+  async function pickRestoreFile(file) {
+    if (!file) return;
+    const head = await file.slice(0, 8).text().catch(() => "");
+    siteAdmin.restore = { file, label: file.name, protected: head === "IDEVBAK1", password: "" };
+    siteAdmin.backupError = "";
+    siteAdmin.backupNote = "";
+    renderBranding();
+  }
+
+  function uploadRestore(file, password) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/backups/restore-upload");
+      xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
+      xhr.setRequestHeader("X-Backup-Password", encodeURIComponent(password || ""));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.addEventListener("load", () => {
+        let payload = {};
+        try {
+          payload = JSON.parse(xhr.responseText || "{}");
+        } catch (_error) {
+          payload = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The backup didn't restore. Try again."));
+      });
+      xhr.addEventListener("error", () => reject(new Error("The upload was interrupted. Check the connection and try again.")));
+      xhr.send(file);
+    });
+  }
+
+  async function runRestore() {
+    const r = siteAdmin.restore;
+    if (!r) return;
+    if (r.protected && !r.password) {
+      siteAdmin.backupError = "Enter the password this backup was protected with.";
+      renderBranding();
+      return;
+    }
+    siteAdmin.backupBusy = "restore";
+    siteAdmin.backupError = "";
+    siteAdmin.backupNote = "";
+    renderBranding();
+    try {
+      const result = r.file
+        ? await uploadRestore(r.file, r.password)
+        : await request("/api/backups/restore", { method: "POST", body: JSON.stringify({ name: r.name, password: r.password }) });
+      siteAdmin.restore = null;
+      siteAdmin.backupNote = `Restored the backup from ${supportWhen(result.made_at)}. The data from before is saved as ${result.safety_copy}. Reloading…`;
+      renderBranding();
+      setTimeout(() => window.location.reload(), 2500);
+    } catch (err) {
+      siteAdmin.backupError = err.message;
+    }
+    siteAdmin.backupBusy = "";
+    renderBranding();
+  }
+
+  function backupOption(id, label, v, d) {
+    const loc = v.locations[id];
+    const unavailable = loc && !loc.found;
+    const hints = {
+      onedrive: "Install the OneDrive app on this computer and sign in to use it.",
+      google: "Install Google Drive for desktop on this computer and sign in to use it.",
+    };
+    const detail = id === "folder" ? "A USB drive, network drive or any folder you choose." : unavailable ? hints[id] : loc.path;
+    return el(
+      "label",
+      { className: `bk-option${d.destination === id ? " on" : ""}${unavailable ? " off" : ""}` },
+      el("input", {
+        type: "radio",
+        name: "bk-dest",
+        value: id,
+        checked: d.destination === id,
+        disabled: unavailable,
+        onchange: () => {
+          d.destination = id;
+          renderBranding();
+        },
+      }),
+      el("span", { className: "bk-option-text" }, el("b", {}, label), el("span", { className: "meta" }, detail)),
+    );
+  }
+
+  function renderBackupsTab() {
+    const head = el(
+      "div",
+      { className: "site-admin-head" },
+      siteAdminTabs(),
+      el("p", { className: "meta" }, "Full copies of the site that you can make now, on a schedule, and restore from."),
+    );
+    const v = siteAdmin.backups;
+    const d = siteAdmin.backupDraft;
+    if (!v || !d) {
+      fill(
+        pageView,
+        pageTop("Site Admin", []),
+        head,
+        siteAdmin.backupError ? el("p", { className: "error", role: "alert" }, siteAdmin.backupError) : el("p", { className: "meta" }, "Loading…"),
+      );
+      return;
+    }
+    const busy = siteAdmin.backupBusy;
+    const made = (v.history || []).find((h) => h.ok && h.kind !== "restore");
+    const whereLabel = d.destination === "folder" ? "Another folder" : (BACKUP_WHERE.find(([id]) => id === v.destination) || [])[1];
+
+    const actions = el(
+      "div",
+      { className: "row sup-actions" },
+      el("a", { className: "btn", href: "/api/backups/download", download: "", title: "Saves a full backup to this browser's downloads", onclick: () => setTimeout(loadBackups, 3000) }, "Download a backup"),
+      el("button", { type: "button", className: "btn btn-primary", onclick: backupNow, disabled: Boolean(busy) || v.running }, busy === "run" ? "Backing up…" : "Back up now"),
+    );
+
+    const where = el(
+      "section",
+      { className: "card sup-card bk-card" },
+      el("h3", {}, "Where backups go"),
+      el("div", { className: "bk-options", role: "radiogroup", "aria-label": "Where backups go" }, BACKUP_WHERE.map(([id, label]) => backupOption(id, label, v, d))),
+      d.destination === "folder"
+        ? el("input", {
+            type: "text",
+            id: "bk-folder",
+            "aria-label": "Folder path",
+            placeholder: "e.g. E:\\idev backups",
+            value: d.folder,
+            oninput: (e) => {
+              d.folder = e.target.value;
+              refreshBackupSave();
+            },
+          })
+        : null,
+      el(
+        "label",
+        { className: "bk-inline" },
+        "Keep the newest",
+        el(
+          "select",
+          { onchange: (e) => { d.keep = Number(e.target.value); renderBranding(); } },
+          [5, 10, 20, 30, 0].map((n) => el("option", { value: String(n), selected: Number(d.keep) === n }, n ? String(n) : "All")),
+        ),
+        "backups there",
+      ),
+      v.data_synced_by
+        ? el("p", { className: "bk-warn" }, `Your idev data folder is inside ${v.data_synced_by}, so ${v.data_synced_by} also holds the live data without a password.`)
+        : null,
+    );
+
+    const schedule = el(
+      "section",
+      { className: "card sup-card bk-card" },
+      el("h3", {}, "Schedule"),
+      el(
+        "div",
+        { className: "seg", role: "group", "aria-label": "How often" },
+        BACKUP_FREQ.map(([id, label]) =>
+          el(
+            "button",
+            {
+              type: "button",
+              className: `seg-btn${d.frequency === id ? " on" : ""}`,
+              "aria-pressed": String(d.frequency === id),
+              onclick: () => {
+                d.frequency = id;
+                renderBranding();
+              },
+            },
+            label,
+          ),
+        ),
+      ),
+      d.frequency === "off"
+        ? el("p", { className: "meta" }, "Backups are only made when you click Back up now or Download a backup.")
+        : el(
+            "div",
+            { className: "bk-when" },
+            d.frequency === "weekly"
+              ? el(
+                  "label",
+                  {},
+                  "On",
+                  el(
+                    "select",
+                    { onchange: (e) => { d.weekday = Number(e.target.value); refreshBackupSave(); } },
+                    BACKUP_DAYS.map((name, i) => el("option", { value: String(i), selected: Number(d.weekday) === i }, name)),
+                  ),
+                )
+              : null,
+            d.frequency === "monthly"
+              ? el(
+                  "label",
+                  {},
+                  "On day",
+                  el(
+                    "select",
+                    { onchange: (e) => { d.day = Number(e.target.value); refreshBackupSave(); } },
+                    Array.from({ length: 28 }, (_, i) => el("option", { value: String(i + 1), selected: Number(d.day) === i + 1 }, String(i + 1))),
+                  ),
+                )
+              : null,
+            el(
+              "label",
+              {},
+              "At",
+              el("input", { type: "time", value: d.time, oninput: (e) => { d.time = e.target.value; refreshBackupSave(); } }),
+            ),
+          ),
+      d.frequency !== "off"
+        ? el("p", { className: "meta" }, "Backups run while idev is running on this computer. If it's off at that time, the backup runs the next time idev starts.")
+        : null,
+    );
+
+    const pwInput = (key, label) =>
+      el(
+        "label",
+        {},
+        label,
+        el("input", {
+          type: "password",
+          autocomplete: "new-password",
+          value: d[key],
+          placeholder: key === "password" ? (v.protected ? "Leave blank to keep the current password" : "At least 8 characters") : "",
+          oninput: (e) => {
+            d[key] = e.target.value;
+            refreshBackupSave();
+          },
+        }),
+      );
+    const password = el(
+      "section",
+      { className: "card sup-card bk-card" },
+      el("h3", {}, "Password"),
+      el(
+        "label",
+        { className: "check-row bk-check" },
+        el("input", { type: "checkbox", checked: d.protect, onchange: (e) => { d.protect = e.target.checked; renderBranding(); } }),
+        "Password protect backups",
+      ),
+      d.protect
+        ? el(
+            "div",
+            { className: "bk-fields" },
+            v.protected ? el("p", { className: "meta" }, `A password is set${v.password_set_at ? ` (since ${supportDay(v.password_set_at)})` : ""}. Backups are encrypted with it.`) : null,
+            pwInput("password", v.protected ? "New password" : "Password"),
+            pwInput("confirm", "Type it again"),
+            el("p", { className: "bk-warn" }, "Keep this password somewhere safe. Without it, protected backups can't be opened by anyone, including idev. A new password only applies to new backups."),
+          )
+        : el("p", { className: "bk-warn" }, "Anyone who gets an unprotected backup can read everything in it, including the saved email and texting passwords."),
+    );
+
+    const saveBar = el(
+      "div",
+      { className: `row bk-save${backupDirty() || busy === "save" ? "" : " hidden"}`, id: "bk-save-bar" },
+      el("span", { className: "meta" }, "You have unsaved changes."),
+      el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.backupDraft = backupDraftFrom(v); siteAdmin.backupError = ""; renderBranding(); } }, "Discard"),
+      el("button", { type: "button", id: "bk-save", className: "btn btn-primary", onclick: saveBackups, disabled: Boolean(busy) || !backupDirty() }, busy === "save" ? "Saving…" : "Save backup settings"),
+    );
+
+    const fileInput = el("input", { type: "file", accept: ".idevbackup,.zip", className: "hidden" });
+    fileInput.addEventListener("change", () => pickRestoreFile(fileInput.files[0]));
+    const r = siteAdmin.restore;
+    const restorePanel = r
+      ? el(
+          "div",
+          { className: "bk-restore", role: "group", "aria-label": "Restore a backup" },
+          el("b", {}, `Restore ${r.label}?`),
+          el("p", {}, "Everything in idev is replaced with this backup: players, notes and ratings, schedules, messages, files, photos, contacts, logins and settings. Your backup settings stay as they are. The current data is saved to data_backups first, so it can be put back."),
+          r.protected
+            ? el(
+                "label",
+                {},
+                "Backup password",
+                el("input", { type: "password", autocomplete: "off", value: r.password, oninput: (e) => { r.password = e.target.value; } }),
+              )
+            : null,
+          el(
+            "div",
+            { className: "row" },
+            el("button", { type: "button", className: "btn btn-danger", onclick: runRestore, disabled: Boolean(busy) }, busy === "restore" ? "Restoring…" : "Replace everything with this backup"),
+            el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.restore = null; renderBranding(); }, disabled: busy === "restore" }, "Cancel"),
+          ),
+        )
+      : null;
+
+    const files = supportTable(
+      ["Backup", "Size", "Protected", ""],
+      v.files.map((f) =>
+        el(
+          "tr",
+          {},
+          el("td", {}, el("b", {}, supportWhen(f.at)), el("div", { className: "meta" }, f.name)),
+          el("td", { className: "bk-nowrap" }, f.size_label),
+          el("td", {}, f.protected ? "Yes" : "No"),
+          el(
+            "td",
+            { className: "bk-row-actions" },
+            el("a", { className: "btn btn-sm", href: `/api/backups/files/${encodeURIComponent(f.name)}`, download: "" }, "Download"),
+            el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-sm",
+                disabled: Boolean(busy),
+                onclick: () => {
+                  siteAdmin.restore = { name: f.name, label: `the backup from ${supportWhen(f.at)}`, protected: f.protected, password: "" };
+                  siteAdmin.backupError = "";
+                  siteAdmin.backupNote = "";
+                  renderBranding();
+                },
+              },
+              "Restore",
+            ),
+          ),
+        ),
+      ),
+      v.target ? "No backups in this folder yet." : "Choose where backups go to see them here.",
+    );
+
+    const history = supportTable(
+      ["When", "What", "Result"],
+      (v.history || []).map((h) =>
+        el(
+          "tr",
+          { className: h.ok ? "" : "sup-failed" },
+          el("td", { className: "sup-when" }, supportWhen(h.at)),
+          el("td", {}, BACKUP_KIND[h.kind] || h.kind, h.by && h.kind !== "scheduled" ? el("span", { className: "meta" }, ` · ${h.by}`) : null),
+          el(
+            "td",
+            { className: "sup-detail" },
+            h.ok
+              ? h.kind === "restore"
+                ? `From ${h.from ? supportWhen(h.from) : h.name}`
+                : `${h.where}, ${h.size_label}${h.protected ? ", protected" : ""}`
+              : `Failed: ${h.error || "unknown error"}`,
+          ),
+        ),
+      ),
+      "Nothing yet.",
+    );
+
+    fill(
+      pageView,
+      pageTop("Site Admin", []),
+      head,
+      el(
+        "div",
+        { className: "sup-page" },
+        actions,
+        siteAdmin.backupError ? el("p", { className: "error", role: "alert" }, siteAdmin.backupError) : null,
+        siteAdmin.backupNote ? el("p", { className: "brand-note", role: "status" }, siteAdmin.backupNote) : null,
+        el(
+          "div",
+          { className: "sup-stats" },
+          supportStat("Last backup", made ? supportWhen(made.at) : "None yet", made ? "good" : "warn"),
+          supportStat("Next backup", v.schedule.frequency !== "off" && v.next_run ? supportWhen(v.next_run) : "Not scheduled", v.schedule.frequency !== "off" ? "good" : "warn"),
+          supportStat("Saved to", whereLabel || "This computer"),
+          supportStat("Password", v.protected ? "Protected" : "Off", v.protected ? "good" : "warn"),
+        ),
+        el(
+          "p",
+          { className: "sup-note" },
+          el("b", {}, "What a backup contains: "),
+          "everything in idev: teams, players, ratings and notes, schedules and RSVPs, messages and attachments, links and resources, drills and plans, cards, photos, store and fundraising, social posts, contacts, logins and settings.",
+        ),
+        el("div", { className: "bk-grid" }, where, schedule, password),
+        saveBar,
+        el(
+          "div",
+          { className: "sup-cols bk-cols" },
+          el(
+            "section",
+            { className: "card sup-card" },
+            el(
+              "div",
+              { className: "bk-card-head" },
+              el("h3", {}, "Saved backups"),
+              el("button", { type: "button", className: "btn btn-sm", onclick: () => fileInput.click(), disabled: Boolean(busy) }, "Restore from a file…"),
+            ),
+            v.target ? el("p", { className: "meta bk-path" }, v.target) : null,
+            restorePanel,
+            files,
+            fileInput,
+          ),
+          el("section", { className: "card sup-card" }, el("h3", {}, "History"), history),
+        ),
+      ),
+    );
+  }
+
   function renderBranding() {
     if (shell.view !== "site-admin") return;
     if (siteAdmin.tab === "support") {
       renderSupport();
+      return;
+    }
+    if (siteAdmin.tab === "delivery") {
+      renderDeliveryTab();
+      return;
+    }
+    if (siteAdmin.tab === "backups") {
+      renderBackupsTab();
       return;
     }
     const d = brandDraft();
@@ -7607,6 +8111,8 @@
             ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
+            ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
+            ["Backups", "Site Admin → Backups makes full backups of everything in idev, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save them on this computer, in OneDrive or Google Drive (through their apps on this computer) or in another folder, and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data."],
             ["Support", "Site Admin → Support shows the app version, health checks for email, texting, backups and disk space, recent errors, and who signed in or changed what. Download the support bundle to send for help; it leaves out player information and passwords."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
@@ -8042,7 +8548,7 @@
           { label: "Stolen bases", value: sbL.value, accent: "purple", foot: sbL.foot },
         ],
         sections: [
-          { key: "hitting", title: "Hitting", note: qualified.length && qualified.length < hitters.length ? "Leader tiles count players with 10 or more plate appearances." : "Season totals from the GameChanger import or the player's stats.", columns: [playerCol, teamCol, n("gp", "GP"), n("pa", "PA"), r3("avg", "AVG"), r3("obp", "OBP"), r3("slg", "SLG"), r3("ops", "OPS"), n("h", "H"), n("doubles", "2B"), n("hr", "HR"), n("rbi", "RBI"), n("r", "R"), n("sb", "SB"), n("bb", "BB"), n("so", "SO")], rows: hitters, sort: { key: "ops", dir: -1 }, empty: "No hitting stats yet. Import them from GameChanger with the Admin button." },
+          { key: "hitting", title: "Hitting", note: qualified.length && qualified.length < hitters.length ? "Leader tiles count players with 10 or more plate appearances." : "Season totals from the GameChanger import or the player's stats.", columns: [playerCol, teamCol, n("gp", "GP"), n("pa", "PA"), r3("avg", "AVG"), r3("obp", "OBP"), r3("slg", "SLG"), r3("ops", "OPS"), n("h", "H"), n("doubles", "2B"), n("hr", "HR"), n("rbi", "RBI"), n("r", "R"), n("sb", "SB"), n("bb", "BB"), n("so", "SO")], rows: hitters, sort: { key: "ops", dir: -1 }, empty: "No hitting stats yet. Import them in Roster & Logins → GameChanger stats." },
           { key: "fielding", title: "Fielding", columns: [playerCol, teamCol, n("po", "PO"), n("a", "A"), n("e", "E"), r3("fpct", "FLD%")], rows: fielders, sort: { key: "fpct", dir: -1 }, empty: "No fielding stats yet." },
         ],
       };
@@ -10010,7 +10516,7 @@
     icloud: { host: "smtp.mail.me.com", port: 587, hint: "(app-specific password)", help: "iCloud needs an app-specific password from account.apple.com > Sign-In and Security. Use your @icloud.com address." },
     other: { host: "", port: 587, hint: "", help: "Enter your mail provider's SMTP server and port under Server settings." },
   };
-  const deliveryModal = document.getElementById("delivery-modal");
+  const deliveryForm = document.getElementById("delivery-form");
   let deliverySettings = null;
 
   function deliverySetupLink() {
@@ -10046,19 +10552,27 @@
     deliveryField("delivery-text-clear").classList.toggle("hidden", !s.text.saved);
     deliveryField("delivery-password").placeholder = s.email.has_password ? "Saved. Leave blank to keep it" : "";
     deliveryField("delivery-token").placeholder = s.text.has_token ? "Saved. Leave blank to keep it" : "";
-    const status = deliveryField("delivery-admin-status");
-    if (status) {
-      const on = s.email.ready && s.text.ready ? "Email and texting are" : s.email.ready ? "Email is" : s.text.ready ? "Texting is" : "";
-      status.textContent = on ? `${on} on. Families who opt in get messages and reports.` : "Email and texting are off. Set them up so families can get messages and reports by email or text.";
+  }
+
+  function openDelivery() {
+    siteAdmin.nextTab = "delivery";
+    if (shell.view === "site-admin") {
+      siteAdmin.tab = "delivery";
+      siteAdmin.nextTab = "";
+      loadDeliveryForm();
+      renderBranding();
+    } else {
+      go("site-admin");
     }
   }
 
-  async function openDelivery() {
+  async function loadDeliveryForm() {
     let s;
     try {
       s = await request("/api/delivery");
     } catch (error) {
-      showError(error.message);
+      deliveryField("delivery-error").textContent = error.message;
+      deliveryField("delivery-error").classList.remove("hidden");
       return;
     }
     const preset = Object.keys(DELIVERY_PRESETS).find((k) => k !== "other" && DELIVERY_PRESETS[k].host === s.email.host) || (s.email.host ? "other" : "gmail");
@@ -10073,9 +10587,9 @@
     deliveryField("delivery-sms-from").value = s.text.from;
     ["delivery-email-result", "delivery-text-result"].forEach((id) => (deliveryField(id).textContent = ""));
     deliveryField("delivery-error").classList.add("hidden");
+    deliveryField("delivery-saved").textContent = "";
     applyDeliveryPreset(preset, Boolean(s.email.host));
     renderDeliveryState(s);
-    if (!deliveryModal.open) showDialog(deliveryModal);
   }
 
   function deliveryPayload() {
@@ -10128,9 +10642,7 @@
     }
   }
 
-  if (deliveryModal) {
-    deliveryField("open-delivery").addEventListener("click", openDelivery);
-    deliveryField("close-delivery").addEventListener("click", () => hideDialog(deliveryModal));
+  if (deliveryForm) {
     deliveryField("delivery-preset").addEventListener("change", (e) => applyDeliveryPreset(e.target.value, false));
     deliveryField("delivery-email-test-btn").addEventListener("click", () => testDelivery("email"));
     deliveryField("delivery-text-test-btn").addEventListener("click", () => testDelivery("text"));
@@ -10143,11 +10655,13 @@
     deliveryField("delivery-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       const payload = deliveryPayload();
+      const saved = deliveryField("delivery-saved");
       if (!payload.email && !payload.text) {
-        hideDialog(deliveryModal);
+        saved.textContent = "Nothing to save yet.";
         return;
       }
-      if (await saveDelivery(payload)) hideDialog(deliveryModal);
+      saved.textContent = "Saving…";
+      saved.textContent = (await saveDelivery(payload)) ? "Saved." : "";
     });
   }
 

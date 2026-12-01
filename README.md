@@ -54,6 +54,34 @@ to `data.json.moved`. If your players are in a different, older idev folder,
 copy that folder's `data.json` into the new program folder once before you
 start idev, and it will be moved automatically.
 
+### Full backups (Site Admin → Backups)
+
+The `data_backups` snapshots only hold `data.json` and stay on this computer.
+For a complete copy you can keep somewhere else, open **Site Admin → Backups**:
+
+- **Back up now** saves a full backup to the chosen place; **Download a backup**
+  saves one to the browser's downloads. A backup has everything: `data.json`
+  (teams, players, ratings, notes, schedules, messages, links, contacts, logins
+  and settings) plus every photo, attachment, card, resource and store or social
+  image.
+- **Where backups go:** this computer (`Documents/idev backups`), **OneDrive**,
+  **Google Drive**, or any other folder such as a USB or network drive. OneDrive
+  and Google Drive use their desktop apps' sync folders, so install the app
+  (OneDrive, or Google Drive for desktop) and sign in. idev saves into an
+  `idev backups` folder there and the app uploads it. idev keeps the newest 10
+  backups there by default.
+- **Schedule:** daily, weekly or monthly at a set time. Backups run while idev is
+  running; one missed while the computer was off runs the next time idev starts.
+  A failed scheduled backup tries again an hour later and shows up in
+  **Support**.
+- **Password:** protected backups are encrypted (`.idevbackup` files) and can
+  only be opened by idev with the password. Without the password they can't be
+  restored, so keep it somewhere safe. Unprotected backups are plain `.zip`
+  files that anyone with the file can read.
+- **Restore** a backup from the list, or **Restore from a file…**. Everything in
+  idev is replaced with the backup, except the backup settings. The data from
+  just before is saved to `data_backups/before-restore-….zip` first.
+
 ## Run it from a terminal (optional)
 
 `python3 start.py` does the same as the launcher. To start without checking
@@ -129,17 +157,19 @@ reach it.
 
 ### Admin pages
 
-Coaches and Full-access staff see two extra pages in the side menu:
+Coaches and Full-access staff see three extra pages in the side menu:
 
 - **Roster & Logins** — the **Players** tab adds players, imports a roster, and
   manages everyone in a sortable table: right-click a player (or click **⋯**)
   to edit them, open them in Player Development, set or remove their login, or
-  delete them. The **Logins** tab sets, resets, or removes player logins.
+  delete them. The **Logins** tab sets, resets, or removes player logins. The
+  **GameChanger stats** tab imports season stats from a GameChanger export.
 - **Team & Staff** — the **Teams** tab adds and edits teams, starts a new
   season, and links a GameChanger schedule. The **Staff** tab adds staff and
   manages their access.
-
-The **Admin** button next to **Sign out** opens the GameChanger stats import.
+- **Site Admin** — the **Support** tab shows the version, health checks and
+  logs, **Email & texting** connects email and Twilio for family messages, and
+  **Branding** sets the club name, logos, colors and background.
 
 ### Adding a staff member
 
@@ -199,7 +229,7 @@ Use the same GameChanger **Export Stats** CSV to fill in each player's season
 totals instead of typing them in:
 
 1. In GameChanger, open your team, go to **Stats**, and choose **Export Stats**.
-2. In idev, click **Admin**, select the CSV (or paste it), and
+2. In idev, open **Roster & Logins → GameChanger stats**, select the CSV (or paste it), and
    click **Preview stats**.
 3. Check the matched players, then click **Update N players**.
 
@@ -496,7 +526,7 @@ message to family contacts who opted in (**By email** and **By text** on each
 contact; only tick texts if the family agreed to get them). Progress reports
 sent from **Reports** use the same email and texting.
 
-Set them up in **Admin > Email & texting** (admins only):
+Set them up in **Site Admin → Email & texting** (admins only):
 
 - **Email.** Pick your provider, enter the email address and password, and
   click **Send test email**. Gmail needs an *app password*: turn on 2-Step
@@ -514,7 +544,7 @@ Passwords and tokens are saved in the data file on this computer and are never
 sent back to the browser; leave the box blank to keep the saved one.
 **Turn off email** / **Turn off texting** remove them.
 
-You can instead set these before starting idev (settings saved in Admin win):
+You can instead set these before starting idev (settings saved in Site Admin win):
 
 | Setting | What it is |
 | --- | --- |
