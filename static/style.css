@@ -5311,9 +5311,9 @@ html {
 
 .module:hover .module-ico,
 .module:focus-visible .module-ico {
-  border-color: color-mix(in srgb, var(--orange) 60%, transparent);
-  background: color-mix(in srgb, var(--orange) 10%, transparent);
-  color: var(--orange);
+  border-color: color-mix(in srgb, var(--cyan) 60%, transparent);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
+  color: var(--cyan);
 }
 
 .module-text {
@@ -9021,8 +9021,8 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .rep-tile:hover .rep-tile-icon,
 .rep-tile:focus-visible .rep-tile-icon {
-  background: color-mix(in srgb, var(--orange) 12%, transparent);
-  color: var(--orange);
+  background: color-mix(in srgb, var(--cyan) 12%, transparent);
+  color: var(--cyan);
 }
 
 .rep-tile-text {
