@@ -5994,6 +5994,7 @@
     if (mePhoto) fill(meAvatar, el("img", { src: mePhoto, alt: "" }));
     else meAvatar.textContent = initialsOf(who);
     meName.textContent = who;
+    greetedAs = timeOfDay();
     meBox.setAttribute("data-tip", who);
     renderNextCard();
   }
@@ -6544,15 +6545,30 @@
     );
   }
 
+  // Uses the device's clock, so it matches wherever the person is signing in.
+  function timeOfDay(now = new Date()) {
+    const hour = now.getHours();
+    if (hour >= 5 && hour < 12) return "Good morning";
+    if (hour >= 12 && hour < 17) return "Good afternoon";
+    return "Good evening";
+  }
+
   function greeting() {
     const firstName = (name) => (name || "").trim().split(/\s+/)[0];
-    if (isPlayerView()) {
-      const first = firstName(state.player && state.player.name);
-      return first ? `Hi ${first}` : "Hi there";
-    }
-    const first = state.role === "staff" ? firstName(state.staffName) : "";
-    return `Hey ${first || "Coach"}`;
+    let first = "";
+    if (state.parent) first = firstName(state.parent.name);
+    else if (isPlayerView()) first = firstName(state.player && state.player.name);
+    else first = state.role === "staff" ? firstName(state.staffName) || "Coach" : "Coach";
+    return first ? `${timeOfDay()}, ${first}` : timeOfDay();
   }
+
+  let greetedAs = "";
+  window.setInterval(() => {
+    if (!greetedAs || timeOfDay() === greetedAs) return;
+    greetedAs = timeOfDay();
+    const title = homeView.querySelector(".page-titles h1");
+    if (title) title.textContent = greeting();
+  }, 60000);
 
   function pageTop(title, actions, beside) {
     return el(
