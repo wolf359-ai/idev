@@ -13583,7 +13583,7 @@ body {
   position: relative;
   display: flex;
   flex-direction: column;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 4 / 5;
   overflow: hidden;
   padding: 0.7rem 0.7rem 0.55rem;
   border: 1px dashed var(--line);
