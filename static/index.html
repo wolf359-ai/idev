@@ -2,63 +2,90 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>idev — player development</title>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="icon" href="/static/logo.png">
 </head>
 <body>
-  <section id="login-view" class="login-view">
-    <div class="login-card card">
-      <div class="brand brand-dark">
-        <img class="logo" src="/static/logo.png" alt="Alpha logo" width="135" height="44">
-        <p class="wordmark tagline">Player development portal</p>
-      </div>
-      <form id="login-form" class="form login-form" autocomplete="off">
-        <p class="meta">Sign in with the username and password your coach gave you.</p>
-        <label>
-          Username
-          <input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        </label>
-        <label>
-          Password
-          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
-        </label>
-        <button type="submit" class="btn btn-primary">Sign in</button>
-        <p class="login-forgot"><button type="button" id="forgot-open" class="link-btn">Forgot password?</button></p>
-      </form>
-      <form id="forgot-form" class="form login-form forgot-form hidden" autocomplete="off">
-        <h2 class="forgot-title">Reset your password</h2>
-        <p class="meta" id="forgot-intro">Enter your username. We'll send a code to the email or phone on file for your account. For a player's login, it goes to her family.</p>
-        <label>
-          Username
-          <input id="forgot-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        </label>
-        <div id="forgot-step-code" class="forgot-step hidden">
-          <label>
-            Code
-            <input id="forgot-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 digits">
-          </label>
-          <label>
-            New password
-            <input id="forgot-password" type="password" autocomplete="new-password" minlength="4" maxlength="128">
-          </label>
-          <label>
-            Type it again
-            <input id="forgot-confirm" type="password" autocomplete="new-password" minlength="4" maxlength="128">
-          </label>
+  <section id="login-view" class="lp">
+    <canvas class="lp-embers" id="lp-embers" aria-hidden="true"></canvas>
+    <div class="lp-hero"><img class="lp-logo" id="lp-logo" src="/static/login-logo.png" alt="Alpha"></div>
+
+    <div class="lp-glow"><div class="lp-edge"><div class="lp-sheet">
+      <form id="login-form" class="lp-form" novalidate>
+        <h1 class="lp-title">Welcome back</h1>
+        <p class="lp-sub">Sign in to continue.</p>
+        <div class="lp-group">
+          <label for="login-username">Username</label>
+          <div class="lp-field" data-field="login-username"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+            <input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter your username" aria-describedby="login-username-err">
+          </div></div>
+          <p class="lp-err" id="login-username-err"></p>
         </div>
-        <button type="submit" class="btn btn-primary" id="forgot-submit">Send code</button>
-        <p class="login-forgot forgot-links">
-          <button type="button" id="forgot-resend" class="link-btn hidden">Send a new code</button>
-          <button type="button" id="forgot-back" class="link-btn">Back to sign in</button>
-        </p>
-        <p class="meta forgot-note">No email or phone on file, or no code after a few minutes? Ask your coach to reset your password. The main coach password is set where idev is installed (see Coach login in the setup guide).</p>
+        <div class="lp-group">
+          <label for="login-password">Password</label>
+          <div class="lp-field" data-field="login-password"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" aria-describedby="login-password-err">
+            <button type="button" class="lp-eye" aria-label="Show password" aria-pressed="false"><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div></div>
+          <p class="lp-err" id="login-password-err"></p>
+        </div>
+        <div class="lp-row"><button type="button" id="forgot-open" class="lp-link">Forgot password?</button></div>
+        <button type="submit" class="lp-btn" id="login-submit"><span>Sign in</span></button>
+        <p class="lp-foot"><span id="lp-new">New to Alpha?</span><button type="button" class="lp-link" id="lp-request">Request access</button></p>
       </form>
-      <p id="forgot-status" class="forgot-status hidden" role="status" aria-live="polite"></p>
-      <p id="login-error" class="error" role="alert" aria-live="polite"></p>
-    </div>
+
+      <form id="forgot-form" class="lp-form hidden" novalidate>
+        <h1 class="lp-title">Reset your password</h1>
+        <p class="lp-sub" id="forgot-intro">Enter your username. We'll send a code to the email or phone on file for your account. For a player's login, it goes to her family.</p>
+        <div class="lp-group">
+          <label for="forgot-username">Username</label>
+          <div class="lp-field" data-field="forgot-username"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+            <input id="forgot-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter your username">
+          </div></div>
+        </div>
+        <div id="forgot-step-code" class="lp-step hidden">
+          <div class="lp-group">
+            <label for="forgot-code">Code</label>
+            <div class="lp-field" data-field="forgot-code"><div class="lp-field-in">
+              <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg>
+              <input id="forgot-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 digits">
+            </div></div>
+          </div>
+          <div class="lp-group">
+            <label for="forgot-password">New password</label>
+            <div class="lp-field" data-field="forgot-password"><div class="lp-field-in">
+              <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              <input id="forgot-password" type="password" autocomplete="new-password" minlength="4" maxlength="128" placeholder="At least 4 characters">
+              <button type="button" class="lp-eye" aria-label="Show password" aria-pressed="false"><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div></div>
+          </div>
+          <div class="lp-group">
+            <label for="forgot-confirm">Type it again</label>
+            <div class="lp-field" data-field="forgot-confirm"><div class="lp-field-in">
+              <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              <input id="forgot-confirm" type="password" autocomplete="new-password" minlength="4" maxlength="128" placeholder="Same password again">
+              <button type="button" class="lp-eye" aria-label="Show password" aria-pressed="false"><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div></div>
+          </div>
+        </div>
+        <button type="submit" class="lp-btn" id="forgot-submit"><span>Send code</span></button>
+        <div class="lp-row lp-row-split">
+          <button type="button" id="forgot-back" class="lp-link">Back to sign in</button>
+          <button type="button" id="forgot-resend" class="lp-link hidden">Send a new code</button>
+        </div>
+        <p class="lp-note">No email or phone on file, or no code after a few minutes? Ask your coach to reset your password. The main coach password is set where idev is installed (see Coach login in the setup guide).</p>
+      </form>
+      <p id="forgot-status" class="lp-status hidden" role="status" aria-live="polite"></p>
+      <p id="login-error" class="lp-err lp-err-main" role="alert" aria-live="polite"></p>
+    </div></div></div>
   </section>
+  <div class="lp-flash" id="lp-flash"></div>
+  <div class="lp-toast" id="lp-toast" role="status" aria-live="polite"></div>
 
   <div id="app-view" class="app hidden">
     <aside class="side" id="side" aria-label="Main menu">
