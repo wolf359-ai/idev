@@ -6689,31 +6689,59 @@
     fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" }, agenda, progress), grid);
   }
 
+  // Every rated skill as a tile: rating bar, recent trend and the change since
+  // the previous rating. Skills that moved come first, biggest moves leading.
   function myProgressCard() {
     const rated = state.detail ? (state.detail.progress || []).filter((item) => item.current) : [];
-    const items = progressRows(rated)
-      .filter((row) => row && row.change !== null && row.change !== undefined && Math.abs(row.change) >= 0.05)
-      .slice(0, 6);
+    const rows = progressRows(rated).sort((a, b) => Math.abs(b.change || 0) - Math.abs(a.change || 0) || b.current - a.current);
+    const ups = rows.filter((row) => row.status === "up").length;
+    const downs = rows.filter((row) => row.status === "down").length;
+    const tally = [ups ? `\u25B2 ${ups} up` : "", downs ? `\u25BC ${downs} down` : ""].filter(Boolean).join(" · ");
     return el(
       "section",
       { className: "card movers-card" },
-      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "My progress"), el("p", { className: "meta" }, "Change since the previous rating"))),
-      items.length
-        ? el(
-            "ul",
-            { className: "movers" },
-            items.map((row) =>
-              el(
-                "li",
-                { className: "mover" },
-                el("span", { className: "mover-name" }, row.name, el("span", { className: "mover-skill" }, `Now ${row.current} / 5`)),
-                el("span", { className: "mover-chg " + (row.change > 0 ? "up" : "down") }, `${row.change > 0 ? "\u25B2" : "\u25BC"} ${Math.abs(row.change)}`),
-              ),
-            ),
-          )
-        : el("p", { className: "empty" }, "No rating changes yet."),
-      el("button", { type: "button", className: "link-btn", onClick: () => go("dev") }, "Open My Development", shellIcon("chevR", "ico ico-sm")),
+      el(
+        "div",
+        { className: "card-head" },
+        el("div", {}, el("h2", {}, "My progress"), el("p", { className: "meta" }, rows.length ? `${plural(rows.length, "rated skill")} · change since the previous rating` : "Change since the previous rating")),
+        el("button", { type: "button", className: "link-btn", onClick: () => go("dev") }, "Open My Development", shellIcon("chevR", "ico ico-sm")),
+      ),
+      tally ? el("p", { className: "mover-tally" }, tally) : null,
+      rows.length ? el("ul", { className: "movers" }, rows.map(moverTile)) : el("p", { className: "empty" }, "No ratings yet. Your coach's ratings will show here."),
     );
+  }
+
+  function moverTile(row) {
+    const chg =
+      row.status === "up" || row.status === "down"
+        ? el("span", { className: `mover-chg ${row.status}` }, `${row.status === "up" ? "\u25B2" : "\u25BC"} ${Math.abs(row.change)}`)
+        : el("span", { className: "mover-chg flat" }, row.status === "new" ? "New" : "Steady");
+    const pct = Math.max(0, Math.min(100, (row.current / 5) * 100));
+    return el(
+      "li",
+      { className: "mover" },
+      el("span", { className: "mover-top" }, el("span", { className: "mover-name" }, row.name), chg),
+      el(
+        "span",
+        { className: "mover-mid" },
+        el("span", { className: "mover-val" }, `${row.current}`, el("small", {}, " / 5")),
+        moverSpark(row.history),
+      ),
+      svgEl(
+        "svg",
+        { class: "mover-bar", viewBox: "0 0 100 4", preserveAspectRatio: "none", "aria-hidden": "true" },
+        svgEl("rect", { class: "mover-bar-bg", x: 0, y: 0, width: 100, height: 4, rx: 2 }),
+        svgEl("rect", { class: `mover-bar-fill ${row.status}`, x: 0, y: 0, width: pct, height: 4, rx: 2 }),
+      ),
+    );
+  }
+
+  function moverSpark(history) {
+    const points = (history || []).slice(-8).map((entry) => entry.score);
+    if (points.length < 2) return null;
+    const step = 60 / (points.length - 1);
+    const coords = points.map((score, i) => `${(i * step).toFixed(1)},${(18 - (score / 5) * 16).toFixed(1)}`).join(" ");
+    return svgEl("svg", { class: "mover-spark", viewBox: "0 0 60 20", "aria-hidden": "true" }, svgEl("polyline", { points: coords }));
   }
 
   function coachModules(weekCount, players) {
