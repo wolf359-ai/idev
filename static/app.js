@@ -4688,17 +4688,36 @@
       toastTimer = window.setTimeout(() => toastEl.classList.remove("on"), 2400);
     }
 
-    // Desktop sparks are bigger, brighter and quicker so the drift reads on a large screen.
     function spawn(anywhere) {
       return {
         x: Math.random() * W,
         y: anywhere ? Math.random() * H : H + 10,
-        r: wide ? Math.random() * 2.2 + 1 : Math.random() * 1.8 + 0.6,
-        v: wide ? Math.random() * 1 + 0.6 : Math.random() * 0.5 + 0.25,
+        r: Math.random() * 1.8 + 0.6,
+        v: Math.random() * 0.5 + 0.25,
         sw: Math.random() * Math.PI * 2,
-        sa: wide ? Math.random() * 0.6 + 0.3 : Math.random() * 0.5 + 0.2,
-        a: wide ? Math.random() * 0.45 + 0.55 : Math.random() * 0.6 + 0.25,
+        sa: Math.random() * 0.5 + 0.2,
+        a: Math.random() * 0.6 + 0.25,
+        col: colors[(Math.random() * 3) | 0],
+      };
+    }
+
+    // Desktop sparks are paced against the panel height (4-12% of it per second,
+    // mostly 7-8%), fade in where they're born and are gone by the top fifth.
+    function spawnWide(anywhere) {
+      const rate = 0.04 + 0.08 * ((Math.random() + Math.random()) / 2);
+      return {
+        x: Math.random() * W,
+        y: anywhere ? H * (0.25 + Math.random() * 0.75) : H * (0.45 + Math.random() * 0.55),
+        r: Math.random() * 1.1 + 0.6,
+        v: H * rate,
+        drift: (Math.random() - 0.5) * W * 0.012,
+        sw: Math.random() * Math.PI * 2,
+        swRate: (Math.PI * 2) / (3 + Math.random() * 4),
+        sa: W * (0.008 + Math.random() * 0.012),
+        a: Math.random() * 0.4 + 0.6,
         tw: Math.random() * Math.PI * 2,
+        twRate: 2 + Math.random() * 3,
+        age: anywhere ? 1 : 0,
         col: colors[(Math.random() * 3) | 0],
       };
     }
@@ -4712,34 +4731,46 @@
       canvas.height = H * dpr;
       canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
       wide = window.matchMedia("(min-width: 901px)").matches;
-      const count = wide ? Math.min(150, Math.round((W * H) / 7000)) : Math.min(70, Math.round((W * H) / 16000));
-      sparks = Array.from({ length: Math.max(24, count) }, () => spawn(true));
+      sparks = wide
+        ? Array.from({ length: Math.max(30, Math.min(100, Math.round((W * H) / 9000))) }, () => spawnWide(true))
+        : Array.from({ length: Math.max(24, Math.min(70, Math.round((W * H) / 16000))) }, () => spawn(true));
+    }
+
+    function draw(ctx, e, alpha) {
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(${e.col},${alpha.toFixed(3)})`;
+      ctx.shadowColor = `rgba(${e.col},.8)`;
+      ctx.shadowBlur = 6;
+      ctx.arc(e.x, e.y, e.r, 0, 6.283);
+      ctx.fill();
     }
 
     function tick(now) {
       const ctx = canvas.getContext("2d");
-      // Desktop speeds are per 60 Hz frame, scaled by elapsed time so 120 Hz screens drift at the same pace.
-      const step = wide && last && now ? Math.min(3, (now - last) / 16.67) : 1;
-      last = now || 0;
       ctx.clearRect(0, 0, W, H);
-      sparks.forEach((e, i) => {
-        e.y -= e.v * step;
-        e.sw += 0.02 * step;
-        e.x += Math.sin(e.sw) * e.sa * step;
-        const height = Math.min(1, Math.max(0, e.y / H));
-        let fade = height;
-        if (wide) {
-          e.tw += 0.12 * step;
-          fade = Math.min(1, height / 0.35) * (0.75 + 0.25 * Math.sin(e.tw));
-        }
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(${e.col},${(e.a * fade).toFixed(3)})`;
-        ctx.shadowColor = `rgba(${e.col},.8)`;
-        ctx.shadowBlur = 6;
-        ctx.arc(e.x, e.y, e.r, 0, 6.283);
-        ctx.fill();
-        if (e.y < -10) sparks[i] = spawn(false);
-      });
+      if (wide) {
+        const dt = last && now ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+        last = now || 0;
+        sparks.forEach((e, i) => {
+          e.age += dt;
+          e.y -= e.v * dt;
+          e.sw += e.swRate * dt;
+          e.tw += e.twRate * dt;
+          e.x += e.drift * dt + Math.cos(e.sw) * e.swRate * e.sa * dt;
+          const rise = Math.min(1, Math.max(0, (e.y - H * 0.2) / (H * 0.15)));
+          const born = Math.min(1, e.age / 0.8);
+          draw(ctx, e, e.a * rise * born * (0.7 + 0.3 * Math.sin(e.tw)));
+          if (e.y < H * 0.2) sparks[i] = spawnWide(false);
+        });
+      } else {
+        sparks.forEach((e, i) => {
+          e.y -= e.v;
+          e.sw += 0.02;
+          e.x += Math.sin(e.sw) * e.sa;
+          draw(ctx, e, e.a * Math.min(1, Math.max(0, e.y / H)));
+          if (e.y < -10) sparks[i] = spawn(false);
+        });
+      }
       raf = window.requestAnimationFrame(tick);
     }
 
