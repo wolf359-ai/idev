@@ -431,6 +431,13 @@ DEFAULT_ADMIN_PASSWORD = "123"
 LOGIN_MAX_FAILURES = 10
 LOGIN_WINDOW_SECONDS = 5 * 60
 LOGIN_BLOCK_SECONDS = 5 * 60
+# Forgot password: a six-digit code sent by email or text. Codes live only in
+# memory, so restarting idev cancels any that are outstanding.
+RESET_CODE_SECONDS = 15 * 60
+RESET_MAX_ATTEMPTS = 5
+RESET_RESEND_SECONDS = 60
+RESET_MAX_PER_ACCOUNT = 5  # codes per account per hour
+RESET_MAX_PER_CLIENT = 10  # requests per address per hour
 ADMIN_PASSWORD_ENV = os.environ.get("IDEV_ADMIN_PASSWORD")
 # The coach signs in with this username plus the admin password.
 ADMIN_USERNAME = os.environ.get("IDEV_ADMIN_USERNAME", "coach").strip() or "coach"
@@ -3093,6 +3100,86 @@ class SessionManager:
         with self.lock:
             self.sessions.pop(sid, None)
 
+    def destroy_account(self, kind: str, account_id: str) -> None:
+        """Sign one staff member, player or parent out everywhere."""
+
+        def owned(session: dict) -> bool:
+            if kind == "staff":
+                return session.get("role") == "staff" and session.get("staff_id") == account_id
+            if kind == "parent":
+                return session.get("parent_contact_id") == account_id
+            return session.get("role") == "player" and not session.get("parent_contact_id") and session.get("player_id") == account_id
+
+        with self.lock:
+            for sid in [sid for sid, session in self.sessions.items() if owned(session)]:
+                self.sessions.pop(sid, None)
+
+
+class ResetCodeError(ValueError):
+    """A password reset code that is wrong, used up or expired."""
+
+
+class PasswordResets:
+    """One-time codes for resetting a forgotten password. Only a keyed hash of
+    each code is kept, a code works once, and it is dropped after too many
+    wrong tries."""
+
+    def __init__(
+        self,
+        ttl: int = RESET_CODE_SECONDS,
+        attempts: int = RESET_MAX_ATTEMPTS,
+        resend: int = RESET_RESEND_SECONDS,
+        per_account: int = RESET_MAX_PER_ACCOUNT,
+        per_client: int = RESET_MAX_PER_CLIENT,
+    ):
+        self.ttl, self.attempts, self.resend = ttl, attempts, resend
+        self.per_account, self.per_client = per_account, per_client
+        self.key = secrets.token_bytes(32)
+        self.lock = threading.Lock()
+        self.codes: dict[str, dict] = {}
+        self.sent: dict[str, list[float]] = {}
+        self.clients: dict[str, list[float]] = {}
+
+    def _digest(self, account: str, code: str) -> str:
+        return hmac.new(self.key, f"{account}:{code}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def client_allowed(self, client: str) -> bool:
+        now = time.time()
+        with self.lock:
+            hits = [t for t in self.clients.get(client, []) if now - t < 3600]
+            if len(hits) >= self.per_client:
+                self.clients[client] = hits
+                return False
+            self.clients[client] = [*hits, now]
+            return True
+
+    def issue(self, account: str) -> str | None:
+        """A new code for the account, or None when one was sent too recently."""
+        now = time.time()
+        with self.lock:
+            sent = [t for t in self.sent.get(account, []) if now - t < 3600]
+            if sent and (now - sent[-1] < self.resend or len(sent) >= self.per_account):
+                self.sent[account] = sent
+                return None
+            code = f"{secrets.randbelow(10 ** 6):06d}"
+            self.codes[account] = {"digest": self._digest(account, code), "expires": now + self.ttl, "tries": 0}
+            self.sent[account] = [*sent, now]
+            return code
+
+    def check(self, account: str, code: object) -> bool:
+        """True (and the code is used up) when `code` is the account's live code."""
+        clean = re.sub(r"\s", "", code) if isinstance(code, str) else ""
+        with self.lock:
+            entry = self.codes.get(account)
+            if not entry or entry["expires"] < time.time():
+                self.codes.pop(account, None)
+                return False
+            entry["tries"] += 1
+            ok = bool(clean) and hmac.compare_digest(entry["digest"], self._digest(account, clean))
+            if ok or entry["tries"] >= self.attempts:
+                self.codes.pop(account, None)
+            return ok
+
 
 class LoginRateLimiter:
     """Per-client throttling to slow credential brute-forcing."""
@@ -3183,7 +3270,7 @@ def required_permission(method: str, path: str):
             return (PERM_PLAYER_VIEW, match.group(1))
         # Roster/staff/skills listings: any coach or staff member may browse.
         return PERM_VIEW
-    if method == "POST" and path in ("/api/login", "/api/logout"):
+    if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset"):
         return PERM_PUBLIC
     if method == "POST" and path == "/api/reports/send":
         return PERM_CONTENT
@@ -3313,6 +3400,7 @@ class Store:
         self.canva = CanvaClient()
         self._canva_pending: dict | None = None
         self.notify_async = True
+        self.resets = PasswordResets()
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
         self.notifier.configure(self.data["delivery"])
@@ -9944,6 +10032,133 @@ class Store:
             self._save()
             return DEFAULT_ADMIN_PASSWORD
 
+    # -- forgot password -----------------------------------------------------
+    def _reset_account_unlocked(self, username: object) -> dict | None:
+        """The staff member, player or parent a username signs in as, in the
+        same order as sign-in, with where a reset code can be sent."""
+        if not isinstance(username, str):
+            return None
+        wanted = username.strip().casefold()
+        if not wanted or wanted == ADMIN_USERNAME.casefold():
+            return None
+        email_ok, text_ok = self.notifier.email_ready, self.notifier.text_ready
+
+        def targets(pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+            out: list[tuple[str, str]] = []
+            for email, phone in pairs:
+                email = str(email or "").strip()
+                if email_ok and EMAIL_RE.match(email) and ("email", email.casefold()) not in [(c, a.casefold()) for c, a in out]:
+                    out.append(("email", email))
+                number = sms_number(phone)
+                if text_ok and number and ("text", number) not in out:
+                    out.append(("text", number))
+            return out[:6]
+
+        for member in self.data["staff"]:
+            name = str(member.get("username", "")).strip().casefold() or str(member.get("name", "")).strip().casefold()
+            if name == wanted and member.get("password_hash"):
+                contact = str(member.get("contact") or "")
+                return {
+                    "kind": "staff", "id": member["id"], "name": member.get("name", ""), "username": username.strip(),
+                    "targets": targets([(contact if "@" in contact else "", "" if "@" in contact else contact)]),
+                }
+        for player in self.data["players"]:
+            if str(player.get("username", "")).casefold() == wanted and player.get("password_hash"):
+                family = [
+                    (c.get("email"), c.get("phone")) for c in self.data["contacts"]
+                    if self._contact_kind(c) == "family" and player["id"] in (c.get("player_ids") or [])
+                ]
+                return {
+                    "kind": "player", "id": player["id"], "name": player.get("name", ""),
+                    "username": player.get("username", ""), "targets": targets(family),
+                }
+        known = {p.get("id") for p in self.data["players"]}
+        for contact in self.data["contacts"]:
+            if str(contact.get("username", "")).casefold() == wanted and contact.get("password_hash"):
+                if not any(pid in known for pid in contact.get("player_ids") or []):
+                    continue
+                return {
+                    "kind": "parent", "id": contact["id"], "name": contact.get("name", ""),
+                    "username": contact.get("username", ""), "targets": targets([(contact.get("email"), contact.get("phone"))]),
+                }
+        return None
+
+    def password_reset_available(self) -> bool:
+        return self.notifier.email_ready or self.notifier.text_ready
+
+    def request_password_reset(self, username: object) -> None:
+        """Send a reset code to the account's email or phone. Says nothing
+        about whether the account exists, so the reply is always the same."""
+        with self.lock:
+            account = self._reset_account_unlocked(username)
+            club = self._branding_name_unlocked()
+        if not account:
+            return
+        who, role = account["name"] or account["username"], account["kind"]
+        if not account["targets"]:
+            self.support.activity(who, role, "Asked to reset a forgotten password, but has no email or phone on file")
+            return
+        code = self.resets.issue(f"{account['kind']}:{account['id']}")
+        if not code:
+            return
+        first = (account["name"].split() or [account["username"]])[0]
+        minutes = RESET_CODE_SECONDS // 60
+        ignore = "If you didn't ask for this, ignore this message; the password stays the same."
+        if account["kind"] == "player":
+            subject = f"{club}: code to reset {first}'s password"
+            body = (
+                f"Someone asked to reset the password for {account['name']}'s {club} login (username {account['username']}).\n\n"
+                f"The code is {code}. It works for {minutes} minutes.\n\n{ignore}"
+            )
+            text = f"{club}: the code to reset {first}'s password is {code}. It works for {minutes} minutes. Didn't ask? Ignore this."
+        else:
+            subject = f"{club}: your password reset code"
+            body = (
+                f"Hi {first},\n\nYour code to reset your {club} password is {code}. It works for {minutes} minutes.\n\n"
+                f"Your username is {account['username']}.\n\n{ignore}"
+            )
+            text = f"{club}: your password reset code is {code}. It works for {minutes} minutes. Didn't ask? Ignore this."
+        self.support.activity(who, role, "Asked for a password reset code")
+
+        def work() -> None:
+            for channel, address in account["targets"]:
+                try:
+                    if channel == "email":
+                        self.send_branded_email(address, subject, body)
+                    else:
+                        self.notifier.send_text(address, text)
+                    self.support.mark(f"{channel}_sent")
+                except Exception as exc:  # one bad address must not stop the rest
+                    self.support.error(
+                        "Email" if channel == "email" else "Text",
+                        f"Couldn't send a password reset code to {address}: {delivery_error_text(exc)}",
+                    )
+
+        if self.notify_async:
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            work()
+
+    def reset_password(self, username: object, code: object, password: object) -> dict:
+        """Set a new password when `code` is the account's live reset code."""
+        secret = parse_login_password(password)
+        with self.lock:
+            account = self._reset_account_unlocked(username)
+        wrong = "That code is wrong or has expired. Ask for a new one."
+        if not account or not self.resets.check(f"{account['kind']}:{account['id']}", code):
+            raise ResetCodeError(wrong)
+        record = hash_password(secret)
+        with self.lock:
+            pool = {"staff": self.data["staff"], "player": self.data["players"], "parent": self.data["contacts"]}[account["kind"]]
+            target = next((r for r in pool if r.get("id") == account["id"]), None)
+            if not target or not target.get("password_hash"):
+                raise ResetCodeError(wrong)
+            target["password_hash"] = record
+            target.pop("access_code_hash", None)
+            self._save()
+        self.support.activity(account["name"] or account["username"], account["kind"], "Reset a forgotten password with a code")
+        return {"kind": account["kind"], "id": account["id"], "username": account["username"]}
+
     def verify_admin_password(self, password: object) -> bool:
         with self.lock:
             record = self.data.get("auth", {}).get("admin")
@@ -10611,7 +10826,7 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     def _session_payload(self, session: dict | None) -> dict:
         if not session:
-            return {"authenticated": False}
+            return {"authenticated": False, "password_reset": self.store.password_reset_available()}
         payload = {"authenticated": True, "role": session["role"], "csrf": session["csrf"]}
         if session["role"] == "player" and session.get("player_id"):
             try:
@@ -10783,6 +10998,29 @@ class IdevHandler(BaseHTTPRequestHandler):
             self._session_payload(created),
             extra_headers=[("Set-Cookie", self._session_cookie_header(sid))],
         )
+
+    def _handle_password_forgot(self) -> None:
+        if not self.store.resets.client_allowed(self._client_key()):
+            self._reject(429, "Too many requests. Wait a while and try again.")
+            return
+        payload = json_body(self)
+        self.store.request_password_reset(payload.get("username"))
+        send_json(self, 200, {"ok": True})
+
+    def _handle_password_reset(self) -> None:
+        key = self._client_key()
+        if self.rate_limiter.is_blocked(key):
+            self._reject(429, "Too many attempts. Wait a few minutes and try again.")
+            return
+        payload = json_body(self)
+        try:
+            account = self.store.reset_password(payload.get("username"), payload.get("code"), payload.get("password"))
+        except ResetCodeError as exc:
+            self.rate_limiter.record_failure(key)
+            send_json(self, 400, {"error": str(exc)})
+            return
+        self.session_manager.destroy_account(account["kind"], account["id"])
+        send_json(self, 200, {"ok": True, "username": account["username"]})
 
     def _handle_logout(self) -> None:
         session = self._load_session()
@@ -11119,7 +11357,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         action = support_action(self.command, path)
-        if not action or path in ("/api/login", "/api/logout"):
+        if not action or path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset"):
             return
         match = re.match(rf"/api/players/({ID_RE})(?:/|$)", path)
         subject = self.store.support_player_name(match.group(1)) if match else ""
@@ -11484,6 +11722,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/logout":
                 self._handle_logout()
+                return
+            if path == "/api/password/forgot":
+                self._handle_password_forgot()
+                return
+            if path == "/api/password/reset":
+                self._handle_password_reset()
                 return
             if not self._require_csrf(session, perm):
                 return

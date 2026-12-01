@@ -4638,6 +4638,8 @@
     document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
     appView.classList.add("hidden");
     appView.classList.remove("role-player", "no-admin", "collapsed", "menu-open");
+    forgot.form.classList.add("hidden");
+    loginForm.classList.remove("hidden");
     loginView.classList.remove("hidden");
   }
 
@@ -4701,6 +4703,7 @@
 
   async function doLogin(body) {
     loginError.textContent = "";
+    forgotStatus("");
     try {
       const response = await fetch("/api/login", {
         method: "POST",
@@ -4742,6 +4745,130 @@
         username: loginUsername ? loginUsername.value : "",
         password: loginPassword ? loginPassword.value : "",
       });
+    });
+  }
+
+  const forgot = {
+    form: document.getElementById("forgot-form"),
+    user: document.getElementById("forgot-username"),
+    code: document.getElementById("forgot-code"),
+    pass: document.getElementById("forgot-password"),
+    confirm: document.getElementById("forgot-confirm"),
+    step: document.getElementById("forgot-step-code"),
+    submit: document.getElementById("forgot-submit"),
+    resend: document.getElementById("forgot-resend"),
+    status: document.getElementById("forgot-status"),
+    sent: false,
+  };
+
+  function forgotStatus(text) {
+    forgot.status.textContent = text;
+    forgot.status.classList.toggle("hidden", !text);
+  }
+
+  function showForgot(on) {
+    loginError.textContent = "";
+    forgotStatus("");
+    loginForm.classList.toggle("hidden", on);
+    forgot.form.classList.toggle("hidden", !on);
+    if (!on) {
+      loginUsername.focus();
+      return;
+    }
+    forgot.sent = false;
+    forgot.step.classList.add("hidden");
+    forgot.resend.classList.add("hidden");
+    forgot.submit.textContent = "Send code";
+    forgot.submit.disabled = false;
+    forgot.user.readOnly = false;
+    forgot.user.value = loginUsername.value.trim();
+    forgot.code.value = "";
+    forgot.pass.value = "";
+    forgot.confirm.value = "";
+    forgot.user.focus();
+    fetch("/api/session", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then((res) => res.json())
+      .then((info) => {
+        if (info && info.authenticated === false && info.password_reset === false) {
+          forgot.submit.disabled = true;
+          loginError.textContent = "Resetting by email or text isn't set up for this team yet. Ask your coach to reset your password.";
+        }
+      })
+      .catch(() => {});
+  }
+
+  async function forgotPost(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.error || "Something went wrong. Please try again.");
+    return payload;
+  }
+
+  async function sendResetCode() {
+    const username = forgot.user.value.trim();
+    if (!username) {
+      loginError.textContent = "Enter your username.";
+      return;
+    }
+    loginError.textContent = "";
+    forgot.submit.disabled = true;
+    try {
+      await forgotPost("/api/password/forgot", { username });
+      forgot.sent = true;
+      forgot.user.readOnly = true;
+      forgot.step.classList.remove("hidden");
+      forgot.resend.classList.remove("hidden");
+      forgot.submit.textContent = "Set new password";
+      forgotStatus(`If ${username} has an email or phone number on file, a code is on its way. It works for 15 minutes.`);
+      forgot.code.focus();
+    } catch (error) {
+      loginError.textContent = error.message;
+    }
+    forgot.submit.disabled = false;
+  }
+
+  async function finishReset() {
+    const code = forgot.code.value.replace(/\s/g, "");
+    const password = forgot.pass.value;
+    let problem = "";
+    if (!/^\d{6}$/.test(code)) problem = "Enter the 6-digit code from the email or text.";
+    else if (password.length < 4) problem = "Use at least 4 characters for the new password.";
+    else if (password !== forgot.confirm.value) problem = "The two passwords don't match.";
+    if (problem) {
+      loginError.textContent = problem;
+      return;
+    }
+    loginError.textContent = "";
+    forgot.submit.disabled = true;
+    try {
+      const out = await forgotPost("/api/password/reset", { username: forgot.user.value.trim(), code, password });
+      showForgot(false);
+      loginUsername.value = out.username || forgot.user.value.trim();
+      loginPassword.value = "";
+      loginPassword.focus();
+      forgotStatus("Your password is changed. Sign in with the new one.");
+    } catch (error) {
+      loginError.textContent = error.message;
+    }
+    forgot.submit.disabled = false;
+  }
+
+  if (forgot.form) {
+    document.getElementById("forgot-open").addEventListener("click", () => showForgot(true));
+    document.getElementById("forgot-back").addEventListener("click", () => showForgot(false));
+    forgot.resend.addEventListener("click", () => {
+      forgot.code.value = "";
+      sendResetCode();
+    });
+    forgot.form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (forgot.sent) finishReset();
+      else sendResetCode();
     });
   }
 
