@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import time
 import sys
 import tempfile
 import unittest
@@ -369,7 +370,11 @@ class BackupHttpTests(unittest.TestCase):
         status, fresh, headers = self.raw("GET", "/api/backups/download")
         self.assertEqual(status, 200)
         self.assertTrue(fresh.startswith(site_backup.MAGIC))
-        self.assertFalse(any(p.name.startswith(".download-") for p in Path(self.tmp.name).iterdir()))
+        # The server removes its work folder just after the body is sent.
+        deadline = time.monotonic() + 3
+        while any(p.name.startswith(".download-") for p in Path(self.tmp.name).iterdir()):
+            self.assertLess(time.monotonic(), deadline, "download work folder was not cleaned up")
+            time.sleep(0.02)
 
         status, _ = self.call("POST", "/api/backups/restore-upload", raw=fresh)
         self.assertEqual(status, 400)
