@@ -6616,8 +6616,87 @@
   }
 
   // ----- Home -----
+  // Home's week shows every event type; the type filter belongs to the Schedule page.
+  function homeWeek() {
+    const today = todayDate();
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = addDays(today, i);
+      const key = ymd(day);
+      const list = shell.events.filter((ev) => teamSelected(ev.team_id) && ev.date <= key && key <= (ev.end_date || ev.date));
+      return { day, list };
+    });
+  }
+
+  const WEEK_TILE_MAX = 3;
+
+  function weekStrip(week) {
+    const canAdd = canContent();
+    const total = week.reduce((sum, d) => sum + d.list.length, 0);
+    const tiles = week.map(({ day, list }, i) => {
+      const isToday = i === 0;
+      const shown = list.slice(0, WEEK_TILE_MAX);
+      const more = list.length - shown.length;
+      return el(
+        "div",
+        { className: "week-day" + (isToday ? " today" : "") + (list.length ? " has-events" : "") },
+        el("p", { className: "week-dow" }, day.toLocaleDateString(undefined, { weekday: "short" })),
+        el("p", { className: "week-num" }, String(day.getDate())),
+        list.length
+          ? el(
+              "div",
+              { className: "week-events" },
+              shown.map((ev) =>
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: `week-ev t-${ev.type}` + (ev.cancelled ? " cancelled" : ""),
+                    title: `${ev.title} · ${typeLabel(ev.type)}${ev.cancelled ? " (cancelled)" : ""}`,
+                    onClick: (e) => openEventPop(ev, e.currentTarget),
+                  },
+                  el("span", { className: "week-ev-time mono" }, el("span", { className: "type-dot", "aria-hidden": "true" }), ev.all_day ? "All day" : fmtTime(ev.start_time)),
+                  el("span", { className: "week-ev-title" }, ev.title),
+                ),
+              ),
+              more ? el("button", { type: "button", className: "week-more", onClick: () => go("schedule") }, `+${more} more`) : null,
+            )
+          : null,
+        el(
+          "div",
+          { className: "week-foot" },
+          isToday ? el("span", { className: "week-today" }, "Today") : null,
+          canAdd
+            ? el("button", { type: "button", className: "week-add", "aria-label": `Add an event on ${fmtDay(day)}`, title: "Add event", onClick: () => openEventModal(null, ymd(day)) }, "+")
+            : null,
+        ),
+      );
+    });
+    return el(
+      "div",
+      { className: "week-wrap" },
+      el("div", { className: "week-strip" }, tiles),
+      total
+        ? null
+        : el(
+            "div",
+            { className: "week-empty" },
+            el("span", {}, canAdd ? "No events this week. Add one:" : "No events this week."),
+            canAdd
+              ? EVENT_TYPES.map((t) =>
+                  el(
+                    "button",
+                    { type: "button", className: `btn week-type t-${t.id}`, onClick: () => openEventModal(null, ymd(todayDate()), t.id) },
+                    el("span", { className: "type-dot", "aria-hidden": "true" }),
+                    t.label,
+                  ),
+                )
+              : null,
+          ),
+    );
+  }
+
   function renderHome() {
-    const week = upcoming(7);
+    const week = homeWeek();
     const weekCount = week.reduce((sum, d) => sum + d.list.length, 0);
     const next = shell.eventsLoaded ? nextEvent() : null;
     const player = isPlayerView();
@@ -6691,16 +6770,7 @@
         ),
         el("button", { type: "button", className: "link-btn", onClick: () => go("schedule") }, "Open calendar", shellIcon("chevR", "ico ico-sm")),
       ),
-      el("div", { className: "filters" }, typeChips(renderHome, { from: ymd(todayDate()), to: ymd(addDays(todayDate(), 6)) })),
-      !shell.eventsLoaded
-        ? el("p", { className: "empty" }, "Loading schedule…")
-        : week.length
-          ? agendaList(week, false)
-          : el(
-              "p",
-              { className: "empty" },
-              shell.events.length ? "No events match these filters this week." : canContent() ? "Nothing on the schedule yet. Use Add event to create practices, games and more." : "Nothing on the schedule yet.",
-            ),
+      shell.eventsLoaded ? weekStrip(week) : el("p", { className: "empty" }, "Loading schedule…"),
     );
 
     const progress = player ? myProgressCard() : null;
@@ -7164,7 +7234,7 @@
     return shell.teams;
   }
 
-  function openEventModal(ev, date) {
+  function openEventModal(ev, date, type) {
     closeEventPop();
     eventForm.reset();
     shell.editingEventId = ev ? ev.id : null;
@@ -7187,7 +7257,7 @@
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
       if (picked.length === 1) f.team_id.value = picked[0].id;
       const onlyType = shell.types.size === 1 ? [...shell.types][0] : "practice";
-      f.type.value = onlyType;
+      f.type.value = type || onlyType;
       f.date.value = date || ymd(todayDate());
       f.start_time.value = "18:00";
       f.end_time.value = "20:00";
