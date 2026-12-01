@@ -3156,8 +3156,15 @@ textarea {
   box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
 }
 
-.brand-dark {
+.brand.brand-dark {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
   margin-bottom: 1rem;
+}
+
+.brand-dark .logo {
+  object-position: left center;
 }
 
 .brand-dark h1 {
@@ -3171,32 +3178,17 @@ textarea {
   font-size: 0.9rem;
 }
 
+/* One line under the logo, sized to the card: iOS falls back to a wider
+   font than BostonCaps. */
 .brand-dark .tagline {
-  font-size: 1.35rem;
+  font-size: clamp(0.95rem, 4.2vw, 1.3rem);
   letter-spacing: 0.06em;
   line-height: 1.2;
   color: var(--ink);
   text-transform: uppercase;
-  /* Nudge the tagline down so it sits lower against the logo art. */
-  margin: 0.6rem 0 0;
+  margin: 0;
   min-width: 0;
   overflow-wrap: break-word;
-}
-
-/* Phones don't have room beside the logo, and iOS falls back to a wider
-   font than BostonCaps, so the tagline goes under the logo instead. */
-@media screen and (max-width: 520px) {
-  .brand-dark {
-    flex-direction: column;
-    align-items: center;
-    gap: 0.6rem;
-  }
-
-  .brand-dark .tagline {
-    margin: 0;
-    font-size: 1.15rem;
-    text-align: center;
-  }
 }
 
 .login-tabs {
