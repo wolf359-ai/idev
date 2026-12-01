@@ -61,7 +61,7 @@ class BrandingStoreTests(unittest.TestCase):
     def test_corrupt_stored_values_fall_back(self) -> None:
         self.store.data["branding"] = {"primary": "red", "mode": "x", "club_name": 5, "logo": "nope"}
         view = self.store.branding()
-        self.assertEqual((view["primary"], view["mode"], view["club_name"]), ("#22d3ee", "dark", "5"))
+        self.assertEqual((view["primary"], view["mode"], view["club_name"]), (app.BRAND_DEFAULTS["primary"], "dark", "5"))
         self.assertEqual(view["logo_version"], "")
 
     def test_logo_upload_replace_remove_and_reset(self) -> None:

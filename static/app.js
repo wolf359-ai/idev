@@ -7222,9 +7222,9 @@
   // ----- club branding -----
   const BRAND_DEFAULT = {
     club_name: "Alpha",
-    primary: "#22d3ee",
+    primary: "#f7931e",
     secondary: "#34d399",
-    accent: "#fb923c",
+    accent: "#fdcb0e",
     mode: "dark",
     logo_version: "",
     icon_version: "",
@@ -7235,14 +7235,15 @@
     ["accent", "Accent", "Sport and season in the header, menu marker and badges."],
   ];
   const BRAND_PRESETS = [
-    { name: "Alpha (default)", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
+    { name: "Alpha (default)", primary: "#f7931e", secondary: "#34d399", accent: "#fdcb0e" },
+    { name: "Classic cyan", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
     { name: "Navy & Gold", primary: "#3b82f6", secondary: "#93c5fd", accent: "#f6c552" },
     { name: "Crimson", primary: "#f5566c", secondary: "#94a3b8", accent: "#f6c552" },
     { name: "Forest", primary: "#10b981", secondary: "#b7f24a", accent: "#f6c552" },
     { name: "Royal", primary: "#a78bfa", secondary: "#22d3ee", accent: "#fb923c" },
     { name: "Sunset", primary: "#fb923c", secondary: "#f5566c", accent: "#f6c552" },
   ];
-  const BRAND_SURFACE = { dark: "#080b11", light: "#f4f6f9" };
+  const BRAND_SURFACE = { dark: "#070709", light: "#f4f6f9" };
   let brand = { ...BRAND_DEFAULT };
   const brandEdit = { draft: null, suggestions: [], picked: "", busy: "", note: "", error: "" };
 
