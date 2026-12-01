@@ -7272,6 +7272,7 @@
     error: "",
     note: "",
     allActivity: false,
+    activitySort: { key: "at", dir: -1 },
     backups: null,
     backupDraft: null,
     backupBusy: "",
@@ -7377,6 +7378,77 @@
     );
   }
 
+  const ACTIVITY_RECENT = 20;
+  const ACTIVITY_COLUMNS = [
+    { key: "at", label: "When" },
+    { key: "who", label: "Who" },
+    { key: "action", label: "Action" },
+  ];
+
+  function activitySortValue(a, key) {
+    if (key === "at") return a.at || "";
+    if (key === "who") return `${a.who || ""} ${a.role || ""}`.toLowerCase();
+    return `${a.action || ""} ${a.subject || ""}`.toLowerCase();
+  }
+
+  function renderActivityLog(entries) {
+    if (!entries.length) return el("p", { className: "meta sup-empty" }, "Nothing yet. Sign-ins and changes by coaches, staff and families show up here.");
+    const sort = siteAdmin.activitySort;
+    const shown = (siteAdmin.allActivity ? entries : entries.slice(0, ACTIVITY_RECENT)).slice();
+    shown.sort((x, y) => {
+      const a = activitySortValue(x, sort.key);
+      const b = activitySortValue(y, sort.key);
+      if (a !== b) return (a < b ? -1 : 1) * sort.dir;
+      return (x.at < y.at ? 1 : x.at > y.at ? -1 : 0);
+    });
+    const head = el(
+      "tr",
+      {},
+      ACTIVITY_COLUMNS.map((c) => {
+        const active = sort.key === c.key;
+        return el(
+          "th",
+          { scope: "col", "aria-sort": active ? (sort.dir > 0 ? "ascending" : "descending") : "none" },
+          el(
+            "button",
+            {
+              type: "button",
+              className: "th-sort",
+              onClick: () => {
+                siteAdmin.activitySort = { key: c.key, dir: active ? -sort.dir : c.key === "at" ? -1 : 1 };
+                renderBranding();
+              },
+            },
+            c.label,
+            el("span", { className: "sort-mark", "aria-hidden": "true" }, active ? (sort.dir > 0 ? "▲" : "▼") : ""),
+          ),
+        );
+      }),
+    );
+    return el(
+      "div",
+      { className: "sup-scroll", tabIndex: 0, "aria-label": "Activity log" },
+      el(
+        "table",
+        { className: "dir-table sup-table sup-activity" },
+        el("thead", {}, head),
+        el(
+          "tbody",
+          {},
+          shown.map((a) =>
+            el(
+              "tr",
+              { className: a.action === "Sign-in failed" ? "sup-failed" : "" },
+              el("td", { className: "sup-when" }, supportWhen(a.at)),
+              el("td", {}, a.who, a.role && a.role !== "coach" && a.role !== "staff" ? el("span", { className: "meta" }, ` (${a.role})`) : null),
+              el("td", { className: "sup-detail" }, a.action, a.subject ? el("span", { className: "meta" }, ` · ${a.subject}`) : null),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   function renderDeliveryTab() {
     fill(
       pageView,
@@ -7430,27 +7502,7 @@
       ),
       "No checks.",
     );
-    const errors = supportTable(
-      ["When", "Area", "What happened"],
-      s.errors.map((e) =>
-        el("tr", {}, el("td", { className: "sup-when" }, supportWhen(e.at)), el("td", {}, e.area), el("td", { className: "sup-detail" }, e.message)),
-      ),
-      "No errors recorded. Problems sending email or texts, syncing schedules or saving show up here.",
-    );
-    const activity = siteAdmin.allActivity ? s.activity : s.activity.slice(0, 25);
-    const activityTable = supportTable(
-      ["When", "Who", "Action"],
-      activity.map((a) =>
-        el(
-          "tr",
-          { className: a.action === "Sign-in failed" ? "sup-failed" : "" },
-          el("td", { className: "sup-when" }, supportWhen(a.at)),
-          el("td", {}, a.who, a.role && a.role !== "coach" && a.role !== "staff" ? el("span", { className: "meta" }, ` (${a.role})`) : null),
-          el("td", {}, a.action, a.subject ? el("span", { className: "meta" }, ` · ${a.subject}`) : null),
-        ),
-      ),
-      "Nothing yet. Sign-ins and changes by coaches, staff and families show up here.",
-    );
+    const activityTable = renderActivityLog(s.activity);
     fill(
       pageView,
       pageTop("Site Admin", []),
@@ -7469,22 +7521,30 @@
           supportStat("Errors in last 7 days", String(s.errors_7d), s.errors_7d ? "warn" : "good"),
           supportStat("Last backup", s.last_backup ? supportWhen(s.last_backup) : "None yet", s.last_backup ? "good" : "warn"),
         ),
-        el(
-          "div",
-          { className: "sup-cols" },
-          el("section", { className: "card sup-card" }, el("h3", {}, "Health checks"), checks),
-          el("section", { className: "card sup-card" }, el("h3", {}, "Recent errors"), errors),
-        ),
+        el("section", { className: "card sup-card" }, el("h3", {}, "Health checks"), checks),
         el(
           "section",
           { className: "card sup-card" },
-          el("h3", {}, "Activity log"),
+          el(
+            "div",
+            { className: "sup-card-head" },
+            el("h3", {}, "Activity log"),
+            s.activity.length
+              ? el(
+                  "span",
+                  { className: "meta" },
+                  siteAdmin.allActivity || s.activity.length <= ACTIVITY_RECENT
+                    ? `${s.activity.length} ${s.activity.length === 1 ? "entry" : "entries"}`
+                    : `Latest ${ACTIVITY_RECENT} of ${s.activity.length}`,
+                )
+              : null,
+          ),
           activityTable,
-          s.activity.length > 25
+          s.activity.length > ACTIVITY_RECENT
             ? el(
                 "button",
                 { type: "button", className: "link-btn", onclick: () => { siteAdmin.allActivity = !siteAdmin.allActivity; renderBranding(); } },
-                siteAdmin.allActivity ? "Show fewer" : `Show all ${s.activity.length}`,
+                siteAdmin.allActivity ? `Show latest ${ACTIVITY_RECENT}` : `Show all ${s.activity.length}`,
               )
             : null,
         ),

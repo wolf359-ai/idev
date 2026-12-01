@@ -11649,11 +11649,54 @@ input::-webkit-calendar-picker-indicator:hover {
   border-top-color: var(--warn);
 }
 
-.sup-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  gap: 1rem;
-  align-items: start;
+.sup-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sup-scroll {
+  max-height: 24rem;
+  overflow-y: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+
+.sup-scroll:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.sup-activity {
+  font-size: 0.8rem;
+}
+
+.sup-activity th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.4rem 0.6rem;
+  background: var(--panel-2);
+}
+
+.sup-activity td {
+  padding: 0.3rem 0.6rem;
+  line-height: 1.35;
+}
+
+.sup-activity th:first-child,
+.sup-activity td:first-child {
+  width: 8.5rem;
+}
+
+.sup-activity th:nth-child(2),
+.sup-activity td:nth-child(2) {
+  width: 14rem;
+}
+
+.sup-activity tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .sup-card {
@@ -12040,8 +12083,27 @@ input::-webkit-calendar-picker-indicator:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .sup-cols {
-    grid-template-columns: 1fr;
+  .dir-table.sup-activity thead {
+    display: table-header-group;
+  }
+
+  .dir-table.sup-activity tr {
+    display: table-row;
+  }
+
+  .dir-table.sup-activity td {
+    padding: 0.3rem 0.45rem;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  .sup-activity th:first-child,
+  .sup-activity td:first-child {
+    width: 6.5rem;
+  }
+
+  .sup-activity th:nth-child(2),
+  .sup-activity td:nth-child(2) {
+    width: auto;
   }
 }
 

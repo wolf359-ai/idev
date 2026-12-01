@@ -365,7 +365,8 @@ teams you pick, with the period, design, written summary, note and email or
 text choice it should use. Each schedule shows its next send and how the last
 one went, and can be sent now, paused, edited or deleted. idev has to be
 running at the scheduled time; a send it misses goes out the next time it
-starts, and failures show in Site Admin → Support. Only progress reports can be
+starts, and failures are counted in Site Admin → Support and listed in the
+support bundle. Only progress reports can be
 sent this way: the other reports are tables for staff, so save them instead.
 
 Tick **Written summary** to swap the rating, events, batting and records boxes
@@ -763,8 +764,8 @@ Choose how often calendars sync under **Automatic sync** (every 1, 3, 6, 12 or
 24 hours, or off; the default is every 3 hours, or
 `IDEV_CALENDAR_SYNC_HOURS` if set). **Sync all now** syncs every calendar at
 once, and coaches can click **Sync GameChanger** on the Schedule page at any
-time. A calendar that fails shows the error on the tab and in
-**Site Admin → Support**. Games are
+time. A calendar that fails shows the error on the tab and in the
+**Site Admin → Support** health checks. Games are
 matched by GameChanger's own ID, so changed times or fields update in place
 instead of being duplicated. Synced games are read-only in idev; change them in
 GameChanger. A future game that disappears from GameChanger stays on the
