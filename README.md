@@ -238,7 +238,12 @@ controls what they can see and change. Leave the login blank to add someone to
 the staff list without sign-in access. Staff added before usernames existed can
 still sign in with their name until you set a username for them.
 
-A Full-access user can edit an existing staff member from **Team & Staff → Staff → Manage
+To change someone's details later, click **Edit** on their row in **Team &
+Staff → Staff**. The same form opens filled in, so you can update their name,
+role, email/phone, access level, teams, username or password (leave the
+password blank to keep the current one).
+
+A Full-access user can also edit an existing staff member from **Team & Staff → Staff → Manage
 access**: change their access level, update their **email/phone** and
 **username**, set or clear a password, or remove them — all without deleting and
 re-adding the person. Clearing the username reverts them to name-based login.

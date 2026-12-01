@@ -7955,15 +7955,31 @@ input::-webkit-calendar-picker-indicator:hover {
   text-overflow: ellipsis;
 }
 
-.staff-table th:nth-child(1) { width: 24%; }
-.staff-table th:nth-child(2) { width: 20%; }
-.staff-table th:nth-child(3) { width: 30%; }
-.staff-table th:nth-child(4) { width: 14%; }
+.staff-table th:nth-child(1) { width: 22%; }
+.staff-table th:nth-child(2) { width: 18%; }
+.staff-table th:nth-child(3) { width: 28%; }
+.staff-table th:nth-child(4) { width: 13%; }
+
+.staff-table th:nth-child(5),
+.staff-table td:nth-child(5) {
+  width: 11%;
+  text-align: right;
+}
 
 .staff-table th:last-child,
 .staff-table td:last-child {
-  width: 12%;
+  width: 8%;
   text-align: right;
+}
+
+.staff-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.staff-actions .btn {
+  font-weight: 600;
+  text-align: center;
 }
 
 .manage-filters {

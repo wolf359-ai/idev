@@ -1410,6 +1410,12 @@ class StoreTests(unittest.TestCase):
         # Clearing the username falls back to name-based login.
         cleared = self.store.update_staff(member["id"], {"username": ""})
         self.assertNotIn("username", cleared)
+        renamed = self.store.update_staff(member["id"], {"name": "Morgan Riley", "role": "Pitching Coach"})
+        self.assertEqual((renamed["name"], renamed["role"]), ("Morgan Riley", "Pitching Coach"))
+        with self.assertRaises(ValueError):
+            self.store.update_staff(member["id"], {"name": "  "})
+        with self.assertRaises(ValueError):
+            self.store.update_staff(member["id"], {"role": ""})
 
     def test_update_staff_username_must_be_unique(self) -> None:
         self.store.add_player(

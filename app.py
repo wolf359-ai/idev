@@ -6321,7 +6321,7 @@ class Store:
             return public_staff(member)
 
     def update_staff(self, staff_id: str, payload: object) -> dict:
-        """Update a staff member's access level, contact (email), and/or username.
+        """Update a staff member's name, role, access level, contact, teams and/or username.
 
         Only keys present in the payload are changed (a Full-access action from
         the Manage staff modal). Setting ``username`` to an empty string clears
@@ -6332,6 +6332,10 @@ class Store:
         if not isinstance(payload, dict):
             raise ValueError("Send staff details in the request body")
         updates: dict = {}
+        if "name" in payload:
+            updates["name"] = clean_text(payload.get("name"), "Staff name", 80)
+        if "role" in payload:
+            updates["role"] = clean_text(payload.get("role"), "Role", 60)
         if "access_level" in payload:
             level = clean_text(payload.get("access_level"), "Access level", 40)
             if level not in STAFF_ACCESS_LEVELS:

@@ -491,7 +491,12 @@
   }
 
   function staffTable(members) {
-    const head = el("tr", {}, ["Name", "Role", "Contact", "Login", "Access"].map((label) => el("th", { scope: "col" }, label)));
+    const head = el(
+      "tr",
+      {},
+      ["Name", "Role", "Contact", "Login", "Access"].map((label) => el("th", { scope: "col" }, label)),
+      el("th", { scope: "col" }, el("span", { className: "sr-only" }, "Edit")),
+    );
     const rows = members.map((member) =>
       el(
         "tr",
@@ -501,6 +506,15 @@
         el("td", { className: "staff-contact" }, member.contact || "—"),
         el("td", { className: member.username || member.has_password ? "" : "meta" }, staffLoginText(member)),
         el("td", {}, member.access_level ? el("span", { className: "staff-access" }, member.access_level) : "—"),
+        el(
+          "td",
+          {},
+          el(
+            "button",
+            { type: "button", className: "btn btn-sm staff-edit", "aria-label": `Edit ${member.name}`, onClick: () => openStaffModal(member) },
+            "Edit",
+          ),
+        ),
       ),
     );
     return el("div", { className: "table-wrap" }, el("table", { className: "data-table staff-table" }, el("thead", {}, head), el("tbody", {}, rows)));
@@ -5166,9 +5180,28 @@
     }
   });
 
-  function openStaffModal() {
+  let staffEditing = null;
+
+  function openStaffModal(member) {
     staffForm.reset();
-    renderStaffTeamChecks(staffTeamsBox, []);
+    staffEditing = member && member.id ? member : null;
+    const editing = Boolean(staffEditing);
+    document.getElementById("staff-modal-title").textContent = editing ? "Edit staff member" : "Add staff member";
+    document.getElementById("staff-modal-note").textContent = editing
+      ? "Update their details, teams and login."
+      : "Grant a coach or team helper access to the app.";
+    document.getElementById("staff-save").textContent = editing ? "Save changes" : "Save staff";
+    document.getElementById("staff-password").placeholder = editing
+      ? member.has_password ? "Leave blank to keep the current password" : "At least 4 characters"
+      : "At least 4 characters";
+    if (editing) {
+      document.getElementById("staff-name").value = member.name || "";
+      document.getElementById("staff-role").value = member.role || "";
+      document.getElementById("staff-contact").value = member.contact || "";
+      document.getElementById("staff-access").value = member.access_level || "";
+      document.getElementById("staff-username").value = member.username || "";
+    }
+    renderStaffTeamChecks(staffTeamsBox, editing && Array.isArray(member.team_ids) ? member.team_ids : []);
     if (typeof staffModal.showModal === "function") {
       staffModal.showModal();
     } else {
@@ -5182,9 +5215,10 @@
       staffModal.close();
     }
     staffForm.reset();
+    staffEditing = null;
   }
 
-  openStaffBtn.addEventListener("click", openStaffModal);
+  openStaffBtn.addEventListener("click", () => openStaffModal());
 
   // Click on the backdrop (outside the form) closes the modal.
   staffModal.addEventListener("click", (event) => {
@@ -5447,6 +5481,18 @@
     };
     const username = (form.get("username") || "").trim();
     const password = (form.get("password") || "").trim();
+    if (staffEditing) {
+      const id = encodeURIComponent(staffEditing.id);
+      try {
+        await request(`/api/staff/${id}`, { method: "PUT", body: JSON.stringify({ ...body, username }) });
+        if (password) await request(`/api/staff/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
+        closeStaffModal();
+        await loadStaff();
+      } catch (error) {
+        showError(error.message);
+      }
+      return;
+    }
     if (username || password) {
       body.username = username;
       body.password = password;

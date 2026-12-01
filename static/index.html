@@ -181,7 +181,7 @@
               <h4>Staff</h4>
               <p class="meta">Coaches and team helpers who can sign in.</p>
             </div>
-            <div class="row">
+            <div class="row staff-actions">
               <button type="button" id="open-add-staff" class="btn btn-primary">Add staff</button>
               <button type="button" id="open-manage-staff" class="btn">Manage access</button>
             </div>
@@ -502,7 +502,7 @@
     <dialog id="staff-modal" class="modal" aria-labelledby="staff-modal-title">
       <form id="add-staff-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="staff-modal-title">Add staff member</h3>
-        <p class="meta">Grant a coach or team helper access to the app.</p>
+        <p class="meta" id="staff-modal-note">Grant a coach or team helper access to the app.</p>
         <label>
           Name
           <input id="staff-name" name="name" maxlength="80" required>
@@ -540,7 +540,7 @@
           <input id="staff-password" name="password" type="password" minlength="4" maxlength="128" autocomplete="new-password" placeholder="At least 4 characters">
         </label>
         <div class="row modal-actions">
-          <button type="submit" class="btn btn-primary">Save staff</button>
+          <button type="submit" class="btn btn-primary" id="staff-save">Save staff</button>
           <button type="button" id="cancel-add-staff" class="btn">Cancel</button>
         </div>
       </form>
