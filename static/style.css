@@ -5444,7 +5444,29 @@ html {
 .c-program { --tc: var(--orange); }
 .s-review { --tc: var(--red); }
 .s-shared { --tc: var(--green); }
-.s-unshared { --tc: var(--muted); }
+.s-unshared { --tc: var(--blue); }
+.s-deleted { --tc: var(--orange); }
+
+.chip.s-chip {
+  color: color-mix(in srgb, var(--tc) 55%, var(--ink));
+  border-color: color-mix(in srgb, var(--tc) 35%, var(--line));
+  background: color-mix(in srgb, var(--tc) 7%, var(--panel-2));
+}
+
+.chip.s-chip:hover {
+  border-color: color-mix(in srgb, var(--tc) 60%, transparent);
+}
+
+.chip.s-chip.on {
+  color: var(--ink);
+  border-color: var(--tc);
+  background: color-mix(in srgb, var(--tc) 22%, transparent);
+}
+
+.chip.s-chip .menu-icon,
+.chip.s-chip .chip-count {
+  color: var(--tc);
+}
 
 .res-toolbar {
   display: flex;
@@ -5492,10 +5514,6 @@ html {
 .chip .menu-icon {
   width: 0.8rem;
   height: 0.8rem;
-}
-
-.s-review.on .menu-icon {
-  color: var(--red);
 }
 
 .res-summary {
@@ -6218,10 +6236,6 @@ html {
 }
 
 /* Recently deleted */
-.res-bin-chip .menu-icon {
-  color: var(--muted);
-}
-
 .res-undo {
   margin-left: 0.4rem;
   font-size: inherit;
