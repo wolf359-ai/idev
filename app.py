@@ -3007,6 +3007,7 @@ SUPPORT_ACTIONS = (
     ("DELETE", r"/api/resources/[^/]+/permanent", "Deleted a resource for good"),
     ("POST", r"/api/players/[^/]+/report-summary/generate", "Wrote a report summary with AI"),
     ("POST", r"/api/store/[^/]+/notify", "Sent a team store notice"),
+    ("POST", r"/api/store/[^/]+/duplicate", "Duplicated a team store entry"),
 )
 
 SUPPORT_AREAS = {
@@ -3352,7 +3353,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/(?:resources|store)/{ID_RE}/seen", path):
             return PERM_AUTHED
-        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish|logo|image)", path):
+        if path == "/api/store" or re.fullmatch(rf"/api/store/{ID_RE}/(?:notify|publish|logo|image|duplicate)", path):
             return PERM_CONTENT
         if path == "/api/social" or re.fullmatch(rf"/api/social/{ID_RE}/(?:send|shared|image|publish)", path):
             return PERM_CONTENT
@@ -10057,6 +10058,57 @@ class Store:
                 self._save()
         return sent
 
+    # Who saw it, when it was sent and its scheduled notices belong to the original.
+    _STORE_COPY_SKIP = (
+        "id", "seen_by", "created_at", "updated_at", "created_by", "posted_at", "notified_at", "notified_count",
+        "notify_at", "notify_note", "notify_on_post", "reminders", "reminder_note", "image", "logo", "status",
+    )
+
+    def _copy_store_file(self, folder: Path, record: dict | None, name: str) -> dict | None:
+        stored = (record or {}).get("stored")
+        if not stored:
+            return None
+        source = folder / Path(str(stored)).name
+        copy = f"{name}{source.suffix}"
+        try:
+            shutil.copyfile(source, folder / copy)
+        except OSError:
+            return None
+        return {**record, "stored": copy, "version": uuid.uuid4().hex[:12]}
+
+    def duplicate_store_entry(self, entry_id: str, scope: set | None, by: str) -> dict:
+        """A draft copy of a store item or fundraiser, photo and logo included,
+        placed right after the original so a near-identical one is quick to make."""
+        with self.lock:
+            source = self._store_entry_unlocked(entry_id, scope)
+            if scope is not None and source.get("team_id") not in scope:
+                raise PermissionError("You can only post for your own teams")
+            if len(self.data["store"]) >= MAX_STORE_ENTRIES:
+                raise ValueError(f"You can keep at most {MAX_STORE_ENTRIES} store items and fundraisers")
+            now = utc_now()
+            copy = {k: json.loads(json.dumps(v)) for k, v in source.items() if k not in self._STORE_COPY_SKIP}
+            copy.update({
+                "id": new_id("shop"),
+                "title": f"{source.get('title', '')} (copy)"[:MAX_RESOURCE_TITLE_LEN],
+                "status": "draft",
+                "created_at": now,
+                "updated_at": now,
+                "created_by": by,
+                "seen_by": [],
+            })
+            if copy.get("kind") == "fundraiser":
+                copy["raised"] = 0
+            image = self._copy_store_file(self.store_image_dir, source.get("image"), uuid.uuid4().hex)
+            if image:
+                copy["image"] = image
+            logo = self._copy_store_file(self.logo_dir, source.get("logo"), secrets.token_hex(16))
+            if logo:
+                copy["logo"] = logo
+            at = self.data["store"].index(source)
+            self.data["store"].insert(at + 1, copy)
+            self._save()
+            return self._store_view(copy)
+
     def delete_store_entry(self, entry_id: str, scope: set | None) -> None:
         with self.lock:
             entry = self._store_entry_unlocked(entry_id, scope)
@@ -11937,10 +11989,15 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/store":
                 send_json(self, 201, self.store.add_store_entry(payload, self.store.team_scope(session), self._actor(session)))
                 return
-            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen|publish|logo)", path)
+            shop_match = re.fullmatch(rf"/api/store/({ID_RE})/(notify|seen|publish|logo|duplicate)", path)
             if shop_match:
                 sid, action = shop_match.groups()
-                if action == "logo":
+                if action == "duplicate":
+                    send_json(
+                        self, 201,
+                        self.store.duplicate_store_entry(sid, self.store.team_scope(session), self._actor(session)),
+                    )
+                elif action == "logo":
                     send_json(self, 200, self.store.refresh_store_logo(sid, self.store.team_scope(session)))
                 elif action == "publish":
                     send_json(

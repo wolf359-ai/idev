@@ -14407,6 +14407,20 @@
     renderStore();
   }
 
+  // The copy is a draft next to the original, opened for editing straight away.
+  async function duplicateStoreEntry(entry) {
+    try {
+      const copy = await request(`/api/store/${encodeURIComponent(entry.id)}/duplicate`, { method: "POST", body: "{}" });
+      const index = shop.items.findIndex((e) => e.id === entry.id);
+      shop.items.splice(index >= 0 ? index + 1 : 0, 0, copy);
+      shop.note = `Made a draft copy of "${entry.title}". Change what's different, then post it.`;
+      renderStore();
+      openStoreModal(copy);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
   function storeInScope(entry) {
     return isPlayerView() || !entry.team_id || teamSelected(entry.team_id);
   }
@@ -14472,6 +14486,7 @@
           label: "Organize",
           items: [
             { label: "Edit details", icon: "edit", action: () => openStoreModal(entry) },
+            { label: "Duplicate", icon: "copy", action: () => duplicateStoreEntry(entry) },
             entry.kind === "fundraiser" && entry.url ? { label: "Refresh logo", icon: "resetLogin", action: () => refreshStoreLogo(entry) } : null,
           ].filter(Boolean),
         },
