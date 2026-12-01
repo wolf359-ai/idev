@@ -9037,6 +9037,29 @@ input::-webkit-calendar-picker-indicator:hover {
   line-height: 1.35;
 }
 
+/* Every report card is one size: the title on a single line plus room for five
+   lines of description, which is cut off with an ellipsis past that. */
+.rep-tile {
+  height: calc(0.85rem * 2 + 0.95rem * 1.3 + 0.2rem + 0.8rem * 1.35 * 5 + 2px);
+  overflow: hidden;
+}
+
+.rep-tile .rep-tile-text strong {
+  font-size: 0.95rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rep-tile .rep-tile-text .meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+
 .rep-section {
   margin-bottom: 0.9rem;
 }

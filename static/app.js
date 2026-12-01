@@ -10406,7 +10406,7 @@
             list.map((r) =>
               el(
                 "button",
-                { type: "button", className: "rep-tile", onClick: () => openReport(r.id) },
+                { type: "button", className: "rep-tile", title: `${r.title}: ${r.desc}`, onClick: () => openReport(r.id) },
                 el("span", { className: "rep-tile-icon" }, shellIcon(r.icon, "ico")),
                 el("span", { className: "rep-tile-text" }, el("strong", {}, r.title), el("span", { className: "meta" }, r.desc)),
               ),
