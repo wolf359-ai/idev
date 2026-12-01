@@ -6686,7 +6686,7 @@
       ),
     );
 
-    fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" + (progress ? "" : " home-row-wide") }, agenda, progress), grid);
+    fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" }, agenda, progress), grid);
   }
 
   function myProgressCard() {
