@@ -4701,18 +4701,18 @@
       };
     }
 
-    // Desktop sparks are paced against the panel height (4-12% of it per second,
-    // mostly 7-8%), fade in where they're born and are gone by the top fifth.
+    // Desktop sparks are paced against the panel height (2-6% of it per second,
+    // mostly 4%), fade in where they're born and are gone by the top fifth.
     function spawnWide(anywhere) {
-      const rate = 0.04 + 0.08 * ((Math.random() + Math.random()) / 2);
+      const rate = 0.02 + 0.04 * ((Math.random() + Math.random()) / 2);
       return {
         x: Math.random() * W,
         y: anywhere ? H * (0.25 + Math.random() * 0.75) : H * (0.45 + Math.random() * 0.55),
         r: Math.random() * 1.1 + 0.6,
         v: H * rate,
-        drift: (Math.random() - 0.5) * W * 0.012,
+        drift: (Math.random() - 0.5) * W * 0.006,
         sw: Math.random() * Math.PI * 2,
-        swRate: (Math.PI * 2) / (3 + Math.random() * 4),
+        swRate: (Math.PI * 2) / (6 + Math.random() * 8),
         sa: W * (0.008 + Math.random() * 0.012),
         a: Math.random() * 0.4 + 0.6,
         tw: Math.random() * Math.PI * 2,
