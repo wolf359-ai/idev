@@ -12156,3 +12156,78 @@ input::-webkit-calendar-picker-indicator:hover {
   flex: none;
   white-space: nowrap;
 }
+
+.phone-cards {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.phone-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.phone-qr {
+  flex: none;
+  width: 220px;
+  height: 220px;
+  border-radius: 10px;
+}
+
+.phone-steps {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.phone-steps h2 {
+  margin: 0 0 0.5rem;
+}
+
+.phone-steps ol {
+  margin: 0 0 0.85rem;
+  padding-left: 1.2rem;
+  line-height: 1.6;
+}
+
+.phone-url {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.phone-url code {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 0.95rem;
+  user-select: all;
+}
+
+.phone-warn {
+  margin: 0 0 0.9rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--orange);
+  border-radius: 8px;
+  line-height: 1.45;
+}
+
+.phone-help {
+  margin-top: 0.9rem;
+}
+
+.phone-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.phone-help ul {
+  margin: 0.6rem 0 0;
+  padding-left: 1.2rem;
+  line-height: 1.6;
+}

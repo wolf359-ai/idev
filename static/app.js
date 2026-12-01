@@ -7286,13 +7286,16 @@
     calRemove: "",
     addLocation: null,
     backupLogOpen: false,
+    phone: null,
+    phoneError: "",
+    phoneCopied: "",
   };
 
   function siteAdminTabs() {
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["delivery", "Email & texting"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["branding", "Branding"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["phone", "Use on your phone"], ["branding", "Branding"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -7307,6 +7310,7 @@
               if (id === "delivery") loadDeliveryForm();
               if (id === "backups") loadBackups();
               if (id === "calendars") loadCalendars();
+              if (id === "phone") loadPhone();
               renderBranding();
             },
           },
@@ -8322,6 +8326,107 @@
     );
   }
 
+  async function loadPhone() {
+    try {
+      siteAdmin.phone = await request("/api/phone");
+      siteAdmin.phoneError = "";
+    } catch (err) {
+      siteAdmin.phoneError = err.message;
+    }
+    if (siteAdmin.tab === "phone") renderBranding();
+  }
+
+  function qrSvg(rows, label) {
+    const n = rows.length;
+    const quiet = 4;
+    let d = "";
+    rows.forEach((row, y) => {
+      for (let x = 0; x < n; x += 1) if (row[x] === "1") d += `M${x + quiet} ${y + quiet}h1v1h-1z`;
+    });
+    return svgEl(
+      "svg",
+      { viewBox: `0 0 ${n + quiet * 2} ${n + quiet * 2}`, class: "phone-qr", role: "img", "aria-label": label, "shape-rendering": "crispEdges" },
+      svgEl("rect", { width: n + quiet * 2, height: n + quiet * 2, fill: "#fff" }),
+      svgEl("path", { d, fill: "#000" }),
+    );
+  }
+
+  function renderPhoneTab() {
+    const head = el(
+      "div",
+      { className: "site-admin-head" },
+      siteAdminTabs(),
+      el("p", { className: "meta" }, "Open idev on an iPhone, Android phone or tablet that's on the same Wi-Fi as this computer."),
+    );
+    const v = siteAdmin.phone;
+    if (!v) {
+      if (!siteAdmin.phoneError) loadPhone();
+      fill(pageView, pageTop("Site Admin", []), head, siteAdmin.phoneError ? el("p", { className: "error", role: "alert" }, siteAdmin.phoneError) : el("p", { className: "meta" }, "Loading…"));
+      return;
+    }
+    const refresh = el("button", { type: "button", className: "btn btn-sm", onClick: () => { siteAdmin.phone = null; renderBranding(); } }, "Refresh");
+    const warnings = [
+      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's still the default 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Set IDEV_ADMIN_PASSWORD when you start idev (see Coach login in the setup guide).") : null,
+      v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Phones can't reach idev right now. "), "It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start idev again.") : null,
+    ];
+    const many = v.addresses.length > 1;
+    const cards = v.addresses.map((a, i) =>
+      el(
+        "section",
+        { className: "card phone-card" },
+        qrSvg(a.qr, `QR code for ${a.url}`),
+        el(
+          "div",
+          { className: "phone-steps" },
+          el("h2", {}, many ? `Address ${i + 1}${i === 0 ? " (try this one first)" : ""}` : "Scan to open idev"),
+          el(
+            "ol",
+            {},
+            el("li", {}, "Connect the phone to the same Wi-Fi as this computer."),
+            el("li", {}, "Open the Camera and point it at the code, then tap the link that pops up."),
+            el("li", {}, "Sign in. On an iPhone, tap Share → Add to Home Screen so idev opens like an app."),
+          ),
+          el(
+            "div",
+            { className: "phone-url" },
+            el("code", {}, a.url),
+            el("button", { type: "button", className: "btn btn-sm", onClick: async () => {
+              siteAdmin.phoneCopied = (await copyText(a.url)) ? a.url : "";
+              renderBranding();
+            } }, menuIcon("copy"), siteAdmin.phoneCopied === a.url ? "Copied" : "Copy"),
+          ),
+          el("p", { className: "meta" }, "Or type the address into Safari or Chrome on the phone."),
+        ),
+      ),
+    );
+    fill(
+      pageView,
+      pageTop("Site Admin", [refresh]),
+      head,
+      warnings,
+      v.local_only
+        ? null
+        : cards.length
+          ? el("div", { className: "phone-cards" }, cards)
+          : el("section", { className: "card" }, el("p", { className: "empty" }, "This computer doesn't seem to be on a network right now. Connect it to Wi-Fi, then press Refresh.")),
+      el(
+        "details",
+        { className: "card phone-help" },
+        el("summary", {}, "Page won't open on the phone?"),
+        el(
+          "ul",
+          {},
+          el("li", {}, "Check the phone is on the same Wi-Fi, not cellular data or a guest network."),
+          el("li", {}, "Mac: if macOS asks whether Python can accept incoming connections, click Allow. You can change it later in System Settings → Network → Firewall → Options."),
+          el("li", {}, "Windows: allow Python on Private networks when Windows asks, or in Windows Security → Firewall & network protection → Allow an app through firewall."),
+          el("li", {}, "The address can change when the router restarts. Come back here and scan again."),
+          el("li", {}, "This only works on this Wi-Fi. At the field the phone can't reach this computer."),
+        ),
+      ),
+    );
+    siteAdmin.phoneCopied = "";
+  }
+
   function renderCalendarsTab() {
     const head = el(
       "div",
@@ -8474,6 +8579,10 @@
     }
     if (siteAdmin.tab === "calendars") {
       renderCalendarsTab();
+      return;
+    }
+    if (siteAdmin.tab === "phone") {
+      renderPhoneTab();
       return;
     }
     const d = brandDraft();

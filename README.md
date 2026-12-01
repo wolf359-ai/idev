@@ -189,6 +189,16 @@ Support → Activity shows each request, including ones that couldn't be sent
 because nothing is on file. The main coach password can't be reset this way;
 it is set where idev runs (see [Coach login](#coach-login)).
 
+### Use on your phone
+
+Phones and tablets on the same Wi-Fi as the computer running idev can use it
+too. In **Site Admin → Use on your phone**, scan the QR code with the phone's
+camera (or type the address shown under it) and sign in as usual. The tab warns
+you if the coach password is still the default `123`, or if idev was started
+with `HOST=127.0.0.1`, which keeps it to this computer only. If the page won't
+open on the phone, the tab's help section explains how to let idev through
+the Mac or Windows firewall.
+
 ### Admin pages
 
 Coaches and Full-access staff see three extra pages in the side menu:
