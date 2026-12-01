@@ -4176,6 +4176,175 @@ html {
   letter-spacing: 0.06em;
 }
 
+.chips.team-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent);
+}
+
+.chips.team-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.team-strip .chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.team-strip .chip:last-child {
+  margin-right: 1.5rem;
+}
+
+.chip-all-teams.on {
+  --tc: var(--ink);
+}
+
+.team-filter,
+.type-filter {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.filter-row {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.pick-menu {
+  position: relative;
+  justify-self: start;
+  display: none;
+}
+
+@media screen and (max-width: 760px) {
+  .team-filter .team-strip,
+  .type-filter .chips {
+    display: none;
+  }
+
+  .team-filter .pick-menu,
+  .type-filter .pick-menu {
+    display: block;
+  }
+
+  .filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  /* The second button sits on the right, so its menu opens leftward. */
+  .filter-row > :last-child:not(:first-child) .pick-menu-pop {
+    left: auto;
+    right: 0;
+  }
+}
+
+.pick-menu-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pick-menu-opt .type-dot {
+  flex: none;
+}
+
+.pick-menu-btn .pick-menu-label .meta {
+  font-weight: 500;
+}
+
+.pick-menu-caret {
+  transition: transform 0.15s ease;
+}
+
+.pick-menu.open .pick-menu-caret {
+  transform: rotate(180deg);
+}
+
+.pick-menu-pop {
+  display: none;
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 15rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.pick-menu.open .pick-menu-pop {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.pick-menu-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 7px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pick-menu-opt:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+
+.pick-menu-opt.on {
+  color: var(--ink);
+}
+
+.pick-menu-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pick-menu-opt:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
+.pick-menu-opt.on .chip-check {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  color: var(--on-primary);
+}
+
+.pick-menu-opt .chip-check {
+  width: 16px;
+  height: 16px;
+}
+
+.pick-menu-name {
+  flex: 1;
+}
+
+.pick-menu-sep {
+  height: 1px;
+  margin: 0.2rem 0.4rem;
+  background: var(--line-soft);
+}
+
+.pick-menu-done {
+  justify-self: end;
+  margin: 0.25rem 0.25rem 0.15rem;
+}
+
 /* Event type colors */
 
 .t-practice { --tc: var(--t-practice); }
