@@ -3894,6 +3894,31 @@ html {
   min-width: 0;
 }
 
+.page-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.1rem;
+}
+
+.page-title-row .chips {
+  margin: 0;
+}
+
+/* Room for the title and what's beside it comes first; the actions drop to
+   the next line, still on the right, when the row runs out of space. */
+.page-top.has-beside {
+  flex-wrap: wrap;
+}
+
+.page-top.has-beside .page-titles {
+  flex: 0 1 auto;
+}
+
+.page-top.has-beside .page-actions {
+  margin-left: auto;
+}
+
 .eyebrow {
   font-size: 0.72rem;
   letter-spacing: 0.14em;

@@ -6113,10 +6113,10 @@
     return `Hey ${first || "Coach"}`;
   }
 
-  function pageTop(title, actions) {
+  function pageTop(title, actions, beside) {
     return el(
       "div",
-      { className: "page-top" },
+      { className: `page-top${beside ? " has-beside" : ""}` },
       el(
         "div",
         { className: "page-titles" },
@@ -6125,7 +6125,7 @@
           { className: "eyebrow" },
           new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }),
         ),
-        el("h1", {}, title),
+        beside ? el("div", { className: "page-title-row" }, el("h1", {}, title), beside) : el("h1", {}, title),
       ),
       actions && actions.length ? el("div", { className: "page-actions" }, actions) : null,
     );
@@ -10994,7 +10994,7 @@
 
     fill(
       pageView,
-      pageTop(lib().title, actions),
+      pageTop(lib().title, actions, res.library === "drills" ? statusChips : null),
       res.library === "drills" ? programsSection(content, player) : null,
       el(
         "section",
@@ -11004,7 +11004,7 @@
           "div",
           { className: "res-toolbar" },
           el("label", { className: "res-search" }, menuIcon("search"), search),
-          statusChips,
+          res.library === "drills" ? null : statusChips,
         ),
         el("div", { className: "filters" }, catChips, teamChips(renderResources)),
         summary,
