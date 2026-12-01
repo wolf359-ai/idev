@@ -6082,7 +6082,7 @@
       if (range && ((ev.end_date || ev.date) < range.from || ev.date > range.to)) return;
       counts[ev.type] = (counts[ev.type] || 0) + 1;
     });
-    return el(
+    const chips = el(
       "div",
       { className: "chips", role: "group", "aria-label": "Event types" },
       el(
@@ -6120,6 +6120,41 @@
         ),
       ),
     );
+    const picked = EVENT_TYPES.filter((t) => shell.types.has(t.id));
+    const menu = pickMenu({
+      key: "events",
+      title: "Events",
+      summary: allTypes ? "All events" : picked.length === 1 ? picked[0].label : `${picked.length} types`,
+      active: !allTypes,
+      label: "Show event types",
+      allOption: {
+        key: "all",
+        label: "All events",
+        checked: allTypes,
+        onPick: () => {
+          shell.types = new Set(EVENT_TYPES.map((t) => t.id));
+          onChange();
+        },
+      },
+      options: EVENT_TYPES.map((t) => ({
+        key: t.id,
+        label: t.label,
+        checked: !allTypes && shell.types.has(t.id),
+        lead: el("span", { className: `type-dot t-${t.id}` }),
+        sub: String(counts[t.id] || 0),
+        onPick: () => {
+          if (allTypes) shell.types = new Set([t.id]);
+          else if (shell.types.has(t.id)) {
+            if (shell.types.size === 1) return onChange();
+            shell.types.delete(t.id);
+          } else shell.types.add(t.id);
+          if (shell.types.size === EVENT_TYPES.length) shell.types = new Set(EVENT_TYPES.map((x) => x.id));
+          onChange();
+        },
+      })),
+    });
+    // CSS shows the chips on wide screens and the pop-up menu on phones.
+    return el("div", { className: "type-filter" }, chips, menu);
   }
 
   function toggleTeamSel(teamId, onChange) {
@@ -6191,86 +6226,109 @@
     onChange();
   }
 
-  let teamMenuOpen = false;
+  let pickMenuOpen = "";
 
-  function closeTeamMenus() {
-    teamMenuOpen = false;
-    document.querySelectorAll(".team-pick.open").forEach((n) => {
+  function closePickMenus() {
+    pickMenuOpen = "";
+    document.querySelectorAll(".pick-menu.open").forEach((n) => {
       n.classList.remove("open");
-      const btn = n.querySelector(".team-pick-btn");
+      const btn = n.querySelector(".pick-menu-btn");
       if (btn) btn.setAttribute("aria-expanded", "false");
     });
   }
 
   document.addEventListener("pointerdown", (e) => {
-    if (teamMenuOpen && !e.target.closest(".team-pick")) closeTeamMenus();
+    if (pickMenuOpen && !e.target.closest(".pick-menu")) closePickMenus();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !teamMenuOpen) return;
-    const btn = document.querySelector(".team-pick.open .team-pick-btn");
-    closeTeamMenus();
+    if (e.key !== "Escape" || !pickMenuOpen) return;
+    const btn = document.querySelector(".pick-menu.open .pick-menu-btn");
+    closePickMenus();
     if (btn) btn.focus();
   });
 
-  function teamPickMenu(onChange) {
-    const all = !shell.teamSel.size;
-    const picked = shell.teams.filter((t) => teamSelected(t.id));
-    const summary = all ? "All teams" : picked.length === 1 ? picked[0].name : `${picked.length} of ${shell.teams.length} teams`;
-    const showSport = mixedSports();
-    const rerender = (focusKey) => {
-      onChange();
-      const target = document.querySelector(`.team-pick.open [data-team-pick="${focusKey}"]`);
+  // Phone-sized checklist pop-up. Options stay open while picking; the page
+  // re-renders on each pick, so focus is restored to the same option.
+  function pickMenu({ key, icon, title, summary, active, label, allOption, options }) {
+    const open = pickMenuOpen === key;
+    const refocus = (optKey) => {
+      const target = document.querySelector(`.pick-menu.open [data-pick="${optKey}"]`);
       if (target) target.focus();
     };
-    const option = (key, label, checked, sub, onPick) =>
+    const option = (o) =>
       el(
         "label",
-        { className: "team-pick-opt" + (checked ? " on" : "") },
-        el("input", { type: "checkbox", checked: checked, "data-team-pick": key, onChange: onPick }),
-        el("span", { className: "chip-check", "aria-hidden": "true" }, checked ? shellIcon("check") : null),
-        el("span", { className: "team-pick-name" }, label),
-        sub ? el("span", { className: "chip-sport" }, sub) : null,
+        { className: "pick-menu-opt" + (o.checked ? " on" : "") },
+        el("input", {
+          type: "checkbox",
+          checked: o.checked,
+          "data-pick": o.key,
+          onChange: () => {
+            o.onPick();
+            refocus(o.key);
+          },
+        }),
+        el("span", { className: "chip-check", "aria-hidden": "true" }, o.checked ? shellIcon("check") : null),
+        o.lead || null,
+        el("span", { className: "pick-menu-name" }, o.label),
+        o.sub != null ? el("span", { className: "pick-menu-sub" }, o.sub) : null,
       );
     return el(
       "div",
-      { className: "team-pick" + (teamMenuOpen ? " open" : "") },
+      { className: "pick-menu" + (open ? " open" : "") },
       el(
         "button",
         {
           type: "button",
-          className: "chip team-pick-btn" + (all ? "" : " on"),
+          className: "chip pick-menu-btn" + (active ? " on" : ""),
           "aria-haspopup": "true",
-          "aria-expanded": String(teamMenuOpen),
+          "aria-expanded": String(open),
           onClick: (e) => {
             const wrap = e.currentTarget.parentElement;
-            const open = !wrap.classList.contains("open");
-            closeTeamMenus();
-            if (open) {
-              teamMenuOpen = true;
+            const opening = !wrap.classList.contains("open");
+            closePickMenus();
+            if (opening) {
+              pickMenuOpen = key;
               wrap.classList.add("open");
               e.currentTarget.setAttribute("aria-expanded", "true");
             }
           },
         },
-        shellIcon("users", "ico ico-sm"),
-        el("span", { className: "team-pick-label" }, el("span", { className: "meta" }, "Teams: "), summary),
-        shellIcon("chevD", "ico ico-sm team-pick-caret"),
+        icon ? shellIcon(icon, "ico ico-sm") : null,
+        el("span", { className: "pick-menu-label" }, el("span", { className: "meta" }, `${title}: `), summary),
+        shellIcon("chevD", "ico ico-sm pick-menu-caret"),
       ),
       el(
         "div",
-        { className: "team-pick-pop", role: "group", "aria-label": "Show teams" },
-        option("all", "All teams", all, null, () => {
-          selectAllTeams(() => rerender("all"));
-        }),
-        el("div", { className: "team-pick-sep" }),
-        shell.teams.map((team) =>
-          option(team.id, team.name, !all && teamSelected(team.id), showSport ? team.sport : null, () =>
-            all ? pickOnlyTeam(team.id, () => rerender(team.id)) : toggleTeamSel(team.id, () => rerender(team.id)),
-          ),
-        ),
-        el("button", { type: "button", className: "btn btn-sm team-pick-done", onClick: closeTeamMenus }, "Done"),
+        { className: "pick-menu-pop", role: "group", "aria-label": label },
+        option(allOption),
+        el("div", { className: "pick-menu-sep" }),
+        options.map(option),
+        el("button", { type: "button", className: "btn btn-sm pick-menu-done", onClick: closePickMenus }, "Done"),
       ),
     );
+  }
+
+  function teamPickMenu(onChange) {
+    const all = !shell.teamSel.size;
+    const picked = shell.teams.filter((t) => teamSelected(t.id));
+    const showSport = mixedSports();
+    return pickMenu({
+      key: "teams",
+      icon: "users",
+      title: "Teams",
+      summary: all ? "All teams" : picked.length === 1 ? picked[0].name : `${picked.length} of ${shell.teams.length} teams`,
+      active: !all,
+      label: "Show teams",
+      allOption: { key: "all", label: "All teams", checked: all, onPick: () => selectAllTeams(onChange) },
+      options: shell.teams.map((team) => ({
+        key: team.id,
+        label: team.name,
+        checked: !all && teamSelected(team.id),
+        sub: showSport ? team.sport : null,
+        onPick: () => (all ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
+      })),
+    });
   }
 
   function eventRow(ev, day) {
@@ -6735,7 +6793,7 @@
         "section",
         { className: "card cal-card" },
         toolbar,
-        el("div", { className: "filters" }, typeChips(renderSchedule, range), teamChips(renderSchedule)),
+        el("div", { className: "filters" }, el("div", { className: "filter-row" }, typeChips(renderSchedule, range), teamChips(renderSchedule))),
         summary,
         body,
         isPlayerView() ? el("p", { className: "privacy-note" }, "You only see events for your own team.") : null,
