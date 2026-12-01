@@ -1277,7 +1277,7 @@
                   { className: "meta" + (team.gc_sync_error ? " gc-error" : "") },
                   team.gc_sync_error
                     ? "GameChanger schedule: last sync failed"
-                    : `GameChanger schedule linked${team.gc_synced_at ? ` · synced ${formatSyncTime(team.gc_synced_at)}` : ""}`,
+                    : `${team.gc_calendar_count > 1 ? `${team.gc_calendar_count} GameChanger calendars linked` : "GameChanger schedule linked"}${team.gc_synced_at ? ` · synced ${formatSyncTime(team.gc_synced_at)}` : ""}`,
                 )
               : null,
             team.archived
@@ -1491,7 +1491,7 @@
         text = `Last sync failed: ${team.gc_sync_error}`;
         error = true;
       } else if (team.gc_calendar_url) {
-        text = team.gc_synced_at ? `Last synced ${formatSyncTime(team.gc_synced_at)}. Checks again every few hours.` : "Not synced yet.";
+        text = team.gc_synced_at ? `Last synced ${formatSyncTime(team.gc_synced_at)}.` : "Not synced yet.";
       } else {
         text = "No link yet.";
       }
@@ -1499,6 +1499,12 @@
     gcStatus.textContent = text;
     gcStatus.classList.toggle("is-error", error);
     const linked = Boolean(team.gc_calendar_url);
+    const count = team.gc_calendar_count || 0;
+    const more = document.getElementById("gc-schedule-more");
+    more.firstChild.textContent =
+      count > 1
+        ? `${team.name} has ${count} GameChanger calendars. The link above is the first one; Remove link removes all of them. `
+        : "Need more than one calendar for this team, like league games and tournaments? ";
     document.getElementById("gc-schedule-sync").classList.toggle("hidden", !linked);
     document.getElementById("gc-schedule-unlink").classList.toggle("hidden", !linked);
   }
@@ -1618,6 +1624,10 @@
     });
   });
   document.getElementById("close-gc-schedule").addEventListener("click", () => hideDialog(gcModal));
+  document.getElementById("gc-schedule-manage").addEventListener("click", () => {
+    hideDialog(gcModal);
+    openCalendarSync();
+  });
 
   function openTeamModal(team) {
     const current = team || {};
@@ -5924,6 +5934,7 @@
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
       if (siteAdmin.tab === "support") loadSupport();
       if (siteAdmin.tab === "backups") loadBackups();
+      if (siteAdmin.tab === "calendars") loadCalendars();
       if (siteAdmin.tab === "delivery" && siteAdmin.loadDelivery) {
         siteAdmin.loadDelivery = false;
         loadDeliveryForm();
@@ -7138,13 +7149,19 @@
     backupError: "",
     backupNote: "",
     restore: null,
+    cals: null,
+    calBusy: "",
+    calError: "",
+    calNote: "",
+    calForm: null,
+    calRemove: "",
   };
 
   function siteAdminTabs() {
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["delivery", "Email & texting"], ["backups", "Backups"], ["branding", "Branding"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["branding", "Branding"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -7158,6 +7175,7 @@
               if (id === "support") loadSupport();
               if (id === "delivery") loadDeliveryForm();
               if (id === "backups") loadBackups();
+              if (id === "calendars") loadCalendars();
               renderBranding();
             },
           },
@@ -7841,6 +7859,381 @@
     );
   }
 
+  const CAL_HOURS = { 0: "Off", 1: "Every hour", 3: "Every 3 hours", 6: "Every 6 hours", 12: "Twice a day", 24: "Once a day" };
+
+  async function loadCalendars() {
+    try {
+      siteAdmin.cals = await request("/api/calendars");
+      siteAdmin.calError = "";
+    } catch (err) {
+      siteAdmin.calError = err.message;
+    }
+    renderBranding();
+  }
+
+  function calResultText(r) {
+    if (!r) return "";
+    const parts = [];
+    if (r.added) parts.push(`${r.added} added`);
+    if (r.updated) parts.push(`${r.updated} updated`);
+    if (r.cancelled) parts.push(`${r.cancelled} cancelled`);
+    if (r.shared) parts.push(`${r.shared} already on another calendar`);
+    return parts.length ? parts.join(", ") : "No changes";
+  }
+
+  async function calAction(busy, run, note) {
+    siteAdmin.calBusy = busy;
+    siteAdmin.calError = "";
+    siteAdmin.calNote = "";
+    renderBranding();
+    try {
+      const result = await run();
+      siteAdmin.calNote = typeof note === "function" ? note(result) : note || "";
+      siteAdmin.cals = await request("/api/calendars");
+      refreshSchedules();
+      return true;
+    } catch (err) {
+      siteAdmin.calError = err.message;
+      siteAdmin.cals = await request("/api/calendars").catch(() => siteAdmin.cals);
+      return false;
+    } finally {
+      siteAdmin.calBusy = "";
+      renderBranding();
+    }
+  }
+
+  async function refreshSchedules() {
+    try {
+      const range = eventsWindow();
+      const [teams, events] = await Promise.all([request("/api/teams"), request(`/api/events?from=${range.from}&to=${range.to}`)]);
+      shell.teams = teams.teams || shell.teams;
+      shell.events = events.events || [];
+    } catch (_error) {
+      // The next page load picks the changes up.
+    }
+  }
+
+  function syncAllCalendars() {
+    return calAction("all", () => request("/api/calendars/sync", { method: "POST", body: "{}" }), (r) => {
+      const text = `Synced ${r.synced} of ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}: ${calResultText({ ...r, shared: 0 }).toLowerCase()}.`;
+      return r.failed.length ? `${text} ${r.failed.length} didn't sync; see below.` : text;
+    });
+  }
+
+  function syncOneCalendar(feed) {
+    return calAction(`sync:${feed.id}`, () => request(`/api/calendars/${feed.id}/sync`, { method: "POST", body: "{}" }), (r) => `${feed.name}: ${calResultText(r).toLowerCase()}.`);
+  }
+
+  function setCalendarHours(hours) {
+    return calAction("hours", () => request("/api/calendar-sync", { method: "PUT", body: JSON.stringify({ hours }) }), hours ? `Calendars now sync ${CAL_HOURS[hours].toLowerCase()}.` : "Automatic sync is off.");
+  }
+
+  function toggleCalendar(feed) {
+    return calAction(`edit:${feed.id}`, () => request(`/api/calendars/${feed.id}`, { method: "PUT", body: JSON.stringify({ enabled: !feed.enabled }) }), feed.enabled ? `Paused ${feed.name}.` : `Resumed ${feed.name}.`);
+  }
+
+  function removeCalendar(feed, deleteGames) {
+    siteAdmin.calRemove = "";
+    return calAction(
+      `remove:${feed.id}`,
+      () => request(`/api/calendars/${feed.id}${deleteGames ? "?games=delete" : ""}`, { method: "DELETE" }),
+      (r) =>
+        !r.games
+          ? `Removed ${feed.name}.`
+          : deleteGames
+            ? `Removed ${feed.name} and its ${r.games} game${r.games === 1 ? "" : "s"}.`
+            : `Removed ${feed.name}. Its ${r.games} game${r.games === 1 ? "" : "s"} stay on the schedule as regular events.`,
+    );
+  }
+
+  async function saveCalendarForm() {
+    const f = siteAdmin.calForm;
+    if (!f) return;
+    const body = { name: f.name.trim(), url: f.url.trim(), team_id: f.team_id };
+    const ok = await calAction(
+      "form",
+      async () => {
+        const feed = f.id
+          ? await request(`/api/calendars/${f.id}`, { method: "PUT", body: JSON.stringify(body) })
+          : await request("/api/calendars", { method: "POST", body: JSON.stringify(body) });
+        if (f.id || !f.sync) return { feed };
+        try {
+          return { feed, sync: await request(`/api/calendars/${feed.id}/sync`, { method: "POST", body: "{}" }) };
+        } catch (err) {
+          return { feed, syncError: err.message };
+        }
+      },
+      (r) => {
+        if (f.id) return `Saved ${r.feed.name}.`;
+        if (r.syncError) return `Added ${r.feed.name}, but the first sync failed: ${r.syncError}`;
+        return r.sync ? `Added ${r.feed.name}: ${calResultText(r.sync).toLowerCase()}.` : `Added ${r.feed.name}.`;
+      },
+    );
+    if (ok) siteAdmin.calForm = null;
+    renderBranding();
+  }
+
+  function calendarForm(v) {
+    const f = siteAdmin.calForm;
+    const busy = siteAdmin.calBusy === "form";
+    const teams = v.teams.filter((t) => !t.archived || t.id === f.team_id);
+    return el(
+      "section",
+      { className: "card sup-card cal-form", "aria-label": f.id ? "Edit calendar" : "Add a calendar" },
+      el("h3", {}, f.id ? "Edit calendar" : "Add a GameChanger calendar"),
+      el(
+        "ol",
+        { className: "cal-steps meta" },
+        el("li", {}, "In the GameChanger app, open the team's ", el("b", {}, "Schedule"), "."),
+        el("li", {}, "Choose the option to sync or subscribe to your calendar, and copy the link it gives you."),
+        el("li", {}, "Paste it below and pick which team or age group it belongs to."),
+      ),
+      el(
+        "div",
+        { className: "cal-fields" },
+        el(
+          "label",
+          {},
+          "Team or age group",
+          el(
+            "select",
+            { onchange: (e) => { f.team_id = e.target.value; } },
+            el("option", { value: "", selected: !f.team_id, disabled: true }, "Choose a team…"),
+            teams.map((t) => el("option", { value: t.id, selected: t.id === f.team_id }, t.archived ? `${t.label} (past season)` : t.label)),
+          ),
+        ),
+        el(
+          "label",
+          {},
+          "Name",
+          el("input", { type: "text", maxLength: 80, placeholder: "e.g. 12U league games", value: f.name, oninput: (e) => { f.name = e.target.value; } }),
+        ),
+        el(
+          "label",
+          { className: "cal-url" },
+          "GameChanger calendar link",
+          el("input", { type: "url", placeholder: "webcal://api.team-manager.gc.com/…", value: f.url, oninput: (e) => { f.url = e.target.value; } }),
+        ),
+      ),
+      f.id
+        ? null
+        : el("label", { className: "check-row" }, el("input", { type: "checkbox", checked: f.sync, onchange: (e) => { f.sync = e.target.checked; } }), "Sync it right away"),
+      el(
+        "div",
+        { className: "row" },
+        el("button", { type: "button", className: "btn btn-primary", onclick: saveCalendarForm, disabled: busy }, busy ? "Saving…" : f.id ? "Save" : "Add calendar"),
+        el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.calForm = null; siteAdmin.calError = ""; renderBranding(); }, disabled: busy }, "Cancel"),
+      ),
+    );
+  }
+
+  function calendarRow(feed) {
+    const busy = siteAdmin.calBusy;
+    const mine = busy.endsWith(`:${feed.id}`);
+    let status;
+    if (!feed.enabled) status = el("span", { className: "sup-pill off" }, "Paused");
+    else if (feed.team_archived) status = el("span", { className: "sup-pill warn" }, "Past season");
+    else if (feed.sync_error) status = el("span", { className: "sup-pill bad" }, "Failing");
+    else if (feed.synced_at) status = el("span", { className: "sup-pill ok" }, "Syncing");
+    else status = el("span", { className: "sup-pill warn" }, "Not synced yet");
+    const removing = siteAdmin.calRemove === feed.id;
+    return el(
+      "li",
+      { className: `cal-row${feed.enabled ? "" : " paused"}` },
+      el(
+        "div",
+        { className: "cal-row-main" },
+        el("div", { className: "cal-row-title" }, el("b", {}, feed.name), status),
+        el(
+          "div",
+          { className: "meta" },
+          feed.synced_at ? `Last synced ${supportWhen(feed.synced_at)}` : "Never synced",
+          feed.last_result ? ` · ${calResultText(feed.last_result)}` : "",
+          ` · ${feed.upcoming} upcoming of ${feed.events} game${feed.events === 1 ? "" : "s"}`,
+        ),
+        feed.sync_error ? el("p", { className: "bk-warn" }, `Last try ${supportWhen(feed.failed_at)}: ${feed.sync_error}`) : null,
+        feed.team_archived && feed.enabled
+          ? el("p", { className: "bk-warn" }, "This team is from a past season, so this calendar isn't synced. Edit it to move it to the current team, or remove it.")
+          : null,
+        el("div", { className: "meta cal-link", title: feed.url }, feed.url),
+      ),
+      removing
+        ? el(
+            "div",
+            { className: "cal-remove", role: "group", "aria-label": `Remove ${feed.name}` },
+            el("span", {}, feed.events ? `Remove ${feed.name}? What should happen to its ${feed.events} game${feed.events === 1 ? "" : "s"}?` : `Remove ${feed.name}?`),
+            el(
+              "div",
+              { className: "row" },
+              feed.events
+                ? [
+                    el("button", { type: "button", className: "btn btn-sm", onclick: () => removeCalendar(feed, false) }, "Keep them as regular events"),
+                    el("button", { type: "button", className: "btn btn-sm btn-danger", onclick: () => removeCalendar(feed, true) }, "Delete them"),
+                  ]
+                : el("button", { type: "button", className: "btn btn-sm btn-danger", onclick: () => removeCalendar(feed, false) }, "Remove"),
+              el("button", { type: "button", className: "btn btn-sm", onclick: () => { siteAdmin.calRemove = ""; renderBranding(); } }, "Cancel"),
+            ),
+          )
+        : el(
+            "div",
+            { className: "cal-row-actions" },
+            el("button", { type: "button", className: "btn btn-sm", onclick: () => syncOneCalendar(feed), disabled: Boolean(busy) || !feed.enabled || feed.team_archived }, busy === `sync:${feed.id}` ? "Syncing…" : "Sync"),
+            el("button", { type: "button", className: "btn btn-sm", onclick: () => toggleCalendar(feed), disabled: Boolean(busy) }, feed.enabled ? "Pause" : "Resume"),
+            el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-sm",
+                disabled: Boolean(busy),
+                onclick: () => {
+                  siteAdmin.calForm = { id: feed.id, name: feed.name, url: feed.url, team_id: feed.team_id, sync: false };
+                  siteAdmin.calError = "";
+                  renderBranding();
+                },
+              },
+              "Edit",
+            ),
+            el("button", { type: "button", className: "btn btn-sm", disabled: Boolean(busy) || mine, onclick: () => { siteAdmin.calRemove = feed.id; renderBranding(); } }, "Remove"),
+          ),
+    );
+  }
+
+  function renderCalendarsTab() {
+    const head = el(
+      "div",
+      { className: "site-admin-head" },
+      siteAdminTabs(),
+      el("p", { className: "meta" }, "Bring each team's GameChanger schedule into idev and keep it up to date."),
+    );
+    const v = siteAdmin.cals;
+    if (!v) {
+      fill(
+        pageView,
+        pageTop("Site Admin", []),
+        head,
+        siteAdmin.calError ? el("p", { className: "error", role: "alert" }, siteAdmin.calError) : el("p", { className: "meta" }, "Loading…"),
+      );
+      return;
+    }
+    const busy = siteAdmin.calBusy;
+    const live = v.calendars.filter((c) => c.enabled && !c.team_archived);
+    const failing = live.filter((c) => c.sync_error);
+    const teamsCovered = new Set(live.map((c) => c.team_id)).size;
+    const activeTeams = v.teams.filter((t) => !t.archived);
+    const uncovered = activeTeams.filter((t) => !v.calendars.some((c) => c.team_id === t.id));
+
+    const groups = new Map();
+    v.calendars.forEach((c) => {
+      if (!groups.has(c.team_id)) groups.set(c.team_id, { label: c.team_label || c.team_name || "Unknown team", archived: c.team_archived, feeds: [] });
+      groups.get(c.team_id).feeds.push(c);
+    });
+
+    const addButton = el(
+      "button",
+      {
+        type: "button",
+        className: "btn",
+        disabled: Boolean(busy) || Boolean(siteAdmin.calForm),
+        onclick: () => {
+          siteAdmin.calForm = { id: "", name: "", url: "", team_id: uncovered[0]?.id || activeTeams[0]?.id || "", sync: true };
+          siteAdmin.calError = "";
+          siteAdmin.calNote = "";
+          renderBranding();
+        },
+      },
+      "Add a calendar",
+    );
+
+    const list = v.calendars.length
+      ? el(
+          "div",
+          { className: "cal-groups" },
+          [...groups.values()].map((g) =>
+            el(
+              "section",
+              { className: `card sup-card cal-group${g.archived ? " past" : ""}` },
+              el(
+                "div",
+                { className: "bk-card-head" },
+                el("h3", {}, g.label),
+                el("span", { className: "meta" }, `${g.feeds.length} calendar${g.feeds.length === 1 ? "" : "s"}${g.archived ? " · past season" : ""}`),
+              ),
+              el("ul", { className: "cal-list" }, g.feeds.map(calendarRow)),
+            ),
+          ),
+        )
+      : el(
+          "section",
+          { className: "card sup-card cal-empty" },
+          el("h3", {}, "No GameChanger calendars yet"),
+          el("p", { className: "meta" }, "Add one calendar for each team or age group in GameChanger. A team can have more than one, for example league games and tournaments. Games that show up on two calendars for the same team are only added once."),
+        );
+
+    fill(
+      pageView,
+      pageTop("Site Admin", []),
+      head,
+      el(
+        "div",
+        { className: "sup-page" },
+        el(
+          "div",
+          { className: "row sup-actions" },
+          addButton,
+          el(
+            "button",
+            { type: "button", className: "btn btn-primary", onclick: syncAllCalendars, disabled: Boolean(busy) || v.running || !live.length },
+            busy === "all" || v.running ? "Syncing…" : "Sync all now",
+          ),
+        ),
+        siteAdmin.calError ? el("p", { className: "error", role: "alert" }, siteAdmin.calError) : null,
+        siteAdmin.calNote ? el("p", { className: "brand-note", role: "status" }, siteAdmin.calNote) : null,
+        el(
+          "div",
+          { className: "sup-stats" },
+          supportStat("Calendars", live.length ? `${live.length} active` : "None", live.length ? "good" : "warn"),
+          supportStat("Teams covered", `${teamsCovered} of ${activeTeams.length}`, uncovered.length ? "warn" : "good"),
+          supportStat("Last sync", v.last_run ? supportWhen(v.last_run) : "Never"),
+          supportStat("Problems", failing.length ? `${failing.length} failing` : "None", failing.length ? "bad" : "good"),
+        ),
+        el(
+          "section",
+          { className: "card sup-card cal-auto" },
+          el("h3", {}, "Automatic sync"),
+          el(
+            "div",
+            { className: "seg", role: "group", "aria-label": "How often calendars sync" },
+            v.hour_choices.map((h) =>
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: `seg-btn${Number(v.hours) === h ? " on" : ""}`,
+                  "aria-pressed": String(Number(v.hours) === h),
+                  disabled: Boolean(busy),
+                  onclick: () => Number(v.hours) !== h && setCalendarHours(h),
+                },
+                CAL_HOURS[h] || `Every ${h} hours`,
+              ),
+            ),
+          ),
+          el(
+            "p",
+            { className: "meta" },
+            Number(v.hours)
+              ? `${v.next_run ? `Next sync ${supportWhen(v.next_run)}. ` : ""}Every active calendar is checked while idev is running. New games are added, changed times are updated, and games removed in GameChanger are marked cancelled.`
+              : "Calendars only sync when you click Sync all now or Sync on a calendar.",
+          ),
+        ),
+        uncovered.length && v.calendars.length
+          ? el("p", { className: "sup-note" }, el("b", {}, "No calendar yet: "), uncovered.map((t) => t.label).join(", "))
+          : null,
+        siteAdmin.calForm ? calendarForm(v) : null,
+        list,
+      ),
+    );
+  }
+
   function renderBranding() {
     if (shell.view !== "site-admin") return;
     if (siteAdmin.tab === "support") {
@@ -7853,6 +8246,10 @@
     }
     if (siteAdmin.tab === "backups") {
       renderBackupsTab();
+      return;
+    }
+    if (siteAdmin.tab === "calendars") {
+      renderCalendarsTab();
       return;
     }
     const d = brandDraft();
@@ -8112,6 +8509,7 @@
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
             ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
+            ["Calendar sync", "Site Admin → Calendar sync brings GameChanger schedules into idev. Add a calendar link for each team or age group (a team can have several, like league games and tournaments), choose how often they sync, and sync, pause, edit or remove each one. Games on two of a team's calendars are only added once."],
             ["Backups", "Site Admin → Backups makes full backups of everything in idev, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save them on this computer, in OneDrive or Google Drive (through their apps on this computer) or in another folder, and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data."],
             ["Support", "Site Admin → Support shows the app version, health checks for email, texting, backups and disk space, recent errors, and who signed in or changed what. Download the support bundle to send for help; it leaves out player information and passwords."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
@@ -10552,6 +10950,18 @@
     deliveryField("delivery-text-clear").classList.toggle("hidden", !s.text.saved);
     deliveryField("delivery-password").placeholder = s.email.has_password ? "Saved. Leave blank to keep it" : "";
     deliveryField("delivery-token").placeholder = s.text.has_token ? "Saved. Leave blank to keep it" : "";
+  }
+
+  function openCalendarSync() {
+    siteAdmin.nextTab = "calendars";
+    if (shell.view === "site-admin") {
+      siteAdmin.tab = "calendars";
+      siteAdmin.nextTab = "";
+      loadCalendars();
+      renderBranding();
+    } else {
+      go("site-admin");
+    }
   }
 
   function openDelivery() {

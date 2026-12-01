@@ -329,6 +329,10 @@ MAX_CALENDAR_BYTES = 2 * 1024 * 1024
 MAX_CALENDAR_EVENTS = 1000
 CALENDAR_FETCH_TIMEOUT = 20
 CALENDAR_SYNC_HOURS = float(os.environ.get("IDEV_CALENDAR_SYNC_HOURS", "3"))
+CALENDAR_HOUR_CHOICES = (0, 1, 3, 6, 12, 24)
+CALENDAR_SCHEDULER_SECONDS = 60
+MAX_CALENDARS = 100
+MAX_CALENDAR_NAME = 80
 CALENDAR_ALLOW_PRIVATE = os.environ.get("IDEV_CALENDAR_ALLOW_PRIVATE") == "1"
 # Fundraiser logos are looked up on the fundraiser's site in the background.
 LOGO_FETCH_TIMEOUT = 5
@@ -2948,6 +2952,11 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/cards/send/[^/]+", "Sent a player card"),
     ("POST", r"/api/social/[^/]+/(?:send|publish)", "Published a social post"),
     ("POST", r"/api/teams/[^/]+/calendar/(?:sync|import)", "Updated a team schedule from GameChanger"),
+    ("POST", r"/api/calendars/(?:[^/]+/)?sync", "Synced GameChanger calendars"),
+    ("POST", r"/api/calendars", "Added a GameChanger calendar"),
+    ("PUT", r"/api/calendars/[^/]+", "Changed a GameChanger calendar"),
+    ("DELETE", r"/api/calendars/[^/]+", "Removed a GameChanger calendar"),
+    ("PUT", r"/api/calendar-sync", "Changed how often calendars sync"),
     ("POST", r"/api/teams/[^/]+/promote", "Moved a team to a new season"),
     (None, r"/api/players/[^/]+/login", "Changed a player login"),
     (None, r"/api/contacts/[^/]+/login", "Changed a parent login"),
@@ -3143,7 +3152,7 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/ai":
             return PERM_CONTENT
-        if path in ("/api/delivery", "/api/support", "/api/support/bundle") or path == "/api/backups" or path.startswith("/api/backups/"):
+        if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars") or path == "/api/backups" or path.startswith("/api/backups/"):
             return PERM_ADMIN
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo)?", path)
         if match:
@@ -3259,6 +3268,7 @@ class Store:
         self.lock = threading.Lock()
         # Only one full backup or restore at a time; never held with self.lock waiting.
         self.backup_lock = threading.Lock()
+        self.calendar_lock = threading.Lock()
         self.cloud_finder = site_backup.cloud_folders
         for leftover in self.path.parent.glob(".*-*.tmp") if self.path.parent.is_dir() else []:
             if re.fullmatch(r"\.(?:backup|download|restore|upload)-[0-9a-f]+(?:\.zip)?\.tmp", leftover.name):
@@ -3307,6 +3317,8 @@ class Store:
             "team": {},
             "branding": {},
             "backup": {},
+            "calendars": [],
+            "calendar_sync": {},
             "auth": {},
         }
 
@@ -3333,6 +3345,7 @@ class Store:
             "social_accounts",
             "contacts",
             "report_summaries",
+            "calendars",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -3361,6 +3374,9 @@ class Store:
         backup = raw.get("backup")
         if isinstance(backup, dict):
             data["backup"] = backup
+        calendar_sync = raw.get("calendar_sync")
+        if isinstance(calendar_sync, dict):
+            data["calendar_sync"] = calendar_sync
         return data
 
     def _read_file(self, path: Path) -> dict | None:
@@ -3590,6 +3606,8 @@ class Store:
             elif any(team_id not in valid for team_id in ids):
                 member["team_ids"] = [team_id for team_id in ids if team_id in valid]
                 changed = True
+        if self._migrate_calendars_unlocked():
+            changed = True
         return changed
 
     def _team_unlocked(self, team_id: str) -> dict:
@@ -3632,7 +3650,7 @@ class Store:
             for player in self.data["players"]:
                 counts[player.get("team_id")] = counts.get(player.get("team_id"), 0) + 1
             return [
-                {**dict(team), "player_count": counts.get(team.get("id"), 0)}
+                self._team_public_unlocked(team, counts.get(team.get("id"), 0))
                 for team in self.data["teams"]
                 if scope is None or team.get("id") in scope
             ]
@@ -3649,7 +3667,7 @@ class Store:
             team = {"id": new_id("team"), **fields, "created_at": utc_now()}
             self.data["teams"].append(team)
             self._save()
-            return {**dict(team), "player_count": 0}
+            return self._team_public_unlocked(team, 0)
 
     def update_team(self, team_id: str, payload: object) -> dict:
         fields = parse_team_record(payload)
@@ -3664,7 +3682,7 @@ class Store:
             team.update(fields)
             self._save()
             count = sum(1 for p in self.data["players"] if p.get("team_id") == team_id)
-            return {**dict(team), "player_count": count}
+            return self._team_public_unlocked(team, count)
 
     def promote_team(self, team_id: str, payload: object) -> dict:
         """Start a new season: create a new team from `payload` and move the
@@ -3736,7 +3754,7 @@ class Store:
                     if isinstance(ids, list) and team_id in ids and team["id"] not in ids:
                         ids.append(team["id"])
             self._save()
-            return {**dict(team), "player_count": moved}
+            return self._team_public_unlocked(team, moved)
 
     def delete_team(self, team_id: str) -> None:
         with self.lock:
@@ -3747,6 +3765,7 @@ class Store:
                 raise ValueError("Move or delete this team's players first")
             self.data["teams"] = [t for t in self.data["teams"] if t.get("id") != team_id]
             self.data["events"] = [e for e in self.data["events"] if e.get("team_id") != team_id]
+            self.data["calendars"] = [f for f in self._calendars_unlocked() if f.get("team_id") != team_id]
             for member in self.data["staff"]:
                 if isinstance(member.get("team_ids"), list):
                     member["team_ids"] = [t for t in member["team_ids"] if t != team_id]
@@ -4616,48 +4635,335 @@ class Store:
             self._save()
 
     # -- GameChanger schedule sync ------------------------------------------
+    # Each GameChanger calendar link is its own entry assigned to a team (or
+    # age group), so an organization can sync many, and a team can have more
+    # than one (say its league games and a tournament calendar).
+    def _calendars_unlocked(self) -> list[dict]:
+        feeds = self.data.get("calendars")
+        if not isinstance(feeds, list):
+            feeds = self.data["calendars"] = []
+        return feeds
+
+    def _calendar_unlocked(self, calendar_id: str) -> dict:
+        for feed in self._calendars_unlocked():
+            if feed.get("id") == calendar_id:
+                return feed
+        raise KeyError("Calendar not found")
+
+    def _migrate_calendars_unlocked(self) -> bool:
+        """Teams used to hold one link each (gc_calendar_url); move it into
+        the calendar list, keeping the games already synced attached."""
+        changed = False
+        feeds = self._calendars_unlocked()
+        for team in self.data.get("teams") or []:
+            if not any(key in team for key in ("gc_calendar_url", "gc_synced_at", "gc_sync_error")):
+                continue
+            changed = True
+            url = team.pop("gc_calendar_url", "")
+            synced = team.pop("gc_synced_at", "")
+            error = team.pop("gc_sync_error", "")
+            if not url:
+                continue
+            feed = {
+                "id": new_id("cal"), "name": f"{team.get('name') or 'Team'} schedule", "url": url,
+                "team_id": team.get("id"), "enabled": True, "created_at": utc_now(),
+                "synced_at": synced or "", "sync_error": error or "",
+            }
+            feeds.append(feed)
+            for event in self.data["events"]:
+                if event.get("team_id") == team.get("id") and event.get("source") == CALENDAR_SOURCE and not event.get("calendar_id"):
+                    event["calendar_id"] = feed["id"]
+        return changed
+
+    def _team_label_unlocked(self, team: dict | None) -> str:
+        if not team:
+            return "Unknown team"
+        extra = [str(team.get("age_bracket") or "").strip().upper()] + [str(team.get(k) or "").strip() for k in ("season", "year")]
+        extra = [x for x in extra if x]
+        return f"{team.get('name') or 'Team'}" + (f" ({' · '.join(extra)})" if extra else "")
+
+    def _team_public_unlocked(self, team: dict, player_count: int | None = None) -> dict:
+        """A team as the API returns it, with a summary of its GameChanger
+        calendars in the fields the Teams page and Schedule use."""
+        feeds = [f for f in self._calendars_unlocked() if f.get("team_id") == team.get("id") and f.get("enabled", True)]
+        view = {
+            **dict(team),
+            "gc_calendar_url": feeds[0].get("url", "") if feeds else "",
+            "gc_synced_at": max((f.get("synced_at") or "" for f in feeds), default=""),
+            "gc_sync_error": next((f["sync_error"] for f in feeds if f.get("sync_error")), ""),
+            "gc_calendar_count": len(feeds),
+        }
+        if player_count is not None:
+            view["player_count"] = player_count
+        return view
+
+    def _calendar_view_unlocked(self, feed: dict) -> dict:
+        team = next((t for t in self.data["teams"] if t.get("id") == feed.get("team_id")), None)
+        today = datetime.now().strftime("%Y-%m-%d")
+        games = [e for e in self.data["events"] if e.get("calendar_id") == feed.get("id") and e.get("source") == CALENDAR_SOURCE]
+        return {
+            "id": feed.get("id"),
+            "name": feed.get("name") or "",
+            "url": feed.get("url") or "",
+            "team_id": feed.get("team_id"),
+            "team_name": (team or {}).get("name", ""),
+            "team_label": self._team_label_unlocked(team),
+            "team_archived": bool((team or {}).get("archived")),
+            "enabled": feed.get("enabled", True) is not False,
+            "created_at": feed.get("created_at", ""),
+            "synced_at": feed.get("synced_at") or "",
+            "sync_error": feed.get("sync_error") or "",
+            "failed_at": feed.get("failed_at") or "",
+            "last_result": feed.get("last_result") or None,
+            "events": len(games),
+            "upcoming": sum(1 for e in games if not e.get("cancelled") and (e.get("end_date") or e.get("date", "")) >= today),
+        }
+
+    def _calendar_settings_unlocked(self) -> dict:
+        settings = self.data.get("calendar_sync")
+        if not isinstance(settings, dict):
+            settings = self.data["calendar_sync"] = {}
+        return settings
+
+    def _calendar_hours_unlocked(self) -> float:
+        hours = self._calendar_settings_unlocked().get("hours")
+        return float(hours) if isinstance(hours, (int, float)) else CALENDAR_SYNC_HOURS
+
+    def calendars_view(self) -> dict:
+        with self.lock:
+            self._ensure_teams_unlocked()
+            hours = self._calendar_hours_unlocked()
+            last_run = self._calendar_settings_unlocked().get("last_run") or ""
+            feeds = [self._calendar_view_unlocked(f) for f in self._calendars_unlocked()]
+            teams = [
+                {"id": t.get("id"), "name": t.get("name", ""), "label": self._team_label_unlocked(t), "archived": bool(t.get("archived"))}
+                for t in self.data["teams"]
+            ]
+        next_run = ""
+        if hours > 0 and any(f["enabled"] and not f["team_archived"] for f in feeds):
+            try:
+                base = datetime.fromisoformat(last_run) if last_run else datetime.now(timezone.utc)
+                next_run = max(base + timedelta(hours=hours), datetime.now(timezone.utc)).replace(microsecond=0).isoformat()
+            except ValueError:
+                next_run = ""
+        feeds.sort(key=lambda f: (f["team_archived"], f["team_label"].casefold(), f["name"].casefold()))
+        return {
+            "calendars": feeds,
+            "teams": teams,
+            "hours": hours,
+            "hour_choices": list(CALENDAR_HOUR_CHOICES),
+            "last_run": last_run,
+            "next_run": next_run,
+            "running": self.calendar_lock.locked(),
+        }
+
+    def _parse_calendar_feed_unlocked(self, payload: object, current: dict | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the calendar details in the request body")
+        current = current or {}
+        url = parse_calendar_url(payload.get("url", current.get("url")))
+        if not url:
+            raise ValueError("Paste the calendar link from GameChanger")
+        team_id = payload.get("team_id", current.get("team_id"))
+        try:
+            team = self._team_unlocked(str(team_id or ""))
+        except KeyError:
+            raise ValueError("Choose the team or age group these games belong to") from None
+        name = str(payload.get("name", current.get("name")) or "").strip()[:MAX_CALENDAR_NAME] or f"{team.get('name') or 'Team'} schedule"
+        enabled = payload.get("enabled", current.get("enabled", True))
+        if not isinstance(enabled, bool):
+            raise ValueError("Enabled must be true or false")
+        for feed in self._calendars_unlocked():
+            if feed.get("id") != current.get("id") and feed.get("url") == url:
+                other = next((t for t in self.data["teams"] if t.get("id") == feed.get("team_id")), None)
+                raise ValueError(f"That calendar is already linked for {self._team_label_unlocked(other)}")
+        return {"name": name, "url": url, "team_id": team["id"], "enabled": enabled}
+
+    def add_calendar(self, payload: object) -> dict:
+        with self.lock:
+            if len(self._calendars_unlocked()) >= MAX_CALENDARS:
+                raise ValueError(f"You can link at most {MAX_CALENDARS} calendars")
+            fields = self._parse_calendar_feed_unlocked(payload)
+            feed = {"id": new_id("cal"), **fields, "created_at": utc_now(), "synced_at": "", "sync_error": ""}
+            self._calendars_unlocked().append(feed)
+            self._save()
+            return self._calendar_view_unlocked(feed)
+
+    def update_calendar(self, calendar_id: str, payload: object) -> dict:
+        with self.lock:
+            feed = self._calendar_unlocked(calendar_id)
+            fields = self._parse_calendar_feed_unlocked(payload, feed)
+            if fields["url"] != feed.get("url"):
+                feed.update({"synced_at": "", "sync_error": "", "failed_at": "", "last_result": None})
+            if fields["team_id"] != feed.get("team_id"):
+                # Its games move with it; RSVPs were for the old team's players.
+                for event in self.data["events"]:
+                    if event.get("calendar_id") == calendar_id:
+                        event["team_id"] = fields["team_id"]
+                        event["rsvps"] = {}
+            feed.update(fields)
+            self._save()
+            return self._calendar_view_unlocked(feed)
+
+    def _unlink_calendar_unlocked(self, feed: dict, delete_games: bool) -> int:
+        """Remove a calendar. Its games are deleted, or kept as ordinary
+        events that can be edited here."""
+        affected = 0
+        kept = []
+        for event in self.data["events"]:
+            if event.get("calendar_id") == feed.get("id"):
+                affected += 1
+                if delete_games:
+                    continue
+                event.pop("source", None)
+                event.pop("external_uid", None)
+                event.pop("calendar_id", None)
+            kept.append(event)
+        self.data["events"] = kept
+        self.data["calendars"] = [f for f in self._calendars_unlocked() if f.get("id") != feed.get("id")]
+        return affected
+
+    def delete_calendar(self, calendar_id: str, delete_games: bool = False) -> dict:
+        with self.lock:
+            feed = self._calendar_unlocked(calendar_id)
+            affected = self._unlink_calendar_unlocked(feed, delete_games)
+            self._save()
+            return {"ok": True, "games": affected, "deleted_games": bool(delete_games)}
+
+    def update_calendar_settings(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the sync settings in the request body")
+        try:
+            hours = float(payload.get("hours"))
+        except (TypeError, ValueError):
+            raise ValueError("Choose how often to check GameChanger") from None
+        if hours not in CALENDAR_HOUR_CHOICES:
+            raise ValueError("Choose how often to check GameChanger")
+        with self.lock:
+            self._calendar_settings_unlocked()["hours"] = int(hours)
+            self._save()
+        return self.calendars_view()
+
     def set_team_calendar(self, team_id: str, payload: object) -> dict:
-        """Save (or clear) a team's GameChanger calendar link. Clearing it turns
-        the games already pulled in into ordinary, editable events."""
+        """The Teams page's single link: set the team's first calendar, or
+        clear all of the team's calendars (keeping their games as ordinary,
+        editable events)."""
         if not isinstance(payload, dict):
             raise ValueError("Send the calendar link in the request body")
         url = parse_calendar_url(payload.get("url"))
         with self.lock:
             team = self._team_unlocked(team_id)
-            team["gc_calendar_url"] = url
-            team["gc_sync_error"] = ""
-            if not url:
-                team["gc_synced_at"] = ""
-                for event in self.data["events"]:
-                    if event.get("team_id") == team_id and event.get("source") == CALENDAR_SOURCE:
-                        event.pop("source", None)
-                        event.pop("external_uid", None)
+            feeds = [f for f in self._calendars_unlocked() if f.get("team_id") == team_id]
+            if url:
+                if feeds:
+                    feed = feeds[0]
+                    fields = self._parse_calendar_feed_unlocked({"url": url, "enabled": True}, feed)
+                    if fields["url"] != feed.get("url"):
+                        feed.update({"synced_at": "", "sync_error": "", "failed_at": "", "last_result": None})
+                    feed.update(fields)
+                else:
+                    fields = self._parse_calendar_feed_unlocked({"url": url, "team_id": team_id})
+                    self._calendars_unlocked().append({"id": new_id("cal"), **fields, "created_at": utc_now(), "synced_at": "", "sync_error": ""})
+            else:
+                for feed in feeds:
+                    self._unlink_calendar_unlocked(feed, delete_games=False)
             self._save()
-            return dict(team)
+            return self._team_public_unlocked(team)
 
-    def sync_team_calendar(self, team_id: str, fetcher=None) -> dict:
+    def sync_calendar(self, calendar_id: str, fetcher=None) -> dict:
         with self.lock:
-            team = self._team_unlocked(team_id)
-            url = team.get("gc_calendar_url") or ""
-        if not url:
-            raise ValueError("Add this team's GameChanger calendar link first")
+            feed = self._calendar_unlocked(calendar_id)
+            url, team_id = feed.get("url") or "", feed.get("team_id")
+            self._team_unlocked(team_id)
         try:
             items = parse_calendar((fetcher or fetch_calendar)(url))
         except ValueError as exc:
             with self.lock:
-                team = self._team_unlocked(team_id)
-                team["gc_sync_error"] = str(exc)
+                feed = self._calendar_unlocked(calendar_id)
+                feed["sync_error"] = str(exc)
+                feed["failed_at"] = utc_now()
                 self._save()
             raise
         with self.lock:
-            team = self._team_unlocked(team_id)
-            if team.get("gc_calendar_url") != url:
-                raise ValueError("The calendar link changed during the sync; try again")
-            result = self._apply_calendar_unlocked(team_id, items, mark_missing=True)
-            team["gc_synced_at"] = utc_now()
-            team["gc_sync_error"] = ""
+            feed = self._calendar_unlocked(calendar_id)
+            if feed.get("url") != url or feed.get("team_id") != team_id:
+                raise ValueError("The calendar changed during the sync; try again")
+            result = self._apply_calendar_unlocked(team_id, items, mark_missing=True, calendar_id=calendar_id)
+            feed["synced_at"] = utc_now()
+            feed["sync_error"] = ""
+            feed["failed_at"] = ""
+            feed["last_result"] = {k: result[k] for k in ("added", "updated", "cancelled", "unchanged", "shared", "total")}
             self._save()
-            return {**result, "team": dict(team)}
+            return {**result, "calendar": self._calendar_view_unlocked(feed)}
+
+    def sync_team_calendar(self, team_id: str, fetcher=None) -> dict:
+        """Sync every calendar linked to one team."""
+        with self.lock:
+            self._team_unlocked(team_id)
+            ids = [f["id"] for f in self._calendars_unlocked() if f.get("team_id") == team_id and f.get("enabled", True)]
+        if not ids:
+            raise ValueError("Add this team's GameChanger calendar link first")
+        totals = {"added": 0, "updated": 0, "cancelled": 0, "unchanged": 0, "shared": 0, "total": 0}
+        errors = []
+        for calendar_id in ids:
+            try:
+                result = self.sync_calendar(calendar_id, fetcher)
+            except (ValueError, KeyError) as exc:
+                errors.append(str(exc))
+                continue
+            for key in totals:
+                totals[key] += result.get(key, 0)
+        if len(errors) == len(ids):
+            raise ValueError(errors[0])
+        with self.lock:
+            team = self._team_public_unlocked(self._team_unlocked(team_id))
+        return {**totals, "errors": errors, "team": team}
+
+    def sync_all_calendars(self, fetcher=None) -> dict:
+        """Sync every switched-on calendar of a current team. Failures are
+        recorded on the calendar and in Site Admin → Support."""
+        if not self.calendar_lock.acquire(blocking=False):
+            raise ValueError("A sync is already running. Try again in a minute.")
+        try:
+            with self.lock:
+                active = {t.get("id") for t in self.data["teams"] if not t.get("archived")}
+                ids = [f["id"] for f in self._calendars_unlocked() if f.get("enabled", True) and f.get("team_id") in active]
+            synced, failed = 0, []
+            totals = {"added": 0, "updated": 0, "cancelled": 0, "unchanged": 0, "shared": 0, "total": 0}
+            for calendar_id in ids:
+                try:
+                    result = self.sync_calendar(calendar_id, fetcher)
+                except (ValueError, KeyError) as exc:
+                    with self.lock:
+                        name = next((f.get("name", "") for f in self._calendars_unlocked() if f.get("id") == calendar_id), "a calendar")
+                    failed.append({"id": calendar_id, "name": name, "error": str(exc)})
+                    self.support.error("GameChanger", f"Schedule sync failed for {name}: {exc}")
+                    continue
+                synced += 1
+                for key in totals:
+                    totals[key] += result.get(key, 0)
+            with self.lock:
+                self._calendar_settings_unlocked()["last_run"] = utc_now()
+                if ids:
+                    self._save()
+            return {**totals, "synced": synced, "failed": failed, "calendars": len(ids)}
+        finally:
+            self.calendar_lock.release()
+
+    def run_due_calendar_sync(self) -> dict | None:
+        with self.lock:
+            hours = self._calendar_hours_unlocked()
+            last_run = self._calendar_settings_unlocked().get("last_run") or ""
+            linked = any(f.get("enabled", True) for f in self._calendars_unlocked())
+        if hours <= 0 or not linked or self.calendar_lock.locked():
+            return None
+        if last_run:
+            try:
+                if datetime.now(timezone.utc) - datetime.fromisoformat(last_run) < timedelta(hours=hours):
+                    return None
+            except ValueError:
+                pass
+        return self.sync_all_calendars()
 
     def import_team_calendar(self, team_id: str, payload: object) -> dict:
         """One-time import of a downloaded .ics file. Unlike the link sync it
@@ -4670,15 +4976,21 @@ class Store:
             team = self._team_unlocked(team_id)
             result = self._apply_calendar_unlocked(team_id, items, mark_missing=False)
             self._save()
-            return {**result, "team": dict(team)}
+            return {**result, "team": self._team_public_unlocked(team)}
 
-    def _apply_calendar_unlocked(self, team_id: str, items: list[dict], mark_missing: bool) -> dict:
-        existing = {
-            event.get("external_uid"): event
-            for event in self.data["events"]
-            if event.get("team_id") == team_id and event.get("source") == CALENDAR_SOURCE
-        }
-        counts = {"added": 0, "updated": 0, "cancelled": 0, "unchanged": 0}
+    def _apply_calendar_unlocked(self, team_id: str, items: list[dict], mark_missing: bool, calendar_id: str = "") -> dict:
+        team_games = [e for e in self.data["events"] if e.get("team_id") == team_id and e.get("source") == CALENDAR_SOURCE]
+        if calendar_id:
+            # Games from a file import (no calendar) are claimed by the first
+            # calendar that lists them; ones another calendar of this team
+            # already brought in are left to it, so overlaps don't duplicate.
+            existing = {e.get("external_uid"): e for e in team_games if not e.get("calendar_id")}
+            existing.update({e.get("external_uid"): e for e in team_games if e.get("calendar_id") == calendar_id})
+            elsewhere = {e.get("external_uid") for e in team_games if e.get("calendar_id") not in (None, "", calendar_id)}
+        else:
+            existing = {e.get("external_uid"): e for e in team_games}
+            elsewhere = set()
+        counts = {"added": 0, "updated": 0, "cancelled": 0, "unchanged": 0, "shared": 0}
         seen = set()
         now = utc_now()
         for item in items:
@@ -4687,6 +4999,9 @@ class Store:
                 continue
             seen.add(uid)
             event = existing.get(uid)
+            if event is None and uid in elsewhere:
+                counts["shared"] += 1
+                continue
             if event is None:
                 if len(self.data["events"]) >= MAX_EVENTS:
                     raise ValueError("The schedule is full; delete old events first")
@@ -4698,9 +5013,13 @@ class Store:
                     "rsvps": {},
                     "created_at": now,
                 }
+                if calendar_id:
+                    event["calendar_id"] = calendar_id
                 self.data["events"].append(event)
                 counts["cancelled" if item["cancelled"] else "added"] += 1
                 continue
+            if calendar_id:
+                event["calendar_id"] = calendar_id
             changed = any(event.get(key) != value for key, value in item.items())
             if changed:
                 if item["cancelled"] and not event.get("cancelled"):
@@ -4715,7 +5034,7 @@ class Store:
             # Past games often drop off a feed; only future ones count as cancelled.
             today = datetime.now().strftime("%Y-%m-%d")
             for uid, event in existing.items():
-                if uid in seen or event.get("cancelled"):
+                if uid in seen or event.get("cancelled") or event.get("calendar_id") != calendar_id:
                     continue
                 if event.get("end_date", event.get("date", "")) >= today:
                     event["cancelled"] = True
@@ -4723,17 +5042,6 @@ class Store:
                     counts["cancelled"] += 1
         counts["total"] = len(seen)
         return counts
-
-    def sync_all_calendars(self) -> None:
-        with self.lock:
-            team_ids = [
-                t.get("id") for t in self.data["teams"] if t.get("gc_calendar_url") and not t.get("archived")
-            ]
-        for team_id in team_ids:
-            try:
-                self.sync_team_calendar(team_id)
-            except (ValueError, KeyError) as exc:
-                self.support.error("GameChanger", f"Schedule sync skipped for a team: {exc}")
 
     def set_rsvp(self, event_id: str, player_id: str, status: object) -> dict:
         choice = str(status or "").strip().casefold()
@@ -7698,19 +8006,20 @@ class Store:
                 add(channel, label, "ok", "Set up" if last_ok else "Set up, nothing sent yet", last_ok, "Last sent")
 
         with self.lock:
-            linked = [t for t in self.data["teams"] if t.get("gc_calendar_url") and not t.get("archived")]
+            active = {t.get("id") for t in self.data["teams"] if not t.get("archived")}
+            linked = [f for f in self._calendars_unlocked() if f.get("enabled", True) and f.get("team_id") in active]
             canva = self._canva_view_unlocked()
         if not linked:
-            add("gamechanger", "GameChanger schedules", "off", "No team calendars linked")
+            add("gamechanger", "GameChanger schedules", "off", "No calendars linked. Add them in Site Admin → Calendar sync.")
         else:
-            failing = [t for t in linked if t.get("gc_sync_error")]
-            synced = max((t.get("gc_synced_at") or "" for t in linked), default="")
+            failing = [f for f in linked if f.get("sync_error")]
+            synced = max((f.get("synced_at") or "" for f in linked), default="")
             if failing:
                 add("gamechanger", "GameChanger schedules", "warn",
-                    f"{len(failing)} of {len(linked)} team calendars failed: {failing[0]['gc_sync_error']}", synced, "Last synced")
+                    f"{len(failing)} of {len(linked)} calendars failed: {failing[0]['sync_error']}", synced, "Last synced")
             else:
                 add("gamechanger", "GameChanger schedules", "ok",
-                    f"{len(linked)} team calendar{'s' if len(linked) != 1 else ''} syncing", synced, "Last synced")
+                    f"{len(linked)} calendar{'s' if len(linked) != 1 else ''} syncing", synced, "Last synced")
         add("canva", "Canva", "ok" if canva["connected"] else "off",
             f"Connected{' as ' + canva['account'] if canva['account'] else ''}" if canva["connected"] else "Not connected",
             canva["connected_at"] if canva["connected"] else "", "Since")
@@ -9987,6 +10296,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/backups":
                 send_json(self, 200, self.store.backup_view())
                 return
+            if path == "/api/calendars":
+                send_json(self, 200, self.store.calendars_view())
+                return
             if path == "/api/backups/download":
                 file_path, name = self.store.download_backup(self._actor(session))
                 try:
@@ -10800,6 +11112,16 @@ class IdevHandler(BaseHTTPRequestHandler):
             if promote_match:
                 send_json(self, 201, self.store.promote_team(promote_match.group(1), payload))
                 return
+            if path == "/api/calendars":
+                send_json(self, 201, self.store.add_calendar(payload))
+                return
+            if path == "/api/calendars/sync":
+                send_json(self, 200, self.store.sync_all_calendars())
+                return
+            feed_sync = re.fullmatch(rf"/api/calendars/({ID_RE})/sync", path)
+            if feed_sync:
+                send_json(self, 200, self.store.sync_calendar(feed_sync.group(1)))
+                return
             cal_match = re.fullmatch(rf"/api/teams/({ID_RE})/calendar/(sync|import)", path)
             if cal_match:
                 if cal_match.group(2) == "sync":
@@ -11040,6 +11362,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             if cal_match:
                 send_json(self, 200, self.store.set_team_calendar(cal_match.group(1), payload))
                 return
+            feed_match = re.fullmatch(rf"/api/calendars/({ID_RE})", path)
+            if feed_match:
+                send_json(self, 200, self.store.update_calendar(feed_match.group(1), payload))
+                return
+            if path == "/api/calendar-sync":
+                send_json(self, 200, self.store.update_calendar_settings(payload))
+                return
             if path == "/api/ai":
                 send_json(self, 200, self.store.update_ai_settings(payload))
                 return
@@ -11115,6 +11444,11 @@ class IdevHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/branding":
                 send_json(self, 200, self.store.reset_branding(self._actor(session)))
+                return
+            feed_match = re.fullmatch(rf"/api/calendars/({ID_RE})", path)
+            if feed_match:
+                games = parse_qs(parsed.query).get("games", [""])[0]
+                send_json(self, 200, self.store.delete_calendar(feed_match.group(1), delete_games=games == "delete"))
                 return
             brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
             if brand_image:
@@ -11332,15 +11666,17 @@ def make_server(
     return ThreadingHTTPServer((host, port), IdevHandler)
 
 
-def start_calendar_sync(store: Store, hours: float = CALENDAR_SYNC_HOURS) -> threading.Thread | None:
-    """Refresh every team's GameChanger schedule in the background."""
-    if hours <= 0:
-        return None
+def start_calendar_sync(store: Store, seconds: float = CALENDAR_SCHEDULER_SECONDS) -> threading.Thread:
+    """Refresh every linked GameChanger calendar as often as Site Admin →
+    Calendar sync says (every few hours by default)."""
 
     def loop() -> None:
         while True:
-            store.sync_all_calendars()
-            time.sleep(hours * 3600)
+            try:
+                store.run_due_calendar_sync()
+            except Exception as exc:  # keep the loop alive; the next pass retries
+                store.support.error("GameChanger", f"Scheduled sync: {exc}", traceback.format_exc())
+            time.sleep(seconds)
 
     thread = threading.Thread(target=loop, name="calendar-sync", daemon=True)
     thread.start()

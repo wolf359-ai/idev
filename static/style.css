@@ -11596,3 +11596,110 @@ input::-webkit-calendar-picker-indicator:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.cal-groups {
+  display: grid;
+  gap: 1rem;
+}
+
+.cal-group.past {
+  opacity: 0.85;
+}
+
+.cal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.cal-row:first-child {
+  border-top: 0;
+}
+
+.cal-row.paused .cal-row-main {
+  opacity: 0.7;
+}
+
+.cal-row-main {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.cal-row-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.cal-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+.cal-row-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.cal-remove {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 24rem;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--red);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--red) 7%, transparent);
+}
+
+.cal-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.cal-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.cal-fields label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+
+.cal-fields .cal-url {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .cal-row {
+    flex-direction: column;
+  }
+
+  .cal-row-actions {
+    justify-content: flex-start;
+  }
+
+  .cal-fields {
+    grid-template-columns: 1fr;
+  }
+}

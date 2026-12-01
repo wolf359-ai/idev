@@ -168,8 +168,10 @@ Coaches and Full-access staff see three extra pages in the side menu:
   season, and links a GameChanger schedule. The **Staff** tab adds staff and
   manages their access.
 - **Site Admin** — the **Support** tab shows the version, health checks and
-  logs, **Email & texting** connects email and Twilio for family messages, and
-  **Branding** sets the club name, logos, colors and background.
+  logs, **Email & texting** connects email and Twilio for family messages,
+  **Calendar sync** manages every team's GameChanger calendars, **Backups**
+  makes and restores full backups, and **Branding** sets the club name, logos,
+  colors and background.
 
 ### Adding a staff member
 
@@ -671,17 +673,34 @@ subscription link (the kind phone calendars subscribe to). idev reads that link:
 1. In the GameChanger app, open the team's **Schedule**, choose the option to
    sync or subscribe to your calendar, and copy the link (it usually starts with
    `webcal://`).
-2. In idev, open **Team & Staff** in the side menu and click **Schedule** on the team.
-3. Paste the link and click **Save and sync**.
+2. In idev, open **Site Admin → Calendar sync** and click **Add a calendar**.
+3. Pick the team or age group, paste the link, and click **Add calendar**.
 
-idev checks the link again every 3 hours while it's running (set
-`IDEV_CALENDAR_SYNC_HOURS` to change that, or `0` to turn it off), and coaches
-can click **Sync GameChanger** on the Schedule page at any time. Games are
+Add one calendar for each team or age group in GameChanger. A team can have more
+than one (for example league games and a tournament team), and a game that
+appears on two of the same team's calendars is only added once. The tab shows
+every calendar grouped by team, with when it last synced, what changed and any
+error, and lets you **Sync**, **Pause**, **Edit** (rename it, replace the link
+or move it to another team) or **Remove** each one. Removing a calendar asks
+whether to keep its games as ordinary, editable events or delete them.
+Calendars for a past-season team aren't synced; edit them to point at the new
+season's team.
+
+For a team with a single calendar you can also click **Schedule** on the team in
+**Team & Staff** and paste the link there.
+
+Choose how often calendars sync under **Automatic sync** (every 1, 3, 6, 12 or
+24 hours, or off; the default is every 3 hours, or
+`IDEV_CALENDAR_SYNC_HOURS` if set). **Sync all now** syncs every calendar at
+once, and coaches can click **Sync GameChanger** on the Schedule page at any
+time. A calendar that fails shows the error on the tab and in
+**Site Admin → Support**. Games are
 matched by GameChanger's own ID, so changed times or fields update in place
 instead of being duplicated. Synced games are read-only in idev; change them in
 GameChanger. A future game that disappears from GameChanger stays on the
-Schedule marked **Cancelled** (and can then be deleted). **Remove link** stops
-syncing and turns the games already brought in into ordinary, editable events.
+Schedule marked **Cancelled** (and can then be deleted). **Remove link** in
+the team's Schedule window stops syncing all of that team's calendars and turns
+the games already brought in into ordinary, editable events.
 
 You can also upload a downloaded `.ics` calendar file from the same window. That
 is a one-time copy: it adds and updates games but never marks missing ones
