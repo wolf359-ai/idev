@@ -258,6 +258,13 @@ year, sorts by any column, prints, and downloads each table as a CSV file for
 Excel or Google Sheets. "Change" always compares a player's latest ratings with
 where the same skills stood at the start of the period.
 
+**Saved reports.** Coaches and *Full* and *Manager* staff can press **Save
+view** on any report to keep it with its period, teams and column sort under a
+name, like "12U attendance, last 90 days". Saved reports are listed at the top
+of the catalog for everyone on staff; clicking one opens the report and sets
+the team switcher to its teams. Open a saved report and press **Save view**
+again to **Update** it or **Save as new**.
+
 **Management**
 - **Program overview**: each team's players, average rating and change, how
   many were rated this period, who can sign in, family contact coverage,
@@ -267,12 +274,21 @@ where the same skills stood at the start of the period.
 - **Forms & waivers**: shared waivers and league documents, who has opened each
   one, and the players to follow up with.
 - **Fundraising**: goal, raised, percent of goal and what's left.
+- **Season summary**: for every team that started a new season (Teams → New
+  season), this season next to last season: players, average rating, ratings
+  and notes logged, events held, the share of yes answers, money raised and
+  GameChanger stats, plus how each returning player's rating moved and who
+  didn't come back. It ignores the period picker.
 - **Family contacts & logins** (coach, *Full*, *Manager* and *Assistant*
   staff): players missing a family contact, an emergency contact, a phone
   number or any login.
 
 **Coaching**
 - **Team skill averages**: every skill by team, with the change this period.
+- **Team trends**: line charts of each team's average rating, the share of
+  yes answers and the ratings and notes coaches logged, one point per day (7
+  days), week (30 to 90 days) or 30 days (6 months and a year), with the
+  numbers behind them in a table.
 - **Most improved**: who climbed the most (and their biggest gain), and who
   slipped.
 - **Needs attention**: not rated in 21 days, an average under 2.5, a drop of
@@ -297,6 +313,16 @@ can send: each family gets only their own player's report in Messages, with an
 optional note, and it can also go by email or text to family contacts who
 opted in. Players and parents see their own report any time under **My
 report**, and a sent report has an **Open full report** button.
+
+**Automatic sends.** Under **Automatic sends** on the progress reports page,
+set up a schedule to send every player's report to their family weekly or
+monthly (for example the 1st of each month at 5 PM), for every team or the
+teams you pick, with the period, design, written summary, note and email or
+text choice it should use. Each schedule shows its next send and how the last
+one went, and can be sent now, paused, edited or deleted. idev has to be
+running at the scheduled time; a send it misses goes out the next time it
+starts, and failures show in Site Admin → Support. Only progress reports can be
+sent this way: the other reports are tables for staff, so save them instead.
 
 Tick **Written summary** to swap the rating, events, batting and records boxes
 for a short paragraph about how the player is doing: her rating and change,

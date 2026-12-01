@@ -8549,8 +8549,10 @@
     { id: "attendance", group: "Management", icon: "calendar", title: "Attendance", desc: "Who said yes, no, or never answered for past practices, games and events." },
     { id: "paperwork", group: "Management", icon: "book", title: "Forms & waivers", desc: "Shared waivers and league documents, and which players haven't opened them." },
     { id: "fundraising", group: "Management", icon: "dollar", title: "Fundraising", desc: "Goal, raised so far and what's left for every fundraiser." },
+    { id: "season", group: "Management", icon: "archive", title: "Season summary", desc: "This season next to last season for every team that started a new season: players, ratings, attendance, stats and money raised.", noPeriod: true },
     { id: "coverage", group: "Management", icon: "contact", title: "Family contacts & logins", desc: "Players missing a family contact, an emergency contact, a phone number or a login.", family: true },
     { id: "skills", group: "Coaching", icon: "star", title: "Team skill averages", desc: "Average rating for every skill by team, and how it moved this period." },
+    { id: "trends", group: "Coaching", icon: "chart", title: "Team trends", desc: "Charts of each team's average rating, attendance and coaching activity over time." },
     { id: "improved", group: "Coaching", icon: "trend", title: "Most improved", desc: "Players whose ratings climbed the most this period, and anyone who slipped." },
     { id: "attention", group: "Coaching", icon: "bell", title: "Needs attention", desc: "Not rated lately, low or falling ratings, or missing a lot of events." },
     { id: "stats", group: "Coaching", icon: "list", title: "Stats leaders", desc: "Hitting and fielding numbers from GameChanger, sortable by any column." },
@@ -8570,7 +8572,7 @@
     ["diamond", "Diamond", "Full-page evaluation: skills on a ball diamond with offense, defense and mound"],
   ];
   const reportDesign = (id) => (REPORT_DESIGNS.some(([d]) => d === id) ? id : "classic");
-  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, summary: readStored("idev.reportSummary", "") === "1", design: reportDesign(readStored("idev.reportDesign", "")) };
+  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, saving: null, savedId: "", summary: readStored("idev.reportSummary", "") === "1", design: reportDesign(readStored("idev.reportDesign", "")) };
 
   async function loadReports() {
     const days = rep.days;
@@ -8653,6 +8655,8 @@
     const players = reportPlayers();
     const teams = reportTeams();
     const period = periodLabel(d.days);
+    if (id === "trends") return buildTrendsReport(d);
+    if (id === "season") return buildSeasonReport(d);
     if (id === "overview") {
       const rows = teams.map((t) => {
         const list = players.filter((p) => p.team_id === t.id);
@@ -9076,6 +9080,381 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const TREND_COLORS = ["#0ea5e9", "#f97316", "#22c55e", "#a855f7", "#ef4444", "#eab308", "#14b8a6", "#ec4899"];
+  const REPORT_SORT_KEY = /^[a-z0-9_]{1,40}$/;
+
+  function trendDay(iso) {
+    return new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function niceStep(span) {
+    if (span <= 0) return 1;
+    const mag = 10 ** Math.floor(Math.log10(span / 4));
+    return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((n) => n * 4 >= span);
+  }
+
+  function lineChart(chart) {
+    const W = 640;
+    const H = 220;
+    const L = 40;
+    const R = 24;
+    const T = 12;
+    const B = 26;
+    const xs = (chart.series[0] || { points: [] }).points.map((p) => p.x);
+    const values = chart.series.flatMap((s) => s.points.map((p) => p.y)).filter((v) => v !== null && v !== undefined);
+    const top = values.length ? Math.max(...values) : 1;
+    let lo = chart.min !== undefined ? chart.min : values.length ? Math.min(...values) : 0;
+    if (chart.floor && values.length) lo = Math.max(0, Math.floor(Math.min(...values) - 0.5));
+    let hi = chart.max !== undefined ? chart.max : Math.max(top, lo + 1);
+    const tick = niceStep(hi - lo);
+    if (chart.max === undefined) hi = lo + Math.ceil((hi - lo) / tick) * tick;
+    const x = (i) => L + (xs.length < 2 ? (W - L - R) / 2 : (i * (W - L - R)) / (xs.length - 1));
+    const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    const every = Math.max(1, Math.ceil(xs.length / 6));
+    const ticks = [];
+    for (let v = lo; v <= hi + 1e-9; v += tick) ticks.push(v);
+    return svgEl(
+      "svg",
+      { viewBox: `0 0 ${W} ${H}`, class: "rep-chart-svg", role: "img", "aria-label": chart.title },
+      ticks.map((v) =>
+        svgEl("g", { class: "rep-chart-grid" }, svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v) }), svgEl("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, chart.fmt(v))),
+      ),
+      xs.map((d, i) => ((xs.length - 1 - i) % every === 0 ? svgEl("text", { class: "rep-chart-x", x: x(i), y: H - 6, "text-anchor": "middle" }, trendDay(d)) : null)),
+      chart.series.map((s) => {
+        let path = "";
+        let pen = false;
+        s.points.forEach((p, i) => {
+          if (p.y === null || p.y === undefined) {
+            pen = false;
+            return;
+          }
+          path += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(p.y).toFixed(1)} `;
+          pen = true;
+        });
+        return svgEl(
+          "g",
+          { class: "rep-chart-line" },
+          svgEl("path", { d: path.trim(), stroke: s.color }),
+          s.points.map((p, i) =>
+            p.y === null || p.y === undefined ? null : svgEl("circle", { cx: x(i), cy: y(p.y), r: 3, fill: s.color }, svgEl("title", {}, `${s.label}, ${trendDay(p.x)}: ${chart.fmt(p.y)}`)),
+          ),
+        );
+      }),
+    );
+  }
+
+  function chartBody(chart) {
+    const shown = chart.series.filter((s) => s.points.some((p) => p.y !== null && p.y !== undefined));
+    if (!shown.length) return el("p", { className: "empty" }, chart.empty || "Nothing to chart yet.");
+    return [
+      lineChart({ ...chart, series: shown }),
+      el("ul", { className: "rep-legend" }, shown.map((s) => el("li", {}, el("span", { className: "rep-swatch", style: `background:${s.color}` }), s.label))),
+    ];
+  }
+
+  function chartCard(chart) {
+    return el(
+      "section",
+      { className: "card rep-section rep-chart" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, chart.title), chart.note ? el("p", { className: "meta" }, chart.note) : null)),
+      chartBody(chart),
+    );
+  }
+
+  function buildTrendsReport(d) {
+    const teams = ((d.trends && d.trends.teams) || []).filter((t) => teamSelected(t.team_id));
+    const step = (d.trends && d.trends.step) || 7;
+    const every = step === 1 ? "day" : step === 7 ? "week" : "30 days";
+    const series = (pick) => teams.map((t, i) => ({ label: teamShort(t.team_id), color: TREND_COLORS[i % TREND_COLORS.length], points: t.points.map((p) => ({ x: p.end, y: pick(p) })) }));
+    const points = teams.flatMap((t) => t.points);
+    const first = (t) => t.points.find((p) => p.avg !== null);
+    const last = (t) => [...t.points].reverse().find((p) => p.avg !== null);
+    const now = mean(teams.map((t) => (last(t) || {}).avg ?? null));
+    const then = mean(teams.map((t) => (first(t) || {}).avg ?? null));
+    const start = teams.length && teams[0].points.length ? teams[0].points[0].end : "";
+    const events = points.reduce((n, p) => n + p.events, 0);
+    const rates = points.filter((p) => p.attendance !== null);
+    const yes = rates.length ? rates.reduce((n, p) => n + p.attendance * p.events, 0) / Math.max(1, rates.reduce((n, p) => n + p.events, 0)) : null;
+    const change = now !== null && then !== null ? now - then : null;
+    const rows = teams.flatMap((t) => t.points.map((p) => ({ ...p, team_id: t.team_id, name: teamShort(t.team_id) })));
+    const fmtYes = (v) => (v === null || v === undefined ? "—" : `${Math.round(v)}%`);
+    return {
+      tiles: [
+        { label: "Avg rating now", value: fmtScore(now), unit: "/ 5", accent: "green", foot: change === null ? "No ratings yet" : `${change > 0.04 ? "Up" : change < -0.04 ? "Down" : "Steady"} ${Math.abs(change).toFixed(1)} since ${trendDay(start)}` },
+        { label: "Said yes", value: yes === null ? "—" : `${Math.round(yes * 100)}%`, accent: "purple", foot: `${plural(events, "event")} held` },
+        { label: "Ratings logged", value: String(points.reduce((n, p) => n + p.ratings, 0)), accent: "orange", foot: `${plural(points.reduce((n, p) => n + p.notes, 0), "note")}` },
+        { label: "Teams", value: String(teams.length), accent: "cyan", foot: `One point per ${every}` },
+      ],
+      charts: [
+        { key: "avg", title: "Average rating", note: `Each team's average skill rating at the end of each ${every}.`, series: series((p) => p.avg), floor: true, max: 5, fmt: (v) => Number(v).toFixed(1), empty: "No ratings in this period yet." },
+        { key: "attendance", title: "Said yes", note: `Share of players who said yes to the practices, games and events held each ${every}.`, series: series((p) => (p.attendance === null ? null : p.attendance * 100)), min: 0, max: 100, fmt: fmtYes, empty: "No events held in this period." },
+        { key: "activity", title: "Ratings & notes logged", note: `Ratings and notes coaches logged each ${every}.`, series: series((p) => p.ratings + p.notes), min: 0, fmt: (v) => String(Math.round(v)) },
+      ],
+      sections: [
+        {
+          key: "trends",
+          title: `By ${every}`,
+          note: "The numbers behind the charts.",
+          columns: [
+            { key: "name", label: "Team" },
+            { key: "end", label: step === 1 ? "Day" : "Ending", fmt: (v) => trendDay(v) },
+            { key: "avg", label: "Avg rating", num: true, fmt: fmtScore },
+            { key: "attendance", label: "Said yes", num: true, fmt: (v) => (v === null ? "—" : `${Math.round(v * 100)}%`) },
+            { key: "events", label: "Events", num: true },
+            { key: "ratings", label: "Ratings", num: true },
+            { key: "rated", label: "Players rated", num: true },
+            { key: "notes", label: "Notes", num: true },
+          ],
+          rows,
+          empty: "No teams selected.",
+        },
+      ],
+    };
+  }
+
+  function seasonDelta(v, show) {
+    if (v === null || v === undefined || Number.isNaN(v)) return el("span", { className: "meta" }, "—");
+    if (Math.abs(v) < 1e-9) return el("span", { className: "rep-flat" }, "Same");
+    return el("span", { className: v > 0 ? "rep-up" : "rep-down" }, `${v > 0 ? "+" : "\u2212"}${show(Math.abs(v))}`);
+  }
+
+  function buildSeasonReport(d) {
+    const list = (d.seasons || []).filter((s) => teamSelected(s.team_id));
+    const count = (v) => String(v);
+    const share = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
+    const metrics = [
+      ["Players", (m) => m.players, count, count],
+      ["Avg rating", (m) => m.avg, fmtScore, (v) => v.toFixed(1)],
+      ["Ratings logged", (m) => m.ratings, count, count],
+      ["Notes logged", (m) => m.notes, count, count],
+      ["Events held", (m) => m.events, count, count],
+      ["Said yes", (m) => m.attendance, share, (v) => `${Math.round(v * 100)} pts`],
+      ["Money raised", (m) => m.raised, reportMoney, reportMoney],
+    ];
+    const stats = [
+      ["Games played", "gp", count, count],
+      ["Batting average", "avg", fmtRate, fmtRate],
+      ["On-base %", "obp", fmtRate, fmtRate],
+      ["OPS", "ops", fmtRate, fmtRate],
+      ["Hits", "h", count, count],
+      ["Home runs", "hr", count, count],
+      ["RBI", "rbi", count, count],
+      ["Stolen bases", "sb", count, count],
+      ["Fielding %", "fpct", fmtRate, fmtRate],
+    ];
+    const sections = list.map((s, i) => {
+      const rows = metrics.map(([metric, pick, show, diff]) => ({ metric, then: pick(s.previous), now: pick(s.current), show, diff }));
+      if ((s.previous.stats.gp || 0) + (s.current.stats.gp || 0)) {
+        stats.forEach(([metric, key, show, diff]) => rows.push({ metric, then: s.previous.stats[key], now: s.current.stats[key], show, diff }));
+      }
+      rows.forEach((r) => (r.change = typeof r.then === "number" && typeof r.now === "number" ? r.now - r.then : null));
+      const gone = s.departed.length;
+      return {
+        key: `season${i}`,
+        title: `${s.team_label} vs ${s.prev_label}`,
+        note: `New season started ${isoDay(s.switched_at)}. ${plural(s.returning.length, "player")} came back, ${s.new} new${gone ? `, ${gone} didn't return (${s.departed.join(", ")})` : ""}.`,
+        columns: [
+          { key: "metric", label: "" },
+          { key: "then", label: "Last season", num: true, fmt: (v, r) => r.show(v) },
+          { key: "now", label: "This season", num: true, fmt: (v, r) => r.show(v) },
+          { key: "change", label: "Change", num: true, fmt: (v, r) => seasonDelta(v, r.diff) },
+        ],
+        rows,
+      };
+    });
+    if (!list.length) {
+      return {
+        tiles: [],
+        sections: [{ key: "season", title: "Seasons", columns: [], rows: [], empty: "No past seasons yet. When a team starts a new season (Teams → New season), this report compares it with the season before." }],
+      };
+    }
+    const returning = list.flatMap((s) => s.returning.map((p) => ({ ...p, team_id: s.team_id })));
+    const before = list.reduce((n, s) => n + s.previous.players, 0);
+    const avgMove = mean(list.map((s) => (s.current.avg !== null && s.previous.avg !== null ? s.current.avg - s.previous.avg : null)));
+    const yesNow = mean(list.map((s) => s.current.attendance));
+    const yesThen = mean(list.map((s) => s.previous.attendance));
+    sections.push({
+      key: "returning",
+      title: "Returning players",
+      note: "Each player's average rating at the end of last season and now.",
+      columns: [
+        playerCol,
+        teamCol,
+        { key: "then", label: "Last season", num: true, fmt: fmtScore },
+        { key: "now", label: "Now", num: true, fmt: fmtScore },
+        { key: "change", label: "Change", num: true, fmt: fmtChange },
+      ],
+      rows: returning,
+      sort: { key: "change", dir: -1 },
+      empty: "No players came back from last season.",
+    });
+    return {
+      tiles: [
+        { label: "Teams compared", value: String(list.length), accent: "cyan", foot: list.map((s) => s.team_label).join(", ") },
+        { label: "Came back", value: pct(returning.length, before), accent: "green", foot: `${returning.length} of ${plural(before, "player")}` },
+        { label: "Avg rating change", value: avgMove === null ? "—" : `${avgMove > 0 ? "+" : ""}${avgMove.toFixed(1)}`, accent: "orange", foot: "This season vs last" },
+        { label: "Said yes", value: share(yesNow), accent: "purple", foot: `Last season ${share(yesThen)}` },
+      ],
+      sections,
+    };
+  }
+
+  function currentReportView(def, built) {
+    const sort = {};
+    ((built && built.sections) || []).forEach((sec) => {
+      const pick = rep.sort[sec.key];
+      if (pick && REPORT_SORT_KEY.test(pick.key)) sort[sec.key] = pick;
+    });
+    return { report: def.id, days: rep.days, team_ids: [...shell.teamSel], sort };
+  }
+
+  function appliedSaved(def) {
+    return ((rep.data && rep.data.saved) || []).find((v) => v.id === rep.savedId && v.report === def.id) || null;
+  }
+
+  function saveViewButton(def) {
+    if (!canContent()) return null;
+    return el(
+      "button",
+      {
+        type: "button",
+        className: "btn",
+        "aria-expanded": String(Boolean(rep.saving)),
+        onClick: () => {
+          rep.saving = rep.saving ? null : { name: (appliedSaved(def) || {}).name || "", error: "", busy: false };
+          renderReports();
+          if (rep.saving) requestAnimationFrame(() => document.querySelector(".rep-save-bar input")?.focus());
+        },
+      },
+      menuIcon("pin"),
+      "Save view",
+    );
+  }
+
+  function savedTeamsText(ids) {
+    return ids && ids.length ? ids.map((t) => teamShort(t)).join(", ") : "All teams";
+  }
+
+  function saveViewBar(def, built) {
+    const form = rep.saving;
+    if (!form) return null;
+    const current = appliedSaved(def);
+    const submit = async (asNew) => {
+      const name = form.name.trim();
+      if (!name) {
+        form.error = "Give this view a name.";
+        renderReports();
+        return;
+      }
+      form.busy = true;
+      form.error = "";
+      renderReports();
+      try {
+        const body = JSON.stringify({ name, ...currentReportView(def, built) });
+        const saved = current && !asNew
+          ? await request(`/api/reports/saved/${encodeURIComponent(current.id)}`, { method: "PUT", body })
+          : await request("/api/reports/saved", { method: "POST", body });
+        rep.data.saved = [...(rep.data.saved || []).filter((v) => v.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name));
+        rep.savedId = saved.id;
+        rep.saving = null;
+        rep.status = `Saved \u201c${saved.name}\u201d. It's under Saved reports on the Reports page.`;
+      } catch (error) {
+        form.busy = false;
+        form.error = error.message;
+      }
+      renderReports();
+    };
+    return el(
+      "form",
+      { className: "card rep-save-bar", onSubmit: (e) => { e.preventDefault(); submit(!current); } },
+      el(
+        "div",
+        { className: "rep-save-row" },
+        el("label", {}, "Name", el("input", { type: "text", maxlength: "80", required: true, value: form.name, placeholder: "e.g. 12U attendance, last 90 days", onInput: (e) => (form.name = e.target.value) })),
+        el(
+          "div",
+          { className: "row" },
+          el("button", { type: "submit", className: "btn btn-primary", disabled: form.busy }, current ? "Update" : "Save"),
+          current ? el("button", { type: "button", className: "btn", disabled: form.busy, onClick: () => submit(true) }, "Save as new") : null,
+          el("button", { type: "button", className: "btn", onClick: () => { rep.saving = null; renderReports(); } }, "Cancel"),
+        ),
+      ),
+      el("p", { className: "meta" }, `Saves ${def.title} with ${def.noPeriod ? "" : `${periodLabel(rep.days)}, `}${savedTeamsText([...shell.teamSel])} and the column sort. Everyone on staff can open it.`),
+      form.error ? el("p", { className: "form-error", role: "alert" }, form.error) : null,
+    );
+  }
+
+  function applySavedReport(view) {
+    const known = new Set(shell.teams.map((t) => t.id));
+    const ids = (view.team_ids || []).filter((t) => known.has(t));
+    rep.open = view.report;
+    rep.savedId = view.id;
+    rep.saving = null;
+    rep.status = "";
+    Object.assign(rep.sort, view.sort || {});
+    if (view.days && view.days !== rep.days) {
+      rep.days = view.days;
+      rep.cache = {};
+      if (rep.preview) rep.preview.report = null;
+      loadReports();
+    }
+    setTeamSel(ids.length === shell.teams.length ? [] : ids);
+    if (shell.view === "reports") renderReports();
+    window.scrollTo(0, 0);
+  }
+
+  async function deleteSavedReport(view) {
+    if (!window.confirm(`Delete the saved report \u201c${view.name}\u201d?`)) return;
+    try {
+      await request(`/api/reports/saved/${encodeURIComponent(view.id)}`, { method: "DELETE" });
+      rep.data.saved = (rep.data.saved || []).filter((v) => v.id !== view.id);
+      if (rep.savedId === view.id) rep.savedId = "";
+      renderReports();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function savedReportsSection(visible) {
+    const list = ((rep.data && rep.data.saved) || []).filter((v) => visible.some((r) => r.id === v.report));
+    if (!list.length) return null;
+    return el(
+      "section",
+      { className: "rep-group" },
+      el("div", { className: "rep-group-head" }, el("h2", {}, "Saved reports"), el("p", { className: "meta" }, "Reports your staff saved with their period, teams and sort.")),
+      el(
+        "div",
+        { className: "card rep-saved-list" },
+        list.map((v) => {
+          const def = REPORTS.find((r) => r.id === v.report);
+          const bits = [def.title, def.noPeriod ? null : (REPORT_PERIODS.find(([n]) => n === v.days) || [0, `${v.days} days`])[1], savedTeamsText(v.team_ids)].filter(Boolean);
+          return el(
+            "div",
+            { className: "rep-saved-row" },
+            el(
+              "button",
+              { type: "button", className: "rep-saved-open", onClick: () => applySavedReport(v) },
+              el("span", { className: "rep-tile-icon" }, shellIcon(def.icon, "ico")),
+              el("span", { className: "rep-tile-text" }, el("strong", {}, v.name), el("span", { className: "meta" }, bits.join(" · "))),
+            ),
+            canContent() ? el("button", { type: "button", className: "btn btn-sm btn-ghost", title: "Delete", "aria-label": `Delete ${v.name}`, onClick: () => deleteSavedReport(v) }, menuIcon("delete")) : null,
+          );
+        }),
+      ),
+    );
+  }
+
+  function reportStatus() {
+    const status = rep.status ? el("p", { className: "meta store-note", role: "status" }, rep.status) : null;
+    rep.status = "";
+    return status;
+  }
+
+  function savedTag(def) {
+    const current = appliedSaved(def);
+    return current ? el("p", { className: "meta rep-saved-tag" }, menuIcon("pin"), "Saved report: ", el("strong", {}, current.name)) : null;
+  }
+
   function reportTable(section, slug) {
     const current = rep.sort[section.key] || section.sort || {};
     const rows = sortRows(section);
@@ -9197,34 +9576,44 @@
       pageTop(def.title, [
         el("button", { type: "button", className: "btn", onClick: () => openReport("") }, "All reports"),
         el("button", { type: "button", className: "btn", onClick: () => printReport(def, built) }, shellIcon("printer", "ico"), "Print"),
+        saveViewButton(def),
         ...(built.actions || []),
       ]),
       el("p", { className: "meta rep-desc" }, def.desc),
-      reportFilters(),
+      savedTag(def),
+      reportFilters(def),
+      saveViewBar(def, built),
+      reportStatus(),
       built.tiles.length ? el("div", { className: "kpis rep-kpis" }, built.tiles.map(kpiCard)) : null,
+      built.charts ? el("div", { className: "rep-charts" }, built.charts.map(chartCard)) : null,
       built.sections.map((s) => reportTable(s, slug)),
     );
   }
 
-  function reportFilters() {
-    return el("div", { className: "filters rep-filters" }, periodChips(rep.days, pickReportDays), teamChips(renderReports), rep.loading ? el("span", { className: "meta" }, "Updating…") : null);
+  function reportFilters(def) {
+    return el("div", { className: "filters rep-filters" }, def && def.noPeriod ? null : periodChips(rep.days, pickReportDays), teamChips(renderReports), rep.loading ? el("span", { className: "meta" }, "Updating…") : null);
   }
 
   function openReport(id) {
     rep.open = id;
     rep.status = "";
+    rep.saving = null;
+    rep.savedId = "";
+    if (id === "progress") sched.list = null;
     renderReports();
     window.scrollTo(0, 0);
   }
 
   function renderReportCatalog() {
     const famView = rep.data && rep.data.family_view;
+    const visible = REPORTS.filter((r) => (!r.family || famView) && (!r.content || canContent()));
     fill(
       pageView,
       pageTop("Reports", []),
       el("p", { className: "meta rep-desc" }, "Pick a report. Each one follows the team switcher, can cover the last week up to a year, and prints or downloads as a spreadsheet (CSV)."),
+      savedReportsSection(visible),
       REPORT_GROUPS.map(([group, blurb]) => {
-        const list = REPORTS.filter((r) => r.group === group && (!r.family || famView) && (!r.content || canContent()));
+        const list = visible.filter((r) => r.group === group);
         if (!list.length) return null;
         return el(
           "section",
@@ -9256,8 +9645,9 @@
         "section",
         { className: "sheet-team rep-print" },
         el("h1", {}, def.title),
-        el("p", { className: "sheet-meta" }, `${teams.map((t) => t.name).join(", ") || "All teams"} · ${periodLabel(rep.days)} · Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}`),
+        el("p", { className: "sheet-meta" }, `${teams.map((t) => t.name).join(", ") || "All teams"} · ${def.noPeriod ? "This season vs last" : periodLabel(rep.days)} · Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}`),
         built.tiles.length ? el("p", { className: "rep-print-tiles" }, built.tiles.map((t) => `${t.label}: ${t.value}${t.unit ? ` ${t.unit}` : ""}`).join("   ·   ")) : null,
+        (built.charts || []).map((c) => el("div", { className: "rep-print-chart" }, el("h2", {}, c.title), chartBody(c))),
         built.sections.map((s) =>
           el(
             "div",
@@ -9394,16 +9784,228 @@
       pageTop(def.title, [
         el("button", { type: "button", className: "btn", onClick: () => openReport("") }, "All reports"),
         el("button", { type: "button", className: "btn", disabled: !count, onClick: printPicked }, shellIcon("printer", "ico"), count ? `Print ${plural(count, "report")}` : "Print"),
+        saveViewButton(def),
       ]),
       el("p", { className: "meta rep-desc" }, def.desc),
-      reportFilters(),
+      savedTag(def),
+      reportFilters(def),
+      saveViewBar(def, null),
       status,
       el(
         "div",
         { className: "rep-progress" + (rep.preview ? " has-preview" : "") },
-        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), el("div", { className: "rep-head-tools" }, reportDesignPicker(renderReports), reportStyleToggle(renderReports), aiBulkButton(count))), aiState.bulk ? el("p", { className: "meta rep-ai-note", role: "status" }, aiState.bulk) : null, players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox),
+        el("div", { className: "rep-progress-list" }, el("section", { className: "card rep-section" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${count} of ${players.length} picked`)), el("div", { className: "rep-head-tools" }, reportDesignPicker(renderReports), reportStyleToggle(renderReports), aiBulkButton(count))), aiState.bulk ? el("p", { className: "meta rep-ai-note", role: "status" }, aiState.bulk) : null, players.length ? list : el("p", { className: "empty" }, "No players.")), sendBox, content ? scheduleCard(anyChannel) : null),
         rep.preview ? el("div", { className: "rep-preview" }, rep.preview.report ? reportCard(rep.preview.report, { editable: content, onClose: () => { rep.preview = null; aiState.editing = ""; aiState.pasting = ""; renderReports(); } }) : el("section", { className: "card" }, el("p", { className: "empty" }, rep.preview.error || "Loading report…"))) : null,
       ),
+    );
+  }
+
+  const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const sched = { list: null, loading: false, error: "", form: null, busy: "", note: "" };
+
+  async function loadSchedules() {
+    sched.loading = true;
+    try {
+      sched.list = (await request("/api/reports/schedules")).schedules || [];
+      sched.error = "";
+    } catch (error) {
+      sched.list = sched.list || [];
+      sched.error = error.message;
+    }
+    sched.loading = false;
+    if (shell.view === "reports" && rep.open === "progress") renderReports();
+  }
+
+  function ordinal(n) {
+    const tail = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+    return `${n}${tail}`;
+  }
+
+  function clockLabel(hhmm) {
+    const [h, m] = String(hhmm || "17:00").split(":").map(Number);
+    return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  function scheduleWhen(item) {
+    const at = clockLabel(item.time);
+    return item.frequency === "weekly" ? `Every ${WEEKDAYS[item.weekday] || "week"} at ${at}` : `Monthly on the ${ordinal(item.day)} at ${at}`;
+  }
+
+  function scheduleStamp(iso) {
+    return new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function scheduleForm(item) {
+    return {
+      id: item ? item.id : "",
+      name: item ? item.name : "Monthly progress reports",
+      team_ids: new Set(item ? item.team_ids : [...shell.teamSel]),
+      frequency: item ? item.frequency : "monthly",
+      weekday: item ? item.weekday : 6,
+      day: item ? item.day : 1,
+      time: item ? item.time : "17:00",
+      days: item ? item.days : 30,
+      note: item ? item.note : "",
+      summary: item ? item.summary : rep.summary,
+      design: item ? item.design : rep.design,
+      notify_family: item ? item.notify_family : false,
+    };
+  }
+
+  async function scheduleAction(label, run) {
+    sched.busy = label;
+    sched.error = "";
+    renderReports();
+    try {
+      await run();
+    } catch (error) {
+      sched.error = error.message;
+    }
+    sched.busy = "";
+    renderReports();
+  }
+
+  function putSchedule(saved) {
+    const list = sched.list || [];
+    const i = list.findIndex((x) => x.id === saved.id);
+    sched.list = i < 0 ? [...list, saved] : list.map((x) => (x.id === saved.id ? saved : x));
+  }
+
+  function saveSchedule(anyChannel) {
+    const f = sched.form;
+    scheduleAction("save", async () => {
+      const body = JSON.stringify({
+        name: f.name, team_ids: [...f.team_ids], frequency: f.frequency, weekday: Number(f.weekday), day: Number(f.day), time: f.time,
+        days: Number(f.days), note: f.note, summary: f.summary, design: f.design, notify_family: Boolean(f.notify_family && anyChannel),
+      });
+      const saved = f.id
+        ? await request(`/api/reports/schedules/${encodeURIComponent(f.id)}`, { method: "PUT", body })
+        : await request("/api/reports/schedules", { method: "POST", body });
+      putSchedule(saved);
+      sched.form = null;
+      sched.note = saved.next_run ? `Saved. The next send is ${scheduleStamp(saved.next_run)}.` : "Saved.";
+    });
+  }
+
+  function runSchedule(item) {
+    if (!window.confirm(`Send \u201c${item.name}\u201d now to ${item.players} ${item.players === 1 ? "family" : "families"}?`)) return;
+    scheduleAction(`run:${item.id}`, async () => {
+      const out = await request(`/api/reports/schedules/${encodeURIComponent(item.id)}/run`, { method: "POST" });
+      if (out.schedule) putSchedule(out.schedule);
+      if (!out.ok) throw new Error(out.error || "The reports didn't send.");
+      sched.note = `Sent ${plural(out.sent, "progress report")}.${out.email || out.text ? ` Also emailing ${plural(out.email, "contact")} and texting ${plural(out.text, "contact")}.` : ""}`;
+    });
+  }
+
+  function toggleSchedule(item) {
+    scheduleAction(`toggle:${item.id}`, async () => {
+      putSchedule(await request(`/api/reports/schedules/${encodeURIComponent(item.id)}`, { method: "PUT", body: JSON.stringify({ enabled: !item.enabled }) }));
+      sched.note = item.enabled ? `Paused \u201c${item.name}\u201d.` : `\u201c${item.name}\u201d is back on.`;
+    });
+  }
+
+  function deleteSchedule(item) {
+    if (!window.confirm(`Delete the automatic send \u201c${item.name}\u201d?`)) return;
+    scheduleAction(`delete:${item.id}`, async () => {
+      await request(`/api/reports/schedules/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      sched.list = (sched.list || []).filter((x) => x.id !== item.id);
+      if (sched.form && sched.form.id === item.id) sched.form = null;
+    });
+  }
+
+  function scheduleRow(item) {
+    const last = (item.runs || [])[0];
+    const busy = Boolean(sched.busy);
+    const lastText = !last
+      ? "Hasn't sent yet."
+      : last.ok
+        ? `Last sent ${scheduleStamp(last.at)}: ${plural(last.sent, "report")}${last.kind === "manual" ? " (sent by hand)" : ""}.`
+        : `Last try ${scheduleStamp(last.at)} didn't send: ${last.error}`;
+    return el(
+      "li",
+      { className: "rep-sched-row" + (item.enabled ? "" : " off") },
+      el(
+        "div",
+        { className: "rep-sched-text" },
+        el("strong", {}, item.name, item.enabled ? null : el("span", { className: "chip-mini" }, "Paused")),
+        el("span", { className: "meta" }, [scheduleWhen(item), (REPORT_PERIODS.find(([n]) => n === item.days) || [0, `${item.days} days`])[1], item.team_names.length ? item.team_names.join(", ") : "Every team", plural(item.players, "player")].join(" · ") + (item.notify_family ? " · also emailed or texted" : "")),
+        el("span", { className: "meta" }, item.enabled && item.next_run ? `Next: ${scheduleStamp(item.next_run)}` : "Won't send while paused"),
+        el("span", { className: "meta" + (last && !last.ok ? " rep-sched-bad" : "") }, lastText),
+      ),
+      el(
+        "div",
+        { className: "row rep-sched-actions" },
+        el("button", { type: "button", className: "btn btn-sm", disabled: busy || !item.players, onClick: () => runSchedule(item) }, menuIcon("send"), sched.busy === `run:${item.id}` ? "Sending…" : "Send now"),
+        el("button", { type: "button", className: "btn btn-sm", disabled: busy, onClick: () => toggleSchedule(item) }, item.enabled ? "Pause" : "Resume"),
+        el("button", { type: "button", className: "btn btn-sm", disabled: busy, onClick: () => { sched.form = scheduleForm(item); renderReports(); } }, menuIcon("edit"), "Edit"),
+        el("button", { type: "button", className: "btn btn-sm btn-ghost", title: "Delete", "aria-label": `Delete ${item.name}`, disabled: busy, onClick: () => deleteSchedule(item) }, menuIcon("delete")),
+      ),
+    );
+  }
+
+  function scheduleEditor(anyChannel) {
+    const f = sched.form;
+    const field = (key) => (e) => (f[key] = e.target.value);
+    return el(
+      "form",
+      { className: "form rep-sched-form", onSubmit: (e) => { e.preventDefault(); saveSchedule(anyChannel); } },
+      el("label", {}, "Name", el("input", { type: "text", maxlength: "80", value: f.name, onInput: field("name") })),
+      shell.teams.length > 1
+        ? el(
+            "fieldset",
+            { className: "rep-sched-teams" },
+            el("legend", {}, "Teams ", el("span", { className: "meta" }, "(pick none for every team)")),
+            shell.teams.map((t) =>
+              el("label", { className: "check-row" }, el("input", { type: "checkbox", checked: f.team_ids.has(t.id), onChange: (e) => (e.target.checked ? f.team_ids.add(t.id) : f.team_ids.delete(t.id)) }), el("span", {}, teamShort(t.id))),
+            ),
+          )
+        : null,
+      el(
+        "div",
+        { className: "rep-sched-grid" },
+        el("label", {}, "Repeats", el("select", { onChange: (e) => { f.frequency = e.target.value; renderReports(); } }, [["monthly", "Monthly"], ["weekly", "Weekly"]].map(([v, t]) => el("option", { value: v, selected: f.frequency === v }, t)))),
+        f.frequency === "weekly"
+          ? el("label", {}, "On", el("select", { onChange: field("weekday") }, WEEKDAYS.map((d, i) => el("option", { value: String(i), selected: Number(f.weekday) === i }, d))))
+          : el("label", {}, "On the", el("select", { onChange: field("day") }, Array.from({ length: 28 }, (_, i) => el("option", { value: String(i + 1), selected: Number(f.day) === i + 1 }, ordinal(i + 1))))),
+        el("label", {}, "At", el("input", { type: "time", value: f.time, required: true, onInput: field("time") })),
+        el("label", {}, "Covers", el("select", { onChange: field("days") }, REPORT_PERIODS.map(([n, t]) => el("option", { value: String(n), selected: Number(f.days) === n }, t)))),
+        el("label", {}, "Design", el("select", { onChange: field("design") }, REPORT_DESIGNS.map(([v, t]) => el("option", { value: v, selected: f.design === v }, t)))),
+      ),
+      el("label", {}, "Note from the coach (optional)", el("textarea", { rows: "2", maxlength: "600", value: f.note, onInput: field("note") })),
+      el("label", { className: "check-row" }, el("input", { type: "checkbox", checked: f.summary, onChange: (e) => (f.summary = e.target.checked) }), el("span", {}, "Short written update instead of the stat boxes")),
+      el(
+        "label",
+        { className: "check-row" + (anyChannel ? "" : " disabled") },
+        el("input", { type: "checkbox", checked: f.notify_family && anyChannel, disabled: !anyChannel, onChange: (e) => (f.notify_family = e.target.checked) }),
+        el("span", {}, "Also email or text it to families", el("span", { className: "meta msg-notify-note" }, anyChannel ? "Goes to family contacts who opted in." : "Email and texting aren't set up yet.", anyChannel ? null : deliverySetupLink())),
+      ),
+      el(
+        "div",
+        { className: "row modal-actions" },
+        el("button", { type: "button", className: "btn", onClick: () => { sched.form = null; renderReports(); } }, "Cancel"),
+        el("button", { type: "submit", className: "btn btn-primary", disabled: Boolean(sched.busy) }, sched.busy === "save" ? "Saving…" : f.id ? "Save changes" : "Start sending"),
+      ),
+    );
+  }
+
+  function scheduleCard(anyChannel) {
+    if (sched.list === null && !sched.loading) loadSchedules();
+    const note = sched.note;
+    sched.note = "";
+    const list = sched.list || [];
+    return el(
+      "section",
+      { className: "card rep-send rep-sched" },
+      el(
+        "div",
+        { className: "card-head" },
+        el("div", {}, el("h2", {}, "Automatic sends"), el("p", { className: "meta" }, "Send every player's progress report to their family on a schedule, like the 1st of each month. idev has to be running at that time; a send it misses goes out the next time it starts.")),
+        sched.form ? null : el("button", { type: "button", className: "btn btn-sm", onClick: () => { sched.form = scheduleForm(null); renderReports(); } }, shellIcon("plus", "ico ico-sm"), "New schedule"),
+      ),
+      sched.form ? scheduleEditor(anyChannel) : null,
+      sched.list === null ? el("p", { className: "meta" }, "Loading…") : list.length ? el("ul", { className: "rep-sched-list" }, list.map(scheduleRow)) : sched.form ? null : el("p", { className: "empty" }, "Nothing scheduled yet."),
+      note ? el("p", { className: "rep-send-result ok", role: "status" }, note) : null,
+      sched.error ? el("p", { className: "rep-send-result bad", role: "alert" }, sched.error) : null,
     );
   }
 
