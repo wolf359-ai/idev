@@ -508,7 +508,31 @@
         </label>
         <label>
           Role
-          <input id="staff-role" name="role" maxlength="60" placeholder="Head Coach" required>
+          <select id="staff-role-pick" required>
+            <option value="">Choose a role</option>
+            <option>Head Coach</option>
+            <option>Co-Head Coach</option>
+            <option>Associate Head Coach</option>
+            <option>Assistant Coach</option>
+            <option>Pitching Coach</option>
+            <option>Hitting Coach</option>
+            <option>Catching Coach</option>
+            <option>Strength &amp; Conditioning Coach</option>
+            <option>Athletic Trainer</option>
+            <option>Director</option>
+            <option>Program Director</option>
+            <option>General Manager</option>
+            <option>Manager</option>
+            <option>Team Manager</option>
+            <option>Administrator</option>
+            <option>Team Parent</option>
+            <option>Scorekeeper</option>
+            <option value="other">Other…</option>
+          </select>
+        </label>
+        <label class="hidden" id="staff-role-other">
+          Other role
+          <input id="staff-role" name="role" maxlength="60" placeholder="e.g. Bullpen Coach">
         </label>
         <label>
           Contact information

@@ -5047,6 +5047,32 @@
   });
 
   let staffEditing = null;
+  const staffRolePick = document.getElementById("staff-role-pick");
+  const staffRoleInput = document.getElementById("staff-role");
+
+  // A role that isn't one of the listed ones is kept as typed, under Other.
+  function setStaffRole(role) {
+    const text = String(role || "").trim();
+    const match = [...staffRolePick.options].find((o) => o.value && o.value !== "other" && o.value.toLowerCase() === text.toLowerCase());
+    staffRolePick.value = match ? match.value : text ? "other" : "";
+    staffRoleInput.value = match ? "" : text;
+    syncStaffRole();
+  }
+
+  function syncStaffRole() {
+    const other = staffRolePick.value === "other";
+    document.getElementById("staff-role-other").classList.toggle("hidden", !other);
+    staffRoleInput.required = other;
+  }
+
+  staffRolePick.addEventListener("change", () => {
+    syncStaffRole();
+    if (staffRolePick.value === "other") staffRoleInput.focus();
+  });
+
+  function staffRoleValue() {
+    return staffRolePick.value === "other" ? staffRoleInput.value.trim() : staffRolePick.value;
+  }
 
   function openStaffModal(member, focusId) {
     staffForm.reset();
@@ -5062,11 +5088,11 @@
       : "At least 4 characters";
     if (editing) {
       document.getElementById("staff-name").value = member.name || "";
-      document.getElementById("staff-role").value = member.role || "";
       document.getElementById("staff-contact").value = member.contact || "";
       document.getElementById("staff-access").value = member.access_level || "";
       document.getElementById("staff-username").value = member.username || "";
     }
+    setStaffRole(editing ? member.role : "");
     renderStaffTeamChecks(staffTeamsBox, editing && Array.isArray(member.team_ids) ? member.team_ids : []);
     if (typeof staffModal.showModal === "function") {
       staffModal.showModal();
@@ -5311,7 +5337,7 @@
     const form = new FormData(staffForm);
     const body = {
       name: form.get("name"),
-      role: form.get("role"),
+      role: staffRoleValue(),
       contact: form.get("contact"),
       access_level: form.get("access_level"),
       team_ids: form.getAll("team_ids"),
