@@ -4856,6 +4856,7 @@
     });
 
     function reset() {
+      document.getElementById("lp-request-note").classList.add("hidden");
       loginView.querySelectorAll("input").forEach((input) => fieldError(input, ""));
       loginView.querySelectorAll(".lp-eye").forEach((btn) => showPassword(btn, false));
       idle(loginSubmit, "Sign in");
@@ -4890,7 +4891,7 @@
       doLogin({ username: loginUsername.value, password: loginPassword.value });
     });
     document.getElementById("lp-request").addEventListener("click", () => {
-      loginFx.toast("Ask your coach for a username and password.");
+      document.getElementById("lp-request-note").classList.remove("hidden");
     });
   }
 
