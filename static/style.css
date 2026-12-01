@@ -3638,8 +3638,11 @@ body:has(.lp:not(.hidden)) {
     z-index: 1;
   }
 
+  /* No stacking layer of its own, so its opaque background paints under the
+     ember canvas while the logo (z-index 2) stays above the sparks. */
   .lp-hero {
     position: static;
+    z-index: auto;
     grid-column: 1;
     grid-row: 1 / -1;
     min-height: 0;
