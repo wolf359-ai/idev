@@ -14581,6 +14581,7 @@
             draft
               ? { label: "Post now", icon: "upload", action: () => publishStoreEntry(entry) }
               : { label: "Notify players", icon: "send", action: () => openStoreNotify(entry) },
+            draft || !entry.audience_count ? null : { label: "Notify one player", icon: "send", action: () => openStoreNotify(entry, true) },
             entry.notify_at ? { label: "Cancel scheduled notice", icon: "clear", action: () => cancelStoreNotice(entry) } : null,
           ].filter(Boolean),
         },
@@ -17736,7 +17737,19 @@
     }
   });
 
-  function openStoreNotify(entry) {
+  function storeNotifyWho() {
+    const one = storeNotifyForm.querySelector('input[name="store-notify-who"]:checked').value === "one";
+    document.getElementById("store-notify-player").classList.toggle("hidden", !one);
+    document.getElementById("store-notify-when-row").classList.toggle("hidden", one);
+    if (one) storeNotifyForm.querySelector('input[name="store-notify-when"][value="now"]').checked = true;
+    const entry = shop.notifying;
+    document.getElementById("store-notify-intro").textContent = one
+      ? `This sends "${entry.title}" to one player's Messages inbox right away.`
+      : `This sends "${entry.title}" to the Messages inbox of ${plural(entry.audience_count || 0, "player")} (${entry.audience}).`;
+    return one;
+  }
+
+  function openStoreNotify(entry, onePlayer) {
     closePlayerMenu();
     shop.notifying = entry;
     storeNotifyForm.reset();
@@ -17745,11 +17758,24 @@
     errorBox.classList.toggle("hidden", Boolean(count));
     errorBox.textContent = count ? "" : "No players can see this yet. Add players to the team first.";
     document.getElementById("store-notify-send").disabled = !count;
-    document.getElementById("store-notify-intro").textContent = `This sends "${entry.title}" to the Messages inbox of ${plural(count, "player")} (${entry.audience}).`;
+    document.getElementById("store-notify-all").textContent = `Everyone who can see it (${plural(count, "player")})`;
+    const players = entry.audience_players || [];
+    fill(
+      document.getElementById("store-notify-player"),
+      players.map((p) =>
+        el("option", { value: p.id }, `${p.name}${p.number ? ` #${p.number}` : ""}${p.seen ? " (has opened it)" : ""}`),
+      ),
+    );
+    const firstNew = players.find((p) => !p.seen);
+    if (firstNew) document.getElementById("store-notify-player").value = firstNew.id;
+    storeNotifyForm.querySelector(`input[name="store-notify-who"][value="${onePlayer ? "one" : "all"}"]`).checked = true;
     storeNotifyForm.querySelector('input[name="store-notify-when"][value="now"]').checked = true;
+    storeNotifyWho();
     showDialog(storeNotifyModal);
-    document.getElementById("store-notify-message").focus();
+    (onePlayer ? document.getElementById("store-notify-player") : document.getElementById("store-notify-message")).focus();
   }
+
+  storeNotifyForm.querySelectorAll('input[name="store-notify-who"]').forEach((radio) => radio.addEventListener("change", storeNotifyWho));
 
   document.getElementById("cancel-store-notify").addEventListener("click", () => hideDialog(storeNotifyModal));
   document.getElementById("store-notify-when-at").addEventListener("focus", () => {
@@ -17762,8 +17788,14 @@
     const send = document.getElementById("store-notify-send");
     send.disabled = true;
     try {
-      const later = storeNotifyForm.querySelector('input[name="store-notify-when"]:checked').value === "later";
+      const one = storeNotifyForm.querySelector('input[name="store-notify-who"]:checked').value === "one";
+      const later = !one && storeNotifyForm.querySelector('input[name="store-notify-when"]:checked').value === "later";
       const body = { message: document.getElementById("store-notify-message").value };
+      const player = one ? (entry.audience_players || []).find((p) => p.id === document.getElementById("store-notify-player").value) : null;
+      if (one) {
+        if (!player) throw new Error("Choose a player to notify.");
+        body.player_ids = [player.id];
+      }
       if (later) {
         body.at = fromLocalInput(document.getElementById("store-notify-when-at").value);
         if (!body.at) throw new Error("Pick a date and time to send it.");
@@ -17772,7 +17804,9 @@
       hideDialog(storeNotifyModal);
       shop.note = later
         ? `Message about "${updated.title}" scheduled for ${fmtWhen(updated.notify_at)}.`
-        : `Notified ${plural(updated.notified, "player")} about "${updated.title}".`;
+        : player
+          ? `Notified ${player.name} about "${updated.title}".`
+          : `Notified ${plural(updated.notified, "player")} about "${updated.title}".`;
       replaceStoreEntry(updated);
     } catch (error) {
       const errorBox = document.getElementById("store-notify-error");

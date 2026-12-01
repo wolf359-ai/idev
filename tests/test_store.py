@@ -281,6 +281,31 @@ class TeamStoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.store.delete_store_entry(entry["id"], None)
 
+    def test_notify_one_player_who_joined_later(self) -> None:
+        entry = self.item(title="Team jersey", sport="Softball", notify=True)
+        late = self.store.add_player({"name": "Lia", "position": "Center Field", "team_id": self.gold})["id"]
+        listed = next(e for e in self.store.list_store({"role": "coach"}) if e["id"] == entry["id"])
+        self.assertEqual([p["name"] for p in listed["audience_players"]], ["Ava", "Lia", "Zoe"])
+        self.assertFalse(next(p for p in listed["audience_players"] if p["id"] == late)["seen"])
+
+        sent = self.store.notify_store_entry(entry["id"], {"player_ids": [late], "message": "Welcome!"}, None, "Robin")
+        self.assertEqual(sent["notified"], 1)
+        message = self.store.data["messages"][-1]
+        self.assertEqual((message["recipient_ids"], message["recipient_name"]), ([late], "Lia"))
+        self.assertTrue(message["body"].endswith("Welcome!"))
+        self.assertEqual(sent["notified_count"], 2)
+        self.assertEqual(self.titles(late), {"Team jersey"})
+
+        with self.assertRaisesRegex(ValueError, "can't see this item"):
+            self.store.notify_store_entry(entry["id"], {"player_ids": [self.max]}, None, "Robin")
+        with self.assertRaisesRegex(ValueError, "Choose a player"):
+            self.store.notify_store_entry(entry["id"], {"player_ids": []}, None, "Robin")
+        with self.assertRaisesRegex(ValueError, "right away"):
+            self.store.notify_store_entry(entry["id"], {"player_ids": [late], "at": self.soon(days=1)}, None, "Robin")
+        draft = self.item(title="Later", status="draft")
+        with self.assertRaisesRegex(ValueError, "Post it first"):
+            self.store.notify_store_entry(draft["id"], {"player_ids": [self.ava]}, None, "Robin")
+
     def soon(self, **delta) -> str:
         return (datetime.now(timezone.utc) + timedelta(**delta)).isoformat()
 

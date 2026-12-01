@@ -1165,7 +1165,13 @@
       <form id="store-notify-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="store-notify-title">Notify players</h3>
         <p class="meta" id="store-notify-intro"></p>
-        <div class="store-tell">
+        <fieldset class="store-tell store-notify-who">
+          <legend>Who</legend>
+          <label class="check-row"><input type="radio" name="store-notify-who" value="all" checked> <span id="store-notify-all">Everyone who can see it</span></label>
+          <label class="check-row"><input type="radio" name="store-notify-who" value="one"> <span>One player</span></label>
+          <select id="store-notify-player" aria-label="Player to notify" class="hidden"></select>
+        </fieldset>
+        <div class="store-tell" id="store-notify-when-row">
           <label class="check-row"><input type="radio" name="store-notify-when" value="now" checked> <span>Send now</span></label>
           <label class="check-row store-tell-later"><input type="radio" name="store-notify-when" value="later"> <span>Schedule for</span>
             <input type="datetime-local" id="store-notify-when-at" aria-label="Date and time to send"></label>

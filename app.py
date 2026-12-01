@@ -8471,11 +8471,17 @@ class Store:
 
     def _store_view(self, entry: dict) -> dict:
         view = {k: v for k, v in entry.items() if k not in ("seen_by", "image")}
-        reached = {p.get("id") for p in self._store_players_unlocked(entry)}
+        players = self._store_players_unlocked(entry)
+        reached = {p.get("id") for p in players}
         seen = set(entry.get("seen_by") or [])
         view["audience"] = self._store_audience_label_unlocked(entry)
         view["audience_count"] = len(reached)
         view["seen_count"] = len(reached & seen)
+        view["audience_players"] = sorted(
+            ({"id": p.get("id"), "name": p.get("name", ""), "number": p.get("number", ""), "seen": p.get("id") in seen}
+             for p in players),
+            key=lambda p: str(p["name"]).casefold(),
+        )
         if entry.get("id") in self._logo_pending:
             view["logo_pending"] = True
         view.update(self._store_image_view(entry))
@@ -9427,8 +9433,11 @@ class Store:
         items.sort(key=lambda e: e.get("created_at", ""), reverse=True)
         return items
 
-    def _notify_store_unlocked(self, entry: dict, note: str, by: str) -> int:
-        recipients = [p.get("id") for p in self._store_players_unlocked(entry)]
+    def _notify_store_unlocked(self, entry: dict, note: str, by: str, only: list[dict] | None = None) -> int:
+        """Message everyone the entry reaches, or just the players in ``only``
+        (for someone who joined after the first notice)."""
+        reached = only if only is not None else self._store_players_unlocked(entry)
+        recipients = [p.get("id") for p in reached]
         if not recipients:
             return 0
         title = entry.get("title", "")
@@ -9454,7 +9463,9 @@ class Store:
                 "audience": "players",
                 "recipient_id": None,
                 "recipient_ids": recipients,
-                "recipient_name": self._store_audience_label_unlocked(entry),
+                "recipient_name": ", ".join(p.get("name", "") for p in reached)
+                if only is not None
+                else self._store_audience_label_unlocked(entry),
                 "store_id": entry.get("id"),
                 "created_at": utc_now(),
                 "reads": [],
@@ -9462,8 +9473,9 @@ class Store:
         )
         if len(self.data["messages"]) > MAX_BROADCASTS:
             self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
-        entry["notified_at"] = utc_now()
-        entry["notified_count"] = len(recipients)
+        if only is None:
+            entry["notified_at"] = utc_now()
+            entry["notified_count"] = len(recipients)
         return len(recipients)
 
     def _store_note(self, payload: dict) -> str:
@@ -10045,8 +10057,25 @@ class Store:
 
     def notify_store_entry(self, entry_id: str, payload: object, scope: set | None, by: str) -> dict:
         payload = payload if isinstance(payload, dict) else {}
+        picked = payload.get("player_ids")
+        if picked is not None and (
+            not isinstance(picked, list) or not picked or not all(isinstance(pid, str) for pid in picked)
+        ):
+            raise ValueError("Choose a player to notify")
         with self.lock:
             entry = self._store_entry_unlocked(entry_id, scope)
+            if picked is not None:
+                if payload.get("at"):
+                    raise ValueError("Notices to one player are sent right away")
+                if entry.get("status") == "draft":
+                    raise ValueError("Post it first, then notify the player")
+                reached = {p.get("id"): p for p in self._store_players_unlocked(entry)}
+                if any(pid not in reached for pid in picked):
+                    raise ValueError("That player can't see this item. Check the item's team or sport.")
+                only = [reached[pid] for pid in dict.fromkeys(picked)]
+                notified = self._notify_store_unlocked(entry, self._store_note(payload), by, only)
+                self._save()
+                return {**self._store_view(entry), "notified": notified}
             if payload.get("at"):
                 entry["notify_at"] = parse_future_time(payload.get("at"), "Notify later", datetime.now(timezone.utc))
                 entry["notify_note"] = self._store_note(payload)
