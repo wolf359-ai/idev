@@ -4643,7 +4643,6 @@
     loginView.classList.remove("hidden");
     loginFx.reset();
     loginFx.embers(true);
-    loginFx.ignite();
     const remembered = readStored("idev.loginUser", "");
     loginRemember.checked = Boolean(remembered);
     if (remembered) loginUsername.value = remembered;
@@ -4762,9 +4761,6 @@
   const loginFx = (() => {
     const alertEl = document.getElementById("login-alert");
     const capsEl = document.getElementById("login-caps");
-    const logo = document.getElementById("lp-logo");
-    const hero = loginView.querySelector(".lp-hero");
-    const wide = window.matchMedia("(min-width: 901px)");
     const flashEl = document.getElementById("lp-flash");
     const toastEl = document.getElementById("lp-toast");
     const canvas = document.getElementById("lp-embers");
@@ -4887,48 +4883,12 @@
       form.classList.add("enter");
     }
 
-    // Restart the ignition each time the screen shows, but only once the
-    // image is decoded; the load handler covers a logo still downloading.
-    function ignite() {
-      logo.classList.remove("ignite");
-      if (!logo.complete) return;
-      void logo.offsetWidth;
-      logo.classList.add("ignite");
-    }
-    logo.addEventListener("load", ignite);
-    logo.addEventListener("error", () => logo.classList.add("ignite"));
-
     function capsCheck(e) {
       if (e.getModifierState) capsEl.classList.toggle("hidden", !e.getModifierState("CapsLock"));
     }
     loginPassword.addEventListener("keydown", capsCheck);
     loginPassword.addEventListener("keyup", capsCheck);
     loginPassword.addEventListener("blur", () => capsEl.classList.add("hidden"));
-
-    // The glow behind the desktop logo leans up to 15% toward the pointer.
-    let gx = 50;
-    let gy = 42;
-    let tx = 50;
-    let ty = 42;
-    let glowRaf = 0;
-    function glowStep() {
-      gx += (tx - gx) * 0.06;
-      gy += (ty - gy) * 0.06;
-      hero.style.setProperty("--gx", `${gx.toFixed(2)}%`);
-      hero.style.setProperty("--gy", `${gy.toFixed(2)}%`);
-      glowRaf = Math.abs(tx - gx) > 0.01 || Math.abs(ty - gy) > 0.01 ? window.requestAnimationFrame(glowStep) : 0;
-    }
-    function glowTo(x, y) {
-      tx = x;
-      ty = y;
-      if (!glowRaf) glowRaf = window.requestAnimationFrame(glowStep);
-    }
-    hero.addEventListener("pointermove", (e) => {
-      if (still.matches || !wide.matches) return;
-      const box = hero.getBoundingClientRect();
-      glowTo(50 + ((e.clientX - box.left) / box.width - 0.5) * 30, 42 + ((e.clientY - box.top) / box.height - 0.5) * 30);
-    });
-    hero.addEventListener("pointerleave", () => glowTo(50, 42));
 
     function reset() {
       alert("");
@@ -4956,7 +4916,7 @@
       });
     });
 
-    return { fieldError, busy, idle, flash, toast, embers, reset, alert, shake, enter, ignite };
+    return { fieldError, busy, idle, flash, toast, embers, reset, alert, shake, enter };
   })();
 
   if (loginForm) {
