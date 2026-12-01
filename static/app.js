@@ -7155,6 +7155,8 @@
     calNote: "",
     calForm: null,
     calRemove: "",
+    addLocation: null,
+    backupLogOpen: false,
   };
 
   function siteAdminTabs() {
@@ -7364,22 +7366,18 @@
   }
 
   // ----- Site Admin: Backups -----
-  const BACKUP_WHERE = [
-    ["local", "This computer"],
-    ["onedrive", "OneDrive"],
-    ["google", "Google Drive"],
-    ["folder", "Another folder"],
-  ];
+  const BACKUP_HINTS = {
+    onedrive: "Install the OneDrive app on this computer and sign in to use it.",
+    google: "Install Google Drive for desktop on this computer and sign in to use it.",
+  };
   const BACKUP_FREQ = [["off", "Off"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]];
   // Monday first, matching Python's weekday() on the server.
   const BACKUP_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   const BACKUP_KIND = { manual: "Backed up", scheduled: "Scheduled backup", download: "Downloaded", restore: "Restored" };
-  const BACKUP_FIELDS = ["destination", "folder", "frequency", "time", "weekday", "day", "keep", "protect"];
+  const BACKUP_FIELDS = ["frequency", "time", "weekday", "day", "keep", "protect"];
 
   function backupDraftFrom(v) {
     return {
-      destination: v.destination,
-      folder: v.folder,
       frequency: v.schedule.frequency,
       time: v.schedule.time,
       weekday: v.schedule.weekday,
@@ -7463,6 +7461,7 @@
       siteAdmin.backups = view;
       const made = view.made;
       siteAdmin.backupNote = `Backed up to ${made.where}: ${made.name} (${made.size_label}).`;
+      if (made.failed) siteAdmin.backupError = `It couldn't be saved to ${made.error}`;
     } catch (err) {
       siteAdmin.backupError = err.message;
       loadBackups();
@@ -7517,7 +7516,7 @@
     try {
       const result = r.file
         ? await uploadRestore(r.file, r.password)
-        : await request("/api/backups/restore", { method: "POST", body: JSON.stringify({ name: r.name, password: r.password }) });
+        : await request("/api/backups/restore", { method: "POST", body: JSON.stringify({ name: r.name, location: r.location, password: r.password }) });
       siteAdmin.restore = null;
       siteAdmin.backupNote = `Restored the backup from ${supportWhen(result.made_at)}. The data from before is saved as ${result.safety_copy}. Reloading…`;
       renderBranding();
@@ -7529,30 +7528,125 @@
     renderBranding();
   }
 
-  function backupOption(id, label, v, d) {
-    const loc = v.locations[id];
-    const unavailable = loc && !loc.found;
-    const hints = {
-      onedrive: "Install the OneDrive app on this computer and sign in to use it.",
-      google: "Install Google Drive for desktop on this computer and sign in to use it.",
-    };
-    const detail = id === "folder" ? "A USB drive, network drive or any folder you choose." : unavailable ? hints[id] : loc.path;
-    return el(
-      "label",
-      { className: `bk-option${d.destination === id ? " on" : ""}${unavailable ? " off" : ""}` },
-      el("input", {
-        type: "radio",
-        name: "bk-dest",
-        value: id,
-        checked: d.destination === id,
-        disabled: unavailable,
-        onchange: () => {
-          d.destination = id;
-          renderBranding();
-        },
-      }),
-      el("span", { className: "bk-option-text" }, el("b", {}, label), el("span", { className: "meta" }, detail)),
+  async function addBackupLocation() {
+    const a = siteAdmin.addLocation;
+    if (!a || !a.kind) return;
+    siteAdmin.backupBusy = "location";
+    siteAdmin.backupError = "";
+    siteAdmin.backupNote = "";
+    renderBranding();
+    try {
+      siteAdmin.backups = await request("/api/backups/locations", { method: "POST", body: JSON.stringify({ kind: a.kind, folder: a.folder }) });
+      const added = siteAdmin.backups.locations[siteAdmin.backups.locations.length - 1];
+      siteAdmin.backupNote = `Backups now also go to ${added.label}. The next backup is saved there too.`;
+      siteAdmin.addLocation = null;
+    } catch (err) {
+      siteAdmin.backupError = err.message;
+    }
+    siteAdmin.backupBusy = "";
+    renderBranding();
+  }
+
+  async function removeBackupLocation(loc) {
+    const kept = loc.backups ? ` The ${loc.backups} backup${loc.backups === 1 ? "" : "s"} already there stay where they are.` : "";
+    if (!window.confirm(`Stop saving backups to ${loc.label}?${kept}`)) return;
+    siteAdmin.backupBusy = "location";
+    siteAdmin.backupError = "";
+    siteAdmin.backupNote = "";
+    renderBranding();
+    try {
+      siteAdmin.backups = await request(`/api/backups/locations/${encodeURIComponent(loc.id)}`, { method: "DELETE" });
+      siteAdmin.backupNote = `Backups no longer go to ${loc.label}.`;
+    } catch (err) {
+      siteAdmin.backupError = err.message;
+    }
+    siteAdmin.backupBusy = "";
+    renderBranding();
+  }
+
+  function backupLocationsSection(v, busy) {
+    const single = v.locations.length === 1;
+    const rows = el(
+      "ul",
+      { className: "bk-locs" },
+      v.locations.map((loc) =>
+        el(
+          "li",
+          { className: `bk-loc${loc.problem ? " off" : ""}` },
+          el(
+            "span",
+            { className: "bk-option-text" },
+            el("b", {}, loc.kind === "folder" ? "Folder" : loc.label),
+            el("span", { className: "meta" }, loc.path || loc.label),
+            loc.problem ? el("span", { className: "bk-loc-problem" }, loc.problem) : null,
+          ),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-sm",
+              disabled: Boolean(busy) || single,
+              title: single ? "Add another location before removing this one" : `Stop saving backups to ${loc.label}`,
+              onclick: () => removeBackupLocation(loc),
+            },
+            "Remove",
+          ),
+        ),
+      ),
     );
+    const a = siteAdmin.addLocation;
+    let adder;
+    if (!a) {
+      adder =
+        v.locations.length < v.max_locations
+          ? el(
+              "button",
+              { type: "button", className: "btn btn-sm bk-add-loc", disabled: Boolean(busy), onclick: () => { siteAdmin.addLocation = { kind: "", folder: "" }; renderBranding(); } },
+              "+ Add a location",
+            )
+          : null;
+    } else {
+      const choice = (kind, label, detail, unavailable) =>
+        el(
+          "label",
+          { className: `bk-option${a.kind === kind ? " on" : ""}${unavailable ? " off" : ""}` },
+          el("input", { type: "radio", name: "bk-new-loc", value: kind, checked: a.kind === kind, disabled: unavailable, onchange: () => { a.kind = kind; renderBranding(); } }),
+          el("span", { className: "bk-option-text" }, el("b", {}, label), el("span", { className: "meta" }, detail)),
+        );
+      const options = ["local", "onedrive", "google"]
+        .filter((kind) => !v.choices[kind].added)
+        .map((kind) => {
+          const c = v.choices[kind];
+          return choice(kind, c.label, c.found ? c.path : BACKUP_HINTS[kind], !c.found);
+        });
+      options.push(choice("folder", "Another folder", "A USB drive, network drive or any folder you choose.", false));
+      adder = el(
+        "div",
+        { className: "bk-adder", role: "radiogroup", "aria-label": "Add a backup location" },
+        el("b", {}, "Add a location"),
+        options,
+        a.kind === "folder"
+          ? el("input", {
+              type: "text",
+              "aria-label": "Folder path",
+              placeholder: "e.g. E:\\idev backups",
+              value: a.folder,
+              oninput: (e) => { a.folder = e.target.value; },
+            })
+          : null,
+        el(
+          "div",
+          { className: "row" },
+          el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: Boolean(busy) || !a.kind, onclick: addBackupLocation }, busy === "location" ? "Adding…" : "Add"),
+          el("button", { type: "button", className: "btn btn-sm", disabled: Boolean(busy), onclick: () => { siteAdmin.addLocation = null; renderBranding(); } }, "Cancel"),
+        ),
+      );
+    }
+    return [
+      el("p", { className: "meta" }, single ? "Each backup is saved here." : v.locations.length === 2 ? "Each backup is saved to both places." : `Each backup is saved to all ${v.locations.length} places.`),
+      rows,
+      adder,
+    ];
   }
 
   function renderBackupsTab() {
@@ -7574,8 +7668,8 @@
       return;
     }
     const busy = siteAdmin.backupBusy;
-    const made = (v.history || []).find((h) => h.ok && h.kind !== "restore");
-    const whereLabel = d.destination === "folder" ? "Another folder" : (BACKUP_WHERE.find(([id]) => id === v.destination) || [])[1];
+    const made = (v.history || []).find((h) => h.ok && h.kind !== "restore" && h.kind !== "download");
+    const whereLabel = v.locations.length === 1 ? (v.locations[0].kind === "folder" ? "Folder" : v.locations[0].label) : `${v.locations.length} places`;
 
     const actions = el(
       "div",
@@ -7584,44 +7678,7 @@
       el("button", { type: "button", className: "btn btn-primary", onclick: backupNow, disabled: Boolean(busy) || v.running }, busy === "run" ? "Backing up…" : "Back up now"),
     );
 
-    const where = el(
-      "section",
-      { className: "card sup-card bk-card" },
-      el("h3", {}, "Where backups go"),
-      el("div", { className: "bk-options", role: "radiogroup", "aria-label": "Where backups go" }, BACKUP_WHERE.map(([id, label]) => backupOption(id, label, v, d))),
-      d.destination === "folder"
-        ? el("input", {
-            type: "text",
-            id: "bk-folder",
-            "aria-label": "Folder path",
-            placeholder: "e.g. E:\\idev backups",
-            value: d.folder,
-            oninput: (e) => {
-              d.folder = e.target.value;
-              refreshBackupSave();
-            },
-          })
-        : null,
-      el(
-        "label",
-        { className: "bk-inline" },
-        "Keep the newest",
-        el(
-          "select",
-          { onchange: (e) => { d.keep = Number(e.target.value); renderBranding(); } },
-          [5, 10, 20, 30, 0].map((n) => el("option", { value: String(n), selected: Number(d.keep) === n }, n ? String(n) : "All")),
-        ),
-        "backups there",
-      ),
-      v.data_synced_by
-        ? el("p", { className: "bk-warn" }, `Your idev data folder is inside ${v.data_synced_by}, so ${v.data_synced_by} also holds the live data without a password.`)
-        : null,
-    );
-
-    const schedule = el(
-      "section",
-      { className: "card sup-card bk-card" },
-      el("h3", {}, "Schedule"),
+    const scheduleSection = [
       el(
         "div",
         { className: "seg", role: "group", "aria-label": "How often" },
@@ -7680,7 +7737,18 @@
       d.frequency !== "off"
         ? el("p", { className: "meta" }, "Backups run while idev is running on this computer. If it's off at that time, the backup runs the next time idev starts.")
         : null,
-    );
+      el(
+        "label",
+        { className: "bk-inline" },
+        "Keep the newest",
+        el(
+          "select",
+          { onchange: (e) => { d.keep = Number(e.target.value); refreshBackupSave(); } },
+          [5, 10, 20, 30, 0].map((n) => el("option", { value: String(n), selected: Number(d.keep) === n }, n ? String(n) : "All")),
+        ),
+        "backups in each place",
+      ),
+    ];
 
     const pwInput = (key, label) =>
       el(
@@ -7698,10 +7766,7 @@
           },
         }),
       );
-    const password = el(
-      "section",
-      { className: "card sup-card bk-card" },
-      el("h3", {}, "Password"),
+    const passwordSection = [
       el(
         "label",
         { className: "check-row bk-check" },
@@ -7718,14 +7783,31 @@
             el("p", { className: "bk-warn" }, "Keep this password somewhere safe. Without it, protected backups can't be opened by anyone, including idev. A new password only applies to new backups."),
           )
         : el("p", { className: "bk-warn" }, "Anyone who gets an unprotected backup can read everything in it, including the saved email and texting passwords."),
-    );
+    ];
 
     const saveBar = el(
       "div",
       { className: `row bk-save${backupDirty() || busy === "save" ? "" : " hidden"}`, id: "bk-save-bar" },
-      el("span", { className: "meta" }, "You have unsaved changes."),
+      el("span", { className: "meta" }, "You have unsaved changes to the schedule or password."),
       el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.backupDraft = backupDraftFrom(v); siteAdmin.backupError = ""; renderBranding(); } }, "Discard"),
       el("button", { type: "button", id: "bk-save", className: "btn btn-primary", onclick: saveBackups, disabled: Boolean(busy) || !backupDirty() }, busy === "save" ? "Saving…" : "Save backup settings"),
+    );
+
+    const settingsPanel = el(
+      "section",
+      { className: "card sup-card bk-card bk-panel", "aria-label": "Backup settings" },
+      el("h3", {}, "Backup settings"),
+      el(
+        "div",
+        { className: "bk-panel-cols" },
+        el("div", { className: "bk-panel-col" }, el("h4", {}, "Where backups go"), backupLocationsSection(v, busy)),
+        el("div", { className: "bk-panel-col" }, el("h4", {}, "Schedule"), scheduleSection),
+        el("div", { className: "bk-panel-col" }, el("h4", {}, "Password"), passwordSection),
+      ),
+      v.data_synced_by
+        ? el("p", { className: "bk-warn" }, `Your idev data folder is inside ${v.data_synced_by}, so ${v.data_synced_by} also holds the live data without a password.`)
+        : null,
+      saveBar,
     );
 
     const fileInput = el("input", { type: "file", accept: ".idevbackup,.zip", className: "hidden" });
@@ -7755,18 +7837,20 @@
       : null;
 
     const files = supportTable(
-      ["Backup", "Size", "Protected", ""],
+      ["Date and time", "Location", "Size", "Password", "File", ""],
       v.files.map((f) =>
         el(
           "tr",
           {},
-          el("td", {}, el("b", {}, supportWhen(f.at)), el("div", { className: "meta" }, f.name)),
+          el("td", { className: "bk-nowrap" }, el("b", {}, supportWhen(f.at))),
+          el("td", {}, f.location_kind === "folder" ? el("span", { title: f.location_label }, f.location_label) : f.location_label),
           el("td", { className: "bk-nowrap" }, f.size_label),
-          el("td", {}, f.protected ? "Yes" : "No"),
+          el("td", {}, f.protected ? el("span", { className: "sup-pill ok" }, "Protected") : el("span", { className: "sup-pill off" }, "None")),
+          el("td", { className: "meta bk-file" }, f.name),
           el(
             "td",
             { className: "bk-row-actions" },
-            el("a", { className: "btn btn-sm", href: `/api/backups/files/${encodeURIComponent(f.name)}`, download: "" }, "Download"),
+            el("a", { className: "btn btn-sm", href: `/api/backups/files/${encodeURIComponent(f.name)}?location=${encodeURIComponent(f.location)}`, download: "" }, "Download"),
             el(
               "button",
               {
@@ -7774,7 +7858,7 @@
                 className: "btn btn-sm",
                 disabled: Boolean(busy),
                 onclick: () => {
-                  siteAdmin.restore = { name: f.name, label: `the backup from ${supportWhen(f.at)}`, protected: f.protected, password: "" };
+                  siteAdmin.restore = { name: f.name, location: f.location, label: `the backup from ${supportWhen(f.at)} (${f.location_label})`, protected: f.protected, password: "" };
                   siteAdmin.backupError = "";
                   siteAdmin.backupNote = "";
                   renderBranding();
@@ -7785,30 +7869,34 @@
           ),
         ),
       ),
-      v.target ? "No backups in this folder yet." : "Choose where backups go to see them here.",
+      "No backups yet. Click Back up now to make the first one.",
     );
 
-    const history = supportTable(
-      ["When", "What", "Result"],
-      (v.history || []).map((h) =>
-        el(
-          "tr",
-          { className: h.ok ? "" : "sup-failed" },
-          el("td", { className: "sup-when" }, supportWhen(h.at)),
-          el("td", {}, BACKUP_KIND[h.kind] || h.kind, h.by && h.kind !== "scheduled" ? el("span", { className: "meta" }, ` · ${h.by}`) : null),
-          el(
-            "td",
-            { className: "sup-detail" },
-            h.ok
-              ? h.kind === "restore"
-                ? `From ${h.from ? supportWhen(h.from) : h.name}`
-                : `${h.where}, ${h.size_label}${h.protected ? ", protected" : ""}`
-              : `Failed: ${h.error || "unknown error"}`,
+    const history = (v.history || []).length
+      ? supportTable(
+          ["When", "What", "Who", "Result"],
+          v.history.map((h) =>
+            el(
+              "tr",
+              { className: h.ok && !h.failed ? "" : "sup-failed" },
+              el("td", { className: "sup-when" }, supportWhen(h.at)),
+              el("td", {}, BACKUP_KIND[h.kind] || h.kind),
+              el("td", {}, h.kind === "scheduled" ? "Schedule" : h.by || ""),
+              el(
+                "td",
+                { className: "sup-detail" },
+                !h.ok
+                  ? `Failed: ${h.error || "unknown error"}`
+                  : h.kind === "restore"
+                    ? `From ${h.from ? supportWhen(h.from) : h.name}`
+                    : `${h.where}, ${h.size_label}${h.protected ? ", protected" : ""}${h.failed ? `. Not saved to ${h.error}` : ""}`,
+              ),
+            ),
           ),
-        ),
-      ),
-      "Nothing yet.",
-    );
+          "",
+        )
+      : el("p", { className: "meta sup-empty" }, "Nothing yet.");
+    const lastProblem = v.last && v.last.kind !== "restore" && (!v.last.ok || v.last.failed) ? v.last : null;
 
     fill(
       pageView,
@@ -7823,37 +7911,44 @@
         el(
           "div",
           { className: "sup-stats" },
-          supportStat("Last backup", made ? supportWhen(made.at) : "None yet", made ? "good" : "warn"),
+          supportStat("Last backup", made ? supportWhen(made.at) : "None yet", made && !lastProblem ? "good" : "warn"),
           supportStat("Next backup", v.schedule.frequency !== "off" && v.next_run ? supportWhen(v.next_run) : "Not scheduled", v.schedule.frequency !== "off" ? "good" : "warn"),
-          supportStat("Saved to", whereLabel || "This computer"),
+          supportStat("Saved to", whereLabel),
           supportStat("Password", v.protected ? "Protected" : "Off", v.protected ? "good" : "warn"),
         ),
+        lastProblem
+          ? el("p", { className: "bk-warn" }, `The last backup (${supportWhen(lastProblem.at)}) ${lastProblem.ok ? "didn't reach" : "failed:"} ${lastProblem.error || ""}`)
+          : null,
         el(
           "p",
           { className: "sup-note" },
           el("b", {}, "What a backup contains: "),
           "everything in idev: teams, players, ratings and notes, schedules and RSVPs, messages and attachments, links and resources, drills and plans, cards, photos, store and fundraising, social posts, contacts, logins and settings.",
         ),
-        el("div", { className: "bk-grid" }, where, schedule, password),
-        saveBar,
+        settingsPanel,
         el(
-          "div",
-          { className: "sup-cols bk-cols" },
+          "section",
+          { className: "card sup-card" },
           el(
-            "section",
-            { className: "card sup-card" },
-            el(
-              "div",
-              { className: "bk-card-head" },
-              el("h3", {}, "Saved backups"),
-              el("button", { type: "button", className: "btn btn-sm", onclick: () => fileInput.click(), disabled: Boolean(busy) }, "Restore from a file…"),
-            ),
-            v.target ? el("p", { className: "meta bk-path" }, v.target) : null,
-            restorePanel,
-            files,
-            fileInput,
+            "div",
+            { className: "bk-card-head" },
+            el("h3", {}, "Saved backups"),
+            el("button", { type: "button", className: "btn btn-sm", onclick: () => fileInput.click(), disabled: Boolean(busy) }, "Restore from a file…"),
           ),
-          el("section", { className: "card sup-card" }, el("h3", {}, "History"), history),
+          restorePanel,
+          files,
+          fileInput,
+        ),
+        el(
+          "details",
+          { className: "card sup-card bk-log", open: siteAdmin.backupLogOpen, ontoggle: (e) => { siteAdmin.backupLogOpen = e.currentTarget.open; } },
+          el(
+            "summary",
+            {},
+            el("h3", {}, "Activity log"),
+            el("span", { className: "meta" }, "Every backup, download and restore, including any that failed"),
+          ),
+          history,
         ),
       ),
     );
@@ -8510,7 +8605,7 @@
             ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
             ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
             ["Calendar sync", "Site Admin → Calendar sync brings GameChanger schedules into idev. Add a calendar link for each team or age group (a team can have several, like league games and tournaments), choose how often they sync, and sync, pause, edit or remove each one. Games on two of a team's calendars are only added once."],
-            ["Backups", "Site Admin → Backups makes full backups of everything in idev, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save them on this computer, in OneDrive or Google Drive (through their apps on this computer) or in another folder, and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data."],
+            ["Backups", "Site Admin → Backups makes full backups of everything in idev, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save each backup to one or more places (this computer, OneDrive or Google Drive through their apps on this computer, or other folders) and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data."],
             ["Support", "Site Admin → Support shows the app version, health checks for email, texting, backups and disk space, recent errors, and who signed in or changed what. Download the support bundle to send for help; it leaves out player information and passwords."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],

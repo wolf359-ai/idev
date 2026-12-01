@@ -119,17 +119,69 @@ class BackupStoreTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def settings(self, **changes) -> dict:
-        body = {"destination": "local", "frequency": "off", "time": "02:00", "weekday": 6, "day": 1, "keep": 10, "protect": False}
+        body = {"frequency": "off", "time": "02:00", "weekday": 6, "day": 1, "keep": 10, "protect": False}
         return self.store.update_backup_settings({**body, **changes})
+
+    def onedrive_only(self) -> None:
+        local = self.store.backup_view()["locations"][0]["id"]
+        self.store.add_backup_location({"kind": "onedrive"})
+        self.store.remove_backup_location(local)
 
     def test_view_and_locations(self) -> None:
         view = self.store.backup_view()
-        self.assertEqual(view["destination"], "local")
-        self.assertEqual(view["locations"]["local"]["path"], str(self.root / "idev backups"))
-        self.assertTrue(view["locations"]["onedrive"]["found"])
-        self.assertFalse(view["locations"]["google"]["found"])
+        self.assertEqual([(l["kind"], l["path"]) for l in view["locations"]], [("local", str(self.root / "idev backups"))])
+        self.assertTrue(view["choices"]["local"]["added"])
+        self.assertTrue(view["choices"]["onedrive"]["found"])
+        self.assertFalse(view["choices"]["google"]["found"])
         self.assertFalse(view["protected"])
         self.assertEqual(view["files"], [])
+
+    def test_several_locations(self) -> None:
+        usb = self.root / "USB" / "idev"
+        self.store.add_backup_location({"kind": "onedrive"})
+        view = self.store.add_backup_location({"kind": "folder", "folder": str(usb)})
+        self.assertEqual([l["label"] for l in view["locations"]], ["This computer", "OneDrive", str(usb)])
+        with self.assertRaisesRegex(ValueError, "already go to OneDrive"):
+            self.store.add_backup_location({"kind": "onedrive"})
+        with self.assertRaisesRegex(ValueError, "already go to"):
+            self.store.add_backup_location({"kind": "folder", "folder": str(self.onedrive / "idev backups")})
+        with self.assertRaisesRegex(ValueError, "Google Drive isn't set up"):
+            self.store.add_backup_location({"kind": "google"})
+        entry = self.store.run_backup()
+        self.assertTrue(entry["ok"], entry)
+        self.assertEqual(len(entry["copies"]), 3)
+        for folder in (self.root / "idev backups", self.onedrive / "idev backups", usb):
+            self.assertTrue((folder / entry["name"]).is_file(), folder)
+        files = self.store.backup_view()["files"]
+        self.assertEqual(sorted(f["location_label"] for f in files), sorted(["This computer", "OneDrive", str(usb)]))
+        onedrive_id = view["locations"][1]["id"]
+        self.assertEqual(self.store.backup_file(entry["name"], onedrive_id), self.onedrive / "idev backups" / entry["name"])
+
+        # A copy that can't be written doesn't stop the others.
+        self.store.cloud_finder = lambda: {"onedrive": None, "google": None}
+        partial = self.store.run_backup()
+        self.assertTrue(partial["ok"])
+        self.assertEqual([f["label"] for f in partial["failed"]], ["OneDrive"])
+        check = next(c for c in self.store._support_checks() if c["id"] == "site_backup")
+        self.assertEqual(check["status"], "warn")
+
+        # Removing a location keeps its backups but stops using it.
+        view = self.store.remove_backup_location(onedrive_id)
+        self.assertEqual(len(view["locations"]), 2)
+        self.assertTrue((self.onedrive / "idev backups" / entry["name"]).is_file())
+        with self.assertRaises(KeyError):
+            self.store.remove_backup_location(onedrive_id)
+        self.store.remove_backup_location(view["locations"][1]["id"])
+        with self.assertRaisesRegex(ValueError, "Add another location"):
+            self.store.remove_backup_location(view["locations"][0]["id"])
+
+    def test_old_single_destination_is_kept(self) -> None:
+        usb = self.root / "Old USB"
+        usb.mkdir()
+        self.store.data["backup"] = {"destination": "folder", "folder": str(usb), "keep": 5}
+        view = self.store.backup_view()
+        self.assertEqual([(l["kind"], l["path"]) for l in view["locations"]], [("folder", str(usb))])
+        self.assertEqual(self.store.run_backup()["where"], str(usb))
 
     def test_backup_contains_data_and_files(self) -> None:
         entry = self.store.run_backup("manual", "Coach")
@@ -149,7 +201,8 @@ class BackupStoreTests(unittest.TestCase):
         self.assertEqual(self.store.backup_view()["files"][0]["name"], entry["name"])
 
     def test_password_protected_backup_hides_key(self) -> None:
-        view = self.settings(destination="onedrive", protect=True, password=PASSWORD)
+        self.onedrive_only()
+        view = self.settings(protect=True, password=PASSWORD)
         self.assertTrue(view["protected"])
         self.assertNotIn("encrypt", json.dumps(view))
         entry = self.store.run_backup()
@@ -164,10 +217,8 @@ class BackupStoreTests(unittest.TestCase):
         self.assertIn("encrypt", self.store.data["backup"])
 
     def test_settings_validation(self) -> None:
-        with self.assertRaisesRegex(ValueError, "Google Drive isn't set up"):
-            self.settings(destination="google")
         with self.assertRaisesRegex(ValueError, "full path"):
-            self.settings(destination="folder", folder="relative/path")
+            self.store.add_backup_location({"kind": "folder", "folder": "relative/path"})
         with self.assertRaisesRegex(ValueError, "Enter a password"):
             self.settings(protect=True)
         with self.assertRaisesRegex(ValueError, "at least 8"):
@@ -175,11 +226,12 @@ class BackupStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "time"):
             self.settings(frequency="daily", time="25:00")
         with self.assertRaisesRegex(ValueError, "other than the idev data folder"):
-            self.settings(destination="folder", folder=str(self.data_dir))
+            self.store.add_backup_location({"kind": "folder", "folder": str(self.data_dir)})
         usb = self.root / "USB" / "idev"
-        view = self.settings(destination="folder", folder=str(usb), keep=5)
+        view = self.store.add_backup_location({"kind": "folder", "folder": str(usb)})
         self.assertTrue(usb.is_dir())
-        self.assertEqual(view["target"], str(usb))
+        self.assertEqual(view["locations"][-1]["path"], str(usb))
+        self.assertEqual(self.settings(keep=5)["keep"], 5)
         # Keeping the password while changing other settings.
         self.settings(protect=True, password=PASSWORD)
         view = self.settings(protect=True, frequency="daily")
@@ -211,7 +263,8 @@ class BackupStoreTests(unittest.TestCase):
         self.assertGreater(upcoming, datetime.now(timezone.utc))
         self.assertEqual(upcoming.astimezone().strftime("%H:%M"), "03:00")
 
-        self.settings(destination="onedrive", frequency="daily", time="03:00")
+        self.onedrive_only()
+        self.settings(frequency="daily", time="03:00")
         self.store.cloud_finder = lambda: {"onedrive": None, "google": None}
         self.store.data["backup"]["next_run"] = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
         failed = self.store.run_due_backup()
@@ -232,7 +285,7 @@ class BackupStoreTests(unittest.TestCase):
         (self.data_dir / "player_photos" / "alex.jpg").unlink()
         (self.data_dir / "social_files").mkdir()
         (self.data_dir / "social_files" / "new.png").write_bytes(b"png")
-        self.store.update_backup_settings({"destination": "local", "frequency": "daily", "time": "05:00", "keep": 20,
+        self.store.update_backup_settings({"frequency": "daily", "time": "05:00", "keep": 20,
                                            "protect": True})
         source = self.store.backup_file(entry["name"])
         with self.assertRaisesRegex(ValueError, "password protected"):
@@ -285,8 +338,12 @@ class BackupHttpTests(unittest.TestCase):
         test_app.HttpTests.setUp(self)
         self.backup_root = Path(self.tmp.name) / "backups"
         self.store.cloud_finder = lambda: {"onedrive": None, "google": None}
-        status, _ = self.call("PUT", "/api/backups", {"destination": "folder", "folder": str(self.backup_root),
-                                                       "frequency": "off", "keep": 10, "protect": True, "password": PASSWORD})
+        status, view = self.call("POST", "/api/backups/locations", {"kind": "folder", "folder": str(self.backup_root)})
+        self.assertEqual(status, 201, view)
+        status, view = self.call("DELETE", f"/api/backups/locations/{view['locations'][0]['id']}")
+        self.assertEqual((status, len(view["locations"])), (200, 1))
+        self.location = view["locations"][0]["id"]
+        status, _ = self.call("PUT", "/api/backups", {"frequency": "off", "keep": 10, "protect": True, "password": PASSWORD})
         self.assertEqual(status, 200)
 
     def raw(self, method: str, path: str, body: bytes = b"", headers: dict | None = None) -> tuple[int, bytes, dict]:
@@ -304,7 +361,8 @@ class BackupHttpTests(unittest.TestCase):
         self.assertEqual(status, 200, view)
         name = view["made"]["name"]
         self.assertEqual(view["files"][0]["name"], name)
-        status, body, headers = self.raw("GET", f"/api/backups/files/{name}")
+        self.assertEqual(view["files"][0]["location"], self.location)
+        status, body, headers = self.raw("GET", f"/api/backups/files/{name}?location={self.location}")
         self.assertEqual(status, 200)
         self.assertTrue(body.startswith(site_backup.MAGIC))
         self.assertIn(name, headers["Content-Disposition"])
@@ -321,12 +379,14 @@ class BackupHttpTests(unittest.TestCase):
         status, body, _ = self.raw("POST", "/api/backups/restore-upload", fresh, {"X-Backup-Password": PASSWORD})
         self.assertEqual(status, 200, body)
         self.assertTrue(json.loads(body)["restored"])
-        status, result = self.call("POST", "/api/backups/restore", {"name": name, "password": PASSWORD})
+        status, result = self.call("POST", "/api/backups/restore", {"name": name, "location": self.location, "password": PASSWORD})
         self.assertEqual(status, 200, result)
         status, support = self.call("GET", "/api/support")
         actions = [a["action"] for a in support["activity"]]
         self.assertIn("Restored a backup", actions)
         self.assertIn("Made a backup", actions)
+        self.assertIn("Added a backup location", actions)
+        self.assertIn("Removed a backup location", actions)
 
     def test_admin_only(self) -> None:
         status, player = self.call("POST", "/api/players", {"name": "Ava Lane", "position": "Catcher"})
@@ -334,7 +394,8 @@ class BackupHttpTests(unittest.TestCase):
         pid = player["id"]
         username, password = self.give_player_login(pid)
         self.login_player(username, password)
-        for method, path in (("GET", "/api/backups"), ("GET", "/api/backups/download"), ("POST", "/api/backups/run")):
+        for method, path in (("GET", "/api/backups"), ("GET", "/api/backups/download"), ("POST", "/api/backups/run"),
+                             ("POST", "/api/backups/locations")):
             status, _ = self.call(method, path, {} if method == "POST" else None)
             self.assertEqual(status, 403, path)
 
