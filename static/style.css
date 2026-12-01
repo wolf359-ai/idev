@@ -13733,7 +13733,7 @@ body {
 /* ---------- Home: message board beside Coming up ---------- */
 @media (min-width: 1100px) {
   .home-row.has-board {
-    grid-template-columns: minmax(0, 1.5fr) minmax(19rem, 1fr);
+    grid-template-columns: minmax(0, 7fr) minmax(15rem, 3fr);
   }
 }
 
