@@ -25,7 +25,37 @@
           <input id="login-password" name="password" type="password" autocomplete="current-password" required>
         </label>
         <button type="submit" class="btn btn-primary">Sign in</button>
+        <p class="login-forgot"><button type="button" id="forgot-open" class="link-btn">Forgot password?</button></p>
       </form>
+      <form id="forgot-form" class="form login-form forgot-form hidden" autocomplete="off">
+        <h2 class="forgot-title">Reset your password</h2>
+        <p class="meta" id="forgot-intro">Enter your username. We'll send a code to the email or phone on file for your account. For a player's login, it goes to her family.</p>
+        <label>
+          Username
+          <input id="forgot-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <div id="forgot-step-code" class="forgot-step hidden">
+          <label>
+            Code
+            <input id="forgot-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 digits">
+          </label>
+          <label>
+            New password
+            <input id="forgot-password" type="password" autocomplete="new-password" minlength="4" maxlength="128">
+          </label>
+          <label>
+            Type it again
+            <input id="forgot-confirm" type="password" autocomplete="new-password" minlength="4" maxlength="128">
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary" id="forgot-submit">Send code</button>
+        <p class="login-forgot forgot-links">
+          <button type="button" id="forgot-resend" class="link-btn hidden">Send a new code</button>
+          <button type="button" id="forgot-back" class="link-btn">Back to sign in</button>
+        </p>
+        <p class="meta forgot-note">No email or phone on file, or no code after a few minutes? Ask your coach to reset your password. The main coach password is set where idev is installed (see Coach login in the setup guide).</p>
+      </form>
+      <p id="forgot-status" class="forgot-status hidden" role="status" aria-live="polite"></p>
       <p id="login-error" class="error" role="alert" aria-live="polite"></p>
     </div>
   </section>

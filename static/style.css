@@ -3226,6 +3226,39 @@ textarea {
   line-height: 1.4;
 }
 
+.login-forgot {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0.75rem 0 0;
+}
+
+.forgot-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.05rem;
+}
+
+.forgot-step {
+  display: block;
+}
+
+.login-form .forgot-note {
+  min-height: 0;
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+}
+
+.forgot-status {
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
 /* ---------- Role: player (no roster) ---------- */
 .app.role-player .dev-view {
   grid-template-columns: minmax(0, 1fr);
