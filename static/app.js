@@ -7379,169 +7379,189 @@
       { className: "card brand-settings" },
       el(
         "div",
-        { className: "brand-block" },
-        el("label", { htmlFor: "brand-club-name" }, el("b", {}, "Club name")),
-        nameInput,
-        el("p", { className: "meta" }, "Shown in the browser tab, on reports and in emails to families."),
-      ),
-      el(
-        "div",
-        { className: "brand-block" },
-        el("b", {}, "Logos"),
+        { className: "brand-cols" },
         el(
           "div",
-          { className: "brand-logos" },
+          { className: "brand-col" },
           el(
-            "div",
-            { className: "brand-logo-slot" },
-            el("img", { src: brandLogoUrl(), alt: "Current logo", className: "brand-logo-full" }),
-            el("span", { className: "meta" }, brand.logo_version ? "Your logo" : "Default logo"),
-            el(
-              "div",
-              { className: "row" },
-              el("button", { type: "button", className: "btn btn-sm", onclick: () => logoInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "logo" ? "Uploading…" : brand.logo_version ? "Replace" : "Upload"),
-              brand.logo_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("logo") }, "Remove") : null,
-            ),
-            logoInput,
-          ),
-          el(
-            "div",
-            { className: "brand-logo-slot brand-icon-slot" },
-            brand.icon_version
-              ? el("img", { src: brandIconUrl(), alt: "Current icon", className: "brand-logo-icon" })
-              : el("span", { className: "brand-icon-empty" }, "None"),
-            el("span", { className: "meta" }, "Square icon"),
-            el(
-              "div",
-              { className: "row" },
-              el("button", { type: "button", className: "btn btn-sm", onclick: () => iconInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "icon" ? "Uploading…" : brand.icon_version ? "Replace" : "Upload"),
-              brand.icon_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("icon") }, "Remove") : null,
-            ),
-            iconInput,
-          ),
-        ),
-        el("p", { className: "meta" }, "PNG, JPEG or WebP, up to 2 MB. A wide logo with a transparent background works best. The icon is used for the minimized menu and the browser tab."),
-      ),
-      el(
-        "div",
-        { className: "brand-block" },
-        el("b", {}, "Palettes"),
-        el(
-          "div",
-          { className: "brand-presets" },
-          BRAND_PRESETS.map((p) =>
-            el(
-              "button",
-              {
-                type: "button",
-                className: `brand-preset${presetOn(p) ? " on" : ""}`,
-                "aria-pressed": String(presetOn(p)),
-                onclick: () => {
-                  Object.assign(d, { primary: p.primary, secondary: p.secondary, accent: p.accent });
-                  brandEdit.note = "";
-                  renderBranding();
-                },
-              },
-              el("span", { className: "brand-dots" }, [p.primary, p.secondary, p.accent].map((c) => el("i", { style: `background:${c}` }))),
-              p.name,
-            ),
-          ),
-        ),
-      ),
-      brandEdit.suggestions.length
-        ? el(
             "div",
             { className: "brand-block" },
-            el("b", {}, "From your logo"),
+            el("label", { htmlFor: "brand-club-name" }, el("b", {}, "Club name")),
+            nameInput,
+            el("p", { className: "meta" }, "Shown in the browser tab, on reports and in emails to families."),
+          ),
+          el(
+            "div",
+            { className: "brand-block" },
+            el("b", {}, "Logos"),
             el(
               "div",
-              { className: "brand-suggest" },
-              brandEdit.suggestions.map((c) =>
+              { className: "brand-logos" },
+              el(
+                "div",
+                { className: "brand-logo-slot" },
+                el("img", { src: brandLogoUrl(), alt: "Current logo", className: "brand-logo-full" }),
+                el("span", { className: "meta" }, brand.logo_version ? "Your logo" : "Default logo"),
+                el(
+                  "div",
+                  { className: "row" },
+                  el("button", { type: "button", className: "btn btn-sm", onclick: () => logoInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "logo" ? "Uploading…" : brand.logo_version ? "Replace" : "Upload"),
+                  brand.logo_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("logo") }, "Remove") : null,
+                ),
+                logoInput,
+              ),
+              el(
+                "div",
+                { className: "brand-logo-slot brand-icon-slot" },
+                brand.icon_version
+                  ? el("img", { src: brandIconUrl(), alt: "Current icon", className: "brand-logo-icon" })
+                  : el("span", { className: "brand-icon-empty" }, "None"),
+                el("span", { className: "meta" }, "Square icon"),
+                el(
+                  "div",
+                  { className: "row" },
+                  el("button", { type: "button", className: "btn btn-sm", onclick: () => iconInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "icon" ? "Uploading…" : brand.icon_version ? "Replace" : "Upload"),
+                  brand.icon_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("icon") }, "Remove") : null,
+                ),
+                iconInput,
+              ),
+            ),
+            el("p", { className: "meta" }, "PNG, JPEG or WebP, up to 2 MB. A wide logo with a transparent background works best. The icon is used for the minimized menu and the browser tab."),
+          ),
+          el(
+            "div",
+            { className: "brand-block" },
+            el("b", {}, "Background"),
+            el(
+              "div",
+              { className: "seg brand-mode", role: "group", "aria-label": "Background" },
+              ["dark", "light"].map((m) =>
                 el(
                   "button",
                   {
                     type: "button",
-                    className: `brand-swatch${brandEdit.picked === c ? " on" : ""}`,
-                    title: c,
-                    "aria-pressed": String(brandEdit.picked === c),
-                    style: `background:${c}`,
+                    className: `seg-btn${d.mode === m ? " on" : ""}`,
+                    "aria-pressed": String(d.mode === m),
                     onclick: () => {
-                      brandEdit.picked = brandEdit.picked === c ? "" : c;
+                      d.mode = m;
+                      brandEdit.note = "";
                       renderBranding();
                     },
                   },
-                  el("span", { className: "sr-only" }, c),
+                  m === "dark" ? "Dark" : "Light",
                 ),
               ),
             ),
-            brandEdit.picked
-              ? el(
+          ),
+        ),
+        el(
+          "div",
+          { className: "brand-col" },
+          el(
+            "div",
+            { className: "brand-block" },
+            el("b", {}, "Palettes"),
+            el(
+              "div",
+              { className: "brand-presets" },
+              BRAND_PRESETS.map((p) =>
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: `brand-preset${presetOn(p) ? " on" : ""}`,
+                    "aria-pressed": String(presetOn(p)),
+                    onclick: () => {
+                      Object.assign(d, { primary: p.primary, secondary: p.secondary, accent: p.accent });
+                      brandEdit.note = "";
+                      renderBranding();
+                    },
+                  },
+                  el("span", { className: "brand-dots" }, [p.primary, p.secondary, p.accent].map((c) => el("i", { style: `background:${c}` }))),
+                  p.name,
+                ),
+              ),
+            ),
+          ),
+          brandEdit.suggestions.length
+            ? el(
+                "div",
+                { className: "brand-block" },
+                el("b", {}, "From your logo"),
+                el(
                   "div",
-                  { className: "row brand-use" },
-                  el("span", { className: "meta" }, `Use ${brandEdit.picked} as`),
-                  BRAND_COLOR_FIELDS.map(([key, label]) =>
+                  { className: "brand-suggest" },
+                  brandEdit.suggestions.map((c) =>
                     el(
                       "button",
                       {
                         type: "button",
-                        className: "btn btn-sm",
+                        className: `brand-swatch${brandEdit.picked === c ? " on" : ""}`,
+                        title: c,
+                        "aria-pressed": String(brandEdit.picked === c),
+                        style: `background:${c}`,
                         onclick: () => {
-                          d[key] = brandEdit.picked;
-                          brandEdit.picked = "";
-                          brandEdit.note = "";
+                          brandEdit.picked = brandEdit.picked === c ? "" : c;
                           renderBranding();
                         },
                       },
-                      label,
+                      el("span", { className: "sr-only" }, c),
                     ),
                   ),
-                )
-              : el("p", { className: "meta" }, "Click a color, then choose where to use it."),
-          )
-        : null,
-      el(
-        "div",
-        { className: "brand-block" },
-        el("b", {}, "Colors"),
-        BRAND_COLOR_FIELDS.map(([key, label, help]) => brandColorField(d, key, label, help)),
-      ),
-      el(
-        "div",
-        { className: "brand-block" },
-        el("b", {}, "Background"),
+                ),
+                brandEdit.picked
+                  ? el(
+                      "div",
+                      { className: "row brand-use" },
+                      el("span", { className: "meta" }, `Use ${brandEdit.picked} as`),
+                      BRAND_COLOR_FIELDS.map(([key, label]) =>
+                        el(
+                          "button",
+                          {
+                            type: "button",
+                            className: "btn btn-sm",
+                            onclick: () => {
+                              d[key] = brandEdit.picked;
+                              brandEdit.picked = "";
+                              brandEdit.note = "";
+                              renderBranding();
+                            },
+                          },
+                          label,
+                        ),
+                      ),
+                    )
+                  : el("p", { className: "meta" }, "Click a color, then choose where to use it."),
+              )
+            : null,
+        ),
         el(
           "div",
-          { className: "seg brand-mode", role: "group", "aria-label": "Background" },
-          ["dark", "light"].map((m) =>
-            el(
-              "button",
-              {
-                type: "button",
-                className: `seg-btn${d.mode === m ? " on" : ""}`,
-                "aria-pressed": String(d.mode === m),
-                onclick: () => {
-                  d.mode = m;
-                  brandEdit.note = "";
-                  renderBranding();
-                },
-              },
-              m === "dark" ? "Dark" : "Light",
-            ),
+          { className: "brand-col brand-col-colors" },
+          el(
+            "div",
+            { className: "brand-block" },
+            el("b", {}, "Colors"),
+            BRAND_COLOR_FIELDS.map(([key, label, help]) => brandColorField(d, key, label, help)),
           ),
         ),
       ),
-      brandEdit.error ? el("p", { className: "error", role: "alert" }, brandEdit.error) : null,
-      brandEdit.note ? el("p", { className: "brand-note", role: "status" }, brandEdit.note) : null,
       el(
         "div",
-        { className: "row brand-save" },
-        saveBtn,
-        brandDirty() ? el("button", { type: "button", className: "btn", onclick: () => { brandEdit.draft = null; renderBranding(); } }, "Discard changes") : null,
-        el("button", { type: "button", className: "btn", onclick: resetBranding, disabled: !brand.custom && !brandDirty() }, "Reset to default"),
+        { className: "brand-foot" },
+        brandEdit.error ? el("p", { className: "error", role: "alert" }, brandEdit.error) : null,
+        brandEdit.note ? el("p", { className: "brand-note", role: "status" }, brandEdit.note) : null,
+        el(
+          "div",
+          { className: "row brand-save" },
+          saveBtn,
+          brandDirty() ? el("button", { type: "button", className: "btn", onclick: () => { brandEdit.draft = null; renderBranding(); } }, "Discard changes") : null,
+          el("button", { type: "button", className: "btn", onclick: resetBranding, disabled: !brand.custom && !brandDirty() }, "Reset to default"),
+        ),
+        brand.updated_at
+          ? el("p", { className: "meta" }, `Last changed ${new Date(brand.updated_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${brand.updated_by ? ` by ${brand.updated_by}` : ""}.`)
+          : null,
       ),
-      brand.updated_at
-        ? el("p", { className: "meta" }, `Last changed ${new Date(brand.updated_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${brand.updated_by ? ` by ${brand.updated_by}` : ""}.`)
-        : null,
     );
     fill(
       pageView,
