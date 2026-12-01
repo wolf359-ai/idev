@@ -59,17 +59,26 @@ start idev, and it will be moved automatically.
 The `data_backups` snapshots only hold `data.json` and stay on this computer.
 For a complete copy you can keep somewhere else, open **Site Admin → Backups**:
 
-- **Back up now** saves a full backup to the chosen place; **Download a backup**
+- **Back up now** saves a full backup to every backup location; **Download a backup**
   saves one to the browser's downloads. A backup has everything: `data.json`
   (teams, players, ratings, notes, schedules, messages, links, contacts, logins
   and settings) plus every photo, attachment, card, resource and store or social
   image.
-- **Where backups go:** this computer (`Documents/idev backups`), **OneDrive**,
-  **Google Drive**, or any other folder such as a USB or network drive. OneDrive
+- **Where backups go:** add or remove locations under **Backup settings**:
+  this computer (`Documents/idev backups`), **OneDrive**, **Google Drive**, and
+  any other folders such as a USB or network drive. Each backup is saved to
+  every location, so you can keep one copy here and one in the cloud. OneDrive
   and Google Drive use their desktop apps' sync folders, so install the app
   (OneDrive, or Google Drive for desktop) and sign in. idev saves into an
   `idev backups` folder there and the app uploads it. idev keeps the newest 10
-  backups there by default.
+  backups in each location by default. If one location can't be reached (say a
+  USB drive is unplugged), the backup is still saved to the others and the
+  missed one is reported. Removing a location leaves the backups already there.
+- **Saved backups** lists every backup in every location with its date and
+  time, location, size and whether it's password protected, with **Download**
+  and **Restore** for each.
+- **Activity log** records each backup, download and restore: when, who (or
+  the schedule) and the result, including any that failed.
 - **Schedule:** daily, weekly or monthly at a set time. Backups run while idev is
   running; one missed while the computer was off runs the next time idev starts.
   A failed scheduled backup tries again an hour later and shows up in
