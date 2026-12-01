@@ -12892,7 +12892,7 @@
     drills: { id: "drills", title: "Drills & Plans", cats: DRILL_CATEGORIES, noun: "file", fallback: "hitting" },
   };
   function newLibraryState(library) {
-    return { library, items: [], loaded: false, cat: "all", status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null, deleted: [], retention: 30, bin: false, undo: null, note: "" };
+    return { library, items: [], loaded: false, cats: new Set(), status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null, deleted: [], retention: 30, bin: false, undo: null, note: "" };
   }
   const libraries = { resources: newLibraryState("resources"), drills: newLibraryState("drills") };
   let res = libraries.resources;
@@ -12979,7 +12979,7 @@
   }
 
   function resourceMatches(item) {
-    if (res.cat !== "all" && item.category !== res.cat) return false;
+    if (res.cats.size && !res.cats.has(item.category)) return false;
     if (res.status === "review" && !item.flagged) return false;
     if (res.status === "shared" && (!item.shared || item.shared === "none")) return false;
     if (res.status === "unshared" && item.shared && item.shared !== "none") return false;
@@ -13204,40 +13204,41 @@
       updateSummary();
     });
 
-    const catChips = el(
+    const shownCats = cats.filter((c) => res.library !== "drills" || counts[c.id] || res.cats.has(c.id));
+    const pickedCats = shownCats.filter((c) => res.cats.has(c.id));
+    const catMenu = el(
       "div",
-      { className: "chips", role: "group", "aria-label": "Categories" },
-      el(
-        "button",
-        {
-          type: "button",
-          className: "chip chip-all" + (res.cat === "all" ? " on" : ""),
-          "aria-pressed": String(res.cat === "all"),
-          onClick: () => {
-            res.cat = "all";
+      { className: "cat-filter" },
+      pickMenu({
+        key: "res-cats",
+        icon: "grid",
+        title: "Categories",
+        summary: !res.cats.size ? `Everything (${counts.all})` : pickedCats.length === 1 ? pickedCats[0].label : `${pickedCats.length} categories`,
+        active: res.cats.size > 0,
+        label: "Show categories",
+        allOption: {
+          key: "all",
+          label: "Everything",
+          sub: counts.all,
+          checked: !res.cats.size,
+          onPick: () => {
+            res.cats.clear();
             renderResources();
           },
         },
-        "Everything",
-        el("span", { className: "chip-count" }, String(counts.all)),
-      ),
-      cats.filter((c) => res.library !== "drills" || counts[c.id] || res.cat === c.id).map((c) =>
-        el(
-          "button",
-          {
-            type: "button",
-            className: `chip c-${c.id}` + (res.cat === c.id ? " on" : ""),
-            "aria-pressed": String(res.cat === c.id),
-            onClick: () => {
-              res.cat = res.cat === c.id ? "all" : c.id;
-              renderResources();
-            },
+        options: shownCats.map((c) => ({
+          key: c.id,
+          label: c.label,
+          sub: counts[c.id],
+          lead: el("span", { className: `type-dot c-${c.id}` }),
+          checked: res.cats.has(c.id),
+          onPick: () => {
+            if (res.cats.has(c.id)) res.cats.delete(c.id);
+            else res.cats.add(c.id);
+            renderResources();
           },
-          el("span", { className: `type-dot c-${c.id}` }),
-          c.label,
-          el("span", { className: "chip-count" }, String(counts[c.id])),
-        ),
-      ),
+        })),
+      }),
     );
 
     const statusChips = player
@@ -13297,7 +13298,7 @@
     const groupTools = el("div", { className: "res-group-tools-host" }, resourceGroupTools(shown));
     fill(
       pageView,
-      pageTop(lib().title, actions, res.library === "drills" ? statusChips : null),
+      pageTop(lib().title, actions, statusChips),
       res.library === "drills" ? programsSection(content, player) : null,
       el(
         "section",
@@ -13307,9 +13308,8 @@
           "div",
           { className: "res-toolbar" },
           el("label", { className: "res-search" }, menuIcon("search"), search),
-          res.library === "drills" ? null : statusChips,
         ),
-        el("div", { className: "filters" }, catChips, teamChips(renderResources)),
+        el("div", { className: "filters res-filter-row" }, catMenu, teamChips(renderResources)),
         res.library === "drills" ? summary : el("div", { className: "res-summary-row" }, summary, groupTools),
         listHost,
         player ? el("p", { className: "privacy-note" }, `You see the ${res.library === "drills" ? "drills and plans" : "resources"} your coaches have shared with you.`) : null,
@@ -13362,7 +13362,7 @@
             type: "button",
             className: "link-btn",
             onClick: () => {
-              res.cat = "all";
+              res.cats.clear();
               res.status = "";
               res.query = "";
               renderResources();
@@ -13519,7 +13519,7 @@
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
       teamSelect.value = picked.length === 1 ? picked[0].id : teamSelect.options[0] ? teamSelect.options[0].value : "";
       document.getElementById("resource-category").value =
-        res.cat !== "all" ? res.cat : kind === "link" && !drills ? "link" : lib().fallback;
+        res.cats.size === 1 ? [...res.cats][0] : kind === "link" && !drills ? "link" : lib().fallback;
       setResourceKind(kind || "file");
     }
     showDialog(resourceModal);

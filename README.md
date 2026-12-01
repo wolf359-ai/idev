@@ -484,6 +484,9 @@ place. Coaches and Manager-level staff can:
 - **Pin** important items to the top, **edit** details, **copy the link**,
   **stop sharing**, or **delete**. Right-click a row (or use its **⋯** button) for
   every action.
+- Filter by status with the chips beside the page title (Needs review, Shared
+  with players, Not shared, Recently deleted), and by category with the
+  **Categories** pop-up: tick one or more categories, or **Everything**.
 
 A starter set is added the first time the app runs: the 2026 USA Softball
 rule book, the All Star Tournaments (AST) fastpitch rules, the USA Softball vs
@@ -493,7 +496,7 @@ drill videos and practice plans. They start unshared; send the ones you want
 players to have. Delete any you don't need and they won't come back.
 
 **Deleting is safe.** Delete moves an item to **Recently deleted** (the chip
-next to the status filters) and shows an **Undo** link right away. Items stay
+beside the page title, next to the status filters) and shows an **Undo** link right away. Items stay
 there for 30 days, so you can **Restore** them (sharing and "opened by"
 history come back too), then they and their files are removed for good. You can
 also **Delete forever** one item or **Empty Recently deleted**. Players lose

@@ -4910,6 +4910,17 @@ html {
   display: none;
 }
 
+.cat-filter .pick-menu {
+  display: block;
+}
+
+.res-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
 @media screen and (max-width: 760px) {
   .team-filter .team-strip,
   .type-filter .chips {
