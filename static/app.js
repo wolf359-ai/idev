@@ -5901,6 +5901,7 @@
   }
 
   function showView(view) {
+    if (view === "site-admin" && shell.view !== "site-admin") siteAdmin.tab = "support";
     shell.view = view;
     closeEventPop();
     closeDrawer();
@@ -7153,13 +7154,13 @@
 
   // ----- Site Admin: Support -----
   const SUPPORT_STATUS = { ok: "OK", warn: "Check", bad: "Problem", off: "Not set up" };
-  const siteAdmin = { tab: readStored("idev.siteAdminTab", "branding") === "support" ? "support" : "branding", support: null, busy: false, error: "", note: "", allActivity: false };
+  const siteAdmin = { tab: "support", support: null, busy: false, error: "", note: "", allActivity: false };
 
   function siteAdminTabs() {
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["branding", "Branding"], ["support", "Support"]].map(([id, label]) =>
+      [["support", "Support"], ["branding", "Branding"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -7170,7 +7171,6 @@
             onClick: () => {
               if (siteAdmin.tab === id) return;
               siteAdmin.tab = id;
-              writeStored("idev.siteAdminTab", id);
               if (id === "support") loadSupport();
               renderBranding();
             },
