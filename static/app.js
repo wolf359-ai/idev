@@ -13038,15 +13038,117 @@
     return el("span", { className: `res-badge c-${item.category}`, "aria-hidden": "true" }, label);
   }
 
-  function openResource(item) {
-    const url = item.kind === "link" ? item.url : resourceFileUrl(item, false);
-    window.open(url, "_blank", "noopener,noreferrer");
+  function markResourceSeen(item) {
     if (isPlayerView() && !item.seen) {
       item.seen = true;
       request(`/api/resources/${encodeURIComponent(item.id)}/seen`, { method: "POST", body: "{}" }).catch(() => {});
       renderResources();
     }
   }
+
+  function openResource(item) {
+    const url = item.kind === "link" ? item.url : resourceFileUrl(item, false);
+    window.open(url, "_blank", "noopener,noreferrer");
+    markResourceSeen(item);
+  }
+
+  const resourcePreviewModal = document.getElementById("resource-preview-modal");
+  const resourcePreviewBody = document.getElementById("resource-preview-body");
+  let previewing = null;
+
+  // Only these hosts are allowed in frames by the page's Content-Security-Policy.
+  function videoEmbedUrl(url) {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch (_error) {
+      return "";
+    }
+    const host = parsed.hostname.replace(/^www\.|^m\./, "");
+    let id = "";
+    if (host === "youtu.be") id = parsed.pathname.slice(1);
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      id = parsed.searchParams.get("v") || (parsed.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/) || [])[1] || "";
+    }
+    if (/^[\w-]{6,20}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`;
+    if (host === "vimeo.com" || host === "player.vimeo.com") {
+      const vid = (parsed.pathname.match(/(\d{5,})/) || [])[1];
+      if (vid) return `https://player.vimeo.com/video/${vid}`;
+    }
+    return "";
+  }
+
+  function previewContent(item) {
+    const title = `Preview of ${item.title}`;
+    if (item.kind === "link") {
+      const embed = videoEmbedUrl(item.url);
+      if (embed) {
+        return el("iframe", {
+          className: "preview-frame preview-video-frame",
+          src: embed,
+          title,
+          allow: "autoplay; encrypted-media; fullscreen; picture-in-picture",
+          allowfullscreen: true,
+          referrerpolicy: "strict-origin-when-cross-origin",
+        });
+      }
+      return el(
+        "div",
+        { className: "preview-none" },
+        el("strong", {}, "Websites can't be previewed here"),
+        el("span", { className: "meta" }, `${resourceHost(item.url)} only opens in its own window. Use Open in new window to view it.`),
+      );
+    }
+    const ext = String(item.file_ext || "").toLowerCase();
+    const src = resourceFileUrl(item, false);
+    if (ext === "pdf" || ext === "txt") return el("iframe", { className: "preview-frame preview-doc", src, title });
+    if (["jpg", "jpeg", "png", "gif", "webp"].includes(ext)) return el("img", { className: "preview-image", src, alt: item.title });
+    if (["mp4", "m4v", "mov", "webm"].includes(ext)) return el("video", { className: "preview-media", src, controls: true, preload: "metadata" });
+    if (["mp3", "m4a"].includes(ext)) return el("audio", { className: "preview-audio", src, controls: true, preload: "metadata" });
+    return el(
+      "div",
+      { className: "preview-none" },
+      el("strong", {}, `${ext ? ext.toUpperCase() : "This"} files can't be previewed here`),
+      el("span", { className: "meta" }, "Download it to open it in its own app, or use Open in new window."),
+    );
+  }
+
+  function previewResource(item) {
+    previewing = item;
+    fill(document.getElementById("resource-preview-badge"), resourceBadge(item));
+    document.getElementById("resource-preview-title").textContent = item.title;
+    const team = item.team_id ? teamById(item.team_id) : null;
+    document.getElementById("resource-preview-meta").textContent = [
+      resourceCategory(item.category).one,
+      item.kind === "link" ? resourceHost(item.url) : [String(item.file_ext || "").toUpperCase(), fmtBytes(item.file_size)].filter(Boolean).join(" · "),
+      !isPlayerView() && shell.teams.length > 1 ? (team ? team.name : "All teams") : "",
+    ].filter(Boolean).join(" · ");
+    const notes = document.getElementById("resource-preview-notes");
+    notes.textContent = item.notes || "";
+    notes.classList.toggle("hidden", !item.notes);
+    document.getElementById("resource-preview-open").textContent = item.kind === "link" ? "Open link in new window" : "Open in new window";
+    document.getElementById("resource-preview-download").classList.toggle("hidden", item.kind !== "file");
+    fill(resourcePreviewBody, previewContent(item));
+    showDialog(resourcePreviewModal);
+    document.getElementById("resource-preview-close").focus();
+    markResourceSeen(item);
+  }
+
+  document.getElementById("resource-preview-open").addEventListener("click", () => {
+    if (previewing) openResource(previewing);
+  });
+  document.getElementById("resource-preview-download").addEventListener("click", () => {
+    if (previewing) window.location.href = resourceFileUrl(previewing, true);
+  });
+  document.getElementById("resource-preview-close").addEventListener("click", () => hideDialog(resourcePreviewModal));
+  resourcePreviewModal.addEventListener("click", (event) => {
+    if (event.target === resourcePreviewModal) hideDialog(resourcePreviewModal);
+  });
+  // Emptying the body stops a playing video and drops the embedded document.
+  resourcePreviewModal.addEventListener("close", () => {
+    fill(resourcePreviewBody);
+    previewing = null;
+  });
 
   async function copyResourceLink(item) {
     const url = item.kind === "link" ? item.url : new URL(resourceFileUrl(item, false), window.location.href).href;
@@ -13065,7 +13167,8 @@
       {
         label: "Open",
         items: [
-          { label: item.kind === "link" ? "Open link" : "Open", icon: "view", action: () => openResource(item) },
+          { label: "Preview", icon: "search", action: () => previewResource(item) },
+          { label: item.kind === "link" ? "Open link in new window" : "Open in new window", icon: "view", action: () => openResource(item) },
           item.kind === "file"
             ? { label: "Download", icon: "download", action: () => { window.location.href = resourceFileUrl(item, true); } }
             : null,
@@ -13138,6 +13241,10 @@
         onKeydown: (e) => {
           if (e.target !== row) return;
           if (e.key === "Enter") openResource(item);
+          if (e.key === " ") {
+            e.preventDefault();
+            previewResource(item);
+          }
           if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
             e.preventDefault();
             const box = row.getBoundingClientRect();
@@ -13151,7 +13258,7 @@
         { className: "res-main" },
         el(
           "button",
-          { type: "button", className: "res-title", onClick: () => openResource(item) },
+          { type: "button", className: "res-title", title: "Preview", onClick: () => previewResource(item) },
           item.pinned ? el("span", { className: "res-pin", title: "Pinned" }, menuIcon("pin")) : null,
           item.title,
           player && !item.seen ? el("span", { className: "res-new" }, "New") : null,
@@ -13171,6 +13278,7 @@
       el(
         "div",
         { className: "res-actions" },
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => previewResource(item) }, "Preview"),
         el("button", { type: "button", className: "btn btn-sm", onClick: () => openResource(item) }, item.kind === "link" ? "Open link" : "Open"),
         canContent()
           ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openShareModal(item) }, menuIcon("send"), "Send")

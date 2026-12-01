@@ -771,6 +771,23 @@
       </form>
     </dialog>
 
+    <dialog id="resource-preview-modal" class="modal modal-preview" aria-labelledby="resource-preview-title">
+      <div class="preview-head">
+        <span id="resource-preview-badge"></span>
+        <div class="preview-titles">
+          <h3 class="modal-title" id="resource-preview-title">Preview</h3>
+          <p class="meta" id="resource-preview-meta"></p>
+        </div>
+      </div>
+      <div class="preview-body" id="resource-preview-body"></div>
+      <p class="meta preview-notes hidden" id="resource-preview-notes"></p>
+      <div class="row modal-actions">
+        <button type="button" class="btn btn-primary" id="resource-preview-open">Open in new window</button>
+        <button type="button" class="btn" id="resource-preview-download">Download</button>
+        <button type="button" class="btn" id="resource-preview-close">Close</button>
+      </div>
+    </dialog>
+
     <dialog id="resource-flag-modal" class="modal modal-resource-flag" aria-labelledby="resource-flag-title">
       <form id="resource-flag-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="resource-flag-title">Flag for review</h3>

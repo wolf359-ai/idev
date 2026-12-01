@@ -10870,7 +10870,9 @@ def send_bytes(
     if content_type.startswith("text/html"):
         handler.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' blob: data: https://*.canva.com; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' blob: data: https://*.canva.com; "
+            "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; "
+            "base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
         )
         handler.send_header("Referrer-Policy", "no-referrer")
     handler.end_headers()

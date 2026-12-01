@@ -498,6 +498,12 @@ place. Coaches and Manager-level staff can:
   type a name and choose **Add category**. New categories (up to 30 per page)
   appear in the list, the **Categories** pop-up and the grouped view for
   everyone. Drills & Plans keeps its own list.
+- **Preview** an item without leaving the page: click its title, its
+  **Preview** button, or select the row and press Space. PDFs, text files,
+  photos, videos, audio and YouTube or Vimeo links show in the preview; other
+  websites and Office files can't, so the preview offers **Open in new window**
+  and **Download** instead. When a player previews an item, it counts as
+  opened.
 - **Send** an item to the whole team or chosen players. It appears on their
   Resources page marked *New*, and a message lands in their inbox. Each row
   shows how many of them have opened it (hover to see who).

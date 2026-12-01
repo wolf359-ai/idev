@@ -823,6 +823,9 @@ class TeamStoreHttpTests(unittest.TestCase):
         self.assertEqual(status, 304)
         status, page = self.raw("GET", "/")[:2]
         self.assertIn("img-src 'self'", page["Content-Security-Policy"])
+        frames = next(d for d in page["Content-Security-Policy"].split(";") if d.strip().startswith("frame-src")).split()
+        self.assertEqual(frames[1:], ["'self'", "https://www.youtube-nocookie.com", "https://player.vimeo.com"])
+        self.assertIn("frame-ancestors 'none'", page["Content-Security-Policy"])
 
         self.give_player_login(ava["id"], "ava7", "player-pass")
         self.give_player_login(zoe["id"], "zoe7", "player-pass")
