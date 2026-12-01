@@ -478,6 +478,10 @@ place. Coaches and Manager-level staff can:
   link** (YouTube, Hudl, the league site, an online waiver form).
 - Give each item a category (Rule book, League document, Waiver or form,
   Uniforms & equipment, Training video, Link, Other) and a team, or leave it for all teams.
+  If none fits, pick **+ New category…** at the bottom of the Category list,
+  type a name and choose **Add category**. New categories (up to 30 per page)
+  appear in the list, the **Categories** pop-up and the grouped view for
+  everyone. Drills & Plans keeps its own list.
 - **Send** an item to the whole team or chosen players. It appears on their
   Resources page marked *New*, and a message lands in their inbox. Each row
   shows how many of them have opened it (hover to see who).
