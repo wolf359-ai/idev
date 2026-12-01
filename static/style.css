@@ -4659,7 +4659,11 @@ html {
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
   gap: 0.9rem;
   margin-bottom: 1.3rem;
-  align-items: start;
+  align-items: stretch;
+}
+
+.home-row > .card {
+  margin: 0;
 }
 
 .home-row-wide {
