@@ -117,6 +117,37 @@ class ResourceStoreTests(unittest.TestCase):
                 self.store.add_resource_link({"title": "x", "category": "link", "url": url}, None, "Coach")
         self.assertFalse(list(self.store.resource_dir.glob("*.part")) if self.store.resource_dir.exists() else [])
 
+    def test_custom_categories(self) -> None:
+        added = self.store.add_resource_category({"library": "resources", "label": "Tournament info"}, "Coach")
+        self.assertEqual(added["category"], {"id": "x-tournament-info", "label": "Tournament info"})
+        again = self.store.add_resource_category({"label": "  tournament INFO "}, "Coach")
+        self.assertEqual((again["category"]["id"], len(again["categories"])), ("x-tournament-info", 1))
+        with self.assertRaises(ValueError):
+            self.store.add_resource_category({"label": "rule book"}, "Coach")
+        with self.assertRaises(ValueError):
+            self.store.add_resource_category({"label": "  "}, "Coach")
+        with self.assertRaises(ValueError):
+            self.store.add_resource_category({"label": "x" * 41}, "Coach")
+        drills = self.store.add_resource_category({"library": "drills", "label": "Baserunning"}, "Coach")
+        self.assertEqual([c["id"] for c in drills["categories"]], ["x-baserunning"])
+        self.assertEqual(self.store.list_resource_categories("resources"), [added["category"]])
+
+        doc = self.upload(category="x-tournament-info")
+        self.assertEqual(doc["category"], "x-tournament-info")
+        with self.assertRaises(ValueError):
+            self.upload(category="x-baserunning")
+        reloaded = app.Store(Path(self.tmp.name) / "data.json")
+        self.assertEqual(reloaded.list_resource_categories("drills"), [{"id": "x-baserunning", "label": "Baserunning"}])
+
+    def test_custom_category_limit_and_unique_ids(self) -> None:
+        first = self.store.add_resource_category({"label": "Team info!"}, "Coach")["category"]
+        second = self.store.add_resource_category({"label": "Team info?"}, "Coach")["category"]
+        self.assertEqual((first["id"], second["id"]), ("x-team-info", "x-team-info-2"))
+        for n in range(app.MAX_CUSTOM_CATEGORIES - 2):
+            self.store.add_resource_category({"label": f"Extra {n}"}, "Coach")
+        with self.assertRaises(ValueError):
+            self.store.add_resource_category({"label": "One too many"}, "Coach")
+
     def test_share_with_team_and_players_sends_messages(self) -> None:
         doc = self.upload(category="waiver", name="Medical waiver.pdf")
         self.assertEqual(self.store.list_resources(self.player_session(self.ava)), [])
@@ -267,6 +298,24 @@ class ResourceHttpTests(unittest.TestCase):
         self.assertEqual(status, 404)
         status, emptied = self.call("DELETE", "/api/resources/deleted")
         self.assertEqual((status, emptied["removed"]), (200, 0))
+
+    def test_custom_category_endpoint(self) -> None:
+        status, out = self.call("POST", "/api/resources/categories", {"library": "resources", "label": "Travel"})
+        self.assertEqual((status, out["category"]["id"]), (201, "x-travel"), out)
+        status, bad = self.call("POST", "/api/resources/categories", {"label": "Link"})
+        self.assertEqual(status, 400, bad)
+        status, doc = self.call("POST", "/api/resources", {"title": "Hotel list", "category": "x-travel", "url": "https://x.org"})
+        self.assertEqual(status, 201, doc)
+        status, listing = self.call("GET", "/api/resources")
+        self.assertEqual(listing["categories"], [{"id": "x-travel", "label": "Travel"}])
+
+        _s, teams = self.call("GET", "/api/teams")
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
+        self.give_player_login(ava["id"], "ava7", "player-pass")
+        self.sign_out()
+        self.login_player("ava7", "player-pass")
+        status, _ = self.call("POST", "/api/resources/categories", {"label": "Mine"})
+        self.assertEqual(status, 403)
 
     def test_page_has_resource_dialogs(self) -> None:
         status, html = self.call("GET", "/")

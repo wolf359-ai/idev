@@ -12891,6 +12891,16 @@
     resources: { id: "resources", title: "Resources", cats: RESOURCE_CATEGORIES, noun: "resource", fallback: "rulebook" },
     drills: { id: "drills", title: "Drills & Plans", cats: DRILL_CATEGORIES, noun: "file", fallback: "hitting" },
   };
+  const BASE_CATS = { resources: RESOURCE_CATEGORIES, drills: DRILL_CATEGORIES };
+  const NEW_CATEGORY = "__new";
+
+  // Coach-added categories sit before "Other", which stays last.
+  function setCustomCats(library, list) {
+    const base = BASE_CATS[library];
+    const custom = (list || []).map((c) => ({ id: c.id, label: c.label, one: c.label, custom: true }));
+    LIBRARIES[library].cats = [...base.filter((c) => c.id !== "other"), ...custom, ...base.filter((c) => c.id === "other")];
+  }
+
   function newLibraryState(library) {
     return { library, items: [], loaded: false, cats: new Set(), status: "", query: "", editing: null, kind: "file", sharing: null, flagging: null, deleted: [], retention: 30, bin: false, undo: null, note: "" };
   }
@@ -12941,6 +12951,7 @@
     try {
       const data = await request(`/api/resources?library=${library}`);
       st.items = data.resources || [];
+      setCustomCats(library, data.categories);
     } catch (_error) {
       st.items = [];
     }
@@ -13499,7 +13510,8 @@
       shell.teams.filter((t) => !t.archived || (item && item.team_id === t.id)).map((t) => el("option", { value: t.id }, t.name)),
     );
     document.getElementById("resource-team-label").classList.toggle("hidden", shell.teams.length < 2 && !limited);
-    fill(document.getElementById("resource-category"), lib().cats.map((c) => el("option", { value: c.id }, c.one)));
+    fillCategorySelect();
+    showNewCategory(false);
     const drills = res.library === "drills";
     document.getElementById("resource-title").placeholder = drills ? "e.g. Soft toss drill" : "e.g. 2027 USA Softball rule book";
     resourceForm.querySelector(".resource-kind").classList.toggle("hidden", Boolean(item));
@@ -13525,6 +13537,78 @@
     showDialog(resourceModal);
     (item || kind === "link" ? document.getElementById(item ? "resource-title" : "resource-url") : resourceFile).focus();
   }
+
+  function fillCategorySelect() {
+    fill(
+      document.getElementById("resource-category"),
+      lib().cats.map((c) => el("option", { value: c.id }, c.one)),
+      el("option", { value: NEW_CATEGORY }, "+ New category…"),
+    );
+  }
+
+  let categoryBeforeNew = "";
+  function showNewCategory(on) {
+    const row = document.getElementById("resource-newcat");
+    row.classList.toggle("hidden", !on);
+    const name = document.getElementById("resource-newcat-name");
+    if (on) {
+      name.value = "";
+      name.focus();
+    }
+  }
+
+  async function addNewCategory() {
+    const name = document.getElementById("resource-newcat-name");
+    const select = document.getElementById("resource-category");
+    const error = document.getElementById("resource-error");
+    const label = name.value.trim();
+    if (!label) {
+      name.focus();
+      return;
+    }
+    try {
+      const out = await request("/api/resources/categories", { method: "POST", body: JSON.stringify({ library: res.library, label }) });
+      setCustomCats(res.library, out.categories);
+      fillCategorySelect();
+      select.value = out.category.id;
+      error.classList.add("hidden");
+      showNewCategory(false);
+      select.focus();
+      if (shell.view === res.library) renderResources();
+    } catch (err) {
+      error.textContent = err.message;
+      error.classList.remove("hidden");
+      name.focus();
+    }
+  }
+
+  document.getElementById("resource-category").addEventListener("focus", (e) => {
+    if (e.target.value !== NEW_CATEGORY) categoryBeforeNew = e.target.value;
+  });
+  document.getElementById("resource-category").addEventListener("change", (e) => {
+    if (e.target.value !== NEW_CATEGORY) {
+      categoryBeforeNew = e.target.value;
+      return;
+    }
+    e.target.value = categoryBeforeNew || lib().fallback;
+    showNewCategory(true);
+  });
+  document.getElementById("resource-newcat-add").addEventListener("click", addNewCategory);
+  document.getElementById("resource-newcat-cancel").addEventListener("click", () => {
+    showNewCategory(false);
+    document.getElementById("resource-category").focus();
+  });
+  document.getElementById("resource-newcat-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addNewCategory();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      showNewCategory(false);
+      document.getElementById("resource-category").focus();
+    }
+  });
 
   function guessCategory(name) {
     const lower = name.toLowerCase();
@@ -14225,7 +14309,7 @@
     const available = libraries.drills.items.filter(
       (r) => !chosenIds.has(r.id) && programFits(r) && (!q || [r.title, r.notes, r.file_name].join(" ").toLowerCase().includes(q)),
     );
-    const groups = DRILL_CATEGORIES.map((c) => ({ c, items: available.filter((r) => r.category === c.id) })).filter((g) => g.items.length);
+    const groups = LIBRARIES.drills.cats.map((c) => ({ c, items: available.filter((r) => r.category === c.id) })).filter((g) => g.items.length);
     fill(
       document.getElementById("program-library"),
       groups.length

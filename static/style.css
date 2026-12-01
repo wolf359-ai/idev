@@ -6317,6 +6317,20 @@ html {
 }
 
 /* ---------- Resources ---------- */
+.resource-newcat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.resource-newcat input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+[class^="c-x-"],
+[class*=" c-x-"] { --tc: #f472b6; }
 .c-rulebook { --tc: var(--orange); }
 .c-league { --tc: var(--blue); }
 .c-waiver { --tc: var(--yellow); }
