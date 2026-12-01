@@ -860,6 +860,42 @@ class StoreTests(unittest.TestCase):
         self.store.delete_staff(staff["id"])
         self.assertEqual({m["body"] for m in self.store.list_messages()}, {"All staff"})
 
+    def test_message_to_several_staff(self) -> None:
+        kay = self.store.add_staff({"name": "Kay", "role": "Assistant", "access_level": "Full"})
+        lou = self.store.add_staff({"name": "Lou", "role": "Pitching", "access_level": "Full"})
+        both = self.store.add_message({"body": "Lineup?", "audience": "staff_members", "recipient_ids": [kay["id"], lou["id"], kay["id"]]})
+        self.assertEqual((both["audience"], both["recipient_ids"], both["recipient_name"]), ("staff_members", [kay["id"], lou["id"]], "Kay, Lou"))
+        one = self.store.add_message({"body": "Just Kay", "audience": "staff_members", "recipient_ids": [kay["id"]]})
+        self.assertEqual((one["audience"], one["recipient_id"]), ("staff_member", kay["id"]))
+        for bad in ([], ["staff-missing0"], "nope"):
+            with self.assertRaises(ValueError):
+                self.store.add_message({"body": "x", "audience": "staff_members", "recipient_ids": bad})
+        player = self.store.add_player({"name": "Dee", "position": "Shortstop"})
+        self.assertEqual(self.store.messages_for_player(player["id"]), [])
+        self.store.delete_staff(kay["id"])
+        bodies = {m["body"]: m for m in self.store.list_messages()}
+        self.assertEqual(set(bodies), {"Lineup?"})
+        self.assertEqual(bodies["Lineup?"]["recipient_ids"], [lou["id"]])
+        self.store.delete_staff(lou["id"])
+        self.assertEqual(self.store.list_messages(), [])
+
+    def test_archiving_sent_messages(self) -> None:
+        player = self.store.add_player({"name": "Dee", "position": "Shortstop"})
+        message = self.store.add_message({"body": "Go team", "audience": "team"})
+        self.store.set_message_pinned(message["id"], True)
+        archived = self.store.set_message_archived(message["id"], True)
+        self.assertTrue(archived["staff_archived"])
+        self.assertFalse(archived["pinned"])
+        self.assertTrue(self.store.list_messages()[0]["staff_archived"])
+        family = self.store.messages_for_player(player["id"])[0]
+        self.assertNotIn("staff_archived", family)
+        self.assertFalse(family["archived"])
+        self.assertNotIn("staff_archived", self.store.set_message_archived(message["id"], False))
+        with self.assertRaises(ValueError):
+            self.store.set_message_archived(message["id"], "yes")
+        with self.assertRaises(KeyError):
+            self.store.set_message_archived("msg-missing000", True)
+
     def test_rejects_invalid_score(self) -> None:
         skill = self.store.add_skill("Pop time")
         player = self.store.add_player({"name": "Casey", "position": "Catcher"})

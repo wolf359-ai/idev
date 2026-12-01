@@ -74,7 +74,7 @@ MAX_REPORT_NOTE_LEN = 600
 REPORT_DESIGNS = ("classic", "team", "matchday", "scoreboard", "playercard", "diamond")
 REPORT_COUNT_KEYS = ("gp", "pa", "ab", "h", "doubles", "triples", "hr", "r", "rbi", "bb", "so", "sb", "po", "a", "e")
 REPORT_RATE_KEYS = ("avg", "obp", "slg", "ops", "fpct")
-MESSAGE_AUDIENCES = ("team", "staff", "player", "players", "staff_member")
+MESSAGE_AUDIENCES = ("team", "staff", "player", "players", "staff_member", "staff_members")
 MAX_REPLY_LEN = 1000
 MAX_REPLIES = 300
 MAX_TEXT_LEN = 320
@@ -3244,7 +3244,7 @@ def required_permission(method: str, path: str):
         return PERM_ADMIN
     if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social|programs)/{ID_RE}", path):
         return PERM_CONTENT
-    if method == "PUT" and re.fullmatch(rf"/api/messages/{ID_RE}/pin", path):
+    if method == "PUT" and re.fullmatch(rf"/api/messages/{ID_RE}/(?:pin|archive)", path):
         return PERM_CONTENT
     # PUT (player profile/stats, staff passwords, team) and any other method.
     return PERM_ADMIN
@@ -5560,15 +5560,18 @@ class Store:
             ]
             if len(self.data["staff"]) == before:
                 raise KeyError("Staff member not found")
-            # Drop direct messages to this staff member.
-            self.data["messages"] = [
-                m
-                for m in self.data["messages"]
-                if not (
-                    m.get("audience") == "staff_member"
-                    and m.get("recipient_id") == staff_id
-                )
-            ]
+            # Drop direct messages to this staff member, and take them off
+            # messages sent to several staff.
+            kept = []
+            for m in self.data["messages"]:
+                if m.get("audience") == "staff_member" and m.get("recipient_id") == staff_id:
+                    continue
+                if m.get("audience") == "staff_members" and staff_id in (m.get("recipient_ids") or []):
+                    m["recipient_ids"] = [r for r in m["recipient_ids"] if r != staff_id]
+                    if not m["recipient_ids"]:
+                        continue
+                kept.append(m)
+            self.data["messages"] = kept
             self._save()
 
     # -- alarms (coach -> player reminders) --------------------------------
@@ -5787,14 +5790,27 @@ class Store:
                     recipient_ids = picked
                     names = [by_id[pid].get("name", "") for pid in picked]
                     recipient_name = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
-            else:  # staff_member
-                recipient_id = payload.get("recipient_id")
-                member = next(
-                    (s for s in self.data["staff"] if s.get("id") == recipient_id), None
-                )
-                if not member:
-                    raise ValueError("Choose a valid staff member")
-                recipient_name = member.get("name", "")
+            else:  # staff_member(s)
+                wanted = payload.get("recipient_ids") if audience == "staff_members" else [payload.get("recipient_id")]
+                if not isinstance(wanted, list):
+                    raise ValueError("Choose at least one staff member")
+                by_id = {s.get("id"): s for s in self.data["staff"]}
+                picked = []
+                for sid in wanted:
+                    if sid not in by_id:
+                        raise ValueError("Choose a valid staff member")
+                    if sid not in picked:
+                        picked.append(sid)
+                if not picked:
+                    raise ValueError("Choose at least one staff member")
+                if len(picked) == 1:
+                    audience = "staff_member"
+                    recipient_id = picked[0]
+                    recipient_name = by_id[picked[0]].get("name", "")
+                else:
+                    recipient_ids = picked
+                    names = [by_id[sid].get("name", "") for sid in picked]
+                    recipient_name = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
             message = {
                 "id": new_id("msg"),
                 "body": body,
@@ -6593,6 +6609,25 @@ class Store:
             view.pop("reads", None)
             return view
 
+    def set_message_archived(self, message_id: str, archived: object) -> dict:
+        """Archive a sent message for every coach and staff member. Families'
+        inboxes are not affected."""
+        if not isinstance(archived, bool):
+            raise ValueError("Archived must be true or false")
+        with self.lock:
+            message = next((m for m in self.data["messages"] if m.get("id") == message_id), None)
+            if not message:
+                raise KeyError("Message not found")
+            if archived:
+                message["staff_archived"] = True
+                message["pinned"] = False
+            else:
+                message.pop("staff_archived", None)
+            self._save()
+            view = self._message_public(message)
+            view.pop("reads", None)
+            return view
+
     def _player_team_unlocked(self, player_id: str) -> str | None:
         for player in self.data["players"]:
             if player.get("id") == player_id:
@@ -6629,7 +6664,7 @@ class Store:
                     continue
                 if player_id in (message.get("deleted_by") or []):
                     continue
-                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by")}
+                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by", "staff_archived")}
                 item["read"] = player_id in (message.get("reads") or [])
                 item["archived"] = player_id in (message.get("archived_by") or [])
                 if isinstance(item.get("attachment"), dict):
@@ -10924,6 +10959,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             pin_match = re.fullmatch(rf"/api/messages/({ID_RE})/pin", path)
             if pin_match:
                 send_json(self, 200, self.store.set_message_pinned(pin_match.group(1), payload.get("pinned")))
+                return
+            archive_match = re.fullmatch(rf"/api/messages/({ID_RE})/archive", path)
+            if archive_match:
+                send_json(self, 200, self.store.set_message_archived(archive_match.group(1), payload.get("archived")))
                 return
             contact_login = re.fullmatch(rf"/api/contacts/({ID_RE})/login", path)
             if contact_login:
