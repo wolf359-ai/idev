@@ -3225,14 +3225,9 @@ body:has(.lp:not(.hidden)) {
   width: min(58vw, 250px);
   height: auto;
   filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45));
-  opacity: 0;
-}
-
-/* Added by app.js once the image has loaded, so the ignition is never spent
-   on an empty box while the logo is still downloading. */
-.lp-logo.ignite {
-  opacity: 1;
-  animation: lp-ignite 1.4s ease-out both;
+  animation:
+    lp-ignite 1.4s ease-out both,
+    lp-flare 6s 1.4s ease-in-out infinite;
 }
 
 .lp-logo.brand-custom {
@@ -3254,6 +3249,19 @@ body:has(.lp:not(.hidden)) {
   100% {
     opacity: 1;
     filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45)) brightness(1);
+  }
+}
+
+/* Re-lights the logo every few seconds so the ignition isn't a one-time event. */
+@keyframes lp-flare {
+  0%,
+  78%,
+  100% {
+    filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45)) brightness(1);
+  }
+
+  86% {
+    filter: drop-shadow(0 0 60px rgba(253, 203, 14, 0.9)) brightness(1.6);
   }
 }
 
@@ -3770,7 +3778,7 @@ body:has(.lp:not(.hidden)) {
     justify-items: center;
     padding: 0 48px;
     background:
-      radial-gradient(60% 50% at var(--gx, 50%) var(--gy, 42%), rgba(247, 147, 30, 0.3), rgba(217, 90, 43, 0.12) 55%, transparent 78%),
+      radial-gradient(60% 50% at 50% 42%, rgba(247, 147, 30, 0.3), rgba(217, 90, 43, 0.12) 55%, transparent 78%),
       repeating-linear-gradient(-58deg, rgba(255, 170, 60, 0.04) 0 1px, transparent 1px 34px),
       #080504;
   }
@@ -3784,9 +3792,10 @@ body:has(.lp:not(.hidden)) {
     filter: drop-shadow(0 0 36px rgba(247, 147, 30, 0.5));
   }
 
-  .lp-logo.ignite {
-    animation-name: lp-ignite-wide;
-    animation-duration: 1.5s;
+  .lp-logo {
+    animation:
+      lp-ignite-wide 1.5s ease-out both,
+      lp-flare-wide 6s 1.5s ease-in-out infinite;
   }
 
   .lp-legal {
@@ -3976,6 +3985,18 @@ body:has(.lp:not(.hidden)) {
   }
 }
 
+@keyframes lp-flare-wide {
+  0%,
+  78%,
+  100% {
+    filter: drop-shadow(0 0 36px rgba(247, 147, 30, 0.5)) brightness(1);
+  }
+
+  86% {
+    filter: drop-shadow(0 0 80px rgba(253, 203, 14, 0.9)) brightness(1.6);
+  }
+}
+
 @keyframes lp-slide {
   from {
     transform: translateX(40px);
@@ -3992,7 +4013,7 @@ body:has(.lp:not(.hidden)) {
   .lp-form.shake,
   .lp-form.enter,
   .lp-card,
-  .lp-logo.ignite,
+  .lp-logo,
   .lp-glow,
   .lp-field:focus-within,
   .lp-flash.go {
