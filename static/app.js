@@ -7706,7 +7706,7 @@
   function versionText(s) {
     const app = s.app;
     return [
-      `idev ${app.version || "unknown version"}`,
+      `idev ${app.version || "unknown version"}${app.commit ? ` (build ${app.commit})` : ""}`,
       app.updated_at ? `updated ${supportWhen(app.updated_at)}` : "",
       `running since ${supportWhen(app.started_at)}`,
       `Python ${app.python}`,

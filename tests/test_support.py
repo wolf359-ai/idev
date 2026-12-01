@@ -90,8 +90,10 @@ class SupportHelperTests(unittest.TestCase):
 
     def test_version_info_shape(self) -> None:
         info = app.app_version_info()
-        self.assertEqual(set(info), {"version", "source", "updated_at"})
+        self.assertEqual(set(info), {"version", "commit", "source", "updated_at"})
         self.assertIn(info["source"], ("git", "launcher", "unknown"))
+        self.assertEqual(info["version"], (app.ROOT / "VERSION").read_text(encoding="utf-8").strip())
+        self.assertRegex(info["version"], r"^\d+\.\d+\.\d+$")
 
     def test_human_size(self) -> None:
         self.assertEqual(app.human_size(512), "512 bytes")
