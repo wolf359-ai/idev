@@ -3179,6 +3179,24 @@ textarea {
   text-transform: uppercase;
   /* Nudge the tagline down so it sits lower against the logo art. */
   margin: 0.6rem 0 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Phones don't have room beside the logo, and iOS falls back to a wider
+   font than BostonCaps, so the tagline goes under the logo instead. */
+@media screen and (max-width: 520px) {
+  .brand-dark {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .brand-dark .tagline {
+    margin: 0;
+    font-size: 1.15rem;
+    text-align: center;
+  }
 }
 
 .login-tabs {
