@@ -13399,3 +13399,172 @@ input::-webkit-calendar-picker-indicator:hover {
 .detail-error { padding: 1.25rem 1.4rem; }
 .detail-error h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
 .detail-error pre { margin: 0.75rem 0 0; padding: 0.6rem 0.75rem; white-space: pre-wrap; word-break: break-word; background: var(--field-bg, rgba(0,0,0,.3)); border: 1px solid var(--line); border-radius: 8px; font-size: 0.85rem; }
+
+/* ---------- Alpha design pieces (Dec 1) ---------- */
+:root {
+  --brand-y: #fdcb0e;
+  --brand-a: #f7931e;
+  --brand-g: linear-gradient(100deg, #fdcb0e, #f7931e 45%, #e0502b);
+}
+
+/* 1. Header actions: quiet square buttons, with the brand-gradient primary. */
+.page-actions .btn {
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: 600 15px "Chakra Petch", system-ui, sans-serif;
+}
+
+.page-actions .btn:hover {
+  background: var(--panel);
+  filter: brightness(1.06);
+}
+
+.page-actions .btn.btn-brand {
+  background: var(--brand-g);
+  border: 0;
+  color: #1a0f0c;
+  font-weight: 700;
+}
+
+.page-actions .btn:active {
+  transform: scale(0.985);
+}
+
+.page-actions .btn:focus-visible {
+  outline: 2px solid var(--brand-y);
+  outline-offset: 2px;
+}
+
+/* 2. Active sidebar item: warm tint fading right, plus a glowing gradient bar
+   on the sidebar's outer edge (offset equals the .side horizontal padding). */
+.nav-item.active,
+.app.collapsed .nav-item.active {
+  background: linear-gradient(90deg, rgba(247, 147, 30, 0.18), transparent);
+  color: #fff;
+  box-shadow: none;
+}
+
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: -0.85rem;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  background: var(--brand-g);
+  box-shadow: 0 0 14px var(--brand-a);
+}
+
+.nav-item.active .ico {
+  color: var(--brand-y);
+}
+
+/* 3. Faint Alpha mark in the upper right, behind the header and panels, lit by
+   a warm glow. Panels and the header are opaque, so it shows only in the gaps. */
+.app-body {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(900px 420px at 78% -20px, rgba(247, 147, 30, 0.2), transparent 70%);
+}
+
+.watermark {
+  position: absolute;
+  right: 60px;
+  top: 40px;
+  width: 260px;
+  opacity: 0.07;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-body > :not(.watermark) {
+  position: relative;
+  z-index: 1;
+}
+
+.app-body > .top {
+  z-index: 3;
+}
+
+/* The nav scrolls, which clips overflow, so widen it to the sidebar edges for the
+   active bar and pad it back in. */
+.side-nav {
+  margin: 0 -0.85rem;
+  padding: 0 0.85rem;
+}
+
+.app:not(.collapsed) .nav-item {
+  border-radius: 0;
+}
+
+.nav-item:hover {
+  background: #15151b;
+}
+
+/* Warm near-black palette from the design notes (dark mode only). */
+:root:not([data-mode="light"]) {
+  --bg: #070709;
+  --bg-2: #09090c;
+  --panel: #111116;
+  --panel-2: #0e0e12;
+  --panel-3: #16161c;
+  --line: #26262f;
+  --line-soft: #1c1c23;
+  --ink: #f6efe8;
+  --ink-soft: #e2d8d0;
+  --muted: #aba0b0;
+  --muted-2: #7b7180;
+  --top-1: #0d0d11;
+  --top-2: #0a0a0d;
+  --side-1: #0b0b0f;
+  --side-2: #0b0b0f;
+  --field-bg: #0c0c10;
+  --btn-bg: #15151b;
+  --btn-hover: #1b1b22;
+}
+
+:root:not([data-mode="light"]) .side {
+  background: #0b0b0f;
+}
+
+:root:not([data-mode="light"]) .nav-item:not(.active) {
+  color: #cbbfc9;
+}
+
+:root:not([data-mode="light"]) body {
+  background: var(--bg);
+}
+
+:root:not([data-mode="light"]) {
+  background: var(--bg);
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/static/fonts/inter-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/static/fonts/inter-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/static/fonts/inter-600.woff2") format("woff2");
+  font-weight: 600 800;
+  font-display: swap;
+}
+
+html,
+body {
+  font-family: "Inter", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}

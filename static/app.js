@@ -6630,7 +6630,7 @@
       );
       if (canContent()) {
         actions.push(
-          el("button", { type: "button", className: "btn btn-primary", onClick: () => openEventModal(null) }, shellIcon("plus"), "Add event"),
+          el("button", { type: "button", className: "btn btn-primary btn-brand", onClick: () => openEventModal(null) }, shellIcon("plus"), "Add event"),
         );
       }
     }
@@ -6835,7 +6835,7 @@
       loadEvents().catch((error) => showError(error.message));
     };
     const actions = canContent()
-      ? [el("button", { type: "button", className: "btn btn-primary", onClick: () => openEventModal(null) }, shellIcon("plus"), "Add event")]
+      ? [el("button", { type: "button", className: "btn btn-primary btn-brand", onClick: () => openEventModal(null) }, shellIcon("plus"), "Add event")]
       : [];
     const linkedTeams = canAdmin() ? shell.teams.filter((t) => t.gc_calendar_url && !t.archived && teamSelected(t.id)) : [];
     if (linkedTeams.length) {
@@ -7241,9 +7241,9 @@
   // ----- club branding -----
   const BRAND_DEFAULT = {
     club_name: "Alpha",
-    primary: "#22d3ee",
+    primary: "#f7931e",
     secondary: "#34d399",
-    accent: "#fb923c",
+    accent: "#fdcb0e",
     mode: "dark",
     logo_version: "",
     icon_version: "",
@@ -7254,14 +7254,15 @@
     ["accent", "Accent", "Sport and season in the header, menu marker and badges."],
   ];
   const BRAND_PRESETS = [
-    { name: "Alpha (default)", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
+    { name: "Alpha (default)", primary: "#f7931e", secondary: "#34d399", accent: "#fdcb0e" },
+    { name: "Classic cyan", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
     { name: "Navy & Gold", primary: "#3b82f6", secondary: "#93c5fd", accent: "#f6c552" },
     { name: "Crimson", primary: "#f5566c", secondary: "#94a3b8", accent: "#f6c552" },
     { name: "Forest", primary: "#10b981", secondary: "#b7f24a", accent: "#f6c552" },
     { name: "Royal", primary: "#a78bfa", secondary: "#22d3ee", accent: "#fb923c" },
     { name: "Sunset", primary: "#fb923c", secondary: "#f5566c", accent: "#f6c552" },
   ];
-  const BRAND_SURFACE = { dark: "#080b11", light: "#f4f6f9" };
+  const BRAND_SURFACE = { dark: "#070709", light: "#f4f6f9" };
   let brand = { ...BRAND_DEFAULT };
   const brandEdit = { draft: null, suggestions: [], picked: "", busy: "", note: "", error: "" };
 
@@ -7327,6 +7328,9 @@
     if (lpNew) lpNew.textContent = `New to ${brand.club_name}?`;
     const lpCopy = document.getElementById("lp-copy");
     if (lpCopy) lpCopy.textContent = `\u00A9 ${new Date().getFullYear()} ${brand.club_name}`;
+    // The watermark is the Alpha bolt; a club with its own logo doesn't get it.
+    const watermark = document.getElementById("watermark");
+    if (watermark) watermark.classList.toggle("hidden", custom);
     const icon = document.getElementById("side-icon");
     if (icon) {
       icon.src = brandIconUrl() || brandLogoUrl();

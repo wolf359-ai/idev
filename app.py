@@ -150,9 +150,9 @@ PLAYER_PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": "
 # them small.
 BRAND_DEFAULTS = {
     "club_name": "Alpha",
-    "primary": "#22d3ee",
+    "primary": "#f7931e",
     "secondary": "#34d399",
-    "accent": "#fb923c",
+    "accent": "#fdcb0e",
     "mode": "dark",
 }
 BRAND_COLORS = ("primary", "secondary", "accent")
@@ -1201,7 +1201,7 @@ def branded_email_html(brand: dict, body: str, logo_cid: str = "") -> str:
     (or name), its accent color and a footer. Styles are inline because most
     mail apps drop style sheets."""
     club = html.escape(brand.get("club_name") or "Your club")
-    accent = brand.get("accent") if re.fullmatch(r"#[0-9a-f]{6}", str(brand.get("accent") or "")) else "#fb923c"
+    accent = brand.get("accent") if re.fullmatch(r"#[0-9a-f]{6}", str(brand.get("accent") or "")) else BRAND_DEFAULTS["accent"]
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body.strip()) if p.strip()]
     text = "".join(
         f'<p style="margin:0 0 14px;line-height:1.5">{html.escape(p).replace(chr(10), "<br>")}</p>' for p in paragraphs
