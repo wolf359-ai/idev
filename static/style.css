@@ -13568,3 +13568,159 @@ html,
 body {
   font-family: "Inter", "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
+
+/* ---------- Home: Coming up week strip ---------- */
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(6.5rem, 1fr));
+  gap: 0.6rem;
+  margin-top: 1rem;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.week-day {
+  display: flex;
+  flex-direction: column;
+  min-height: 9rem;
+  padding: 0.7rem 0.7rem 0.55rem;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  min-width: 0;
+}
+
+.week-day.has-events {
+  border-style: solid;
+  background: color-mix(in srgb, var(--panel-3, var(--panel)) 60%, transparent);
+}
+
+.week-day.today {
+  border: 1px solid var(--cyan);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--cyan) 22%, transparent), transparent 75%);
+}
+
+.week-dow {
+  margin: 0;
+  font-family: "Chakra Petch", sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.week-day.today .week-dow { color: var(--brand-y, var(--orange)); }
+
+.week-num {
+  margin: 0.15rem 0 0;
+  font-family: "Chakra Petch", sans-serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.week-events {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  min-width: 0;
+}
+
+.week-ev {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.3rem 0.4rem;
+  border: 0;
+  border-left: 2px solid var(--tc);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tc) 10%, transparent);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.week-ev:hover { background: color-mix(in srgb, var(--tc) 18%, transparent); }
+.week-ev:focus-visible { outline: 2px solid var(--tc); outline-offset: 1px; }
+.week-ev.cancelled .week-ev-title { text-decoration: line-through; color: var(--muted); }
+
+.week-ev-time {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.week-ev-time .type-dot { width: 6px; height: 6px; }
+
+.week-ev-title {
+  overflow: hidden;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.week-more {
+  align-self: flex-start;
+  padding: 0.1rem 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--cyan);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.week-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.week-today {
+  margin-right: auto;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: var(--muted-2, var(--muted));
+}
+
+.week-add {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted-2, var(--muted));
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.week-add:hover { background: var(--btn-hover, rgba(255,255,255,.06)); color: var(--ink); }
+.week-add:focus-visible { outline: 2px solid var(--cyan); }
+
+.week-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+  color: var(--muted);
+}
+
+.week-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
