@@ -4828,7 +4828,7 @@
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
-      sparks = Array.from({ length: Math.max(24, Math.min(70, Math.round((W * H) / 16000))) }, () => spawn(true));
+      sparks = Array.from({ length: Math.max(24, Math.min(110, Math.round((W * H) / 12000))) }, () => spawn(true));
     }
 
     function tick() {

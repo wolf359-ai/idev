@@ -3266,7 +3266,6 @@ body:has(.lp:not(.hidden)) {
 }
 
 .lp-glow {
-  filter: drop-shadow(0 -4px 14px rgba(247, 147, 30, 0.5));
   animation: lp-rise 0.7s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -3282,14 +3281,24 @@ body:has(.lp:not(.hidden)) {
   }
 }
 
+/* The panels stay see-through so the embers drift behind the form too; only
+   the gradient line is drawn. */
 .lp-edge {
+  position: relative;
   padding-top: 3px;
+}
+
+.lp-edge::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
   background: linear-gradient(90deg, #fdcb0e, #f7931e 38%, #ef4d3c 75%, #b8452a);
+  box-shadow: 0 -4px 14px rgba(247, 147, 30, 0.5);
 }
 
 .lp-sheet {
   padding: 36px 24px calc(28px + env(safe-area-inset-bottom, 0px));
-  background: var(--lp-panel);
 }
 
 .lp-form {
@@ -3758,12 +3767,12 @@ body:has(.lp:not(.hidden)) {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     grid-template-rows: minmax(40px, 1fr) auto minmax(40px, 1fr);
-    background: #080504;
+    background: linear-gradient(90deg, #080504 calc(100% * 1.15 / 2.15), var(--lp-panel) 0);
     box-shadow: none;
   }
 
   .lp-embers {
-    grid-column: 1 / 2;
+    grid-column: 1 / -1;
     grid-row: 1 / -1;
     z-index: 1;
   }
@@ -3847,16 +3856,13 @@ body:has(.lp:not(.hidden)) {
   }
 
   .lp-edge {
-    position: relative;
     padding: 0;
-    background: var(--lp-panel);
   }
 
   .lp-edge::before {
-    content: "";
-    position: absolute;
     inset: 0 auto 0 0;
     width: 3px;
+    height: auto;
     background: linear-gradient(180deg, #fdcb0e, #f7931e 40%, #ef4d3c 80%, #b8452a);
     box-shadow: 0 0 18px 2px rgba(247, 147, 30, 0.5);
   }
