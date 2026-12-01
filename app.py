@@ -45,6 +45,7 @@ import urllib.error
 import urllib.request
 
 import drill_library
+import qr_code
 import site_backup
 from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
 from email.message import EmailMessage
@@ -3263,7 +3264,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if path == "/api/reports/schedules":
             return PERM_CONTENT
-        if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars") or path == "/api/backups" or path.startswith("/api/backups/"):
+        if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars", "/api/phone") or path == "/api/backups" or path.startswith("/api/backups/"):
             return PERM_ADMIN
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo)?", path)
         if match:
@@ -11044,6 +11045,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/session":
                 send_json(self, 200, self._session_payload(session))
                 return
+            if path == "/api/phone":
+                send_json(self, 200, phone_view(self.server.server_address[1], self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD)))
+                return
             if path == "/api/health":
                 send_json(self, 200, {"ok": True, "app": "idev"})
                 return
@@ -12468,6 +12472,53 @@ def start_backup_scheduler(store: Store, seconds: float = BACKUP_SCHEDULER_SECON
     return thread
 
 
+class IdevServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address) -> None:
+        # Phones and browsers open spare connections and drop them unused;
+        # that isn't a fault, so only print real errors.
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
+def lan_addresses() -> list[str]:
+    """This computer's addresses on the local network (Wi-Fi or Ethernet),
+    best guess first."""
+    found = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("10.254.254.254", 1))  # picks the outgoing interface; sends nothing
+            found.append(probe.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        found += [info[4][0] for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    except OSError:
+        pass
+    out: list[str] = []
+    for address in found:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        if ip.is_loopback or ip.is_link_local or ip.is_unspecified or address in out:
+            continue
+        out.append(address)
+    return out[:4]
+
+
+def phone_view(port: int, admin_default: bool) -> dict:
+    """Addresses a phone on the same network can open, each with its QR code."""
+    scheme = "https" if COOKIE_SECURE else "http"
+    local_only = HOST in ("127.0.0.1", "localhost", "::1")
+    addresses = []
+    for address in [] if local_only else lan_addresses():
+        url = f"{scheme}://{address}:{port}"
+        rows = qr_code.qr_matrix(url)
+        addresses.append({"address": address, "url": url, "qr": ["".join("1" if d else "0" for d in row) for row in rows]})
+    return {"port": port, "local_only": local_only, "default_password": admin_default, "addresses": addresses}
+
+
 def make_server(
     store: Store,
     host: str = HOST,
@@ -12479,7 +12530,7 @@ def make_server(
     IdevHandler.session_manager = session_manager or SessionManager()
     IdevHandler.rate_limiter = rate_limiter or LoginRateLimiter()
     IdevHandler.protocol_version = "HTTP/1.1"
-    return ThreadingHTTPServer((host, port), IdevHandler)
+    return IdevServer((host, port), IdevHandler)
 
 
 def start_report_scheduler(store: Store, seconds: float = REPORT_SCHEDULER_SECONDS) -> threading.Thread:
