@@ -8224,6 +8224,245 @@ input::-webkit-calendar-picker-indicator:hover {
   color: var(--red);
 }
 
+.rep-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  align-items: start;
+  gap: 0 0.9rem;
+}
+
+.rep-charts > .rep-section {
+  margin-top: 0;
+}
+
+.rep-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.rep-chart-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.rep-chart-grid text,
+.rep-chart-x {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.rep-chart-line path {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.rep-chart-line circle {
+  stroke: var(--panel);
+  stroke-width: 1.5;
+}
+
+.rep-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+
+.rep-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rep-swatch {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 3px;
+}
+
+.rep-print-chart {
+  break-inside: avoid;
+}
+
+.rep-print-chart .rep-chart-svg {
+  max-width: 640px;
+}
+
+.rep-print-chart .rep-chart-grid line {
+  stroke: #ccc;
+}
+
+.rep-print-chart .rep-chart-grid text,
+.rep-print-chart .rep-chart-x {
+  fill: #444;
+}
+
+.rep-print-chart .rep-chart-line circle {
+  stroke: #fff;
+}
+
+.rep-save-bar {
+  display: grid;
+  gap: 0.45rem;
+  margin-bottom: 0.9rem;
+}
+
+.rep-save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.rep-save-row label {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 260px;
+  font-size: 0.85rem;
+}
+
+.rep-save-bar p {
+  margin: 0;
+}
+
+.rep-saved-tag {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: -0.3rem 0 0.6rem;
+}
+
+.rep-saved-list {
+  display: grid;
+  padding: 0.35rem;
+}
+
+.rep-saved-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.rep-saved-row:last-child {
+  border-bottom: 0;
+}
+
+.rep-saved-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.55rem 0.6rem;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rep-saved-open:hover,
+.rep-saved-open:focus-visible {
+  background: color-mix(in srgb, var(--cyan) 7%, transparent);
+}
+
+.rep-sched {
+  margin-top: 0.9rem;
+}
+
+.rep-sched-list {
+  display: grid;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.rep-sched-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.rep-sched-row.off .rep-sched-text {
+  opacity: 0.7;
+}
+
+.rep-sched-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.rep-sched-text strong {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.rep-sched-text .meta {
+  font-size: 0.82rem;
+}
+
+.rep-sched-text .rep-sched-bad {
+  color: var(--red);
+}
+
+.rep-sched-actions {
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.rep-sched .chip-mini {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.rep-sched-form {
+  margin-bottom: 0.8rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.rep-sched-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.6rem;
+}
+
+.rep-sched-teams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rep-sched-teams legend {
+  width: 100%;
+  margin-bottom: 0.3rem;
+  padding: 0;
+  font-size: 0.85rem;
+}
+
 .rep-card-summary.busy {
   color: var(--muted);
   font-style: italic;
@@ -11878,4 +12117,9 @@ input::-webkit-calendar-picker-indicator:hover {
   .cal-fields {
     grid-template-columns: 1fr;
   }
+}
+
+.rep-sched .card-head > .btn {
+  flex: none;
+  white-space: nowrap;
 }

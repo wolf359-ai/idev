@@ -74,6 +74,18 @@ MAX_REPORT_NOTE_LEN = 600
 REPORT_DESIGNS = ("classic", "team", "matchday", "scoreboard", "playercard", "diamond")
 REPORT_COUNT_KEYS = ("gp", "pa", "ab", "h", "doubles", "triples", "hr", "r", "rbi", "bb", "so", "sb", "po", "a", "e")
 REPORT_RATE_KEYS = ("avg", "obp", "slg", "ops", "fpct")
+REPORT_IDS = (
+    "overview", "attendance", "paperwork", "fundraising", "coverage", "skills", "improved", "attention", "stats",
+    "measurables", "depth", "activity", "messages", "progress", "trends", "season",
+)
+MAX_SAVED_REPORTS = 100
+MAX_SAVED_REPORT_NAME = 80
+MAX_REPORT_SCHEDULES = 30
+REPORT_SCHEDULE_FREQUENCIES = ("weekly", "monthly")
+REPORT_SCHEDULER_SECONDS = 60
+REPORT_SCHEDULE_RUNS = 10
+# Trend chart points: (period in days, days per point).
+REPORT_TREND_STEPS = {7: 1, 30: 7, 60: 7, 90: 7, 180: 30, 365: 30}
 MESSAGE_AUDIENCES = ("team", "staff", "player", "players", "staff_member", "staff_members")
 MAX_REPLY_LEN = 1000
 MAX_REPLIES = 300
@@ -2941,6 +2953,13 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/branding/(logo|icon)", "Uploaded the club {0}"),
     ("DELETE", r"/api/branding/(logo|icon)", "Removed the club {0}"),
     ("POST", r"/api/reports/send", "Sent progress reports"),
+    ("POST", r"/api/reports/saved", "Saved a report"),
+    ("PUT", r"/api/reports/saved/[^/]+", "Changed a saved report"),
+    ("DELETE", r"/api/reports/saved/[^/]+", "Deleted a saved report"),
+    ("POST", r"/api/reports/schedules/[^/]+/run", "Sent scheduled progress reports now"),
+    ("POST", r"/api/reports/schedules", "Scheduled progress reports"),
+    ("PUT", r"/api/reports/schedules/[^/]+", "Changed a progress report schedule"),
+    ("DELETE", r"/api/reports/schedules/[^/]+", "Deleted a progress report schedule"),
     ("POST", r"/api/stats/import", "Imported GameChanger stats"),
     ("POST", r"/api/players/import", "Imported players"),
     ("POST", r"/api/messages", "Sent a message"),
@@ -3155,6 +3174,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/ai":
             return PERM_CONTENT
+        if path == "/api/reports/schedules":
+            return PERM_CONTENT
         if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars") or path == "/api/backups" or path.startswith("/api/backups/"):
             return PERM_ADMIN
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo)?", path)
@@ -3165,6 +3186,12 @@ def required_permission(method: str, path: str):
     if method == "POST" and path in ("/api/login", "/api/logout"):
         return PERM_PUBLIC
     if method == "POST" and path == "/api/reports/send":
+        return PERM_CONTENT
+    if method == "POST" and path in ("/api/reports/saved", "/api/reports/schedules"):
+        return PERM_CONTENT
+    if method in ("PUT", "DELETE") and re.fullmatch(rf"/api/reports/(?:saved|schedules)/{ID_RE}", path):
+        return PERM_CONTENT
+    if method == "POST" and re.fullmatch(rf"/api/reports/schedules/{ID_RE}/run", path):
         return PERM_CONTENT
     if method == "POST" and re.fullmatch(rf"/api/cards/send/{ID_RE}", path):
         return PERM_CONTENT
@@ -3272,6 +3299,7 @@ class Store:
         # Only one full backup or restore at a time; never held with self.lock waiting.
         self.backup_lock = threading.Lock()
         self.calendar_lock = threading.Lock()
+        self.report_lock = threading.Lock()
         self.cloud_finder = site_backup.cloud_folders
         for leftover in self.path.parent.glob(".*-*.tmp") if self.path.parent.is_dir() else []:
             if re.fullmatch(r"\.(?:backup|download|restore|upload)-[0-9a-f]+(?:\.zip)?\.tmp", leftover.name):
@@ -3322,6 +3350,8 @@ class Store:
             "backup": {},
             "calendars": [],
             "calendar_sync": {},
+            "saved_reports": [],
+            "report_schedules": [],
             "auth": {},
         }
 
@@ -3349,6 +3379,8 @@ class Store:
             "contacts",
             "report_summaries",
             "calendars",
+            "saved_reports",
+            "report_schedules",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -4231,8 +4263,12 @@ class Store:
                         })
             waiting.sort(key=lambda w: w["created_at"])
             skills = [{"id": s.get("id"), "name": s.get("name", "")} for s in self.data["skills"]]
+            trends = self._report_trends_unlocked(teams, ratings_by, days, now)
+            seasons = self._report_seasons_unlocked(teams, ratings_by, now)
         return {
             "generated_at": now.isoformat(),
+            "trends": trends,
+            "seasons": seasons,
             "days": days,
             "start": start,
             "stale_days": REPORT_STALE_DAYS,
@@ -4551,6 +4587,383 @@ class Store:
             texts += delivery.get("text", 0)
             sent.append(message["id"])
         return {"sent": len(sent), "email": emails, "text": texts}
+
+    # -- saved reports -------------------------------------------------------
+    def _team_ids_in_scope_unlocked(self, value: object, scope: set | None) -> list[str]:
+        if value in (None, ""):
+            return []
+        if not isinstance(value, list) or not all(isinstance(t, str) for t in value):
+            raise ValueError("Teams must be a list")
+        known = {t.get("id") for t in self.data["teams"]}
+        ids = list(dict.fromkeys(value))
+        if any(t not in known for t in ids):
+            raise ValueError("Choose teams from the list")
+        if scope is not None and any(t not in scope for t in ids):
+            raise PermissionError("Pick your own teams")
+        return ids
+
+    @staticmethod
+    def _parse_report_sort(value: object) -> dict:
+        if value in (None, ""):
+            return {}
+        if not isinstance(value, dict) or len(value) > 20:
+            raise ValueError("Send the sort order as section → column")
+        out = {}
+        for section, choice in value.items():
+            if not isinstance(section, str) or not isinstance(choice, dict):
+                raise ValueError("Send the sort order as section → column")
+            key, direction = choice.get("key"), choice.get("dir")
+            if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9_]{1,40}", key) or direction not in (1, -1):
+                raise ValueError("Send the sort order as section → column")
+            out[section[:40]] = {"key": key, "dir": direction}
+        return out
+
+    def _saved_report_view_unlocked(self, saved: dict, scope: set | None) -> dict:
+        known = {t.get("id") for t in self.data["teams"]}
+        teams = [t for t in saved.get("team_ids") or [] if t in known and (scope is None or t in scope)]
+        return {k: saved.get(k) for k in ("id", "name", "report", "days", "sort", "created_by", "created_at", "updated_at")} | {"team_ids": teams}
+
+    def saved_reports(self, scope: set | None) -> list[dict]:
+        with self.lock:
+            items = [r for r in self.data["saved_reports"] if isinstance(r, dict)]
+            if scope is not None:
+                items = [r for r in items if not r.get("team_ids") or any(t in scope for t in r["team_ids"])]
+            views = [self._saved_report_view_unlocked(r, scope) for r in items]
+        return sorted(views, key=lambda r: str(r.get("name") or "").casefold())
+
+    def _parse_saved_report_unlocked(self, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the report details in the request body")
+        name = " ".join(str(payload.get("name") or "").split())[:MAX_SAVED_REPORT_NAME]
+        if not name:
+            raise ValueError("Give the saved report a name")
+        report = payload.get("report")
+        if report not in REPORT_IDS:
+            raise ValueError("Choose a report")
+        return {
+            "name": name,
+            "report": report,
+            "days": parse_report_days(payload.get("days")),
+            "team_ids": self._team_ids_in_scope_unlocked(payload.get("team_ids"), scope),
+            "sort": self._parse_report_sort(payload.get("sort")),
+        }
+
+    def add_saved_report(self, payload: object, scope: set | None, by: str) -> dict:
+        with self.lock:
+            fields = self._parse_saved_report_unlocked(payload, scope)
+            if len(self.data["saved_reports"]) >= MAX_SAVED_REPORTS:
+                raise ValueError(f"You can save at most {MAX_SAVED_REPORTS} reports; delete some first")
+            folded = fields["name"].casefold()
+            if any(str(r.get("name") or "").casefold() == folded for r in self.data["saved_reports"]):
+                raise ValueError("A saved report already has that name")
+            saved = {"id": new_id("srep"), **fields, "created_by": by, "created_at": utc_now(), "updated_at": utc_now()}
+            self.data["saved_reports"].append(saved)
+            self._save()
+            return self._saved_report_view_unlocked(saved, scope)
+
+    def _saved_report_unlocked(self, saved_id: str, scope: set | None) -> dict:
+        for saved in self.data["saved_reports"]:
+            if saved.get("id") == saved_id:
+                if scope is not None and saved.get("team_ids") and not any(t in scope for t in saved["team_ids"]):
+                    break
+                return saved
+        raise KeyError("Saved report not found")
+
+    def update_saved_report(self, saved_id: str, payload: object, scope: set | None) -> dict:
+        with self.lock:
+            saved = self._saved_report_unlocked(saved_id, scope)
+            fields = self._parse_saved_report_unlocked({**saved, **(payload if isinstance(payload, dict) else {})}, scope)
+            folded = fields["name"].casefold()
+            if any(r is not saved and str(r.get("name") or "").casefold() == folded for r in self.data["saved_reports"]):
+                raise ValueError("A saved report already has that name")
+            saved.update(fields, updated_at=utc_now())
+            self._save()
+            return self._saved_report_view_unlocked(saved, scope)
+
+    def delete_saved_report(self, saved_id: str, scope: set | None) -> None:
+        with self.lock:
+            saved = self._saved_report_unlocked(saved_id, scope)
+            self.data["saved_reports"] = [r for r in self.data["saved_reports"] if r is not saved]
+            self._save()
+
+    # -- scheduled progress reports ------------------------------------------
+    def _schedule_view_unlocked(self, item: dict) -> dict:
+        names = {t.get("id"): t.get("name", "") for t in self.data["teams"]}
+        view = {k: item.get(k) for k in (
+            "id", "name", "team_ids", "days", "frequency", "weekday", "day", "time", "note", "summary", "design",
+            "notify_family", "enabled", "created_by", "created_at", "next_run", "last_run",
+        )}
+        view["team_ids"] = [t for t in item.get("team_ids") or [] if t in names]
+        view["team_names"] = [names[t] for t in view["team_ids"]]
+        view["players"] = len(self._schedule_players_unlocked(item))
+        view["runs"] = list(item.get("runs") or [])[:REPORT_SCHEDULE_RUNS]
+        return view
+
+    def _schedule_players_unlocked(self, item: dict) -> list[str]:
+        active = {t.get("id") for t in self.data["teams"] if not t.get("archived")}
+        chosen = set(item.get("team_ids") or []) & active if item.get("team_ids") else active
+        return [p.get("id") for p in self.data["players"] if p.get("team_id") in chosen]
+
+    def _schedule_visible(self, item: dict, scope: set | None) -> bool:
+        return scope is None or bool(item.get("team_ids")) and all(t in scope for t in item["team_ids"])
+
+    def report_schedules(self, scope: set | None) -> list[dict]:
+        with self.lock:
+            return [self._schedule_view_unlocked(i) for i in self.data["report_schedules"] if isinstance(i, dict) and self._schedule_visible(i, scope)]
+
+    def _parse_schedule_unlocked(self, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the schedule in the request body")
+        name = " ".join(str(payload.get("name") or "").split())[:MAX_SAVED_REPORT_NAME] or "Progress reports"
+        teams = self._team_ids_in_scope_unlocked(payload.get("team_ids"), scope)
+        if scope is not None and not teams:
+            raise ValueError("Pick at least one team")
+        frequency = payload.get("frequency")
+        if frequency not in REPORT_SCHEDULE_FREQUENCIES:
+            raise ValueError("Choose weekly or monthly")
+        at = str(payload.get("time") or "17:00")
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", at):
+            raise ValueError("Enter the time as hours and minutes, e.g. 17:00")
+        try:
+            weekday = int(payload.get("weekday", 6))
+            day = int(payload.get("day", 1))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Choose a day of the week, or a day of the month from 1 to 28") from exc
+        if not 0 <= weekday <= 6 or not 1 <= day <= 28:
+            raise ValueError("Choose a day of the week, or a day of the month from 1 to 28")
+        note = " ".join(str(payload.get("note") or "").split())[:MAX_REPORT_NOTE_LEN]
+        design = payload.get("design") if payload.get("design") in REPORT_DESIGNS else "classic"
+        return {
+            "name": name, "team_ids": teams, "days": parse_report_days(payload.get("days")), "frequency": frequency,
+            "weekday": weekday, "day": day, "time": at, "note": note, "summary": payload.get("summary") is True,
+            "design": design, "notify_family": payload.get("notify_family") is True,
+            "enabled": payload.get("enabled", True) is not False,
+        }
+
+    @staticmethod
+    def _schedule_next_run(item: dict) -> str:
+        if not item.get("enabled", True):
+            return ""
+        upcoming = site_backup.next_run(item, datetime.now())
+        return upcoming.astimezone().isoformat() if upcoming else ""
+
+    def add_report_schedule(self, payload: object, scope: set | None, by: str) -> dict:
+        with self.lock:
+            fields = self._parse_schedule_unlocked(payload, scope)
+            if len(self.data["report_schedules"]) >= MAX_REPORT_SCHEDULES:
+                raise ValueError(f"You can have at most {MAX_REPORT_SCHEDULES} schedules")
+            item = {"id": new_id("rsch"), **fields, "created_by": by, "created_at": utc_now(), "runs": []}
+            item["next_run"] = self._schedule_next_run(item)
+            self.data["report_schedules"].append(item)
+            self._save()
+            return self._schedule_view_unlocked(item)
+
+    def _report_schedule_unlocked(self, schedule_id: str, scope: set | None) -> dict:
+        for item in self.data["report_schedules"]:
+            if item.get("id") == schedule_id and self._schedule_visible(item, scope):
+                return item
+        raise KeyError("Schedule not found")
+
+    def update_report_schedule(self, schedule_id: str, payload: object, scope: set | None) -> dict:
+        with self.lock:
+            item = self._report_schedule_unlocked(schedule_id, scope)
+            merged = {**item, **(payload if isinstance(payload, dict) else {})}
+            item.update(self._parse_schedule_unlocked(merged, scope))
+            item["next_run"] = self._schedule_next_run(item)
+            self._save()
+            return self._schedule_view_unlocked(item)
+
+    def delete_report_schedule(self, schedule_id: str, scope: set | None) -> None:
+        with self.lock:
+            item = self._report_schedule_unlocked(schedule_id, scope)
+            self.data["report_schedules"] = [i for i in self.data["report_schedules"] if i is not item]
+            self._save()
+
+    def run_report_schedule(self, schedule_id: str, scope: set | None = None, kind: str = "manual") -> dict:
+        """Send the schedule's progress reports now, to every player on its teams."""
+        with self.lock:
+            item = self._report_schedule_unlocked(schedule_id, scope)
+            ids = self._schedule_players_unlocked(item)
+            settings = dict(item)
+        entry = {"at": utc_now(), "kind": kind, "players": len(ids)}
+        try:
+            if not ids:
+                raise ValueError("There are no players on this schedule's teams")
+            totals = {"sent": 0, "email": 0, "text": 0}
+            for start in range(0, len(ids), MAX_REPORT_SENDS):
+                result = self.send_progress_reports(
+                    {"player_ids": ids[start:start + MAX_REPORT_SENDS], "days": settings["days"], "note": settings.get("note", ""),
+                     "notify_family": settings.get("notify_family"), "summary": settings.get("summary"), "design": settings.get("design")},
+                    None, settings.get("created_by") or "Coach",
+                )
+                for key in totals:
+                    totals[key] += result.get(key, 0)
+            entry.update(ok=True, **totals)
+        except (ValueError, KeyError, OSError) as exc:
+            entry.update(ok=False, error=str(exc)[:300])
+            self.support.error("Reports", f"Scheduled progress reports \u201c{settings.get('name')}\u201d didn't send: {exc}")
+        with self.lock:
+            for live in self.data["report_schedules"]:
+                if live.get("id") == schedule_id:
+                    live["last_run"] = entry["at"]
+                    live["runs"] = [entry, *list(live.get("runs") or [])][:REPORT_SCHEDULE_RUNS]
+                    if kind == "scheduled":
+                        live["next_run"] = self._schedule_next_run(live)
+                    self._save()
+                    return {**entry, "schedule": self._schedule_view_unlocked(live)}
+        return entry
+
+    def run_due_report_schedules(self, now: datetime | None = None) -> list[dict]:
+        now = now or datetime.now(timezone.utc)
+        if not self.report_lock.acquire(blocking=False):
+            return []
+        try:
+            with self.lock:
+                due = []
+                for item in self.data["report_schedules"]:
+                    stamp = _parse_timestamp(item.get("next_run")) if item.get("enabled", True) else None
+                    if stamp and stamp <= now:
+                        due.append(item.get("id"))
+            return [self.run_report_schedule(i, None, "scheduled") for i in due]
+        finally:
+            self.report_lock.release()
+
+    # -- trends and seasons --------------------------------------------------
+    def _report_trends_unlocked(self, teams: list[dict], ratings_by: dict, days: int, now: datetime) -> dict:
+        step = REPORT_TREND_STEPS.get(days, 7)
+        count = max(1, -(-days // step))
+        ends = [now - timedelta(days=step * i) for i in range(count - 1, -1, -1)]
+        notes = [(n.get("player_id"), _parse_timestamp(n.get("created_at"))) for n in self.data["notes"]]
+        out = []
+        for team in teams:
+            roster = [p for p in self.data["players"] if p.get("team_id") == team.get("id")]
+            ids = {p.get("id") for p in roster}
+            visible = {p.get("id"): self._visible_ratings_unlocked(p, ratings_by.get(p.get("id"), [])) for p in roster}
+            events = [e for e in self.data["events"] if e.get("team_id") == team.get("id") and not e.get("cancelled")]
+            points = []
+            for end in ends:
+                start = end - timedelta(days=step)
+                avgs, rated, logged = [], 0, 0
+                for pid, ratings in visible.items():
+                    snap = rating_snapshot([r for r in ratings if (_parse_timestamp(r.get("created_at")) or end) <= end], end)
+                    if snap["avg"] is not None:
+                        avgs.append(snap["avg"])
+                    inside = sum(1 for r in ratings if start < (_parse_timestamp(r.get("created_at")) or start) <= end)
+                    logged += inside
+                    rated += inside > 0
+                yes = slots = 0
+                first, last = start.date().isoformat(), end.date().isoformat()
+                played = [e for e in events if first < str(e.get("date") or "") <= last]
+                for e in played:
+                    rsvps = e.get("rsvps") or {}
+                    slots += len(ids)
+                    yes += sum(1 for pid in ids if rsvps.get(pid) == "yes")
+                points.append({
+                    "end": end.date().isoformat(),
+                    "avg": _round_score(sum(avgs) / len(avgs)) if avgs else None,
+                    "attendance": round(yes / slots, 3) if slots else None,
+                    "events": len(played),
+                    "ratings": logged,
+                    "rated": rated,
+                    "notes": sum(1 for pid, stamp in notes if pid in ids and stamp and start < stamp <= end),
+                })
+            out.append({"team_id": team.get("id"), "points": points})
+        return {"step": step, "teams": out}
+
+    def _season_metrics_unlocked(self, team: dict, player_ids: list[str], ratings_by: dict, start: datetime | None,
+                                 end: datetime, stats: dict) -> dict:
+        players = [p for p in self.data["players"] if p.get("id") in set(player_ids)]
+        avgs, logged = [], 0
+        for p in players:
+            ratings = self._visible_ratings_unlocked(p, ratings_by.get(p.get("id"), []))
+            upto = [r for r in ratings if (_parse_timestamp(r.get("created_at")) or end) <= end]
+            snap = rating_snapshot(upto, end)
+            if snap["avg"] is not None:
+                avgs.append(snap["avg"])
+            logged += sum(1 for r in upto if start is None or (_parse_timestamp(r.get("created_at")) or end) > start)
+        notes = sum(
+            1 for n in self.data["notes"]
+            if n.get("player_id") in set(player_ids)
+            and (stamp := _parse_timestamp(n.get("created_at"))) and stamp <= end and (start is None or stamp > start)
+        )
+        last = end.date().isoformat()
+        events = [e for e in self.data["events"] if e.get("team_id") == team.get("id") and not e.get("cancelled") and str(e.get("date") or "") <= last]
+        by_type: dict[str, int] = {}
+        yes = slots = 0
+        for e in events:
+            by_type[e.get("type", "")] = by_type.get(e.get("type", ""), 0) + 1
+            rsvps = e.get("rsvps") or {}
+            slots += len(player_ids)
+            yes += sum(1 for pid in player_ids if rsvps.get(pid) == "yes")
+        raised = sum(
+            float(f.get("raised") or 0) for f in self.data["store"]
+            if f.get("kind") == "fundraiser" and f.get("team_id") == team.get("id")
+        )
+        computed = compute_game_stats(stats)
+        return {
+            "players": len(player_ids),
+            "avg": _round_score(sum(avgs) / len(avgs)) if avgs else None,
+            "ratings": logged,
+            "notes": notes,
+            "events": len(events),
+            "events_by_type": by_type,
+            "attendance": round(yes / slots, 3) if slots else None,
+            "raised": raised,
+            "stats": {**{k: stats.get(k, 0) for k in REPORT_COUNT_KEYS}, **{k: computed.get(k) for k in REPORT_RATE_KEYS}},
+        }
+
+    def _report_seasons_unlocked(self, teams: list[dict], ratings_by: dict, now: datetime) -> list[dict]:
+        by_id = {t.get("id"): t for t in self.data["teams"]}
+        out = []
+        for team in teams:
+            if team.get("archived"):
+                continue
+            prev = by_id.get(team.get("promoted_from"))
+            if not prev:
+                continue
+            switched = _parse_timestamp(prev.get("promoted_at")) or _parse_timestamp(team.get("created_at")) or now
+            prev_start = _parse_timestamp(prev.get("created_at"))
+            prev_ids = [r.get("player_id") for r in prev.get("roster_snapshot") or [] if r.get("player_id")]
+            cur_ids = [p.get("id") for p in self.data["players"] if p.get("team_id") == team.get("id")]
+            prev_stats = empty_stat_counts()
+            for p in self.data["players"]:
+                for h in p.get("stats_history") or []:
+                    if h.get("team_id") == prev.get("id"):
+                        for k, v in normalize_stat_counts(h.get("stats")).items():
+                            prev_stats[k] = prev_stats.get(k, 0) + v
+            cur_stats = empty_stat_counts()
+            for p in self.data["players"]:
+                if p.get("team_id") == team.get("id"):
+                    for k, v in normalize_stat_counts(p.get("stats")).items():
+                        cur_stats[k] = cur_stats.get(k, 0) + v
+            returning = []
+            snapshot_names = {r.get("player_id"): r.get("name", "") for r in prev.get("roster_snapshot") or []}
+            for pid in cur_ids:
+                if pid not in snapshot_names:
+                    continue
+                player = next((p for p in self.data["players"] if p.get("id") == pid), {})
+                ratings = self._visible_ratings_unlocked(player, ratings_by.get(pid, []))
+                then = rating_snapshot([r for r in ratings if (_parse_timestamp(r.get("created_at")) or now) <= switched], switched)["avg"]
+                current = rating_snapshot(ratings, now)["avg"]
+                returning.append({
+                    "id": pid, "name": player.get("name") or snapshot_names[pid], "number": player.get("number"),
+                    "then": then, "now": current,
+                    "change": _round_score(current - then) if current is not None and then is not None else None,
+                })
+            returning.sort(key=lambda r: str(r["name"]).casefold())
+            out.append({
+                "team_id": team.get("id"),
+                "team_label": self._team_label_unlocked(team),
+                "prev_team_id": prev.get("id"),
+                "prev_label": self._team_label_unlocked(prev),
+                "switched_at": switched.isoformat(),
+                "current": self._season_metrics_unlocked(team, cur_ids, ratings_by, switched, now, cur_stats),
+                "previous": self._season_metrics_unlocked(prev, prev_ids, ratings_by, prev_start, switched, prev_stats),
+                "returning": returning,
+                "new": sum(1 for pid in cur_ids if pid not in snapshot_names),
+                "departed": [snapshot_names[pid] for pid in prev_ids if pid not in set(cur_ids)],
+            })
+        return out
 
     # -- schedule ------------------------------------------------------------
     def _event_view(self, event: dict, viewer_player_id: str | None) -> dict:
@@ -10448,8 +10861,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 days = parse_report_days(parse_qs(parsed.query).get("days", [""])[0])
                 send_json(
                     self, 200,
-                    self.store.reports(self.store.team_scope(session), days, session_can_view_family(session)),
+                    {**self.store.reports(self.store.team_scope(session), days, session_can_view_family(session)),
+                     "saved": self.store.saved_reports(self.store.team_scope(session))},
                 )
+                return
+            if path == "/api/reports/schedules":
+                send_json(self, 200, {"schedules": self.store.report_schedules(self.store.team_scope(session))})
                 return
             if path == "/api/ai":
                 send_json(self, 200, self.store.ai_settings())
@@ -11300,6 +11717,16 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self.store.add_message(payload, self.store.team_scope(session), self._actor(session)),
                 )
                 return
+            if path == "/api/reports/saved":
+                send_json(self, 201, self.store.add_saved_report(payload, self.store.team_scope(session), self._actor(session)))
+                return
+            if path == "/api/reports/schedules":
+                send_json(self, 201, self.store.add_report_schedule(payload, self.store.team_scope(session), self._actor(session)))
+                return
+            schedule_run = re.fullmatch(rf"/api/reports/schedules/({ID_RE})/run", path)
+            if schedule_run:
+                send_json(self, 200, self.store.run_report_schedule(schedule_run.group(1), self.store.team_scope(session)))
+                return
             if path == "/api/reports/send":
                 send_json(
                     self,
@@ -11400,6 +11827,14 @@ class IdevHandler(BaseHTTPRequestHandler):
             payload = json_body(self)
             if path == "/api/branding":
                 send_json(self, 200, self.store.update_branding(payload, self._actor(session)))
+                return
+            saved_match = re.fullmatch(rf"/api/reports/saved/({ID_RE})", path)
+            if saved_match:
+                send_json(self, 200, self.store.update_saved_report(saved_match.group(1), payload, self.store.team_scope(session)))
+                return
+            schedule_match = re.fullmatch(rf"/api/reports/schedules/({ID_RE})", path)
+            if schedule_match:
+                send_json(self, 200, self.store.update_report_schedule(schedule_match.group(1), payload, self.store.team_scope(session)))
                 return
             pin_match = re.fullmatch(rf"/api/messages/({ID_RE})/pin", path)
             if pin_match:
@@ -11567,6 +12002,16 @@ class IdevHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/branding":
                 send_json(self, 200, self.store.reset_branding(self._actor(session)))
+                return
+            saved_match = re.fullmatch(rf"/api/reports/saved/({ID_RE})", path)
+            if saved_match:
+                self.store.delete_saved_report(saved_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
+                return
+            schedule_match = re.fullmatch(rf"/api/reports/schedules/({ID_RE})", path)
+            if schedule_match:
+                self.store.delete_report_schedule(schedule_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
                 return
             feed_match = re.fullmatch(rf"/api/calendars/({ID_RE})", path)
             if feed_match:
@@ -11793,6 +12238,23 @@ def make_server(
     return ThreadingHTTPServer((host, port), IdevHandler)
 
 
+def start_report_scheduler(store: Store, seconds: float = REPORT_SCHEDULER_SECONDS) -> threading.Thread:
+    """Send scheduled progress reports. A send missed while the computer was
+    off goes out the next time idev starts."""
+
+    def loop() -> None:
+        while True:
+            try:
+                store.run_due_report_schedules()
+            except Exception as exc:  # keep the loop alive; the next pass retries
+                store.support.error("Reports", f"Scheduled progress reports: {exc}", traceback.format_exc())
+            time.sleep(seconds)
+
+    thread = threading.Thread(target=loop, name="report-scheduler", daemon=True)
+    thread.start()
+    return thread
+
+
 def start_calendar_sync(store: Store, seconds: float = CALENDAR_SCHEDULER_SECONDS) -> threading.Thread:
     """Refresh every linked GameChanger calendar as often as Site Admin →
     Calendar sync says (every few hours by default)."""
@@ -11844,6 +12306,7 @@ def main() -> None:
     start_calendar_sync(store)
     start_store_scheduler(store)
     start_backup_scheduler(store)
+    start_report_scheduler(store)
     print(f"idev is running at http://127.0.0.1:{PORT}", flush=True)
     print(f"Your data is saved in {DATA_PATH}", flush=True)
     if generated_password:
