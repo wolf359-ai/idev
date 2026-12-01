@@ -5660,6 +5660,7 @@
     archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   };
 
@@ -11700,6 +11701,7 @@
       "div",
       { className: "msg-attachment" },
       el("span", { className: "msg-file" }, shellIcon("clipboard", "ico ico-sm"), el("span", {}, a.name || "Attachment", el("span", { className: "meta" }, ` PDF${size}`))),
+      el("button", { type: "button", className: "btn btn-sm", onClick: () => previewAttachment(m) }, shellIcon("eye", "ico ico-sm"), "Preview"),
       el("a", { className: "btn btn-sm", href: `${url}?download=1`, download: a.name || "" }, shellIcon("download", "ico ico-sm"), "Download PDF"),
       el("a", { className: "btn btn-sm", href: url, target: "_blank", rel: "noopener" }, shellIcon("printer", "ico ico-sm"), "Open to print"),
     );
@@ -13148,6 +13150,8 @@
   const resourcePreviewModal = document.getElementById("resource-preview-modal");
   const resourcePreviewBody = document.getElementById("resource-preview-body");
   let previewing = null;
+  // Set instead of `previewing` when the dialog shows a message attachment.
+  let previewingFile = null;
 
   // Only these hosts are allowed in frames by the page's Content-Security-Policy.
   function videoEmbedUrl(url) {
@@ -13208,6 +13212,7 @@
 
   function previewResource(item) {
     previewing = item;
+    previewingFile = null;
     fill(document.getElementById("resource-preview-badge"), resourceBadge(item));
     document.getElementById("resource-preview-title").textContent = item.title;
     const team = item.team_id ? teamById(item.team_id) : null;
@@ -13227,11 +13232,35 @@
     markResourceSeen(item);
   }
 
+  function previewAttachment(m) {
+    const a = m.attachment;
+    if (!a) return;
+    const url = `/api/messages/${encodeURIComponent(m.id)}/attachment`;
+    previewing = null;
+    previewingFile = { url, download: `${url}?download=1` };
+    const name = a.name || "Attachment";
+    fill(document.getElementById("resource-preview-badge"), resourceBadge({ kind: "file", file_ext: "pdf", category: "league" }));
+    document.getElementById("resource-preview-title").textContent = name;
+    document.getElementById("resource-preview-meta").textContent = [
+      "PDF",
+      a.size ? `${Math.max(1, Math.round(a.size / 1024))} KB` : "",
+      m.created_by ? `From ${m.created_by}` : "",
+    ].filter(Boolean).join(" · ");
+    document.getElementById("resource-preview-notes").classList.add("hidden");
+    document.getElementById("resource-preview-open").textContent = "Open to print";
+    document.getElementById("resource-preview-download").classList.remove("hidden");
+    fill(resourcePreviewBody, el("iframe", { className: "preview-frame preview-doc", src: url, title: `Preview of ${name}` }));
+    showDialog(resourcePreviewModal);
+    document.getElementById("resource-preview-close").focus();
+  }
+
   document.getElementById("resource-preview-open").addEventListener("click", () => {
     if (previewing) openResource(previewing);
+    else if (previewingFile) window.open(previewingFile.url, "_blank", "noopener");
   });
   document.getElementById("resource-preview-download").addEventListener("click", () => {
     if (previewing) window.location.href = resourceFileUrl(previewing, true);
+    else if (previewingFile) window.location.href = previewingFile.download;
   });
   document.getElementById("resource-preview-close").addEventListener("click", () => hideDialog(resourcePreviewModal));
   resourcePreviewModal.addEventListener("click", (event) => {
@@ -13241,6 +13270,7 @@
   resourcePreviewModal.addEventListener("close", () => {
     fill(resourcePreviewBody);
     previewing = null;
+    previewingFile = null;
   });
 
   async function copyResourceLink(item) {

@@ -11859,7 +11859,7 @@ input::-webkit-calendar-picker-indicator:hover {
   overflow-wrap: anywhere;
 }
 
-.msg-attachment a.btn {
+.msg-attachment .btn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
