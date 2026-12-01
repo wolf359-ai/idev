@@ -3670,6 +3670,8 @@ body:has(.lp:not(.hidden)) {
   }
 
   .lp-legal {
+    position: relative;
+    z-index: 2;
     grid-row: 3;
     align-self: end;
     display: flex;
