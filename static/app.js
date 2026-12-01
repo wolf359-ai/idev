@@ -7368,11 +7368,11 @@
     return el("div", { className: `sup-stat${tone ? ` ${tone}` : ""}` }, el("span", {}, label), el("strong", {}, value));
   }
 
-  function supportTable(headers, rows, empty) {
+  function supportTable(headers, rows, empty, cls) {
     if (!rows.length) return el("p", { className: "meta sup-empty" }, empty);
     return el(
       "table",
-      { className: "dir-table sup-table" },
+      { className: "dir-table sup-table" + (cls ? ` ${cls}` : "") },
       el("thead", {}, el("tr", {}, headers.map((h) => el("th", {}, h)))),
       el("tbody", {}, rows),
     );
@@ -7497,10 +7497,11 @@
           {},
           el("td", {}, el("b", {}, c.label)),
           el("td", {}, el("span", { className: `sup-pill ${c.status}` }, SUPPORT_STATUS[c.status] || c.status)),
-          el("td", { className: "sup-detail" }, c.detail, c.at ? el("div", { className: "meta" }, `${c.at_label} ${supportWhen(c.at)}`) : null),
+          el("td", { className: "sup-detail" }, c.detail, c.at ? el("span", { className: "meta" }, ` · ${c.at_label} ${supportWhen(c.at)}`) : null),
         ),
       ),
       "No checks.",
+      "sup-checks",
     );
     const activityTable = renderActivityLog(s.activity);
     fill(

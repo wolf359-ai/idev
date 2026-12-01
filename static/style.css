@@ -11672,6 +11672,57 @@ input::-webkit-calendar-picker-indicator:hover {
   font-size: 0.8rem;
 }
 
+.sup-checks {
+  font-size: 0.8rem;
+}
+
+.sup-checks th {
+  padding: 0.35rem 0.6rem;
+}
+
+.sup-checks td {
+  padding: 0.28rem 0.6rem;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.sup-checks th:first-child,
+.sup-checks td:first-child {
+  width: 11rem;
+  white-space: nowrap;
+}
+
+.sup-checks th:nth-child(2),
+.sup-checks td:nth-child(2) {
+  width: 6.5rem;
+}
+
+.sup-checks .sup-pill {
+  padding: 0.02rem 0.45rem;
+  font-size: 0.68rem;
+}
+
+.sup-checks tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+@media screen and (max-width: 760px) {
+  .dir-table.sup-checks tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.35rem 0;
+  }
+
+  .dir-table.sup-checks td {
+    width: auto;
+    padding: 0.05rem 0.3rem;
+  }
+
+  .dir-table.sup-checks td.sup-detail {
+    grid-column: 1 / -1;
+    color: var(--muted);
+  }
+}
+
 .sup-activity th {
   position: sticky;
   top: 0;
