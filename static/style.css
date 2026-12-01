@@ -3214,7 +3214,7 @@ body:has(.lp:not(.hidden)) {
 
 .lp-hero {
   flex: 1 1 auto;
-  min-height: clamp(360px, 50lvh, 460px);
+  min-height: clamp(420px, 58lvh, 540px);
   display: grid;
   place-items: center;
   padding: calc(28px + env(safe-area-inset-top, 0px)) 24px 20px;
