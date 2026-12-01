@@ -83,7 +83,6 @@
           <span id="message-badge" class="icon-badge hidden">0</span>
         </button>
         <span id="session-label" class="session-label"></span>
-        <button type="button" id="admin-btn" class="btn admin-btn">Admin</button>
         <button type="button" id="logout-btn" class="btn">Sign out</button>
       </div>
     </header>
@@ -131,6 +130,7 @@
       <div class="admin-tabs roster-tabs" role="tablist" aria-label="Roster sections">
         <button type="button" class="admin-tab" role="tab" id="roster-tab-players" data-tab="players" aria-controls="admin-panel-players" aria-selected="true">Players</button>
         <button type="button" class="admin-tab" role="tab" id="roster-tab-logins" data-tab="logins" aria-controls="admin-panel-logins" aria-selected="false" tabindex="-1">Logins</button>
+        <button type="button" class="admin-tab" role="tab" id="roster-tab-stats" data-tab="stats" aria-controls="admin-panel-stats" aria-selected="false" tabindex="-1">GameChanger stats</button>
       </div>
       <section class="admin-panel" id="admin-panel-players" role="tabpanel" aria-labelledby="roster-tab-players">
         <div class="admin-section">
@@ -201,6 +201,36 @@
             </p>
           </div>
           <ul id="player-login-list" class="login-list"></ul>
+        </div>
+      </section>
+      <section class="admin-panel hidden" id="admin-panel-stats" role="tabpanel" aria-labelledby="roster-tab-stats">
+        <div class="admin-section">
+          <h4>Import GameChanger stats</h4>
+          <form id="import-stats-form" class="form" autocomplete="off">
+        <p class="meta">
+          In GameChanger, open Stats and choose Export Stats. Select that CSV here to
+          update each player's season batting and fielding totals. Players are matched
+          to the roster by name and jersey number.
+        </p>
+        <label>
+          GameChanger stats CSV
+          <input id="stats-file" type="file" accept=".csv,text/csv">
+        </label>
+        <label>
+          Or paste stats
+          <textarea
+            id="stats-text"
+            name="text"
+            maxlength="204800"
+            placeholder="Number,Last,First,GP,PA,AB,H&#10;7,Rivera,Alex,12,40,35,14"
+          ></textarea>
+        </label>
+        <div id="stats-preview" class="import-preview hidden" aria-live="polite"></div>
+        <div class="row">
+          <button type="submit" id="preview-stats" class="btn btn-primary">Preview stats</button>
+          <button type="button" id="cancel-import-stats" class="btn">Clear</button>
+        </div>
+      </form>
         </div>
       </section>
 
@@ -332,61 +362,8 @@
       <div class="kpi-modal-body" id="kpi-modal-body"></div>
     </dialog>
 
-    <dialog id="admin-modal" class="modal modal-admin" aria-labelledby="admin-modal-title">
-      <div class="admin-modal-head">
-        <h3 class="modal-title" id="admin-modal-title">Admin</h3>
-        <button type="button" id="close-admin" class="btn">Close</button>
-      </div>
-      <section class="admin-panel" id="admin-panel-stats">
-        <div class="admin-section">
-          <h4>Import GameChanger stats</h4>
-          <form id="import-stats-form" class="form" autocomplete="off">
-        <p class="meta">
-          In GameChanger, open Stats and choose Export Stats. Select that CSV here to
-          update each player's season batting and fielding totals. Players are matched
-          to the roster by name and jersey number.
-        </p>
-        <label>
-          GameChanger stats CSV
-          <input id="stats-file" type="file" accept=".csv,text/csv">
-        </label>
-        <label>
-          Or paste stats
-          <textarea
-            id="stats-text"
-            name="text"
-            maxlength="204800"
-            placeholder="Number,Last,First,GP,PA,AB,H&#10;7,Rivera,Alex,12,40,35,14"
-          ></textarea>
-        </label>
-        <div id="stats-preview" class="import-preview hidden" aria-live="polite"></div>
-        <div class="row">
-          <button type="submit" id="preview-stats" class="btn btn-primary">Preview stats</button>
-          <button type="button" id="cancel-import-stats" class="btn">Clear</button>
-        </div>
-      </form>
-        </div>
-        <div class="admin-section">
-          <h4>Site Admin</h4>
-          <p class="meta">Club branding: name, logo, colors and a dark or light background, used across the app, reports and emails.</p>
-          <div class="row">
-            <button type="button" id="open-branding" class="btn btn-primary">Open Site Admin</button>
-          </div>
-        </div>
-        <div class="admin-section">
-          <h4>Email &amp; texting</h4>
-          <p class="meta" id="delivery-admin-status">Send messages and progress reports to families by email and text.</p>
-          <div class="row">
-            <button type="button" id="open-delivery" class="btn btn-primary">Set up email &amp; texting</button>
-          </div>
-        </div>
-      </section>
-
-    </dialog>
-
-    <dialog id="delivery-modal" class="modal modal-delivery" aria-labelledby="delivery-title">
-      <form id="delivery-form" class="form" autocomplete="off">
-        <h3 class="modal-title" id="delivery-title">Email &amp; texting</h3>
+    <div id="delivery-home" class="hidden">
+      <form id="delivery-form" class="form delivery-form" autocomplete="off" aria-label="Email and texting">
         <p class="meta">Family contacts who tick "Email me" or "Text me" get team messages and progress reports this way. Passwords and tokens are saved on this computer and never shown again.</p>
 
         <fieldset class="store-fieldset">
@@ -452,10 +429,10 @@
         <p class="form-error hidden" id="delivery-error" role="alert"></p>
         <div class="row modal-actions">
           <button type="submit" class="btn btn-primary">Save</button>
-          <button type="button" class="btn" id="close-delivery">Close</button>
+          <span class="meta delivery-saved" id="delivery-saved" role="status"></span>
         </div>
       </form>
-    </dialog>
+    </div>
 
     <dialog id="staff-modal" class="modal" aria-labelledby="staff-modal-title">
       <form id="add-staff-form" class="form" autocomplete="off">
