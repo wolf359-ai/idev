@@ -13500,3 +13500,41 @@ input::-webkit-calendar-picker-indicator:hover {
 .nav-item:hover {
   background: #15151b;
 }
+
+/* Warm near-black palette from the design notes (dark mode only). */
+:root:not([data-mode="light"]) {
+  --bg: #070709;
+  --bg-2: #09090c;
+  --panel: #111116;
+  --panel-2: #0e0e12;
+  --panel-3: #16161c;
+  --line: #26262f;
+  --line-soft: #1c1c23;
+  --ink: #f6efe8;
+  --ink-soft: #e2d8d0;
+  --muted: #aba0b0;
+  --muted-2: #7b7180;
+  --top-1: #0d0d11;
+  --top-2: #0a0a0d;
+  --side-1: #0b0b0f;
+  --side-2: #0b0b0f;
+  --field-bg: #0c0c10;
+  --btn-bg: #15151b;
+  --btn-hover: #1b1b22;
+}
+
+:root:not([data-mode="light"]) .side {
+  background: #0b0b0f;
+}
+
+:root:not([data-mode="light"]) .nav-item:not(.active) {
+  color: #cbbfc9;
+}
+
+:root:not([data-mode="light"]) body {
+  background: var(--bg);
+}
+
+:root:not([data-mode="light"]) {
+  background: var(--bg);
+}
