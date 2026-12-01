@@ -54,6 +54,34 @@ to `data.json.moved`. If your players are in a different, older idev folder,
 copy that folder's `data.json` into the new program folder once before you
 start idev, and it will be moved automatically.
 
+### Full backups (Site Admin → Backups)
+
+The `data_backups` snapshots only hold `data.json` and stay on this computer.
+For a complete copy you can keep somewhere else, open **Site Admin → Backups**:
+
+- **Back up now** saves a full backup to the chosen place; **Download a backup**
+  saves one to the browser's downloads. A backup has everything: `data.json`
+  (teams, players, ratings, notes, schedules, messages, links, contacts, logins
+  and settings) plus every photo, attachment, card, resource and store or social
+  image.
+- **Where backups go:** this computer (`Documents/idev backups`), **OneDrive**,
+  **Google Drive**, or any other folder such as a USB or network drive. OneDrive
+  and Google Drive use their desktop apps' sync folders, so install the app
+  (OneDrive, or Google Drive for desktop) and sign in. idev saves into an
+  `idev backups` folder there and the app uploads it. idev keeps the newest 10
+  backups there by default.
+- **Schedule:** daily, weekly or monthly at a set time. Backups run while idev is
+  running; one missed while the computer was off runs the next time idev starts.
+  A failed scheduled backup tries again an hour later and shows up in
+  **Support**.
+- **Password:** protected backups are encrypted (`.idevbackup` files) and can
+  only be opened by idev with the password. Without the password they can't be
+  restored, so keep it somewhere safe. Unprotected backups are plain `.zip`
+  files that anyone with the file can read.
+- **Restore** a backup from the list, or **Restore from a file…**. Everything in
+  idev is replaced with the backup, except the backup settings. The data from
+  just before is saved to `data_backups/before-restore-….zip` first.
+
 ## Run it from a terminal (optional)
 
 `python3 start.py` does the same as the launcher. To start without checking
