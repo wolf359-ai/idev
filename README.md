@@ -145,7 +145,9 @@ the charging Sign in button) turns off when the device asks for reduced motion.
 A club logo from Branding replaces the Alpha logo there too. On phones and narrow
 windows the logo sits above the form; on screens wider than 900px it is a split
 screen, with the logo on the left, the form on the right and a glowing line
-between them.
+between them. **Remember me** keeps only the username in this browser (never the
+password), so the next visit fills it in. A wrong username or password shows a
+banner above the form, and a Caps Lock warning appears while typing the password.
 
 Sign in with username `coach` and password `123`. The password is stored only as
 a salted hash in `data.json`, never in plain text. The default `123` stays in
