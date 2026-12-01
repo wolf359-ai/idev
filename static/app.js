@@ -1725,7 +1725,26 @@
     return svg;
   }
 
+  // A drawing error must not leave Player Development blank beside the roster.
   function renderDetail() {
+    try {
+      drawDetail();
+    } catch (error) {
+      console.error(error);
+      const name = (state.detail && state.detail.name) || "this player";
+      main.replaceChildren(
+        el(
+          "div",
+          { className: "card detail-error", role: "alert" },
+          el("h2", {}, `Couldn't show ${name}`),
+          el("p", { className: "muted" }, "Something in this player's data stopped the page from drawing. Pick another player, or send this message to support:"),
+          el("pre", {}, String((error && error.message) || error)),
+        ),
+      );
+    }
+  }
+
+  function drawDetail() {
     if (!state.detail) {
       main.replaceChildren(emptyState);
       emptyState.classList.remove("hidden");

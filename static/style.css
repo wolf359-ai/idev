@@ -13395,3 +13395,7 @@ input::-webkit-calendar-picker-indicator:hover {
   margin: 0;
   white-space: pre-wrap;
 }
+
+.detail-error { padding: 1.25rem 1.4rem; }
+.detail-error h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+.detail-error pre { margin: 0.75rem 0 0; padding: 0.6rem 0.75rem; white-space: pre-wrap; word-break: break-word; background: var(--field-bg, rgba(0,0,0,.3)); border: 1px solid var(--line); border-radius: 8px; font-size: 0.85rem; }
