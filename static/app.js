@@ -49,10 +49,6 @@
   const staffModal = document.getElementById("staff-modal");
   const openStaffBtn = document.getElementById("open-add-staff");
   const cancelStaff = document.getElementById("cancel-add-staff");
-  const staffManageModal = document.getElementById("staff-manage-modal");
-  const staffManageList = document.getElementById("staff-manage-list");
-  const openManageStaffBtn = document.getElementById("open-manage-staff");
-  const closeManageStaffBtn = document.getElementById("close-manage-staff");
   const teamSummary = document.getElementById("team-summary");
   const teamModal = document.getElementById("team-modal");
   const teamForm = document.getElementById("team-form");
@@ -495,12 +491,30 @@
       "tr",
       {},
       ["Name", "Role", "Contact", "Login", "Access"].map((label) => el("th", { scope: "col" }, label)),
-      el("th", { scope: "col" }, el("span", { className: "sr-only" }, "Edit")),
+      el("th", { scope: "col" }, el("span", { className: "sr-only" }, "Actions")),
     );
-    const rows = members.map((member) =>
-      el(
+    const rows = members.map((member) => {
+      const row = el(
         "tr",
-        {},
+        {
+          className: "staff-row",
+          tabIndex: 0,
+          title: "Right-click for actions",
+          onContextmenu: (e) => {
+            e.preventDefault();
+            staffMenu(member, row, e.clientX, e.clientY);
+          },
+          onDblclick: () => openStaffModal(member),
+          onKeydown: (e) => {
+            if (e.target !== row) return;
+            if (e.key === "Enter") openStaffModal(member);
+            if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+              e.preventDefault();
+              const box = row.getBoundingClientRect();
+              staffMenu(member, row, box.left + 24, box.bottom);
+            }
+          },
+        },
         el("td", { className: "staff-name" }, el("strong", {}, member.name)),
         el("td", {}, member.role || "—"),
         el("td", { className: "staff-contact" }, member.contact || "—"),
@@ -511,13 +525,59 @@
           {},
           el(
             "button",
-            { type: "button", className: "btn btn-sm staff-edit", "aria-label": `Edit ${member.name}`, onClick: () => openStaffModal(member) },
-            "Edit",
+            {
+              type: "button",
+              className: "icon-btn staff-more",
+              "aria-label": `Actions for ${member.name}`,
+              "aria-haspopup": "menu",
+              title: "More actions",
+              onClick: (e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                staffMenu(member, row, box.right - 220, box.bottom + 4);
+              },
+            },
+            menuIcon("more"),
           ),
         ),
-      ),
-    );
+      );
+      return row;
+    });
     return el("div", { className: "table-wrap" }, el("table", { className: "data-table staff-table" }, el("thead", {}, head), el("tbody", {}, rows)));
+  }
+
+  const STAFF_LEVELS = ["Full", "Manager", "Assistant", "Read-only"];
+
+  function staffMenu(member, row, x, y) {
+    const login = Boolean(member.has_password);
+    const groups = [
+      {
+        label: "Details",
+        items: [
+          { label: "Edit details", icon: "edit", action: () => openStaffModal(member) },
+          member.contact ? { label: "Copy email or phone", icon: "copy", action: () => copyText(member.contact) } : null,
+        ].filter(Boolean),
+      },
+      {
+        label: "Access level",
+        items: STAFF_LEVELS.map((level) => ({
+          label: level === member.access_level ? `${level} (current)` : level,
+          icon: level === member.access_level ? "check" : "key",
+          action: () => updateStaffAccess(member, level),
+        })),
+      },
+      {
+        label: "Sign-in",
+        items: login
+          ? [
+              { label: "Change password", icon: "key", action: () => openStaffModal(member, "staff-password") },
+              { label: "Revoke sign-in access", icon: "resetLogin", danger: true, action: () => clearStaffPassword(member) },
+            ]
+          : [{ label: "Give sign-in access", icon: "key", action: () => openStaffModal(member, member.username ? "staff-password" : "staff-username") }],
+      },
+      { label: "Remove", items: [{ label: "Remove from staff", icon: "delete", danger: true, action: () => removeStaff(member) }] },
+    ];
+    const sub = [member.role, member.username ? `Login: ${member.username}` : login ? "Login: their name" : "No login"].filter(Boolean).join(" · ");
+    showContextMenu({ title: member.name, sub, groups, row, x, y });
   }
 
   function staffGroup(title, tag, members, emptyText) {
@@ -572,7 +632,6 @@
     try {
       await request(`/api/staff/${encodeURIComponent(member.id)}`, { method: "DELETE" });
       await loadStaff();
-      renderManageStaff();
     } catch (error) {
       showError(error.message);
     }
@@ -588,55 +647,13 @@
         body: JSON.stringify({ access_level: level }),
       });
       await loadStaff();
-      renderManageStaff();
-    } catch (error) {
-      showError(error.message);
-      // Revert the dropdown to the stored value on failure.
-      renderManageStaff();
-    }
-  }
-
-  async function updateStaffIdentity(member, patch, btn) {
-    try {
-      await request(`/api/staff/${encodeURIComponent(member.id)}`, {
-        method: "PUT",
-        body: JSON.stringify(patch),
-      });
-      await loadStaff();
-      renderManageStaff();
-      if (btn) {
-        btn.textContent = "Saved";
-        setTimeout(() => {
-          btn.textContent = "Save";
-        }, 1200);
-      }
-    } catch (error) {
-      showError(error.message);
-      // Restore the fields to their stored values on failure.
-      renderManageStaff();
-    }
-  }
-
-  async function setStaffPassword(member, password) {
-    const value = (password || "").trim();
-    if (value.length < 4) {
-      showError("Password must be at least 4 characters");
-      return;
-    }
-    try {
-      await request(`/api/staff/${encodeURIComponent(member.id)}/password`, {
-        method: "PUT",
-        body: JSON.stringify({ password: value }),
-      });
-      await loadStaff();
-      renderManageStaff();
     } catch (error) {
       showError(error.message);
     }
   }
 
   async function clearStaffPassword(member) {
-    if (!window.confirm(`Clear ${member.name}'s access password?`)) {
+    if (!window.confirm(`Revoke ${member.name}'s sign-in? They're signed out now and can't sign in until you set a new password.`)) {
       return;
     }
     try {
@@ -644,161 +661,9 @@
         method: "DELETE",
       });
       await loadStaff();
-      renderManageStaff();
     } catch (error) {
       showError(error.message);
     }
-  }
-
-  function renderManageStaff() {
-    if (!staffManageList) {
-      return;
-    }
-    staffManageList.replaceChildren();
-    if (!state.staff.length) {
-      staffManageList.append(
-        el("li", { className: "staff-empty meta" }, "No staff added yet."),
-      );
-      return;
-    }
-    state.staff.forEach((member) => {
-      const details = [member.role, member.contact].filter(Boolean).join(" · ");
-      // Full-access users can change a member's access level in place.
-      const accessSelect = el(
-        "select",
-        {
-          className: "staff-access-select",
-          "aria-label": `Access level for ${member.name}`,
-        },
-        ...["Full", "Manager", "Assistant", "Read-only"].map((lvl) =>
-          el("option", { value: lvl }, lvl),
-        ),
-      );
-      accessSelect.value = member.access_level || "Full";
-      accessSelect.addEventListener("change", () => {
-        updateStaffAccess(member, accessSelect.value);
-      });
-      const info = el(
-        "div",
-        { className: "staff-info" },
-        el(
-          "div",
-          { className: "staff-top" },
-          el("strong", {}, member.name),
-          accessSelect,
-        ),
-        el(
-          "div",
-          { className: "meta staff-meta" },
-          [
-            details,
-            member.username
-              ? `Login: ${member.username}`
-              : member.has_password
-                ? "Login: their name"
-                : "No login",
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      );
-
-      // Editable email + username for this member (Full-access action).
-      const emailInput = el("input", {
-        type: "text",
-        className: "staff-edit-input",
-        value: member.contact || "",
-        placeholder: "Email or phone",
-        maxLength: 120,
-        autocomplete: "off",
-        "aria-label": `Email or phone for ${member.name}`,
-      });
-      const usernameInput = el("input", {
-        type: "text",
-        className: "staff-edit-input",
-        value: member.username || "",
-        placeholder: "Username",
-        minLength: 3,
-        maxLength: 32,
-        autocomplete: "off",
-        autocapitalize: "none",
-        spellcheck: false,
-        "aria-label": `Username for ${member.name}`,
-      });
-      const saveIdentityBtn = el(
-        "button",
-        { type: "button", className: "btn btn-primary staff-edit-save" },
-        "Save",
-      );
-      saveIdentityBtn.addEventListener("click", () => {
-        updateStaffIdentity(
-          member,
-          {
-            contact: emailInput.value.trim(),
-            username: usernameInput.value.trim(),
-          },
-          saveIdentityBtn,
-        );
-      });
-      const identityRow = el(
-        "div",
-        { className: "staff-manage-edit" },
-        el("label", { className: "staff-edit-field" }, "Email", emailInput),
-        el("label", { className: "staff-edit-field" }, "Username", usernameInput),
-        saveIdentityBtn,
-      );
-
-      const pwInput = el("input", {
-        type: "password",
-        className: "staff-pw-input",
-        placeholder: member.has_password ? "New password" : "Set password",
-        maxLength: 128,
-        autocomplete: "new-password",
-      });
-      const setBtn = el(
-        "button",
-        {
-          type: "button",
-          className: "btn btn-primary staff-pw-set",
-          onClick: () => {
-            setStaffPassword(member, pwInput.value).then(() => {
-              pwInput.value = "";
-            });
-          },
-        },
-        member.has_password ? "Update" : "Set",
-      );
-      const controls = [pwInput, setBtn];
-      if (member.has_password) {
-        controls.push(
-          el(
-            "button",
-            {
-              type: "button",
-              className: "btn staff-pw-clear",
-              onClick: () => clearStaffPassword(member),
-            },
-            "Clear",
-          ),
-        );
-      }
-      controls.push(
-        el(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-danger staff-remove",
-            onClick: () => removeStaff(member),
-          },
-          "Remove",
-        ),
-      );
-
-      const controlRow = el("div", { className: "staff-manage-controls" }, ...controls);
-      staffManageList.append(
-        el("li", { className: "staff-manage-item" }, info, identityRow, staffTeamsRow(member), controlRow),
-      );
-    });
   }
 
   // ---------- Coach alarms + messages (header bell / envelope) ----------
@@ -5182,7 +5047,7 @@
 
   let staffEditing = null;
 
-  function openStaffModal(member) {
+  function openStaffModal(member, focusId) {
     staffForm.reset();
     staffEditing = member && member.id ? member : null;
     const editing = Boolean(staffEditing);
@@ -5207,7 +5072,7 @@
     } else {
       staffModal.setAttribute("open", "");
     }
-    document.getElementById("staff-name").focus();
+    document.getElementById(focusId || "staff-name").focus();
   }
 
   function closeStaffModal() {
@@ -5226,35 +5091,6 @@
       closeStaffModal();
     }
   });
-
-  function openManageStaffModal() {
-    renderManageStaff();
-    if (typeof staffManageModal.showModal === "function") {
-      staffManageModal.showModal();
-    } else {
-      staffManageModal.setAttribute("open", "");
-    }
-  }
-
-  function closeManageStaffModal() {
-    if (staffManageModal.open) {
-      staffManageModal.close();
-    }
-  }
-
-  if (openManageStaffBtn) {
-    openManageStaffBtn.addEventListener("click", openManageStaffModal);
-  }
-  if (closeManageStaffBtn) {
-    closeManageStaffBtn.addEventListener("click", closeManageStaffModal);
-  }
-  if (staffManageModal) {
-    staffManageModal.addEventListener("click", (event) => {
-      if (event.target === staffManageModal) {
-        closeManageStaffModal();
-      }
-    });
-  }
 
   if (openTeamBtn) {
     openTeamBtn.addEventListener("click", () => openTeamModal(null));
@@ -17873,26 +17709,6 @@
         ),
       ),
     );
-  }
-
-  function staffTeamsRow(member) {
-    if (shell.teams.length < 2) return null;
-    const selected = Array.isArray(member.team_ids) ? member.team_ids : [];
-    const boxes = shell.teams.map((t) => {
-      const input = el("input", { type: "checkbox", value: t.id, checked: selected.includes(t.id) });
-      input.addEventListener("change", () => {
-        const ids = Array.from(row.querySelectorAll("input:checked")).map((box) => box.value);
-        updateStaffIdentity(member, { team_ids: ids });
-      });
-      return el("label", { className: "check-row" }, input, t.name);
-    });
-    const row = el(
-      "div",
-      { className: "staff-manage-teams" },
-      el("span", { className: "meta" }, selected.length ? "Teams:" : "Teams (none checked = all):"),
-      boxes,
-    );
-    return row;
   }
 
   function staffTeamsText(member) {
