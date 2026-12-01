@@ -6629,20 +6629,118 @@
     });
   }
 
-  const WEEK_TILE_MAX = 3;
+  const WEEK_TILE_MAX = 2;
+  const WEEK_NOTES_MAX = 4;
 
-  function weekStrip(week) {
+  function weekTimeRange(ev) {
+    if (ev.all_day || !ev.start_time) return "All day";
+    return ev.end_time ? `${fmtTime(ev.start_time)} – ${fmtTime(ev.end_time)}` : fmtTime(ev.start_time);
+  }
+
+  // Each event once, in day order, even when it spans several days.
+  function weekEvents(week) {
+    const seen = new Set();
+    const out = [];
+    week.forEach(({ day, list }) =>
+      list.forEach((ev) => {
+        if (seen.has(ev.id)) return;
+        seen.add(ev.id);
+        out.push({ ev, day });
+      }),
+    );
+    return out;
+  }
+
+  function weekNextUp(events) {
+    const now = new Date();
+    const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const today = ymd(todayDate());
+    return events.find(({ ev, day }) => !ev.cancelled && (ymd(day) !== today || ev.all_day || (ev.end_time || ev.start_time || "") >= nowTime));
+  }
+
+  function weekLegend(events, canAdd) {
+    const counts = {};
+    events.forEach(({ ev }) => (counts[ev.type] = (counts[ev.type] || 0) + 1));
+    const label = !events.length ? (canAdd ? "No events this week. Add one:" : "No events this week.") : canAdd ? "Add:" : "This week:";
+    return el(
+      "div",
+      { className: "week-empty week-legend" },
+      el("span", {}, label),
+      EVENT_TYPES.map((t) => {
+        const n = counts[t.id] || 0;
+        const inner = [el("span", { className: "type-dot", "aria-hidden": "true" }), t.label, n ? el("span", { className: "week-type-count" }, String(n)) : null];
+        return canAdd
+          ? el("button", { type: "button", className: `btn week-type t-${t.id}`, title: `Add a ${t.label.toLowerCase()}`, onClick: () => openEventModal(null, ymd(todayDate()), t.id) }, inner)
+          : el("span", { className: `week-type static t-${t.id}` }, inner);
+      }),
+    );
+  }
+
+  function weekInfo(events) {
+    const next = weekNextUp(events);
+    const flagged = events.filter(({ ev }) => ev.cancelled || (ev.notes || "").trim());
+    const dayLabel = (day) => (ymd(day) === ymd(todayDate()) ? "Today" : day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }));
+    const nextBlock = el(
+      "div",
+      { className: "week-info-block" },
+      el("p", { className: "week-info-title" }, "Next up"),
+      next
+        ? el(
+            "button",
+            { type: "button", className: `week-next t-${next.ev.type}`, onClick: (e) => openEventPop(next.ev, e.currentTarget) },
+            el("span", { className: "week-next-head" }, el("strong", {}, next.ev.title), el("span", { className: `type-pill t-${next.ev.type}` }, typeLabel(next.ev.type))),
+            el("span", { className: "week-next-meta" }, shellIcon("clock", "ico ico-sm"), `${dayLabel(next.day)} · ${weekTimeRange(next.ev)}`),
+            next.ev.location ? el("span", { className: "week-next-meta" }, shellIcon("pin", "ico ico-sm"), next.ev.location) : null,
+            !isPlayerView() && shell.teams.length > 1 ? el("span", { className: "week-next-meta" }, shellIcon("users", "ico ico-sm"), teamShort(next.ev.team_id)) : null,
+          )
+        : el("p", { className: "meta" }, events.length ? "Nothing else on the schedule this week." : "Nothing on the schedule this week."),
+    );
+    const notesBlock = el(
+      "div",
+      { className: "week-info-block" },
+      el("p", { className: "week-info-title" }, "Notes & changes"),
+      flagged.length
+        ? el(
+            "ul",
+            { className: "week-notes" },
+            flagged.slice(0, WEEK_NOTES_MAX).map(({ ev, day }) =>
+              el(
+                "li",
+                {},
+                el(
+                  "button",
+                  { type: "button", className: `week-note t-${ev.type}` + (ev.cancelled ? " cancelled" : ""), onClick: (e) => openEventPop(ev, e.currentTarget) },
+                  el("span", { className: "week-note-head" }, el("span", { className: "type-dot", "aria-hidden": "true" }), el("strong", {}, ev.title), el("span", { className: "meta" }, ` · ${dayLabel(day)}`)),
+                  ev.cancelled ? el("span", { className: "week-note-flag" }, "Cancelled") : null,
+                  (ev.notes || "").trim() ? el("span", { className: "week-note-text" }, ev.notes.trim()) : null,
+                ),
+              ),
+            ),
+            flagged.length > WEEK_NOTES_MAX ? el("li", {}, el("button", { type: "button", className: "week-more", onClick: () => go("schedule") }, `+${flagged.length - WEEK_NOTES_MAX} more in the calendar`)) : null,
+          )
+        : el("p", { className: "meta" }, events.length ? "No notes or cancellations this week." : "Notes and cancellations for this week's events show here."),
+    );
+    return el("div", { className: "week-info" }, nextBlock, notesBlock);
+  }
+
+  function weekStrip(week, compact) {
     const canAdd = canContent();
-    const total = week.reduce((sum, d) => sum + d.list.length, 0);
+    const perTile = compact ? 1 : WEEK_TILE_MAX;
+    const events = weekEvents(week);
     const tiles = week.map(({ day, list }, i) => {
       const isToday = i === 0;
-      const shown = list.slice(0, WEEK_TILE_MAX);
+      const shown = list.slice(0, perTile);
       const more = list.length - shown.length;
       return el(
         "div",
         { className: "week-day" + (isToday ? " today" : "") + (list.length ? " has-events" : "") },
         el("p", { className: "week-dow" }, day.toLocaleDateString(undefined, { weekday: "short" })),
-        el("p", { className: "week-num" }, String(day.getDate())),
+        el(
+          "p",
+          { className: "week-num" },
+          String(day.getDate()),
+          more ? el("button", { type: "button", className: "week-more", title: `${more} more on ${fmtDay(day)}`, onClick: () => go("schedule") }, `+${more}`) : null,
+        ),
         list.length
           ? el(
               "div",
@@ -6653,48 +6751,26 @@
                   {
                     type: "button",
                     className: `week-ev t-${ev.type}` + (ev.cancelled ? " cancelled" : ""),
-                    title: `${ev.title} · ${typeLabel(ev.type)}${ev.cancelled ? " (cancelled)" : ""}`,
+                    title: `${ev.all_day ? "All day" : fmtTime(ev.start_time)} · ${ev.title} · ${typeLabel(ev.type)}${ev.cancelled ? " (cancelled)" : ""}`,
                     onClick: (e) => openEventPop(ev, e.currentTarget),
                   },
-                  el("span", { className: "week-ev-time mono" }, el("span", { className: "type-dot", "aria-hidden": "true" }), ev.all_day ? "All day" : fmtTime(ev.start_time)),
+                  el("span", { className: "type-dot", "aria-hidden": "true" }),
                   el("span", { className: "week-ev-title" }, ev.title),
                 ),
               ),
-              more ? el("button", { type: "button", className: "week-more", onClick: () => go("schedule") }, `+${more} more`) : null,
             )
           : null,
         el(
           "div",
           { className: "week-foot" },
-          isToday ? el("span", { className: "week-today" }, "Today") : null,
+          isToday && !list.length ? el("span", { className: "week-today" }, "Today") : null,
           canAdd
             ? el("button", { type: "button", className: "week-add", "aria-label": `Add an event on ${fmtDay(day)}`, title: "Add event", onClick: () => openEventModal(null, ymd(day)) }, "+")
             : null,
         ),
       );
     });
-    return el(
-      "div",
-      { className: "week-wrap" },
-      el("div", { className: "week-strip" }, tiles),
-      total
-        ? null
-        : el(
-            "div",
-            { className: "week-empty" },
-            el("span", {}, canAdd ? "No events this week. Add one:" : "No events this week."),
-            canAdd
-              ? EVENT_TYPES.map((t) =>
-                  el(
-                    "button",
-                    { type: "button", className: `btn week-type t-${t.id}`, onClick: () => openEventModal(null, ymd(todayDate()), t.id) },
-                    el("span", { className: "type-dot", "aria-hidden": "true" }),
-                    t.label,
-                  ),
-                )
-              : null,
-          ),
-    );
+    return el("div", { className: "week-wrap" }, el("div", { className: "week-strip" }, tiles), weekLegend(events, canAdd), weekInfo(events));
   }
 
   // ----- Home: message board (staff-wide messages) -----
@@ -6911,7 +6987,7 @@
         ),
         el("button", { type: "button", className: "link-btn", onClick: () => go("schedule") }, "Open calendar", shellIcon("chevR", "ico ico-sm")),
       ),
-      shell.eventsLoaded ? weekStrip(week) : el("p", { className: "empty" }, "Loading schedule…"),
+      shell.eventsLoaded ? weekStrip(week, !player) : el("p", { className: "empty" }, "Loading schedule…"),
     );
 
     const progress = player ? myProgressCard() : null;
