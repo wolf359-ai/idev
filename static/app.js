@@ -5957,6 +5957,7 @@
     else if (shell.view === "reports") renderReports();
     else if (shell.view === "site-admin") {
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
+      if (siteAdmin.tab === "support") loadSupport();
       renderBranding();
     }
     else if (shell.view === "help") renderPage(shell.view);
@@ -7150,8 +7151,206 @@
     );
   }
 
+  // ----- Site Admin: Support -----
+  const SUPPORT_STATUS = { ok: "OK", warn: "Check", bad: "Problem", off: "Not set up" };
+  const siteAdmin = { tab: readStored("idev.siteAdminTab", "branding") === "support" ? "support" : "branding", support: null, busy: false, error: "", note: "", allActivity: false };
+
+  function siteAdminTabs() {
+    return el(
+      "div",
+      { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
+      [["branding", "Branding"], ["support", "Support"]].map(([id, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            className: "contact-tab" + (siteAdmin.tab === id ? " on" : ""),
+            "aria-selected": String(siteAdmin.tab === id),
+            onClick: () => {
+              if (siteAdmin.tab === id) return;
+              siteAdmin.tab = id;
+              writeStored("idev.siteAdminTab", id);
+              if (id === "support") loadSupport();
+              renderBranding();
+            },
+          },
+          label,
+        ),
+      ),
+    );
+  }
+
+  async function loadSupport() {
+    siteAdmin.busy = true;
+    siteAdmin.note = "";
+    renderBranding();
+    try {
+      siteAdmin.support = await request("/api/support");
+      siteAdmin.error = "";
+    } catch (err) {
+      siteAdmin.error = err.message;
+    }
+    siteAdmin.busy = false;
+    renderBranding();
+  }
+
+  function supportWhen(iso) {
+    return iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  }
+
+  function supportDay(iso) {
+    return iso ? new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—";
+  }
+
+  function versionText(s) {
+    const app = s.app;
+    return [
+      `idev ${app.version || "unknown version"}`,
+      app.updated_at ? `updated ${supportWhen(app.updated_at)}` : "",
+      `running since ${supportWhen(app.started_at)}`,
+      `Python ${app.python}`,
+      `${s.errors_7d} error${s.errors_7d === 1 ? "" : "s"} in the last 7 days`,
+    ].filter(Boolean).join(" · ");
+  }
+
+  async function copyVersionInfo() {
+    try {
+      await navigator.clipboard.writeText(versionText(siteAdmin.support));
+      siteAdmin.note = "Version info copied.";
+    } catch (_err) {
+      siteAdmin.note = versionText(siteAdmin.support);
+    }
+    renderBranding();
+  }
+
+  function supportStat(label, value, tone) {
+    return el("div", { className: `sup-stat${tone ? ` ${tone}` : ""}` }, el("span", {}, label), el("strong", {}, value));
+  }
+
+  function supportTable(headers, rows, empty) {
+    if (!rows.length) return el("p", { className: "meta sup-empty" }, empty);
+    return el(
+      "table",
+      { className: "dir-table sup-table" },
+      el("thead", {}, el("tr", {}, headers.map((h) => el("th", {}, h)))),
+      el("tbody", {}, rows),
+    );
+  }
+
+  function renderSupport() {
+    const s = siteAdmin.support;
+    const head = el(
+      "div",
+      { className: "site-admin-head" },
+      siteAdminTabs(),
+      el("p", { className: "meta" }, "Version, health checks and logs for troubleshooting. Times are shown in this computer's time zone."),
+    );
+    if (!s) {
+      fill(
+        pageView,
+        pageTop("Site Admin", []),
+        head,
+        siteAdmin.error
+          ? el("p", { className: "error", role: "alert" }, siteAdmin.error)
+          : el("p", { className: "meta" }, "Loading…"),
+      );
+      return;
+    }
+    const actions = el(
+      "div",
+      { className: "row sup-actions" },
+      el("button", { type: "button", className: "btn", onclick: loadSupport, disabled: siteAdmin.busy }, siteAdmin.busy ? "Refreshing…" : "Refresh"),
+      el("button", { type: "button", className: "btn", onclick: copyVersionInfo }, "Copy version info"),
+      el("a", { className: "btn btn-primary", href: "/api/support/bundle", download: "" }, "Download support bundle"),
+    );
+    const checks = supportTable(
+      ["Check", "Status", "Detail"],
+      s.checks.map((c) =>
+        el(
+          "tr",
+          {},
+          el("td", {}, el("b", {}, c.label)),
+          el("td", {}, el("span", { className: `sup-pill ${c.status}` }, SUPPORT_STATUS[c.status] || c.status)),
+          el("td", { className: "sup-detail" }, c.detail, c.at ? el("div", { className: "meta" }, `${c.at_label} ${supportWhen(c.at)}`) : null),
+        ),
+      ),
+      "No checks.",
+    );
+    const errors = supportTable(
+      ["When", "Area", "What happened"],
+      s.errors.map((e) =>
+        el("tr", {}, el("td", { className: "sup-when" }, supportWhen(e.at)), el("td", {}, e.area), el("td", { className: "sup-detail" }, e.message)),
+      ),
+      "No errors recorded. Problems sending email or texts, syncing schedules or saving show up here.",
+    );
+    const activity = siteAdmin.allActivity ? s.activity : s.activity.slice(0, 25);
+    const activityTable = supportTable(
+      ["When", "Who", "Action"],
+      activity.map((a) =>
+        el(
+          "tr",
+          { className: a.action === "Sign-in failed" ? "sup-failed" : "" },
+          el("td", { className: "sup-when" }, supportWhen(a.at)),
+          el("td", {}, a.who, a.role && a.role !== "coach" && a.role !== "staff" ? el("span", { className: "meta" }, ` (${a.role})`) : null),
+          el("td", {}, a.action, a.subject ? el("span", { className: "meta" }, ` · ${a.subject}`) : null),
+        ),
+      ),
+      "Nothing yet. Sign-ins and changes by coaches, staff and families show up here.",
+    );
+    fill(
+      pageView,
+      pageTop("Site Admin", []),
+      head,
+      el(
+        "div",
+        { className: "sup-page" },
+        actions,
+        siteAdmin.error ? el("p", { className: "error", role: "alert" }, siteAdmin.error) : null,
+        siteAdmin.note ? el("p", { className: "brand-note", role: "status" }, siteAdmin.note) : null,
+        el(
+          "div",
+          { className: "sup-stats" },
+          supportStat("App version", s.app.version || "Unknown"),
+          supportStat("Last updated", supportDay(s.app.updated_at)),
+          supportStat("Errors in last 7 days", String(s.errors_7d), s.errors_7d ? "warn" : "good"),
+          supportStat("Last backup", s.last_backup ? supportWhen(s.last_backup) : "None yet", s.last_backup ? "good" : "warn"),
+        ),
+        el(
+          "div",
+          { className: "sup-cols" },
+          el("section", { className: "card sup-card" }, el("h3", {}, "Health checks"), checks),
+          el("section", { className: "card sup-card" }, el("h3", {}, "Recent errors"), errors),
+        ),
+        el(
+          "section",
+          { className: "card sup-card" },
+          el("h3", {}, "Activity log"),
+          activityTable,
+          s.activity.length > 25
+            ? el(
+                "button",
+                { type: "button", className: "link-btn", onclick: () => { siteAdmin.allActivity = !siteAdmin.allActivity; renderBranding(); } },
+                siteAdmin.allActivity ? "Show fewer" : `Show all ${s.activity.length}`,
+              )
+            : null,
+        ),
+        el(
+          "p",
+          { className: "sup-note" },
+          el("b", {}, "What the support bundle contains: "),
+          "the version, health checks, settings with passwords and keys removed, how many teams and players there are, and the last 30 days of errors and activity. It has no player names, notes, ratings, photos or contact details, so it's safe to email for help.",
+        ),
+      ),
+    );
+  }
+
   function renderBranding() {
     if (shell.view !== "site-admin") return;
+    if (siteAdmin.tab === "support") {
+      renderSupport();
+      return;
+    }
     const d = brandDraft();
     const presetOn = (p) => p.primary === d.primary && p.secondary === d.secondary && p.accent === d.accent;
     const fileInput = (kind) => {
@@ -7350,7 +7549,7 @@
       el(
         "div",
         { className: "site-admin-head" },
-        el("h2", {}, "Branding"),
+        siteAdminTabs(),
         el("p", { className: "meta" }, "The club name, logos, colors and background everyone sees, including on reports, emails and the login page."),
       ),
       el(
@@ -7388,6 +7587,7 @@
             ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
+            ["Support", "Site Admin → Support shows the app version, health checks for email, texting, backups and disk space, recent errors, and who signed in or changed what. Download the support bundle to send for help; it leaves out player information and passwords."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
             ["Your data", "Everything is saved in the idev data folder in your Documents, with automatic backups."],

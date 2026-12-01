@@ -42,6 +42,7 @@ KEEP = {
     "data.json",
     "data.json.tmp",
     "data_backups",
+    "support_log.json",
     ".idev_version",
     ".git",
     "__pycache__",

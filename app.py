@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import functools
 import hashlib
 import hmac
 import html
@@ -21,14 +22,18 @@ import ipaddress
 import json
 import math
 import os
+import platform
 import re
 import secrets
 import shutil
 import smtplib
 import socket
 import ssl
+import subprocess
+import sys
 import threading
 import time
+import traceback
 import uuid
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
@@ -2772,6 +2777,202 @@ def parse_login_password(value: object) -> str:
     return value
 
 
+# ----- Support: version, errors and activity -----
+SUPPORT_LOG_NAME = "support_log.json"
+MAX_SUPPORT_ERRORS = 300
+MAX_SUPPORT_ACTIVITY = 1500
+SUPPORT_KEEP_DAYS = 90
+SUPPORT_BUNDLE_DAYS = 30
+SUPPORT_RECENT_ERRORS = 50
+SUPPORT_RECENT_ACTIVITY = 200
+APP_STARTED_AT = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+_VERSION_CACHE: dict | None = None
+
+
+def app_version_info() -> dict:
+    """Which build is running and when it was last updated. The launcher
+    (start.py) either pulls a Git checkout or records the downloaded
+    commit in .idev_version."""
+    global _VERSION_CACHE
+    if _VERSION_CACHE is not None:
+        return dict(_VERSION_CACHE)
+    info = {"version": "", "source": "unknown", "updated_at": ""}
+    version_file = ROOT / ".idev_version"
+    if (ROOT / ".git").exists() and shutil.which("git"):
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(ROOT), "log", "-1", "--format=%H %cI"],
+                capture_output=True, text=True, timeout=5, check=True,
+            ).stdout.split()
+            if len(out) == 2:
+                info = {"version": out[0][:7], "source": "git", "updated_at": out[1]}
+        except (OSError, subprocess.SubprocessError):
+            pass
+    elif version_file.is_file():
+        try:
+            sha = version_file.read_text(encoding="utf-8").strip()
+            stamp = datetime.fromtimestamp(version_file.stat().st_mtime, timezone.utc).replace(microsecond=0)
+            info = {"version": sha[:7], "source": "launcher", "updated_at": stamp.isoformat()}
+        except OSError:
+            pass
+    _VERSION_CACHE = info
+    return dict(info)
+
+
+def human_size(size: float) -> str:
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit in ("bytes", "KB") else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
+
+
+_REDACT_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_REDACT_PHONE = re.compile(r"(?<![\w.])\+?\d[\d ().-]{7,}\d(?![\w.])")
+
+
+def redact_contact_details(text: str) -> str:
+    """Hide email addresses and phone numbers before a log leaves the club."""
+    return _REDACT_PHONE.sub("[phone]", _REDACT_EMAIL.sub("[email]", str(text or "")))
+
+
+class SupportLog:
+    """Errors and staff activity, kept in their own small file next to
+    data.json so routine sign-ins never rewrite the club's data or its
+    backups. Best-effort: a log that can't be written never fails a request."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.lock = threading.Lock()
+        self.data = self._load()
+
+    def _load(self) -> dict:
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        if not isinstance(raw, dict):
+            raw = {}
+        data = {"errors": [], "activity": [], "last": {}}
+        for key in ("errors", "activity"):
+            if isinstance(raw.get(key), list):
+                data[key] = [e for e in raw[key] if isinstance(e, dict) and isinstance(e.get("at"), str)]
+        if isinstance(raw.get("last"), dict):
+            data["last"] = {k: v for k, v in raw["last"].items() if isinstance(v, str)}
+        return data
+
+    def _save_unlocked(self) -> None:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=SUPPORT_KEEP_DAYS)).isoformat()
+        for key, cap in (("errors", MAX_SUPPORT_ERRORS), ("activity", MAX_SUPPORT_ACTIVITY)):
+            self.data[key] = [e for e in self.data[key] if e["at"] >= cutoff][-cap:]
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            tmp.write_text(json.dumps(self.data) + "\n", encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError as exc:
+            print(f"Could not write the support log: {exc}", flush=True)
+
+    def error(self, area: str, message: str, detail: str = "") -> None:
+        entry = {
+            "at": utc_now(),
+            "area": str(area)[:40],
+            "message": str(message).replace("\r", " ").replace("\n", " ")[:400],
+            "detail": str(detail)[:6000],
+        }
+        print(f"{entry['area']}: {entry['message']}", flush=True)
+        with self.lock:
+            self.data["errors"].append(entry)
+            self._save_unlocked()
+
+    def activity(self, who: str, role: str, action: str, subject: str = "") -> None:
+        entry = {"at": utc_now(), "who": str(who)[:80], "role": str(role)[:20], "action": str(action)[:160]}
+        if subject:
+            entry["subject"] = str(subject)[:120]
+        with self.lock:
+            self.data["activity"].append(entry)
+            self._save_unlocked()
+
+    def mark(self, key: str) -> None:
+        with self.lock:
+            self.data["last"][key] = utc_now()
+            self._save_unlocked()
+
+    def last(self, key: str) -> str:
+        with self.lock:
+            return self.data["last"].get(key, "")
+
+    def recent(self, kind: str, days: float | None = None, limit: int | None = None) -> list[dict]:
+        with self.lock:
+            items = [dict(e) for e in self.data[kind]]
+        if days is not None:
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+            items = [e for e in items if e["at"] >= cutoff]
+        items.reverse()
+        return items[:limit] if limit else items
+
+
+# Requests that only mark something read or seen, preview, or ask the AI
+# for a draft; they aren't worth a line in the activity log.
+SUPPORT_QUIET_PATHS = re.compile(
+    r"/api/(?:ai|session/player|alarms/read|alarms/acks/seen|messages/read"
+    r"|(?:alarms|messages)/[^/]+/read|(?:resources|store)/[^/]+/seen"
+    r"|players/[^/]+/activity|players/[^/]+/report-summary/prompt|cards/canva/autofill)"
+)
+
+SUPPORT_ACTIONS = (
+    ("PUT", r"/api/branding", "Changed branding"),
+    ("DELETE", r"/api/branding", "Reset branding to the default"),
+    ("POST", r"/api/branding/(logo|icon)", "Uploaded the club {0}"),
+    ("DELETE", r"/api/branding/(logo|icon)", "Removed the club {0}"),
+    ("POST", r"/api/reports/send", "Sent progress reports"),
+    ("POST", r"/api/stats/import", "Imported GameChanger stats"),
+    ("POST", r"/api/players/import", "Imported players"),
+    ("POST", r"/api/messages", "Sent a message"),
+    ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
+    ("PUT", r"/api/delivery", "Changed email and text settings"),
+    ("POST", r"/api/delivery/test", "Sent a test email or text"),
+    ("POST", r"/api/cards/send/[^/]+", "Sent a player card"),
+    ("POST", r"/api/social/[^/]+/(?:send|publish)", "Published a social post"),
+    ("POST", r"/api/teams/[^/]+/calendar/(?:sync|import)", "Updated a team schedule from GameChanger"),
+    ("POST", r"/api/teams/[^/]+/promote", "Moved a team to a new season"),
+    (None, r"/api/players/[^/]+/login", "Changed a player login"),
+    (None, r"/api/contacts/[^/]+/login", "Changed a parent login"),
+    (None, r"/api/staff/[^/]+/password", "Changed a staff password"),
+    (None, r"/api/events/[^/]+/rsvp", "Answered an event RSVP"),
+    ("POST", r"/api/resources/[^/]+/restore", "Restored a resource"),
+    ("DELETE", r"/api/resources/[^/]+/permanent", "Deleted a resource for good"),
+    ("POST", r"/api/players/[^/]+/report-summary/generate", "Wrote a report summary with AI"),
+    ("POST", r"/api/store/[^/]+/notify", "Sent a team store notice"),
+)
+
+SUPPORT_AREAS = {
+    "alarms": "alarm", "cards": "player cards", "contacts": "contact", "delivery": "delivery settings",
+    "events": "event", "family": "family contact", "messages": "message", "notes": "note",
+    "players": "player", "programs": "drill plan", "resources": "resource", "skills": "skills",
+    "social": "social post", "staff": "staff member", "store": "store item", "team": "team info",
+    "teams": "team",
+}
+SUPPORT_VERBS = {"POST": "Added", "PUT": "Changed", "PATCH": "Changed", "DELETE": "Deleted"}
+
+
+def support_action(method: str, path: str) -> str:
+    """A short description of a change request for the activity log, or ""
+    for requests that aren't worth logging."""
+    if SUPPORT_QUIET_PATHS.fullmatch(path):
+        return ""
+    for verb, pattern, label in SUPPORT_ACTIONS:
+        match = re.fullmatch(pattern, path)
+        if match and verb in (None, method):
+            return label.format(*match.groups())
+    parts = [p for p in path.split("/")[2:] if p]
+    if not parts:
+        return ""
+    words = [SUPPORT_AREAS.get(parts[0], parts[0].replace("-", " "))]
+    words += [p.replace("-", " ") for p in parts[1:] if not re.fullmatch(ID_RE, p)]
+    return f"{SUPPORT_VERBS.get(method, 'Changed')} {' '.join(words)}"
+
+
 class SessionManager:
     """In-memory server-side session store with idle/absolute expiry."""
 
@@ -2929,7 +3130,7 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/ai":
             return PERM_CONTENT
-        if path == "/api/delivery":
+        if path in ("/api/delivery", "/api/support", "/api/support/bundle"):
             return PERM_ADMIN
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo)?", path)
         if match:
@@ -3043,6 +3244,7 @@ class Store:
         self.path = Path(path)
         self.backup_dir = self.path.parent / "data_backups"
         self.lock = threading.Lock()
+        self.support = SupportLog(self.path.parent / SUPPORT_LOG_NAME)
         self.logo_fetcher = fetch_site_logo
         self.logo_async = True
         self.notifier = Notifier()
@@ -3191,9 +3393,9 @@ class Store:
                     old.unlink()
                 except OSError:
                     pass
-        except OSError:
+        except OSError as exc:
             # Never fail a save just because a backup could not be written.
-            pass
+            self.support.error("Backups", f"Couldn't write a backup: {exc}")
 
     def _save(self) -> None:
         self._write_main()
@@ -4508,7 +4710,7 @@ class Store:
             try:
                 self.sync_team_calendar(team_id)
             except (ValueError, KeyError) as exc:
-                print(f"GameChanger schedule sync skipped for a team: {exc}", flush=True)
+                self.support.error("GameChanger", f"Schedule sync skipped for a team: {exc}")
 
     def set_rsvp(self, event_id: str, player_id: str, status: object) -> dict:
         choice = str(status or "").strip().casefold()
@@ -6221,7 +6423,12 @@ class Store:
         except ValueError:
             raise
         except Exception as exc:  # report the mail server's or Twilio's reason
+            self.support.error(
+                "Email" if channel == "email" else "Text",
+                f"Test to {to} didn't go through: {delivery_error_text(exc)}",
+            )
             raise ValueError(f"The test didn't go through: {delivery_error_text(exc)}") from exc
+        self.support.mark(f"{channel}_sent")
         return {"ok": True, "to": to}
 
     def _branded_email(self, body: str) -> tuple[str, tuple]:
@@ -6294,8 +6501,13 @@ class Store:
                     else:
                         self.notifier.send_text(address, body)
                     sent += 1
-                except Exception:  # one bad address must not stop the rest
+                    self.support.mark(f"{channel}_sent")
+                except Exception as exc:  # one bad address must not stop the rest
                     failed += 1
+                    self.support.error(
+                        "Email" if channel == "email" else "Text",
+                        f"Couldn't send to {address}: {delivery_error_text(exc)}",
+                    )
             with self.lock:
                 for m in self.data["messages"]:
                     if m.get("id") == message_id and isinstance(m.get("delivery"), dict):
@@ -7350,6 +7562,155 @@ class Store:
     @property
     def brand_dir(self) -> Path:
         return self.path.parent / "store_files" / "branding"
+
+    # ----- Support -----
+    def support_player_name(self, player_id: str) -> str:
+        with self.lock:
+            player = next((p for p in self.data["players"] if p.get("id") == player_id), None)
+        return str(player.get("name") or "") if player else ""
+
+    def _support_checks(self) -> list[dict]:
+        """Health checks for Site Admin → Support. Each has a status of
+        ok, warn, bad or off (not set up) and an optional `at` time."""
+        checks = []
+
+        def add(check_id: str, label: str, status: str, detail: str, at: str = "", at_label: str = "") -> None:
+            checks.append({
+                "id": check_id, "label": label, "status": status, "detail": detail,
+                "at": at, "at_label": at_label if at else "",
+            })
+
+        try:
+            size = self.path.stat().st_size
+            saved = datetime.fromtimestamp(self.path.stat().st_mtime, timezone.utc).replace(microsecond=0).isoformat()
+        except OSError:
+            size, saved = 0, ""
+        writable = os.access(self.path.parent, os.W_OK) and (not self.path.exists() or os.access(self.path, os.W_OK))
+        add("data", "Data file", "ok" if writable else "bad",
+            human_size(size) if writable else f"{human_size(size)}, can't be saved", saved, "Last saved")
+
+        backups = self._backup_files()
+        newest = ""
+        if backups:
+            try:
+                newest = datetime.fromtimestamp(backups[0].stat().st_mtime, timezone.utc).replace(microsecond=0).isoformat()
+            except OSError:
+                pass
+        add("backups", "Backups", "ok" if backups else "warn",
+            f"{len(backups)} kept" if backups else "No backups yet. One is made each time something is saved.", newest, "Newest")
+
+        files_dir = self.path.parent / "store_files"
+        files_ok = os.access(files_dir if files_dir.exists() else self.path.parent, os.W_OK)
+        add("files", "Saved files", "ok" if files_ok else "bad",
+            "Photos, logos and uploads can be saved" if files_ok else "The uploads folder can't be written")
+
+        try:
+            free = shutil.disk_usage(self.path.parent).free
+            status = "bad" if free < 500 * 1024**2 else "warn" if free < 2 * 1024**3 else "ok"
+            add("disk", "Disk space", status, f"{human_size(free)} free")
+        except OSError:
+            add("disk", "Disk space", "warn", "Couldn't read the free space")
+
+        errors = self.support.recent("errors")
+        for channel, label, ready in (
+            ("email", "Email sending", self.notifier.email_ready),
+            ("text", "Text messages", self.notifier.text_ready),
+        ):
+            area = "Email" if channel == "email" else "Text"
+            last_ok = self.support.last(f"{channel}_sent")
+            last_bad = next((e for e in errors if e.get("area") == area), None)
+            if not ready:
+                add(channel, label, "off", "Not set up. Add it in Admin → Email & texting.")
+            elif last_bad and last_bad["at"] > last_ok:
+                add(channel, label, "warn", f"The last send failed: {last_bad['message']}", last_bad["at"], "Failed")
+            else:
+                add(channel, label, "ok", "Set up" if last_ok else "Set up, nothing sent yet", last_ok, "Last sent")
+
+        with self.lock:
+            linked = [t for t in self.data["teams"] if t.get("gc_calendar_url") and not t.get("archived")]
+            canva = self._canva_view_unlocked()
+        if not linked:
+            add("gamechanger", "GameChanger schedules", "off", "No team calendars linked")
+        else:
+            failing = [t for t in linked if t.get("gc_sync_error")]
+            synced = max((t.get("gc_synced_at") or "" for t in linked), default="")
+            if failing:
+                add("gamechanger", "GameChanger schedules", "warn",
+                    f"{len(failing)} of {len(linked)} team calendars failed: {failing[0]['gc_sync_error']}", synced, "Last synced")
+            else:
+                add("gamechanger", "GameChanger schedules", "ok",
+                    f"{len(linked)} team calendar{'s' if len(linked) != 1 else ''} syncing", synced, "Last synced")
+        add("canva", "Canva", "ok" if canva["connected"] else "off",
+            f"Connected{' as ' + canva['account'] if canva['account'] else ''}" if canva["connected"] else "Not connected",
+            canva["connected_at"] if canva["connected"] else "", "Since")
+
+        version = app_version_info()
+        if version["source"] == "launcher":
+            add("updates", "Updates", "ok", "Checked each time idev starts", version["updated_at"], "Last update")
+        elif version["source"] == "git":
+            add("updates", "Updates", "ok", "Pulled from GitHub each time idev starts", version["updated_at"], "Last update")
+        else:
+            add("updates", "Updates", "warn", "Start idev with Start idev to get updates automatically")
+        return checks
+
+    def support_overview(self) -> dict:
+        week_errors = self.support.recent("errors", days=7)
+        backups = self._backup_files()
+        last_backup = ""
+        if backups:
+            try:
+                last_backup = datetime.fromtimestamp(backups[0].stat().st_mtime, timezone.utc).replace(microsecond=0).isoformat()
+            except OSError:
+                pass
+        errors = self.support.recent("errors", limit=SUPPORT_RECENT_ERRORS)
+        for entry in errors:
+            entry.pop("detail", None)
+        return {
+            "app": {**app_version_info(), "started_at": APP_STARTED_AT, "python": platform.python_version()},
+            "errors_7d": len(week_errors),
+            "last_backup": last_backup,
+            "checks": self._support_checks(),
+            "errors": errors,
+            "activity": self.support.recent("activity", limit=SUPPORT_RECENT_ACTIVITY),
+        }
+
+    def support_bundle(self) -> dict:
+        """Everything a developer needs to troubleshoot this install, and
+        nothing about the players: no names, notes, ratings, photos or
+        contact details, and no passwords or keys."""
+        brand = self.branding()
+        with self.lock:
+            counts = {key: len(self.data.get(key) or []) for key in (
+                "teams", "players", "staff", "events", "messages", "resources", "programs", "contacts",
+            )}
+            ai_providers = [pid for pid in AI_PROVIDERS if AI_PROVIDERS[pid]["kind"] != "chat" and self._ai_ready_unlocked(pid)]
+        notifier = self.notifier
+        errors = [
+            {**e, "message": redact_contact_details(e.get("message")), "detail": redact_contact_details(e.get("detail"))}
+            for e in self.support.recent("errors", days=SUPPORT_BUNDLE_DAYS)
+        ]
+        activity = []
+        for e in self.support.recent("activity", days=SUPPORT_BUNDLE_DAYS):
+            role = e.get("role", "")
+            who = e.get("who", "") if role in ("coach", "staff") else role.title() or "Someone"
+            activity.append({"at": e["at"], "who": redact_contact_details(who), "role": role, "action": e.get("action", "")})
+        return {
+            "generated_at": utc_now(),
+            "app": {**app_version_info(), "started_at": APP_STARTED_AT, "python": platform.python_version(),
+                    "platform": platform.platform(terse=True)},
+            "checks": [{**c, "detail": redact_contact_details(c["detail"])} for c in self._support_checks()],
+            "settings": {
+                "branding": {k: brand[k] for k in ("club_name", "primary", "secondary", "accent", "mode")}
+                | {"logo": bool(brand["logo_version"]), "icon": bool(brand["icon_version"])},
+                "email": {"set_up": notifier.email_ready, "host": getattr(notifier, "smtp_host", ""),
+                          "port": getattr(notifier, "smtp_port", 0)},
+                "text": {"set_up": notifier.text_ready},
+                "ai_providers": ai_providers,
+            },
+            "counts": counts,
+            "errors": errors,
+            "activity": activity,
+        }
 
     def _branding_unlocked(self) -> dict:
         branding = self.data.get("branding")
@@ -9050,6 +9411,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         On top of the role check, staff limited to some teams cannot reach a
         player on another team through any /api/players/<id> route."""
         session, perm, ok = self._guard_role()
+        self._log_session = session
         if not ok or not session:
             return session, perm, ok
         match = re.match(rf"/api/players/({ID_RE})(?:/|$)", urlparse(self.path).path)
@@ -9166,6 +9528,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                         parent_name = parent["name"]
         if role is None:
             self.rate_limiter.record_failure(key)
+            self.store.support.activity(str(username or "")[:40] or "(blank)", "", "Sign-in failed")
             send_json(self, 401, {"error": "Invalid sign-in details"})
             return
         self.rate_limiter.clear(key)
@@ -9181,6 +9544,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             parent_contact_id=parent_contact_id,
             parent_name=parent_name,
         )
+        self.store.support.activity(*self._support_who(created), "Signed in")
         send_json(
             self,
             200,
@@ -9189,6 +9553,9 @@ class IdevHandler(BaseHTTPRequestHandler):
         )
 
     def _handle_logout(self) -> None:
+        session = self._load_session()
+        if session:
+            self.store.support.activity(*self._support_who(session), "Signed out")
         self.session_manager.destroy(self._cookie_sid())
         send_json(
             self,
@@ -9212,6 +9579,15 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/branding":
                 send_json(self, 200, self.store.branding())
+                return
+            if path == "/api/support":
+                send_json(self, 200, self.store.support_overview())
+                return
+            if path == "/api/support/bundle":
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+                send_json(self, 200, self.store.support_bundle(), extra_headers=[
+                    ("Content-Disposition", f'attachment; filename="idev-support-{stamp}.json"'),
+                ])
                 return
             brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
             if brand_image:
@@ -9466,6 +9842,33 @@ class IdevHandler(BaseHTTPRequestHandler):
         if session and session.get("role") == "staff" and session.get("staff_id"):
             return f"staff:{session['staff_id']}"
         return "coach"
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        self._status = code
+        super().send_response(code, message)
+
+    def _support_who(self, session: dict) -> tuple[str, str]:
+        role = session.get("role", "")
+        if session.get("parent_contact_id"):
+            return session.get("parent_name") or "Parent", "parent"
+        if role == "staff":
+            return session.get("staff_name") or "Staff", "staff"
+        if role == "player":
+            return self.store.support_player_name(session.get("player_id", "")) or "Player", "player"
+        return "Coach", role or "coach"
+
+    def _log_change(self) -> None:
+        """Add a successful change request to Site Admin → Support → Activity."""
+        session = getattr(self, "_log_session", None)
+        if self.command not in ("POST", "PUT", "DELETE") or not session or not 200 <= self._status < 300:
+            return
+        path = urlparse(self.path).path
+        action = support_action(self.command, path)
+        if not action or path in ("/api/login", "/api/logout"):
+            return
+        match = re.match(rf"/api/players/({ID_RE})(?:/|$)", path)
+        subject = self.store.support_player_name(match.group(1)) if match else ""
+        self.store.support.activity(*self._support_who(session), action, subject)
 
     def _actor(self, session: dict | None) -> str:
         if session and session.get("role") == "staff" and session.get("staff_name"):
@@ -10409,6 +10812,41 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 400, {"error": str(exc)})
 
 
+def _with_support_log(method):
+    """Record unhandled errors in Site Admin → Support (and answer with a
+    plain 500 instead of dropping the connection), and log successful
+    changes as activity."""
+
+    @functools.wraps(method)
+    def run(self: IdevHandler) -> None:
+        self._status = 0
+        self._log_session = None
+        try:
+            method(self)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            raise
+        except Exception as exc:
+            path = urlparse(self.path).path
+            self.store.support.error("Server", f"{self.command} {path}: {type(exc).__name__}: {exc}", traceback.format_exc())
+            if not self._status:
+                try:
+                    send_json(self, 500, {"error": "Something went wrong. It was recorded in Site Admin → Support."})
+                except OSError:
+                    pass
+            self.close_connection = True
+            return
+        try:
+            self._log_change()
+        except Exception as exc:  # the log must never break a request that worked
+            print(f"Could not log activity: {exc}", flush=True)
+
+    return run
+
+
+for _name in ("do_GET", "do_POST", "do_PUT", "do_DELETE"):
+    setattr(IdevHandler, _name, _with_support_log(getattr(IdevHandler, _name)))
+
+
 def make_server(
     store: Store,
     host: str = HOST,
@@ -10446,7 +10884,7 @@ def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS
             try:
                 store.deliver_due_store_notices()
             except Exception as exc:  # keep the loop alive; the next pass retries
-                print(f"Team store scheduler: {exc}", flush=True)
+                store.support.error("Team store", f"Scheduled notices: {exc}", traceback.format_exc())
             time.sleep(seconds)
 
     thread = threading.Thread(target=loop, name="store-scheduler", daemon=True)
