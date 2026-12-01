@@ -4461,7 +4461,7 @@ class Store:
             coaches = sorted(
                 (
                     str(m.get("name") or "").strip() for m in self.data.get("staff") or []
-                    if str(m.get("role") or "").strip().lower() == "head coach" and str(m.get("name") or "").strip()
+                    if str(m.get("role") or "").strip().lower() in ("head coach", "co-head coach") and str(m.get("name") or "").strip()
                     and (not m.get("team_ids") or record.get("team_id") in m.get("team_ids"))
                 ),
                 key=lambda name: (name.split()[-1].casefold(), name.casefold()),

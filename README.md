@@ -238,6 +238,10 @@ controls what they can see and change. Leave the login blank to add someone to
 the staff list without sign-in access. Staff added before usernames existed can
 still sign in with their name until you set a username for them.
 
+Pick their **Role** from the list (Head Coach, Co-Head Coach, Assistant Coach,
+Director, Manager, Administrator and other common roles), or choose **Other…**
+to type one in. Head Coaches and Co-Head Coaches are named on their teams' progress reports.
+
 To manage someone later, right-click their row in **Team & Staff → Staff** (or
 use the row's **⋯** button). The menu lets a Full-access user:
 
