@@ -164,6 +164,31 @@ reach it.
 4. To turn off access, click **Remove** next to the player on the **Logins** tab
    (or **Reset login** to set new credentials; the old ones stop working).
 
+### Forgot password
+
+Staff, players and parents can reset a forgotten password themselves with
+**Forgot password?** on the sign-in page, once email or texting is set up
+(Site Admin → Email & texting). They enter their username and get a six-digit
+code that works for 15 minutes, then type the code and a new password.
+
+- **Staff**: the code goes to the email or phone in their **Contact** field.
+- **Players**: it goes to the email and phone of the family contacts linked to
+  the player.
+- **Parents**: it goes to their own email and phone on their contact.
+
+The page always says the same thing whether or not the username exists, so it
+can't be used to find out who has an account. A code works once and stops
+working after 5 wrong tries; an account can get a new code once a minute and
+5 an hour, and one computer can ask 10 times an hour. Wrong codes count toward
+the same lockout as wrong passwords. A reset signs that account out
+everywhere. Codes are kept only in memory, so restarting idev cancels them.
+
+Anyone with no email or phone on file still asks the coach, who sets a new
+password on **Roster & Logins**, **Team & Staff** or the contact. Site Admin →
+Support → Activity shows each request, including ones that couldn't be sent
+because nothing is on file. The main coach password can't be reset this way;
+it is set where idev runs (see [Coach login](#coach-login)).
+
 ### Admin pages
 
 Coaches and Full-access staff see three extra pages in the side menu:
