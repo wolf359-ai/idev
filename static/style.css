@@ -10073,7 +10073,7 @@ input::-webkit-calendar-picker-indicator:hover {
 .ev-h,
 .ev-name,
 .ev-overall-num,
-.ev-title,
+.ev-page .ev-title,
 .ev-side-name,
 .ev-outline-num,
 .ev-season,
@@ -10112,7 +10112,7 @@ input::-webkit-calendar-picker-indicator:hover {
   white-space: nowrap;
 }
 
-.ev-sub {
+.ev-page .ev-sub {
   font-size: 15px;
   color: #bdbdbd;
 }
@@ -10574,7 +10574,7 @@ input::-webkit-calendar-picker-indicator:hover {
   text-transform: uppercase;
 }
 
-.ev-main {
+.ev-page .ev-main {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -10589,7 +10589,7 @@ input::-webkit-calendar-picker-indicator:hover {
   justify-content: space-between;
 }
 
-.ev-title {
+.ev-page .ev-title {
   font-size: 44px;
   font-weight: 700;
   line-height: 1;
