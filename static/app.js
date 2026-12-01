@@ -17,9 +17,6 @@
   const openAddPlayerBtn = document.getElementById("open-add-player");
   const cancelAdd = document.getElementById("cancel-add-player");
   const importForm = document.getElementById("import-roster-form");
-  const adminBtn = document.getElementById("admin-btn");
-  const adminModal = document.getElementById("admin-modal");
-  const closeAdminBtn = document.getElementById("close-admin");
   const statsModal = document.getElementById("stats-modal");
   const statsModalTitle = document.getElementById("stats-modal-title");
   const statsModalBody = document.getElementById("stats-modal-body");
@@ -27,7 +24,6 @@
   const kpiModal = document.getElementById("kpi-modal");
   const kpiModalTitle = document.getElementById("kpi-modal-title");
   const kpiModalBody = document.getElementById("kpi-modal-body");
-  const adminTabs = Array.from(adminModal.querySelectorAll(".admin-tab"));
   const rosterView = document.getElementById("roster-view");
   const rosterTabs = Array.from(rosterView.querySelectorAll(".admin-tab"));
   const teamsView = document.getElementById("teams-view");
@@ -4758,10 +4754,6 @@
     });
   }
 
-  function selectAdminTab(name) {
-    selectTab(adminTabs, name);
-  }
-
   function openRoster(tabName) {
     if (tabName) selectTab(rosterTabs, tabName);
     go("roster");
@@ -4770,24 +4762,6 @@
   function openTeams(tabName) {
     if (tabName) selectTab(teamsTabs, tabName);
     go("teams");
-  }
-
-  function openAdminModal(tabName) {
-    if (tabName) selectAdminTab(tabName);
-    request("/api/delivery").then(renderDeliveryState).catch(() => {});
-    if (typeof adminModal.showModal === "function") {
-      if (!adminModal.open) adminModal.showModal();
-    } else {
-      adminModal.setAttribute("open", "");
-    }
-  }
-
-  function closeAdminModal() {
-    if (adminModal.open && typeof adminModal.close === "function") {
-      adminModal.close();
-    } else {
-      adminModal.removeAttribute("open");
-    }
   }
 
   closeStatsBtn.addEventListener("click", closeStatsModal);
@@ -4813,20 +4787,7 @@
     // Storage can be blocked in private browsing; nothing to clean up then.
   }
 
-  adminBtn.addEventListener("click", () => openAdminModal());
-  closeAdminBtn.addEventListener("click", closeAdminModal);
-  document.getElementById("open-branding").addEventListener("click", () => {
-    closeAdminModal();
-    go("site-admin");
-  });
-
-  adminModal.addEventListener("click", (event) => {
-    if (event.target === adminModal) {
-      closeAdminModal();
-    }
-  });
-
-  [adminTabs, rosterTabs, teamsTabs].forEach((tabs) =>
+  [rosterTabs, teamsTabs].forEach((tabs) =>
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => selectTab(tabs, tab.dataset.tab));
       tab.addEventListener("keydown", (event) => {
@@ -5221,7 +5182,6 @@
       const imported = result.imported || [];
       importForm.reset();
       resetImportPreview();
-      closeAdminModal();
       await loadPlayers(imported.length ? imported[0].id : undefined);
       loadTeams().catch(() => {});
     } catch (error) {
@@ -5280,7 +5240,8 @@
       const updated = result.updated || [];
       statsImportForm.reset();
       resetStatsImportPreview();
-      closeAdminModal();
+      statsPreview.textContent = `Updated GameChanger stats for ${updated.length} player${updated.length === 1 ? "" : "s"}.`;
+      statsPreview.classList.remove("hidden");
       await loadPlayers(updated.includes(state.selectedId) ? state.selectedId : updated[0]);
     } catch (error) {
       resetStatsImportPreview();
@@ -5314,7 +5275,6 @@
       });
       addForm.reset();
       closeAddPlayerModal();
-      closeAdminModal();
       await loadPlayers(created.id);
       loadTeams().catch(() => {});
     } catch (error) {
@@ -5901,7 +5861,11 @@
   }
 
   function showView(view) {
-    if (view === "site-admin" && shell.view !== "site-admin") siteAdmin.tab = "support";
+    if (view === "site-admin" && shell.view !== "site-admin") {
+      siteAdmin.tab = siteAdmin.nextTab || "support";
+      siteAdmin.nextTab = "";
+      siteAdmin.loadDelivery = siteAdmin.tab === "delivery";
+    }
     shell.view = view;
     closeEventPop();
     closeDrawer();
@@ -5959,6 +5923,10 @@
     else if (shell.view === "site-admin") {
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
       if (siteAdmin.tab === "support") loadSupport();
+      if (siteAdmin.tab === "delivery" && siteAdmin.loadDelivery) {
+        siteAdmin.loadDelivery = false;
+        loadDeliveryForm();
+      }
       renderBranding();
     }
     else if (shell.view === "help") renderPage(shell.view);
@@ -7154,13 +7122,13 @@
 
   // ----- Site Admin: Support -----
   const SUPPORT_STATUS = { ok: "OK", warn: "Check", bad: "Problem", off: "Not set up" };
-  const siteAdmin = { tab: "support", support: null, busy: false, error: "", note: "", allActivity: false };
+  const siteAdmin = { tab: "support", nextTab: "", loadDelivery: false, support: null, busy: false, error: "", note: "", allActivity: false };
 
   function siteAdminTabs() {
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["branding", "Branding"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["branding", "Branding"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -7172,6 +7140,7 @@
               if (siteAdmin.tab === id) return;
               siteAdmin.tab = id;
               if (id === "support") loadSupport();
+              if (id === "delivery") loadDeliveryForm();
               renderBranding();
             },
           },
@@ -7235,6 +7204,20 @@
       { className: "dir-table sup-table" },
       el("thead", {}, el("tr", {}, headers.map((h) => el("th", {}, h)))),
       el("tbody", {}, rows),
+    );
+  }
+
+  function renderDeliveryTab() {
+    fill(
+      pageView,
+      pageTop("Site Admin", []),
+      el(
+        "div",
+        { className: "site-admin-head" },
+        siteAdminTabs(),
+        el("p", { className: "meta" }, "How team messages and progress reports reach families by email and text."),
+      ),
+      el("section", { className: "card delivery-card" }, deliveryForm),
     );
   }
 
@@ -7349,6 +7332,10 @@
     if (shell.view !== "site-admin") return;
     if (siteAdmin.tab === "support") {
       renderSupport();
+      return;
+    }
+    if (siteAdmin.tab === "delivery") {
+      renderDeliveryTab();
       return;
     }
     const d = brandDraft();
@@ -7607,6 +7594,7 @@
             ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
+            ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
             ["Support", "Site Admin → Support shows the app version, health checks for email, texting, backups and disk space, recent errors, and who signed in or changed what. Download the support bundle to send for help; it leaves out player information and passwords."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
@@ -8042,7 +8030,7 @@
           { label: "Stolen bases", value: sbL.value, accent: "purple", foot: sbL.foot },
         ],
         sections: [
-          { key: "hitting", title: "Hitting", note: qualified.length && qualified.length < hitters.length ? "Leader tiles count players with 10 or more plate appearances." : "Season totals from the GameChanger import or the player's stats.", columns: [playerCol, teamCol, n("gp", "GP"), n("pa", "PA"), r3("avg", "AVG"), r3("obp", "OBP"), r3("slg", "SLG"), r3("ops", "OPS"), n("h", "H"), n("doubles", "2B"), n("hr", "HR"), n("rbi", "RBI"), n("r", "R"), n("sb", "SB"), n("bb", "BB"), n("so", "SO")], rows: hitters, sort: { key: "ops", dir: -1 }, empty: "No hitting stats yet. Import them from GameChanger with the Admin button." },
+          { key: "hitting", title: "Hitting", note: qualified.length && qualified.length < hitters.length ? "Leader tiles count players with 10 or more plate appearances." : "Season totals from the GameChanger import or the player's stats.", columns: [playerCol, teamCol, n("gp", "GP"), n("pa", "PA"), r3("avg", "AVG"), r3("obp", "OBP"), r3("slg", "SLG"), r3("ops", "OPS"), n("h", "H"), n("doubles", "2B"), n("hr", "HR"), n("rbi", "RBI"), n("r", "R"), n("sb", "SB"), n("bb", "BB"), n("so", "SO")], rows: hitters, sort: { key: "ops", dir: -1 }, empty: "No hitting stats yet. Import them in Roster & Logins → GameChanger stats." },
           { key: "fielding", title: "Fielding", columns: [playerCol, teamCol, n("po", "PO"), n("a", "A"), n("e", "E"), r3("fpct", "FLD%")], rows: fielders, sort: { key: "fpct", dir: -1 }, empty: "No fielding stats yet." },
         ],
       };
@@ -10010,7 +9998,7 @@
     icloud: { host: "smtp.mail.me.com", port: 587, hint: "(app-specific password)", help: "iCloud needs an app-specific password from account.apple.com > Sign-In and Security. Use your @icloud.com address." },
     other: { host: "", port: 587, hint: "", help: "Enter your mail provider's SMTP server and port under Server settings." },
   };
-  const deliveryModal = document.getElementById("delivery-modal");
+  const deliveryForm = document.getElementById("delivery-form");
   let deliverySettings = null;
 
   function deliverySetupLink() {
@@ -10046,19 +10034,27 @@
     deliveryField("delivery-text-clear").classList.toggle("hidden", !s.text.saved);
     deliveryField("delivery-password").placeholder = s.email.has_password ? "Saved. Leave blank to keep it" : "";
     deliveryField("delivery-token").placeholder = s.text.has_token ? "Saved. Leave blank to keep it" : "";
-    const status = deliveryField("delivery-admin-status");
-    if (status) {
-      const on = s.email.ready && s.text.ready ? "Email and texting are" : s.email.ready ? "Email is" : s.text.ready ? "Texting is" : "";
-      status.textContent = on ? `${on} on. Families who opt in get messages and reports.` : "Email and texting are off. Set them up so families can get messages and reports by email or text.";
+  }
+
+  function openDelivery() {
+    siteAdmin.nextTab = "delivery";
+    if (shell.view === "site-admin") {
+      siteAdmin.tab = "delivery";
+      siteAdmin.nextTab = "";
+      loadDeliveryForm();
+      renderBranding();
+    } else {
+      go("site-admin");
     }
   }
 
-  async function openDelivery() {
+  async function loadDeliveryForm() {
     let s;
     try {
       s = await request("/api/delivery");
     } catch (error) {
-      showError(error.message);
+      deliveryField("delivery-error").textContent = error.message;
+      deliveryField("delivery-error").classList.remove("hidden");
       return;
     }
     const preset = Object.keys(DELIVERY_PRESETS).find((k) => k !== "other" && DELIVERY_PRESETS[k].host === s.email.host) || (s.email.host ? "other" : "gmail");
@@ -10073,9 +10069,9 @@
     deliveryField("delivery-sms-from").value = s.text.from;
     ["delivery-email-result", "delivery-text-result"].forEach((id) => (deliveryField(id).textContent = ""));
     deliveryField("delivery-error").classList.add("hidden");
+    deliveryField("delivery-saved").textContent = "";
     applyDeliveryPreset(preset, Boolean(s.email.host));
     renderDeliveryState(s);
-    if (!deliveryModal.open) showDialog(deliveryModal);
   }
 
   function deliveryPayload() {
@@ -10128,9 +10124,7 @@
     }
   }
 
-  if (deliveryModal) {
-    deliveryField("open-delivery").addEventListener("click", openDelivery);
-    deliveryField("close-delivery").addEventListener("click", () => hideDialog(deliveryModal));
+  if (deliveryForm) {
     deliveryField("delivery-preset").addEventListener("change", (e) => applyDeliveryPreset(e.target.value, false));
     deliveryField("delivery-email-test-btn").addEventListener("click", () => testDelivery("email"));
     deliveryField("delivery-text-test-btn").addEventListener("click", () => testDelivery("text"));
@@ -10143,11 +10137,13 @@
     deliveryField("delivery-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       const payload = deliveryPayload();
+      const saved = deliveryField("delivery-saved");
       if (!payload.email && !payload.text) {
-        hideDialog(deliveryModal);
+        saved.textContent = "Nothing to save yet.";
         return;
       }
-      if (await saveDelivery(payload)) hideDialog(deliveryModal);
+      saved.textContent = "Saving…";
+      saved.textContent = (await saveDelivery(payload)) ? "Saved." : "";
     });
   }
 

@@ -1060,7 +1060,7 @@ class AiWriter:
 
 class Notifier:
     """Sends email over SMTP and texts through Twilio. Settings come from
-    environment variables, and anything saved in Admin > Email & texting
+    environment variables, and anything saved in Site Admin → Email & texting
     takes their place. Either channel may be left unconfigured."""
 
     def __init__(self, env: dict | None = None):
@@ -7620,7 +7620,7 @@ class Store:
             last_ok = self.support.last(f"{channel}_sent")
             last_bad = next((e for e in errors if e.get("area") == area), None)
             if not ready:
-                add(channel, label, "off", "Not set up. Add it in Admin → Email & texting.")
+                add(channel, label, "off", "Not set up. Add it in Site Admin → Email & texting.")
             elif last_bad and last_bad["at"] > last_ok:
                 add(channel, label, "warn", f"The last send failed: {last_bad['message']}", last_bad["at"], "Failed")
             else:
