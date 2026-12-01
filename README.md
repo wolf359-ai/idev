@@ -689,6 +689,14 @@ the fundraiser's end date or the item's order-by date. Reminders land in each
 player's Reminders inbox. The app checks for due notices every minute while
 it's running. Reminders after a fundraiser has ended are skipped.
 
+**Duplicate.** For items that are nearly the same (the youth and adult
+versions of a jersey, say), right-click a card or use its ⋯ menu and choose
+**Duplicate**. The copy is saved as a draft called "… (copy)" right after the
+original, with the same details, audience and photo (and logo, for fundraisers),
+and its edit dialog opens so you can change what's different before posting.
+Who has seen it, notices already sent, scheduled notices and reminders, and a
+fundraiser's amount raised are not copied.
+
 **Photos.** Add an optional **Photo** of the item (or of what a fundraiser is
 selling) in the add or edit dialog; it shows across the top of the card for
 coaches and players. JPEG, PNG, WebP and GIF files up to 8 MB are accepted, and

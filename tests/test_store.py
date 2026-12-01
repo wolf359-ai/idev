@@ -365,6 +365,38 @@ class TeamStoreTests(unittest.TestCase):
         folder = self.store.store_image_dir
         return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
 
+    def test_duplicate_makes_a_draft_copy_with_its_own_photo(self) -> None:
+        entry = self.item(title="Youth jersey", category="uniforms", team_id=self.gold, price="$40",
+                          deadline="2026-12-05", notes="Sizes YS-YL", notify=True)
+        self.store.set_store_image(entry["id"], "jersey.png", PNG, None)
+        self.store.mark_store_seen(entry["id"], self.ava)
+        other = self.item(title="Last")
+
+        copy = self.store.duplicate_store_entry(entry["id"], None, "Robin")
+        self.assertEqual(copy["title"], "Youth jersey (copy)")
+        self.assertEqual((copy["status"], copy["created_by"], copy["seen_count"]), ("draft", "Robin", 0))
+        for key in ("kind", "category", "team_id", "sport", "price", "deadline", "notes", "url"):
+            self.assertEqual(copy.get(key), entry.get(key), key)
+        self.assertNotIn("notified_at", copy)
+        self.assertTrue(copy["has_image"])
+        self.assertEqual([e["id"] for e in self.store.data["store"]], [entry["id"], copy["id"], other["id"]])
+        self.assertEqual(len(self.stored_files()), 2)
+        self.assertNotIn("Youth jersey (copy)", self.titles(self.ava))
+
+        self.store.delete_store_entry(entry["id"], None)
+        self.assertEqual(len(self.stored_files()), 1)
+        path, _info = self.store.store_image(copy["id"], {"role": "coach"})
+        self.assertEqual(path.read_bytes(), PNG)
+
+        fund = self.store.add_store_entry(
+            {"kind": "fundraiser", "title": "Cookie dough", "team_id": self.blue, "goal": 1000, "raised": 300}, None, "C"
+        )
+        self.assertEqual(self.store.duplicate_store_entry(fund["id"], None, "C")["raised"], 0)
+        everyone = self.item(title="Spirit hoodie")
+        with self.assertRaises(PermissionError):
+            self.store.duplicate_store_entry(everyone["id"], {self.gold}, "Staff")
+        self.assertEqual(self.store.duplicate_store_entry(copy["id"], {self.gold}, "Staff")["team_id"], self.gold)
+
     def test_image_upload_validation(self) -> None:
         entry = self.item()
         for name, data, message in (
