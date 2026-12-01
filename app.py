@@ -3112,6 +3112,13 @@ class SessionManager:
         with self.lock:
             self.sessions.pop(sid, None)
 
+    def set_staff_access(self, staff_id: str, access_level: str) -> None:
+        """Apply a new access level to a staff member's open sessions."""
+        with self.lock:
+            for session in self.sessions.values():
+                if session.get("role") == "staff" and session.get("staff_id") == staff_id:
+                    session["access_level"] = access_level
+
     def destroy_account(self, kind: str, account_id: str) -> None:
         """Sign one staff member, player or parent out everywhere."""
 
@@ -6321,7 +6328,7 @@ class Store:
             return public_staff(member)
 
     def update_staff(self, staff_id: str, payload: object) -> dict:
-        """Update a staff member's access level, contact (email), and/or username.
+        """Update a staff member's name, role, access level, contact, teams and/or username.
 
         Only keys present in the payload are changed (a Full-access action from
         the Manage staff modal). Setting ``username`` to an empty string clears
@@ -6332,6 +6339,10 @@ class Store:
         if not isinstance(payload, dict):
             raise ValueError("Send staff details in the request body")
         updates: dict = {}
+        if "name" in payload:
+            updates["name"] = clean_text(payload.get("name"), "Staff name", 80)
+        if "role" in payload:
+            updates["role"] = clean_text(payload.get("role"), "Role", 60)
         if "access_level" in payload:
             level = clean_text(payload.get("access_level"), "Access level", 40)
             if level not in STAFF_ACCESS_LEVELS:
@@ -12226,6 +12237,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             staff_match = re.fullmatch(r"/api/staff/([a-zA-Z0-9_-]{8,64})", path)
             if staff_match:
                 member = self.store.update_staff(staff_match.group(1), payload)
+                self.session_manager.set_staff_access(member["id"], member.get("access_level", ""))
                 send_json(self, 200, member)
                 return
             if path == "/api/team":
@@ -12390,11 +12402,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             )
             if staff_pw_match:
                 member = self.store.clear_staff_password(staff_pw_match.group(1))
+                self.session_manager.destroy_account("staff", member["id"])
                 send_json(self, 200, member)
                 return
             staff_match = re.fullmatch(r"/api/staff/([a-zA-Z0-9_-]{8,64})", path)
             if staff_match:
                 self.store.delete_staff(staff_match.group(1))
+                self.session_manager.destroy_account("staff", staff_match.group(1))
                 send_json(self, 200, {"ok": True})
                 return
             alarm_match = re.fullmatch(r"/api/alarms/([a-zA-Z0-9_-]{8,64})", path)

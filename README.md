@@ -238,10 +238,21 @@ controls what they can see and change. Leave the login blank to add someone to
 the staff list without sign-in access. Staff added before usernames existed can
 still sign in with their name until you set a username for them.
 
-A Full-access user can edit an existing staff member from **Team & Staff → Staff → Manage
-access**: change their access level, update their **email/phone** and
-**username**, set or clear a password, or remove them — all without deleting and
-re-adding the person. Clearing the username reverts them to name-based login.
+To manage someone later, right-click their row in **Team & Staff → Staff** (or
+use the row's **⋯** button). The menu lets a Full-access user:
+
+- **Edit details**: the Add staff form opens filled in, so you can change their
+  name, role, email/phone, access level, teams, username or password (leave the
+  password blank to keep it). Double-clicking a row, or pressing Enter on it,
+  opens the form too.
+- Change their **access level** (Full, Manager, Assistant or Read-only). It
+  takes effect right away, even if they're signed in.
+- **Change password**, **Give sign-in access** to someone without a login, or
+  **Revoke sign-in access**, which clears their password and signs them out
+  everywhere.
+- **Remove from staff**, which also signs them out.
+
+Clearing the username in the form reverts them to name-based login.
 
 Passwords are stored only as salted hashes, never in plain text. If you serve
 idev over HTTPS behind a proxy, set `IDEV_HTTPS=1` so the session cookie is

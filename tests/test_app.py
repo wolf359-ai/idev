@@ -1410,6 +1410,12 @@ class StoreTests(unittest.TestCase):
         # Clearing the username falls back to name-based login.
         cleared = self.store.update_staff(member["id"], {"username": ""})
         self.assertNotIn("username", cleared)
+        renamed = self.store.update_staff(member["id"], {"name": "Morgan Riley", "role": "Pitching Coach"})
+        self.assertEqual((renamed["name"], renamed["role"]), ("Morgan Riley", "Pitching Coach"))
+        with self.assertRaises(ValueError):
+            self.store.update_staff(member["id"], {"name": "  "})
+        with self.assertRaises(ValueError):
+            self.store.update_staff(member["id"], {"role": ""})
 
     def test_update_staff_username_must_be_unique(self) -> None:
         self.store.add_player(
@@ -1584,6 +1590,42 @@ class HttpTests(unittest.TestCase):
     def sign_out(self) -> None:
         self.cookie = None
         self.csrf = None
+
+    def test_staff_access_changes_apply_to_open_sessions(self) -> None:
+        self.login_coach()
+        staff_id = self.make_staff("Robin", "Read-only", "robin-pass")
+        coach = (self.cookie, self.csrf)
+        self.sign_out()
+        self.login_staff("Robin", "robin-pass")
+        robin = (self.cookie, self.csrf)
+        status, _ = self.call("POST", "/api/staff", {"name": "X", "role": "Coach", "access_level": "Assistant"})
+        self.assertEqual(status, 403)
+
+        self.cookie, self.csrf = coach
+        status, _ = self.call("PUT", f"/api/staff/{staff_id}", {"access_level": "Full"})
+        self.assertEqual(status, 200)
+        self.cookie, self.csrf = robin
+        status, added = self.call("POST", "/api/staff", {"name": "X", "role": "Coach", "access_level": "Assistant"})
+        self.assertEqual(status, 201, added)
+
+        self.cookie, self.csrf = coach
+        status, _ = self.call("DELETE", f"/api/staff/{staff_id}/password")
+        self.assertEqual(status, 200)
+        self.cookie, self.csrf = robin
+        status, _ = self.call("GET", "/api/staff")
+        self.assertEqual(status, 401)
+
+        self.cookie, self.csrf = coach
+        self.call("PUT", f"/api/staff/{added['id']}/password", {"password": "x-pass"})
+        self.sign_out()
+        self.login_staff("X", "x-pass")
+        x_session = (self.cookie, self.csrf)
+        self.cookie, self.csrf = coach
+        status, _ = self.call("DELETE", f"/api/staff/{added['id']}")
+        self.assertEqual(status, 200)
+        self.cookie, self.csrf = x_session
+        status, _ = self.call("GET", "/api/staff")
+        self.assertEqual(status, 401)
 
     def test_health_and_home_page(self) -> None:
         status, payload = self.call("GET", "/api/health")
