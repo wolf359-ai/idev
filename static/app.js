@@ -4650,6 +4650,8 @@
     let sparks = [];
     let W = 0;
     let H = 0;
+    let wide = false;
+    let last = 0;
     const colors = ["253,203,14", "247,147,30", "239,77,60"];
 
     function fieldError(input, message) {
@@ -4686,15 +4688,17 @@
       toastTimer = window.setTimeout(() => toastEl.classList.remove("on"), 2400);
     }
 
+    // Desktop sparks are bigger, brighter and quicker so the drift reads on a large screen.
     function spawn(anywhere) {
       return {
         x: Math.random() * W,
         y: anywhere ? Math.random() * H : H + 10,
-        r: Math.random() * 1.8 + 0.6,
-        v: Math.random() * 0.5 + 0.25,
+        r: wide ? Math.random() * 2.2 + 1 : Math.random() * 1.8 + 0.6,
+        v: wide ? Math.random() * 1 + 0.6 : Math.random() * 0.5 + 0.25,
         sw: Math.random() * Math.PI * 2,
-        sa: Math.random() * 0.5 + 0.2,
-        a: Math.random() * 0.6 + 0.25,
+        sa: wide ? Math.random() * 0.6 + 0.3 : Math.random() * 0.5 + 0.2,
+        a: wide ? Math.random() * 0.45 + 0.55 : Math.random() * 0.6 + 0.25,
+        tw: Math.random() * Math.PI * 2,
         col: colors[(Math.random() * 3) | 0],
       };
     }
@@ -4707,18 +4711,27 @@
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = window.matchMedia("(min-width: 901px)").matches ? Math.min(110, Math.round((W * H) / 12000)) : Math.min(70, Math.round((W * H) / 16000));
+      wide = window.matchMedia("(min-width: 901px)").matches;
+      const count = wide ? Math.min(150, Math.round((W * H) / 7000)) : Math.min(70, Math.round((W * H) / 16000));
       sparks = Array.from({ length: Math.max(24, count) }, () => spawn(true));
     }
 
-    function tick() {
+    function tick(now) {
       const ctx = canvas.getContext("2d");
+      // Desktop speeds are per 60 Hz frame, scaled by elapsed time so 120 Hz screens drift at the same pace.
+      const step = wide && last && now ? Math.min(3, (now - last) / 16.67) : 1;
+      last = now || 0;
       ctx.clearRect(0, 0, W, H);
       sparks.forEach((e, i) => {
-        e.y -= e.v;
-        e.sw += 0.02;
-        e.x += Math.sin(e.sw) * e.sa;
-        const fade = Math.min(1, Math.max(0, e.y / H));
+        e.y -= e.v * step;
+        e.sw += 0.02 * step;
+        e.x += Math.sin(e.sw) * e.sa * step;
+        const height = Math.min(1, Math.max(0, e.y / H));
+        let fade = height;
+        if (wide) {
+          e.tw += 0.12 * step;
+          fade = Math.min(1, height / 0.35) * (0.75 + 0.25 * Math.sin(e.tw));
+        }
         ctx.beginPath();
         ctx.fillStyle = `rgba(${e.col},${(e.a * fade).toFixed(3)})`;
         ctx.shadowColor = `rgba(${e.col},.8)`;
@@ -4735,6 +4748,7 @@
       window.cancelAnimationFrame(raf);
       if (!running) return;
       size();
+      last = 0;
       tick();
     }
 
@@ -4743,6 +4757,7 @@
     });
     document.addEventListener("visibilitychange", () => {
       window.cancelAnimationFrame(raf);
+      last = 0;
       if (running && !document.hidden) tick();
     });
 
