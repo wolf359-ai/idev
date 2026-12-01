@@ -5348,6 +5348,8 @@
     star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
+    expandAll: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+    collapseAll: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
     pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
@@ -11842,7 +11844,9 @@
     });
     search.addEventListener("input", () => {
       res.query = search.value;
-      fill(listHost, resourceList(scoped.filter(resourceMatches), content, player));
+      const matching = scoped.filter(resourceMatches);
+      fill(listHost, resourceList(matching, content, player));
+      fill(groupTools, resourceGroupTools(matching));
       updateSummary();
     });
 
@@ -11936,6 +11940,7 @@
     res.note = "";
     res.undo = null;
 
+    const groupTools = el("div", { className: "res-group-tools-host" }, resourceGroupTools(shown));
     fill(
       pageView,
       pageTop(lib().title, actions, res.library === "drills" ? statusChips : null),
@@ -11943,7 +11948,7 @@
       el(
         "section",
         { className: "card res-card" },
-        res.library === "drills" ? el("h2", { className: "res-card-title" }, "Library") : null,
+        res.library === "drills" ? el("div", { className: "res-card-head" }, el("h2", { className: "res-card-title" }, "Library"), groupTools) : null,
         el(
           "div",
           { className: "res-toolbar" },
@@ -11951,7 +11956,7 @@
           res.library === "drills" ? null : statusChips,
         ),
         el("div", { className: "filters" }, catChips, teamChips(renderResources)),
-        summary,
+        res.library === "drills" ? summary : el("div", { className: "res-summary-row" }, summary, groupTools),
         listHost,
         player ? el("p", { className: "privacy-note" }, `You see the ${res.library === "drills" ? "drills and plans" : "resources"} your coaches have shared with you.`) : null,
       ),
@@ -12051,6 +12056,49 @@
         open ? el("ul", { className: "res-list", id: listId }, g.items.map(resourceRow)) : null,
       );
     });
+  }
+
+  function resourceGroupKeys(items) {
+    const keys = items.some((r) => r.pinned) ? ["pinned"] : [];
+    lib().cats.forEach((c) => {
+      if (items.some((r) => !r.pinned && r.category === c.id)) keys.push(c.id);
+    });
+    return keys;
+  }
+
+  function resourceGroupTools(items) {
+    const keys = resourceGroupKeys(items);
+    if (keys.length < 2) return null;
+    const collapsed = collapsedGroups();
+    const searching = Boolean(res.query.trim());
+    const allOpen = searching || keys.every((k) => !collapsed.has(k));
+    const allClosed = searching || keys.every((k) => collapsed.has(k));
+    const tool = (icon, label, disabled, collapse) =>
+      el(
+        "button",
+        {
+          type: "button",
+          className: "icon-btn res-group-tool",
+          title: searching ? "Groups stay open while searching" : label,
+          "aria-label": label,
+          disabled,
+          onClick: () => setAllGroups(keys, collapse),
+        },
+        shellIcon(icon, "ico ico-sm"),
+      );
+    return el(
+      "div",
+      { className: "res-group-tools", role: "group", "aria-label": "Groups" },
+      tool("expandAll", "Expand all", allOpen, false),
+      tool("collapseAll", "Collapse all", allClosed, true),
+    );
+  }
+
+  function setAllGroups(keys, collapse) {
+    const collapsed = collapsedGroups();
+    keys.forEach((k) => (collapse ? collapsed.add(k) : collapsed.delete(k)));
+    writeStored(`idev.resGroups.${res.library}`, [...collapsed].join(","));
+    renderResources();
   }
 
   function collapsedGroups() {

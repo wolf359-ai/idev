@@ -5804,6 +5804,44 @@ html {
 }
 
 /* Drills & Plans: programs */
+.res-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.res-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.9rem;
+}
+
+.res-summary-row .res-summary {
+  margin: 0;
+}
+
+.res-group-tools {
+  display: inline-flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.icon-btn.res-group-tool {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.icon-btn.res-group-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+  border-color: var(--line);
+  color: var(--muted);
+}
+
 .res-card-title,
 .prog-head h2 {
   margin: 0 0 0.75rem;
