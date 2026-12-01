@@ -3627,12 +3627,13 @@ body:has(.lp:not(.hidden)) {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     grid-template-rows: minmax(40px, 1fr) auto minmax(40px, 1fr);
-    background: #080504;
+    background: linear-gradient(90deg, #080504 calc(100% * 1.15 / 2.15), var(--lp-panel) 0);
     box-shadow: none;
   }
 
+  /* The form side is see-through on desktop so the embers drift behind it too. */
   .lp-embers {
-    grid-column: 1 / 2;
+    grid-column: 1 / -1;
     grid-row: 1 / -1;
     z-index: 1;
   }
@@ -3718,7 +3719,7 @@ body:has(.lp:not(.hidden)) {
   .lp-edge {
     position: relative;
     padding: 0;
-    background: var(--lp-panel);
+    background: none;
   }
 
   .lp-edge::before {
