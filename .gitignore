@@ -1,5 +1,7 @@
 data.json
 data.json.tmp
+support_log.json
+support_log.json.tmp
 data_backups/
 store_files/
 __pycache__/
