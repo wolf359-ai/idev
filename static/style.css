@@ -883,7 +883,7 @@ h1, h2, h3, p {
   font-size: 0.84rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--orange);
+  color: var(--cyan);
 }
 
 .player-name {
@@ -989,8 +989,8 @@ h1, h2, h3, p {
   line-height: 0.9;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--orange);
-  background: linear-gradient(95deg, color-mix(in srgb, var(--orange) 70%, #ffd400) 0%, var(--orange) 45%, color-mix(in srgb, var(--orange) 70%, #e0002a) 100%);
+  color: var(--cyan);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--cyan) 70%, #ffd400) 0%, var(--cyan) 45%, color-mix(in srgb, var(--cyan) 70%, #e0002a) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
