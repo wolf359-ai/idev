@@ -5995,7 +5995,6 @@
     else meAvatar.textContent = initialsOf(who);
     meName.textContent = who;
     greetedAs = timeOfDay();
-    document.getElementById("me-hi").textContent = greetedAs;
     meBox.setAttribute("data-tip", who);
     renderNextCard();
   }
@@ -6567,8 +6566,6 @@
   window.setInterval(() => {
     if (!greetedAs || timeOfDay() === greetedAs) return;
     greetedAs = timeOfDay();
-    const hi = document.getElementById("me-hi");
-    if (hi) hi.textContent = greetedAs;
     const title = homeView.querySelector(".page-titles h1");
     if (title) title.textContent = greeting();
   }, 60000);
