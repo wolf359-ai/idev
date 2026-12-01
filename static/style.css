@@ -4201,9 +4201,26 @@ html {
   --tc: var(--ink);
 }
 
+.team-filter {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .team-pick {
   position: relative;
   justify-self: start;
+  display: none;
+}
+
+@media screen and (max-width: 760px) {
+  .team-filter .team-strip {
+    display: none;
+  }
+
+  .team-filter .team-pick {
+    display: block;
+  }
 }
 
 .team-pick-btn .team-pick-label .meta {

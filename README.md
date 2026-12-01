@@ -237,6 +237,7 @@ marked `Secure`.
 
 ## What you can do
 
+- **Team filter** — with more than one team, pick which teams to show on Schedule, Reports, Resources, Store, Social and Contacts: a row of team chips on a computer, or a **Teams** menu with checkboxes on a phone. **All teams** shows everything, and the choice carries over between pages
 - **Players** — name, position, and jersey number
 - **Player photos** — on **Roster & Logins**, open a player with **Edit player** (double-click the row or right-click it) and use **Upload photo** at the top. The original file is kept untouched (JPEG, PNG or WebP up to 25 MB) so professional photos can be reused for the website and social posts; **Download original** gets it back and **Replace** or **Remove** change it. The app also keeps a small copy for progress reports and the player's own avatar. Photos save as soon as they upload, are stored in `idev data/player_photos`, and are only shown to signed-in coaches, staff and that player
 - **Roster import** — preview and import players from a GameChanger Stats CSV or pasted list

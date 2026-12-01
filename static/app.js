@@ -6150,7 +6150,8 @@
 
   function teamChips(onChange) {
     if (isPlayerView() || shell.teams.length < 2) return null;
-    return localStorage.getItem("idev.teamFilterStyle") === "menu" ? teamPickMenu(onChange) : teamRow(onChange);
+    // CSS shows the chip row on wide screens and the pop-up menu on phones.
+    return el("div", { className: "team-filter" }, teamRow(onChange), teamPickMenu(onChange));
   }
 
   function teamRow(onChange) {
