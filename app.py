@@ -2829,13 +2829,14 @@ _VERSION_CACHE: dict | None = None
 
 
 def app_version_info() -> dict:
-    """Which build is running and when it was last updated. The launcher
-    (start.py) either pulls a Git checkout or records the downloaded
-    commit in .idev_version."""
+    """Which release and build are running and when it was last updated. The
+    release number comes from the VERSION file; the launcher (start.py)
+    either pulls a Git checkout or records the downloaded commit in
+    .idev_version."""
     global _VERSION_CACHE
     if _VERSION_CACHE is not None:
         return dict(_VERSION_CACHE)
-    info = {"version": "", "source": "unknown", "updated_at": ""}
+    info = {"commit": "", "source": "unknown", "updated_at": ""}
     version_file = ROOT / ".idev_version"
     if (ROOT / ".git").exists() and shutil.which("git"):
         try:
@@ -2844,16 +2845,21 @@ def app_version_info() -> dict:
                 capture_output=True, text=True, timeout=5, check=True,
             ).stdout.split()
             if len(out) == 2:
-                info = {"version": out[0][:7], "source": "git", "updated_at": out[1]}
+                info = {"commit": out[0][:7], "source": "git", "updated_at": out[1]}
         except (OSError, subprocess.SubprocessError):
             pass
     elif version_file.is_file():
         try:
             sha = version_file.read_text(encoding="utf-8").strip()
             stamp = datetime.fromtimestamp(version_file.stat().st_mtime, timezone.utc).replace(microsecond=0)
-            info = {"version": sha[:7], "source": "launcher", "updated_at": stamp.isoformat()}
+            info = {"commit": sha[:7], "source": "launcher", "updated_at": stamp.isoformat()}
         except OSError:
             pass
+    try:
+        release = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        release = ""
+    info = {"version": release if re.fullmatch(r"\d+(\.\d+){1,2}", release) else "", **info}
     _VERSION_CACHE = info
     return dict(info)
 
@@ -8885,7 +8891,8 @@ class Store:
         # The saved key would let anyone holding this file open the others.
         snapshot.get("backup", {}).pop("encrypt", None)
         manifest = {"app": "idev", "club": club, "created_at": utc_now(),
-                    "version": app_version_info().get("version", ""), "counts": counts}
+                    "version": app_version_info().get("version", ""), "commit": app_version_info().get("commit", ""),
+                    "counts": counts}
         token = secrets.token_hex(6)
         work_zip = self.path.parent / f".backup-{token}.zip.tmp"
         out = self.path.parent / f".backup-{token}.out.tmp"

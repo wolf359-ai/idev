@@ -222,8 +222,9 @@ Coaches and Full-access staff see three extra pages in the side menu:
 - **Team & Staff** — the **Teams** tab adds and edits teams, starts a new
   season, and links a GameChanger schedule. The **Staff** tab adds staff and
   manages their access.
-- **Site Admin** — the **Support** tab shows the version, health checks and
-  logs, **Email & texting** connects email and Twilio for family messages,
+- **Site Admin** — the **Support** tab shows the version number (from the
+  `VERSION` file; the support bundle also includes the build's commit id),
+  health checks and logs, **Email & texting** connects email and Twilio for family messages,
   **Calendar sync** manages every team's GameChanger calendars, **Backups**
   makes and restores full backups, and **Branding** sets the club name, logos,
   colors and background.
