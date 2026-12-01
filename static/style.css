@@ -7783,6 +7783,80 @@ input::-webkit-calendar-picker-indicator:hover {
   font-size: 0.86rem;
 }
 
+.msg-thread-wrap.waiting {
+  border-left: 3px solid var(--warn);
+}
+
+.msg-thread-wrap summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.msg-thread-wrap summary {
+  list-style: none;
+}
+
+.msg-thread-wrap summary::-webkit-details-marker {
+  display: none;
+}
+
+.msg-thread-wrap summary::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.msg-thread-wrap[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.msg-thread-last {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+
+.msg-threads-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.msg-bulk {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.msg-bulk .meta {
+  margin-right: auto;
+}
+
+.msg-bulk .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.msg-reply-count {
+  flex: none;
+  font-size: 0.78rem;
+}
+
+.msg-pick-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 .msg-thread {
   display: flex;
   flex-direction: column;

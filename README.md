@@ -478,11 +478,20 @@ staff can send a message to:
 
 - **Every team** or **One team** (players and their families),
 - **Hand-picked players** (search and tick any players across teams),
-- **All staff** or **One staff member**.
+- **All staff** or **Hand-picked staff** (tick one or more staff members).
 
 Sent messages show how many recipients have read them. **Pin** keeps a message
-at the top for everyone. Use **With replies**, **Pinned** and the search box to
-find older messages.
+at the top for everyone. **Archive** moves a message out of the list for all
+coaches and staff (families keep it); find it again under **Archived**. Use
+**Needs reply** (a family wrote last), **With replies**, **Pinned** and the
+search box to find older messages.
+
+To keep the list short, the arrow on a message minimizes it to one line, and
+**Minimize all** / **Expand all** do every message shown. Each family's reply
+thread can be collapsed on its own, or all at once with **Collapse all
+threads**. A message's threads start open when there are only one or two, or
+when a family is waiting on a reply. idev remembers what you minimized on that
+browser.
 
 **Families can reply.** On a player's (or parent's) login, each message has a
 reply box. Replies are private: only coaches and staff see them, never other

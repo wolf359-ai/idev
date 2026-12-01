@@ -14248,7 +14248,43 @@
   });
 
   // ----- Messages page -----
-  const msgUi = { search: "", filter: "all", audience: "team", teamId: "", picked: new Set(), pickSearch: "", draft: "", notify: false, status: "", error: "" };
+  const msgUi = { search: "", filter: "all", audience: "team", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", draft: "", notify: false, status: "", error: "" };
+
+  // Which sent messages are minimized and which family threads are open,
+  // remembered per person on this browser.
+  function msgViewKey() {
+    return `idev.msgView.${state.role || ""}.${state.staffName || ""}`;
+  }
+
+  function msgView() {
+    try {
+      const saved = JSON.parse(readStored(msgViewKey(), "{}"));
+      return {
+        min: new Set(Array.isArray(saved.min) ? saved.min : []),
+        threads: saved.threads && typeof saved.threads === "object" ? saved.threads : {},
+      };
+    } catch (_error) {
+      return { min: new Set(), threads: {} };
+    }
+  }
+
+  function saveMsgView(view) {
+    const threads = Object.entries(view.threads).slice(-1000);
+    writeStored(msgViewKey(), JSON.stringify({ min: [...view.min].slice(-1000), threads: Object.fromEntries(threads) }));
+  }
+
+  function messageThreads(m) {
+    const ids = [...new Set((m.replies || []).map((r) => r.player_id))];
+    return ids.map((pid) => {
+      const replies = (m.replies || []).filter((r) => r.player_id === pid);
+      const last = replies[replies.length - 1] || {};
+      return { pid, count: replies.length, last, needsReply: last.by_role !== "staff" };
+    });
+  }
+
+  function messageNeedsReply(m) {
+    return messageThreads(m).some((t) => t.needsReply);
+  }
 
   function renderParentSwitch() {
     const old = document.getElementById("parent-switch");
@@ -14326,17 +14362,24 @@
       return;
     }
     const content = canContent();
-    const items = (state.messages || []).filter((m) => {
+    const all = state.messages || [];
+    const active = all.filter((m) => !m.staff_archived);
+    const counts = {
+      all: active.length,
+      needs: active.filter(messageNeedsReply).length,
+      replies: active.filter((m) => (m.replies || []).length).length,
+      pinned: active.filter((m) => m.pinned).length,
+      archived: all.length - active.length,
+    };
+    if (msgUi.filter === "archived" && !counts.archived) msgUi.filter = "all";
+    const items = (msgUi.filter === "archived" ? all.filter((m) => m.staff_archived) : active).filter((m) => {
       const q = msgUi.search.trim().toLowerCase();
       if (msgUi.filter === "pinned" && !m.pinned) return false;
       if (msgUi.filter === "replies" && !(m.replies || []).length) return false;
+      if (msgUi.filter === "needs" && !messageNeedsReply(m)) return false;
       return !q || [m.body, m.recipient_name, m.created_by, ...(m.replies || []).map((r) => `${r.body} ${r.by_name}`)].join(" ").toLowerCase().includes(q);
     });
-    const counts = {
-      all: (state.messages || []).length,
-      replies: (state.messages || []).filter((m) => (m.replies || []).length).length,
-      pinned: (state.messages || []).filter((m) => m.pinned).length,
-    };
+    const view = msgView();
     const search = el("input", {
       type: "search",
       className: "family-search",
@@ -14357,7 +14400,9 @@
     const chips = el(
       "div",
       { className: "chips", role: "group", "aria-label": "Filter messages" },
-      [["all", "All"], ["replies", "With replies"], ["pinned", "Pinned"]].map(([id, label]) =>
+      [["all", "All"], ["needs", "Needs reply"], ["replies", "With replies"], ["pinned", "Pinned"], ["archived", "Archived"]]
+        .filter(([id]) => id !== "archived" || counts.archived)
+        .map(([id, label]) =>
         el(
           "button",
           {
@@ -14383,7 +14428,18 @@
         { className: "card store-section" },
         el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Sent messages"), el("p", { className: "meta" }, "Families reply privately; only coaches and staff see the replies."))),
         el("div", { className: "filters" }, chips, search),
-        items.length ? el("div", { className: "msg-list" }, items.map((m) => staffMessageCard(m, content))) : el("p", { className: "empty" }, counts.all ? "No messages match." : "No messages yet."),
+        items.length
+          ? el(
+              "div",
+              { className: "row msg-bulk" },
+              el("span", { className: "meta" }, `${items.length} ${items.length === 1 ? "message" : "messages"}`),
+              el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, true) }, shellIcon("chevU", "ico ico-sm"), "Minimize all"),
+              el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, false) }, shellIcon("chevD", "ico ico-sm"), "Expand all"),
+            )
+          : null,
+        items.length
+          ? el("div", { className: "msg-list" }, items.map((m) => staffMessageCard(m, content, view)))
+          : el("p", { className: "empty" }, msgUi.filter === "needs" ? "No families are waiting on a reply." : counts.all || counts.archived ? "No messages match." : "No messages yet."),
       ),
     );
   }
@@ -14392,7 +14448,78 @@
     return `${(playerById(pid) || {}).name || "A player"}'s family · ${n === 1 ? "1 reply" : `${n} replies`}`;
   }
 
-  function staffMessageCard(m, content) {
+  function setAllMessagesMinimized(items, minimized) {
+    const view = msgView();
+    items.forEach((m) => {
+      if (minimized) view.min.add(m.id);
+      else {
+        view.min.delete(m.id);
+        messageThreads(m).forEach((t) => (view.threads[`${m.id}:${t.pid}`] = true));
+      }
+    });
+    saveMsgView(view);
+    renderMessagesPage();
+  }
+
+  function toggleStaffMessage(id) {
+    const view = msgView();
+    if (view.min.has(id)) view.min.delete(id);
+    else view.min.add(id);
+    saveMsgView(view);
+    renderMessagesPage();
+  }
+
+  async function messageFlag(m, kind, value) {
+    try {
+      await request(`/api/messages/${encodeURIComponent(m.id)}/${kind}`, { method: "PUT", body: JSON.stringify({ [kind === "pin" ? "pinned" : "archived"]: value }) });
+      await loadMessages();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function staffMessageTools(m, content, minimized) {
+    const tool = (icon, label, onClick, extra = {}) => el("button", { type: "button", className: "icon-btn msg-tool", title: label, "aria-label": label, onClick, ...extra }, shellIcon(icon, "ico ico-sm"));
+    return el(
+      "div",
+      { className: "msg-tools" },
+      content && !minimized && !m.staff_archived
+        ? el("button", { type: "button", className: "btn btn-sm", onClick: () => messageFlag(m, "pin", !m.pinned) }, m.pinned ? "Unpin" : "Pin")
+        : null,
+      content
+        ? m.staff_archived
+          ? tool("inbox", "Move back to sent messages", () => messageFlag(m, "archive", false))
+          : tool("archive", "Archive", () => messageFlag(m, "archive", true))
+        : null,
+      content && !minimized ? el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": "Delete message", onClick: () => removeMessage(m.id) }, menuIcon("delete")) : null,
+      tool(minimized ? "chevD" : "chevU", minimized ? "Expand message" : "Minimize message", () => toggleStaffMessage(m.id), { "aria-expanded": String(!minimized) }),
+    );
+  }
+
+  function staffMessageCard(m, content, view) {
+    const threadInfo = messageThreads(m);
+    const waiting = threadInfo.filter((t) => t.needsReply).length;
+    const replyCount = (m.replies || []).length;
+    const badges = [
+      m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+      m.staff_archived ? el("span", { className: "contact-tag" }, "Archived") : null,
+      waiting ? el("span", { className: "contact-tag emergency" }, waiting === 1 ? "Needs reply" : `${waiting} need replies`) : null,
+    ];
+    if (view.min.has(m.id)) {
+      return el(
+        "article",
+        { className: "msg-card collapsed" + (m.pinned ? " pinned" : "") },
+        el(
+          "div",
+          { className: "msg-head" },
+          badges,
+          el("span", { className: "meta" }, [msgWhen(m.created_at), `To: ${messageAudienceLabel(m)}`].join(" · ")),
+          el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleStaffMessage(m.id) }, m.body),
+          replyCount ? el("span", { className: "meta msg-reply-count" }, replyCount === 1 ? "1 reply" : `${replyCount} replies`) : null,
+          staffMessageTools(m, content, true),
+        ),
+      );
+    }
     const stats = [];
     if (typeof m.recipient_count === "number") stats.push(`Read by ${m.read_count || 0} of ${m.recipient_count}`);
     if (m.delivery) {
@@ -14406,56 +14533,125 @@
         stats.push(parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : "No families opted in to email or text");
       }
     }
-    const threads = [...new Set((m.replies || []).map((r) => r.player_id))];
+    const threadKey = (pid) => `${m.id}:${pid}`;
+    const threadOpen = (t) => {
+      const saved = view.threads[threadKey(t.pid)];
+      return typeof saved === "boolean" ? saved : t.needsReply || threadInfo.length <= 2;
+    };
+    const setThreads = (open) => {
+      const next = msgView();
+      threadInfo.forEach((t) => (next.threads[threadKey(t.pid)] = open));
+      saveMsgView(next);
+      renderMessagesPage();
+    };
+    const anyOpen = threadInfo.some(threadOpen);
     return el(
       "article",
       { className: "msg-card" + (m.pinned ? " pinned" : "") },
       el(
         "div",
         { className: "msg-head" },
-        m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+        badges,
         el("span", { className: "meta" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`].filter(Boolean).join(" · ")),
-        content
-          ? el(
-              "div",
-              { className: "msg-tools" },
-              el(
-                "button",
-                {
-                  type: "button",
-                  className: "btn btn-sm",
-                  onClick: async () => {
-                    try {
-                      await request(`/api/messages/${encodeURIComponent(m.id)}/pin`, { method: "PUT", body: JSON.stringify({ pinned: !m.pinned }) });
-                      await loadMessages();
-                    } catch (error) {
-                      showError(error.message);
-                    }
-                  },
-                },
-                m.pinned ? "Unpin" : "Pin",
-              ),
-              el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": "Delete message", onClick: () => removeMessage(m.id) }, menuIcon("delete")),
-            )
-          : null,
+        staffMessageTools(m, content, false),
       ),
       el("p", { className: "msg-body" }, m.body),
       messageAttachment(m),
       stats.length ? el("p", { className: "meta msg-stats" }, stats.join(" · ")) : null,
-      threads.length
+      threadInfo.length
         ? el(
             "div",
             { className: "msg-threads" },
-            threads.map((pid) =>
-              el(
+            threadInfo.length > 1
+              ? el(
+                  "div",
+                  { className: "msg-threads-head" },
+                  el("span", { className: "meta" }, `${threadInfo.length} family threads${waiting ? ` · ${waiting} waiting on a reply` : ""}`),
+                  el("button", { type: "button", className: "link-btn", onClick: () => setThreads(!anyOpen) }, anyOpen ? "Collapse all threads" : "Expand all threads"),
+                )
+              : null,
+            threadInfo.map((t) => {
+              const details = el(
                 "details",
-                { className: "msg-thread-wrap", open: true },
-                el("summary", {}, replySummary(pid, (m.replies || []).filter((r) => r.player_id === pid).length)),
-                replyThread(m, pid, content),
-              ),
-            ),
+                { className: "msg-thread-wrap" + (t.needsReply ? " waiting" : ""), open: threadOpen(t) },
+                el(
+                  "summary",
+                  {},
+                  el("span", { className: "msg-thread-title" }, replySummary(t.pid, t.count)),
+                  t.needsReply ? el("span", { className: "contact-tag emergency" }, "Needs reply") : null,
+                  el("span", { className: "meta msg-thread-last" }, `Last ${msgWhen(t.last.created_at)}`),
+                ),
+                replyThread(m, t.pid, content),
+              );
+              details.addEventListener("toggle", () => {
+                const next = msgView();
+                next.threads[threadKey(t.pid)] = details.open;
+                saveMsgView(next);
+              });
+              return details;
+            }),
           )
         : null,
+    );
+  }
+
+  function recipientPicker({ label, items, picked, searchKey, sub, empty }) {
+    const q = msgUi[searchKey].trim().toLowerCase();
+    const list = items
+      .filter((p) => picked.has(p.id) || !q || p.name.toLowerCase().includes(q))
+      .sort((a, b) => Number(picked.has(b.id)) - Number(picked.has(a.id)) || a.name.localeCompare(b.name));
+    const counter = el("span", { className: "meta msg-picked-count" }, `${picked.size} picked`);
+    const boxes = [];
+    const sync = () => {
+      counter.textContent = `${picked.size} picked`;
+      allBtn.textContent = list.length && list.every((p) => picked.has(p.id)) ? "Clear" : "Select all";
+    };
+    const allBtn = el("button", {
+      type: "button",
+      className: "link-btn",
+      onClick: () => {
+        const every = list.every((p) => picked.has(p.id));
+        list.forEach((p) => (every ? picked.delete(p.id) : picked.add(p.id)));
+        boxes.forEach(([p, box]) => (box.checked = picked.has(p.id)));
+        sync();
+      },
+    });
+    const rows = list.map((p) => {
+      const box = el("input", {
+        type: "checkbox",
+        checked: picked.has(p.id),
+        onChange: (e) => {
+          if (e.target.checked) picked.add(p.id);
+          else picked.delete(p.id);
+          sync();
+        },
+      });
+      boxes.push([p, box]);
+      const detail = sub(p);
+      return el("label", { className: "check-row" }, box, el("span", {}, p.name, detail ? el("span", { className: "meta" }, ` ${detail}`) : null));
+    });
+    sync();
+    return el(
+      "div",
+      { className: "msg-picker" },
+      el("div", { className: "msg-label-row" }, el("span", {}, label), el("span", { className: "msg-pick-tools" }, counter, list.length ? allBtn : null)),
+      el("input", {
+        type: "search",
+        placeholder: `Search ${label.toLowerCase()}`,
+        "aria-label": `Search ${label.toLowerCase()}`,
+        value: msgUi[searchKey],
+        onInput: (e) => {
+          msgUi[searchKey] = e.target.value;
+          const pos = e.target.selectionStart;
+          renderMessagesPage();
+          const next = pageView.querySelector(".msg-picker input[type=search]");
+          if (next) {
+            next.focus();
+            next.setSelectionRange(pos, pos);
+          }
+        },
+      }),
+      rows.length ? el("div", { className: "contact-players" }, rows) : el("p", { className: "meta" }, empty || "No matches."),
     );
   }
 
@@ -14476,7 +14672,7 @@
         ["one-team", "One team: players and families"],
         ["players", "Hand-picked players and families"],
         ["staff", "All staff"],
-        ["staff_member", "One staff member"],
+        ["staff_members", "Hand-picked staff"],
       ].map(([v, label]) => el("option", { value: v, selected: msgUi.audience === v }, label)),
     );
     let extra = null;
@@ -14489,65 +14685,22 @@
         el("select", { onChange: (e) => (msgUi.teamId = e.target.value) }, shell.teams.map((t) => el("option", { value: t.id, selected: t.id === msgUi.teamId }, `${t.name} (${t.sport})`))),
       );
     } else if (msgUi.audience === "players") {
-      const q = msgUi.pickSearch.trim().toLowerCase();
-      const list = (state.players || [])
-        .filter((p) => msgUi.picked.has(p.id) || !q || p.name.toLowerCase().includes(q))
-        .sort((a, b) => Number(msgUi.picked.has(b.id)) - Number(msgUi.picked.has(a.id)) || a.name.localeCompare(b.name));
-      const box = el(
-        "div",
-        { className: "contact-players" },
-        list.map((p) =>
-          el(
-            "label",
-            { className: "check-row" },
-            el("input", {
-              type: "checkbox",
-              checked: msgUi.picked.has(p.id),
-              onChange: (e) => {
-                if (e.target.checked) msgUi.picked.add(p.id);
-                else msgUi.picked.delete(p.id);
-                const counter = pageView.querySelector(".msg-picked-count");
-                if (counter) counter.textContent = `${msgUi.picked.size} picked`;
-              },
-            }),
-            el("span", {}, p.name, el("span", { className: "meta" }, ` ${(teamById(p.team_id) || {}).name || ""}`)),
-          ),
-        ),
-      );
-      extra = el(
-        "div",
-        { className: "msg-picker" },
-        el(
-          "div",
-          { className: "msg-label-row" },
-          el("span", {}, "Players"),
-          el("span", { className: "meta msg-picked-count" }, `${msgUi.picked.size} picked`),
-        ),
-        el("input", {
-          type: "search",
-          placeholder: "Search players",
-          "aria-label": "Search players",
-          value: msgUi.pickSearch,
-          onInput: (e) => {
-            msgUi.pickSearch = e.target.value;
-            const pos = e.target.selectionStart;
-            renderMessagesPage();
-            const next = pageView.querySelector(".msg-picker input[type=search]");
-            if (next) {
-              next.focus();
-              next.setSelectionRange(pos, pos);
-            }
-          },
-        }),
-        box,
-      );
-    } else if (msgUi.audience === "staff_member") {
-      extra = el(
-        "label",
-        {},
-        "Staff member",
-        el("select", { className: "msg-staff-pick" }, (state.staff || []).map((m) => el("option", { value: m.id }, m.name))),
-      );
+      extra = recipientPicker({
+        label: "Players",
+        items: state.players || [],
+        picked: msgUi.picked,
+        searchKey: "pickSearch",
+        sub: (p) => (teamById(p.team_id) || {}).name || "",
+      });
+    } else if (msgUi.audience === "staff_members") {
+      extra = recipientPicker({
+        label: "Staff",
+        items: state.staff || [],
+        picked: msgUi.pickedStaff,
+        searchKey: "staffSearch",
+        sub: (m) => m.role || "",
+        empty: "No staff yet. Add them on Team & Staff.",
+      });
     }
     const body = el("textarea", {
       rows: "4",
@@ -14590,19 +14743,19 @@
         Object.assign(payload, { audience: "players", recipient_ids: [...msgUi.picked] });
       } else if (msgUi.audience === "staff") payload.audience = "staff";
       else {
-        const pick = pageView.querySelector(".msg-staff-pick");
-        if (!pick || !pick.value) {
-          msgUi.error = "Choose a staff member.";
+        if (!msgUi.pickedStaff.size) {
+          msgUi.error = "Pick at least one staff member.";
           renderMessagesPage();
           return;
         }
-        Object.assign(payload, { audience: "staff_member", recipient_id: pick.value });
+        Object.assign(payload, { audience: "staff_members", recipient_ids: [...msgUi.pickedStaff] });
       }
       if (playerAudience && notify.checked) payload.notify_family = true;
       try {
         const sent = await request("/api/messages", { method: "POST", body: JSON.stringify(payload) });
         msgUi.draft = "";
         msgUi.picked = new Set();
+        msgUi.pickedStaff = new Set();
         const d = sent.delivery;
         msgUi.status = d && (d.email || d.text) ? `Sent. Emailing ${d.email} and texting ${d.text} family contacts.` : "Sent.";
         await loadMessages();
