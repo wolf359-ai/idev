@@ -4176,6 +4176,126 @@ html {
   letter-spacing: 0.06em;
 }
 
+.chips.team-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent);
+}
+
+.chips.team-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.team-strip .chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.team-strip .chip:last-child {
+  margin-right: 1.5rem;
+}
+
+.chip-all-teams.on {
+  --tc: var(--ink);
+}
+
+.team-pick {
+  position: relative;
+  justify-self: start;
+}
+
+.team-pick-btn .team-pick-label .meta {
+  font-weight: 500;
+}
+
+.team-pick-caret {
+  transition: transform 0.15s ease;
+}
+
+.team-pick.open .team-pick-caret {
+  transform: rotate(180deg);
+}
+
+.team-pick-pop {
+  display: none;
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 15rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.team-pick.open .team-pick-pop {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.team-pick-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 7px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.team-pick-opt:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+
+.team-pick-opt.on {
+  color: var(--ink);
+}
+
+.team-pick-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.team-pick-opt:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
+.team-pick-opt.on .chip-check {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  color: var(--on-primary);
+}
+
+.team-pick-opt .chip-check {
+  width: 16px;
+  height: 16px;
+}
+
+.team-pick-name {
+  flex: 1;
+}
+
+.team-pick-sep {
+  height: 1px;
+  margin: 0.2rem 0.4rem;
+  background: var(--line-soft);
+}
+
+.team-pick-done {
+  justify-self: end;
+  margin: 0.25rem 0.25rem 0.15rem;
+}
+
 /* Event type colors */
 
 .t-practice { --tc: var(--t-practice); }
