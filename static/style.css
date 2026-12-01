@@ -3179,8 +3179,9 @@ body:has(.lp:not(.hidden)) {
   --lp-font: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
   position: relative;
   max-width: 430px;
+  /* Large viewport units: Safari's toolbars must not squeeze the hero. */
   min-height: 100vh;
-  min-height: 100dvh;
+  min-height: 100lvh;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -3213,6 +3214,7 @@ body:has(.lp:not(.hidden)) {
 
 .lp-hero {
   flex: 1 1 auto;
+  min-height: clamp(300px, 42lvh, 380px);
   display: grid;
   place-items: center;
   padding: calc(28px + env(safe-area-inset-top, 0px)) 24px 20px;
