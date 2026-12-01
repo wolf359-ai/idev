@@ -4641,6 +4641,8 @@
     forgot.form.classList.add("hidden");
     loginForm.classList.remove("hidden");
     loginView.classList.remove("hidden");
+    loginFx.reset();
+    loginFx.embers(true);
   }
 
   function handleSignedOut() {
@@ -4661,6 +4663,7 @@
     state.staffName = session.staff_name || "";
     loginError.textContent = "";
     loginView.classList.add("hidden");
+    loginFx.embers(false);
     appView.classList.remove("hidden");
     // Only "Full" staff and coaches see the roster admin tools.
     appView.classList.toggle("no-admin", !canAdmin());
@@ -4704,6 +4707,7 @@
   async function doLogin(body) {
     loginError.textContent = "";
     forgotStatus("");
+    loginFx.busy(loginSubmit, "Signing in…");
     try {
       const response = await fetch("/api/login", {
         method: "POST",
@@ -4712,6 +4716,7 @@
         body: JSON.stringify(body),
       });
       const payload = await response.json().catch(() => ({}));
+      loginFx.idle(loginSubmit, "Sign in");
       if (!response.ok) {
         loginError.textContent = payload.error || "Could not sign in";
         return;
@@ -4719,8 +4724,11 @@
       // A fresh sign-in starts on Home, not wherever the last session left off.
       clearViewHash();
       if (loginForm) loginForm.reset();
+      loginFx.flash();
+      loginFx.toast("Signed in");
       applySession(payload);
     } catch (_error) {
+      loginFx.idle(loginSubmit, "Sign in");
       loginError.textContent = "Could not sign in. Please try again.";
     }
   }
@@ -4738,13 +4746,151 @@
     }
   }
 
+  // Look and feel of the sign-in screen: field errors, the "charging"
+  // button, the lightning flash on success, toasts and drifting embers.
+  const loginSubmit = document.getElementById("login-submit");
+  const loginFx = (() => {
+    const flashEl = document.getElementById("lp-flash");
+    const toastEl = document.getElementById("lp-toast");
+    const canvas = document.getElementById("lp-embers");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let toastTimer = 0;
+    let raf = 0;
+    let running = false;
+    let sparks = [];
+    let W = 0;
+    let H = 0;
+    const colors = ["253,203,14", "247,147,30", "239,77,60"];
+
+    function fieldError(input, message) {
+      const box = loginView.querySelector(`.lp-field[data-field="${input.id}"]`);
+      const note = document.getElementById(`${input.id}-err`);
+      if (box) box.classList.toggle("bad", Boolean(message));
+      if (note) note.textContent = message || "";
+      input.setAttribute("aria-invalid", message ? "true" : "false");
+    }
+
+    function busy(btn, label) {
+      btn.disabled = true;
+      btn.classList.add("loading");
+      btn.querySelector("span").textContent = label;
+    }
+
+    function idle(btn, label) {
+      btn.disabled = false;
+      btn.classList.remove("loading");
+      btn.querySelector("span").textContent = label;
+    }
+
+    function flash() {
+      if (still.matches) return;
+      flashEl.classList.remove("go");
+      void flashEl.offsetWidth;
+      flashEl.classList.add("go");
+    }
+
+    function toast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add("on");
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => toastEl.classList.remove("on"), 2400);
+    }
+
+    function spawn(anywhere) {
+      return {
+        x: Math.random() * W,
+        y: anywhere ? Math.random() * H : H + 10,
+        r: Math.random() * 1.8 + 0.6,
+        v: Math.random() * 0.5 + 0.25,
+        sw: Math.random() * Math.PI * 2,
+        sa: Math.random() * 0.5 + 0.2,
+        a: Math.random() * 0.6 + 0.25,
+        col: colors[(Math.random() * 3) | 0],
+      };
+    }
+
+    function size() {
+      const box = loginView.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = box.width;
+      H = box.height;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+      sparks = Array.from({ length: 36 }, () => spawn(true));
+    }
+
+    function tick() {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, W, H);
+      sparks.forEach((e, i) => {
+        e.y -= e.v;
+        e.sw += 0.02;
+        e.x += Math.sin(e.sw) * e.sa;
+        const fade = Math.min(1, Math.max(0, e.y / H));
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(${e.col},${(e.a * fade).toFixed(3)})`;
+        ctx.shadowColor = `rgba(${e.col},.8)`;
+        ctx.shadowBlur = 6;
+        ctx.arc(e.x, e.y, e.r, 0, 6.283);
+        ctx.fill();
+        if (e.y < -10) sparks[i] = spawn(false);
+      });
+      raf = window.requestAnimationFrame(tick);
+    }
+
+    function embers(on) {
+      running = on && !still.matches;
+      window.cancelAnimationFrame(raf);
+      if (!running) return;
+      size();
+      tick();
+    }
+
+    window.addEventListener("resize", () => {
+      if (running) size();
+    });
+    document.addEventListener("visibilitychange", () => {
+      window.cancelAnimationFrame(raf);
+      if (running && !document.hidden) tick();
+    });
+
+    function reset() {
+      loginView.querySelectorAll("input").forEach((input) => fieldError(input, ""));
+      loginView.querySelectorAll(".lp-eye").forEach((btn) => showPassword(btn, false));
+      idle(loginSubmit, "Sign in");
+    }
+
+    function showPassword(btn, show) {
+      const input = btn.parentElement.querySelector("input");
+      input.type = show ? "text" : "password";
+      btn.setAttribute("aria-pressed", String(show));
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    }
+
+    loginView.querySelectorAll(".lp-eye").forEach((btn) => {
+      btn.addEventListener("click", () => showPassword(btn, btn.getAttribute("aria-pressed") !== "true"));
+    });
+    loginView.querySelectorAll("input").forEach((input) => {
+      input.addEventListener("input", () => fieldError(input, ""));
+    });
+
+    return { fieldError, busy, idle, flash, toast, embers, reset };
+  })();
+
   if (loginForm) {
     loginForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      doLogin({
-        username: loginUsername ? loginUsername.value : "",
-        password: loginPassword ? loginPassword.value : "",
-      });
+      const noUser = !loginUsername.value.trim();
+      const noPass = !loginPassword.value;
+      loginFx.fieldError(loginUsername, noUser ? "Enter your username." : "");
+      loginFx.fieldError(loginPassword, noPass ? "Enter your password." : "");
+      if (noUser) return loginUsername.focus();
+      if (noPass) return loginPassword.focus();
+      doLogin({ username: loginUsername.value, password: loginPassword.value });
+    });
+    document.getElementById("lp-request").addEventListener("click", () => {
+      loginFx.toast("Ask your coach for a username and password.");
     });
   }
 
@@ -4778,7 +4924,7 @@
     forgot.sent = false;
     forgot.step.classList.add("hidden");
     forgot.resend.classList.add("hidden");
-    forgot.submit.textContent = "Send code";
+    forgot.submit.querySelector("span").textContent = "Send code";
     forgot.submit.disabled = false;
     forgot.user.readOnly = false;
     forgot.user.value = loginUsername.value.trim();
@@ -4823,7 +4969,7 @@
       forgot.user.readOnly = true;
       forgot.step.classList.remove("hidden");
       forgot.resend.classList.remove("hidden");
-      forgot.submit.textContent = "Set new password";
+      forgot.submit.querySelector("span").textContent = "Set new password";
       forgotStatus(`If ${username} has an email or phone number on file, a code is on its way. It works for 15 minutes.`);
       forgot.code.focus();
     } catch (error) {
@@ -7095,6 +7241,16 @@
       img.alt = `${brand.club_name} logo`;
       img.classList.toggle("brand-custom", custom);
     });
+    // The sign-in screen has its own glow-ready Alpha logo; a club logo replaces it.
+    const lpLogo = document.getElementById("lp-logo");
+    if (lpLogo) {
+      const src = custom ? brandLogoUrl() : "/static/login-logo.png";
+      if (lpLogo.getAttribute("src") !== src) lpLogo.src = src;
+      lpLogo.alt = brand.club_name;
+      lpLogo.classList.toggle("brand-custom", custom);
+    }
+    const lpNew = document.getElementById("lp-new");
+    if (lpNew) lpNew.textContent = `New to ${brand.club_name}?`;
     const icon = document.getElementById("side-icon");
     if (icon) {
       icon.src = brandIconUrl() || brandLogoUrl();

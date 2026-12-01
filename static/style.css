@@ -43,7 +43,6 @@
   --top-2: #090d14;
   --side-1: #0b0f17;
   --side-2: #080b11;
-  --login-bg: #05080d;
   --ink-soft: #d3dce6;
   --field-bg: #0b1019;
   --btn-bg: #121826;
@@ -83,7 +82,6 @@
   --top-2: #f8fafc;
   --side-1: #ffffff;
   --side-2: #f8fafc;
-  --login-bg: #eef2f6;
   --ink-soft: #334155;
   --field-bg: #ffffff;
   --btn-bg: #ffffff;
@@ -179,10 +177,6 @@ h1, h2, h3, p {
   flex: none;
 }
 
-.brand-dark .logo {
-  height: 62px;
-}
-
 .mark {
   font-size: 1.6rem;
   color: var(--cyan);
@@ -192,11 +186,6 @@ h1, h2, h3, p {
   font-size: 1.3rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-}
-
-/* Title wordmark. BostonCaps is used when installed on the viewer's system. */
-.wordmark {
-  font-family: "BostonCaps", "Avenir Next", "Segoe UI", sans-serif;
 }
 
 .brand p {
@@ -3139,124 +3128,484 @@ textarea {
 }
 
 /* ---------- Login ---------- */
-.login-view {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.5rem;
-  background:
-    radial-gradient(900px 500px at 50% -10%, color-mix(in srgb, var(--cyan) 10%, transparent), transparent 60%),
-    var(--login-bg);
+/* Dark Alpha sign-in screen (design handoff: alpha-login-HANDOFF.md). It keeps
+   its own palette in every theme. */
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/static/fonts/chakra-petch-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
 }
 
-.login-card {
-  width: 100%;
-  max-width: 500px;
-  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/static/fonts/chakra-petch-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
 }
 
-.brand-dark {
-  margin-bottom: 1rem;
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/static/fonts/chakra-petch-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
 }
 
-.brand-dark h1 {
-  color: var(--ink);
-  font-size: 1.5rem;
-  letter-spacing: 0.04em;
-}
-
-.brand-dark p {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.brand-dark .tagline {
-  font-size: 1.35rem;
-  letter-spacing: 0.06em;
-  line-height: 1.2;
-  color: var(--ink);
-  text-transform: uppercase;
-  /* Nudge the tagline down so it sits lower against the logo art. */
-  margin: 0.6rem 0 0;
-}
-
-.login-tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  padding: 0.25rem;
-}
-
-.login-tabs .tab {
-  flex: 1;
-  background: transparent;
-  border: 0;
-  color: var(--muted);
-}
-
-.login-tabs .tab.active {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
-  border-color: transparent;
-  color: var(--on-accent);
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/static/fonts/chakra-petch-700.woff2") format("woff2");
   font-weight: 700;
+  font-display: swap;
 }
 
-/* Login Sign in button uses the orange accent, matching the tabs. */
-.login-form .btn-primary {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
-  color: var(--on-accent);
+body:has(.lp:not(.hidden)) {
+  background: #000;
 }
 
-.login-form .btn-primary:hover {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
+.lp {
+  --lp-yellow: #fdcb0e;
+  --lp-amber: #f7931e;
+  --lp-red: #ef4d3c;
+  --lp-panel: #120b09;
+  --lp-field: #0b0b0d;
+  --lp-field-focus: #111114;
+  --lp-line: #34343a;
+  --lp-text: #fff4ea;
+  --lp-muted: #dccdc2;
+  --lp-placeholder: #a99a90;
+  --lp-err: #ff8a6b;
+  --lp-ink: #1a0f0c;
+  --lp-brand: linear-gradient(100deg, #fdcb0e 0%, #f7931e 45%, #e0502b 100%);
+  --lp-font: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
+  position: relative;
+  max-width: 430px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color-scheme: dark;
+  color: var(--lp-text);
+  font-family: var(--lp-font);
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(70% 38% at 50% 24%, rgba(247, 147, 30, 0.26), rgba(217, 90, 43, 0.1) 55%, transparent 75%),
+    repeating-linear-gradient(-58deg, rgba(255, 170, 60, 0.035) 0 1px, transparent 1px 26px),
+    #080504;
+  box-shadow: 0 0 80px rgba(232, 112, 47, 0.12);
 }
 
-.login-form label {
-  color: var(--ink);
+.lp-embers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
 }
 
-/* Keep the login card the same height on both tabs: the Player helper text
-   wraps to two lines while the Coach text is one line, so reserve two lines. */
-.login-form .meta {
-  min-height: 2.4rem;
+.lp-hero,
+.lp-glow {
+  position: relative;
+  z-index: 1;
+}
+
+.lp-hero {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 24px 20px;
+}
+
+.lp-logo {
+  display: block;
+  width: min(58vw, 250px);
+  height: auto;
+  filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45));
+  animation: lp-ignite 1.4s ease-out both;
+}
+
+.lp-logo.brand-custom {
+  max-height: 200px;
+  object-fit: contain;
+}
+
+@keyframes lp-ignite {
+  0% {
+    opacity: 0;
+    filter: drop-shadow(0 0 0 rgba(247, 147, 30, 0)) brightness(2.2);
+  }
+
+  30% {
+    opacity: 1;
+    filter: drop-shadow(0 0 60px rgba(253, 203, 14, 0.9)) brightness(1.6);
+  }
+
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45)) brightness(1);
+  }
+}
+
+.lp-glow {
+  filter: drop-shadow(0 -4px 14px rgba(247, 147, 30, 0.5));
+  animation: lp-rise 0.7s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes lp-rise {
+  from {
+    transform: translateY(46px);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.lp-edge {
+  padding-top: 3px;
+  background: linear-gradient(90deg, #fdcb0e, #f7931e 38%, #ef4d3c 75%, #b8452a);
+}
+
+.lp-sheet {
+  padding: 36px 24px calc(28px + env(safe-area-inset-bottom, 0px));
+  background: var(--lp-panel);
+}
+
+.lp-form {
+  display: grid;
+  gap: 18px;
+}
+
+.lp-title {
+  margin: 0;
+  font-family: var(--lp-font);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--lp-text);
+}
+
+.lp-sub {
+  margin: -12px 0 8px;
+  color: var(--lp-muted);
+  font-size: 15px;
   line-height: 1.4;
 }
 
-.login-forgot {
-  display: flex;
-  gap: 1.25rem;
-  margin: 0.75rem 0 0;
-}
-
-.forgot-title {
-  margin: 0;
-  color: var(--ink);
-  font-size: 1.05rem;
-}
-
-.forgot-step {
+.lp label {
   display: block;
+  margin: 0 0 7px;
+  color: var(--lp-muted);
+  font-size: 14px;
+  font-weight: 500;
 }
 
-.login-form .forgot-note {
-  min-height: 0;
-  margin: 0.25rem 0 0;
-  font-size: 0.78rem;
+.lp-step {
+  display: grid;
+  gap: 18px;
 }
 
-.forgot-status {
-  margin: 0.75rem 0 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--green);
-  border-radius: 8px;
-  color: var(--ink);
-  font-size: 0.85rem;
+.lp-field {
+  padding: 1.5px;
+  background: var(--lp-line);
+  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
+  transition: background 0.2s;
+}
+
+.lp-field:focus-within {
+  background: linear-gradient(90deg, #fdcb0e, #f7931e, #ef4d3c, #fdcb0e);
+  background-size: 300% 100%;
+  animation: lp-trace 2.2s linear infinite;
+}
+
+@keyframes lp-trace {
+  to {
+    background-position: -300% 0;
+  }
+}
+
+.lp-field.bad {
+  background: var(--lp-err);
+  animation: none;
+}
+
+.lp-field-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 54px;
+  padding: 0 6px 0 14px;
+  background: var(--lp-field);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+.lp-field:focus-within .lp-field-in {
+  background: var(--lp-field-focus);
+}
+
+.lp-ico {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--lp-muted);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lp-field:focus-within .lp-field-in > .lp-ico {
+  stroke: var(--lp-amber);
+}
+
+.lp input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--lp-text);
+  font: 500 16px var(--lp-font);
+  caret-color: var(--lp-yellow);
+}
+
+.lp input::placeholder {
+  color: var(--lp-placeholder);
+}
+
+.lp input:-webkit-autofill {
+  -webkit-text-fill-color: var(--lp-text);
+  box-shadow: 0 0 0 100px var(--lp-field-focus) inset;
+}
+
+.lp input:read-only {
+  color: var(--lp-muted);
+}
+
+.lp-eye {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.lp-eye[aria-pressed="true"] .lp-ico {
+  stroke: var(--lp-yellow);
+}
+
+.lp-eye:focus-visible,
+.lp-link:focus-visible,
+.lp-btn:focus-visible {
+  outline: 2px solid var(--lp-yellow);
+  outline-offset: 2px;
+}
+
+.lp-err {
+  margin: 6px 0 0;
+  color: var(--lp-err);
+  font-size: 13px;
+}
+
+.lp-err:empty {
+  display: none;
+}
+
+.lp-err-main {
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.lp-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -12px;
+}
+
+.lp-row-split {
+  justify-content: space-between;
+  margin-top: -6px;
+}
+
+.lp-link {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--lp-amber);
+  font: 600 14px var(--lp-font);
+  cursor: pointer;
+}
+
+.lp-link:hover {
+  color: var(--lp-yellow);
+}
+
+.lp-btn {
+  position: relative;
+  width: 100%;
+  height: 56px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--lp-brand);
+  color: var(--lp-ink);
+  font: 700 18px var(--lp-font);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+
+.lp-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -40%;
+  width: 30%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-20deg);
+  transition: none;
+}
+
+.lp-btn:hover::after {
+  left: 120%;
+  transition: left 0.6s;
+}
+
+.lp-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: rgba(26, 15, 12, 0.28);
+}
+
+.lp-btn.loading::before {
+  animation: lp-charge 1.1s linear forwards;
+}
+
+@keyframes lp-charge {
+  to {
+    width: 100%;
+  }
+}
+
+.lp-btn:active {
+  transform: scale(0.985);
+}
+
+.lp-btn:disabled {
+  cursor: default;
+}
+
+.lp-btn span {
+  position: relative;
+  z-index: 1;
+}
+
+.lp-foot {
+  margin: 4px 0 0;
+  text-align: center;
+  color: var(--lp-muted);
+  font-size: 14px;
+}
+
+.lp-foot .lp-link {
+  padding: 0 0 0 4px;
+}
+
+.lp-note {
+  margin: 0;
+  color: var(--lp-muted);
+  font-size: 13px;
   line-height: 1.45;
+}
+
+.lp-status {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--lp-amber);
+  background: var(--lp-field);
+  color: var(--lp-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.lp-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 30%, #fff3b0, #fdcb0e 40%, #f7931e);
+}
+
+.lp-flash.go {
+  animation: lp-zap 0.6s ease-out;
+}
+
+@keyframes lp-zap {
+  0% { opacity: 0; }
+  12% { opacity: 0.9; }
+  28% { opacity: 0.25; }
+  42% { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+
+.lp-toast {
+  position: fixed;
+  z-index: 51;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100% - 32px);
+  padding: 12px 18px;
+  background: var(--lp-brand);
+  color: var(--lp-ink);
+  font: 700 14px var(--lp-font);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 20px);
+  transition: 0.25s;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+
+.lp-toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-logo,
+  .lp-glow,
+  .lp-field:focus-within,
+  .lp-flash.go {
+    animation: none;
+  }
+
+  .lp *,
+  .lp-toast {
+    transition: none !important;
+  }
+
+  .lp-embers {
+    display: none;
+  }
 }
 
 /* ---------- Role: player (no roster) ---------- */
@@ -11090,11 +11439,6 @@ input::-webkit-calendar-picker-indicator:hover {
   object-position: left center;
 }
 
-.login-card .logo.brand-custom {
-  max-width: 280px;
-  object-fit: contain;
-}
-
 .side-icon {
   display: none;
   width: 40px;
@@ -11755,10 +12099,6 @@ input::-webkit-calendar-picker-indicator:hover {
 :root[data-mode="light"] .site-facebook { color: #1d4ed8; }
 :root[data-mode="light"] .site-instagram { color: #be185d; }
 :root[data-mode="light"] .site-linkedin { color: #0e6ba8; }
-
-:root[data-mode="light"] .login-card {
-  box-shadow: 0 24px 60px -30px rgba(15, 23, 42, 0.25);
-}
 
 .site-admin-head {
   display: grid;
