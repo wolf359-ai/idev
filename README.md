@@ -138,11 +138,14 @@ First-time setup. Sign in with:
 Then set IDEV_ADMIN_PASSWORD to change it.
 ```
 
-The sign-in screen is the same dark Alpha page on phones and computers, set in
+The sign-in screen is a dark Alpha page set in
 Chakra Petch (served from `static/fonts` under the SIL Open Font License,
 `static/fonts/chakra-petch-OFL.txt`). Its motion (glowing logo, drifting embers,
 the charging Sign in button) turns off when the device asks for reduced motion.
-A club logo from Branding replaces the Alpha logo there too.
+A club logo from Branding replaces the Alpha logo there too. On phones and narrow
+windows the logo sits above the form; on screens wider than 900px it is a split
+screen, with the logo on the left, the form on the right and a glowing line
+between them.
 
 Sign in with username `coach` and password `123`. The password is stored only as
 a salted hash in `data.json`, never in plain text. The default `123` stays in

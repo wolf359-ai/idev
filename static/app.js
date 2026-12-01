@@ -4643,6 +4643,7 @@
     loginView.classList.remove("hidden");
     loginFx.reset();
     loginFx.embers(true);
+    if (window.matchMedia("(min-width: 901px)").matches && loginUsername) loginUsername.focus();
   }
 
   function handleSignedOut() {
@@ -4810,14 +4811,14 @@
     }
 
     function size() {
-      const box = loginView.getBoundingClientRect();
+      const box = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = box.width;
       H = box.height;
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
-      sparks = Array.from({ length: 36 }, () => spawn(true));
+      sparks = Array.from({ length: Math.max(24, Math.min(70, Math.round((W * H) / 16000))) }, () => spawn(true));
     }
 
     function tick() {
