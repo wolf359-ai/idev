@@ -14084,3 +14084,206 @@ body {
   padding: 0.22rem 0.42rem;
   font-size: 0.74rem;
 }
+
+/* ----- Reminders page ----- */
+.alarm-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.alarm-form {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem 1.5rem;
+  align-items: start;
+}
+
+.alarm-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.alarm-options {
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.alarm-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.alarm-when > label {
+  flex: 1 1 10rem;
+}
+
+.alarm-when > input,
+.alarm-when > select {
+  flex: 1 1 10rem;
+}
+
+.alarm-when-note {
+  margin: -0.4rem 0 0;
+}
+
+.alarm-compose .modal-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.alarm-card.scheduled {
+  border-style: dashed;
+}
+
+.alarm-card.waiting {
+  border-left: 3px solid var(--cyan);
+}
+
+.alarm-card .contact-tag .ico {
+  margin-right: 0.2rem;
+  vertical-align: -0.15em;
+}
+
+.alarm-event {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.alarm-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.alarm-progress .meta {
+  flex: none;
+}
+
+.alarm-bar {
+  flex: 1 1 auto;
+  max-width: 18rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.alarm-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cyan);
+}
+
+.alarm-bar-fill.w0 {
+  width: 0%;
+}
+
+.alarm-bar-fill.w5 {
+  width: 5%;
+}
+
+.alarm-bar-fill.w10 {
+  width: 10%;
+}
+
+.alarm-bar-fill.w15 {
+  width: 15%;
+}
+
+.alarm-bar-fill.w20 {
+  width: 20%;
+}
+
+.alarm-bar-fill.w25 {
+  width: 25%;
+}
+
+.alarm-bar-fill.w30 {
+  width: 30%;
+}
+
+.alarm-bar-fill.w35 {
+  width: 35%;
+}
+
+.alarm-bar-fill.w40 {
+  width: 40%;
+}
+
+.alarm-bar-fill.w45 {
+  width: 45%;
+}
+
+.alarm-bar-fill.w50 {
+  width: 50%;
+}
+
+.alarm-bar-fill.w55 {
+  width: 55%;
+}
+
+.alarm-bar-fill.w60 {
+  width: 60%;
+}
+
+.alarm-bar-fill.w65 {
+  width: 65%;
+}
+
+.alarm-bar-fill.w70 {
+  width: 70%;
+}
+
+.alarm-bar-fill.w75 {
+  width: 75%;
+}
+
+.alarm-bar-fill.w80 {
+  width: 80%;
+}
+
+.alarm-bar-fill.w85 {
+  width: 85%;
+}
+
+.alarm-bar-fill.w90 {
+  width: 90%;
+}
+
+.alarm-bar-fill.w95 {
+  width: 95%;
+}
+
+.alarm-bar-fill.w100 {
+  width: 100%;
+}
+
+.alarm-pending summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--cyan);
+}
+
+.alarm-pending p {
+  margin: 0.3rem 0 0;
+}
+
+@media (max-width: 860px) {
+  .alarm-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

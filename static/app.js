@@ -77,12 +77,6 @@
   const brandMeta = document.getElementById("brand-meta");
   const alarmBtn = document.getElementById("alarm-btn");
   const alarmBadge = document.getElementById("alarm-badge");
-  const alarmModal = document.getElementById("alarm-modal");
-  const alarmForm = document.getElementById("alarm-form");
-  const alarmTarget = document.getElementById("alarm-target");
-  const alarmText = document.getElementById("alarm-text");
-  const alarmList = document.getElementById("alarm-list");
-  const closeAlarm = document.getElementById("close-alarm");
   const messageBtn = document.getElementById("message-btn");
   const messageBadge = document.getElementById("message-badge");
   const messageModal = document.getElementById("message-modal");
@@ -296,6 +290,10 @@
 
   function plural(count, word) {
     return `${count} ${word}${count === 1 ? "" : "s"}`;
+  }
+
+  function peopleCount(count) {
+    return count === 1 ? "1 person" : `${count} people`;
   }
 
   function resetStatsImportPreview() {
@@ -735,6 +733,7 @@
       state.alarms = [];
     }
     renderCommBadges();
+    if (shell.view === "alarms" && !pageView.contains(document.activeElement)) renderAlarmsPage();
   }
 
   async function loadMessages() {
@@ -751,69 +750,284 @@
     else if (shell.view === "home" && !isPlayerView() && !board.posting && !(document.activeElement && document.activeElement.classList.contains("board-input"))) renderHome();
   }
 
-  function populateAlarmTargets() {
-    if (!alarmTarget) return;
-    const current = alarmTarget.value;
-    alarmTarget.replaceChildren();
-    alarmTarget.append(el("option", { value: "all" }, "All players"));
-    state.players.forEach((player) => {
-      alarmTarget.append(el("option", { value: player.id }, player.name));
-    });
-    alarmTarget.value = current || "all";
+  const ALARM_TEMPLATES = [
+    ["Practice reminder", "Reminder: practice tomorrow. Please arrive 15 minutes early with your glove, cleats and water."],
+    ["Game day", "Game day! Arrive 45 minutes before first pitch in full uniform."],
+    ["Forms due", "Please turn in any missing forms (medical release, waiver) before the next practice."],
+    ["Payment due", "A friendly reminder that team fees are due. Reach out if you have any questions."],
+    ["Bring gear", "Don't forget to bring your uniform, helmet and water bottle."],
+    ["Volunteer ask", "We still need volunteers for the snack stand and scorekeeping. Reply to the coaches if you can help."],
+    ["Staff meeting", "Staff meeting before the next practice. Please be there 30 minutes early."],
+  ];
+  const ALARM_LEADS = [
+    ["120", "2 hours before"],
+    ["1440", "1 day before"],
+    ["2880", "2 days before"],
+    ["10080", "1 week before"],
+  ];
+  const ALARM_FOLLOW_UPS = [["0", "Don't follow up"], ["1", "After 1 day"], ["2", "After 2 days"], ["3", "After 3 days"], ["7", "After 1 week"]];
+  const alarmUi = {
+    audience: "all", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", pickedContacts: new Set(), contactSearch: "",
+    text: "", eventId: "", when: "now", at: "", lead: "1440", repeat: "", until: "", ack: true, followUp: "2", notify: false,
+    filter: "all", status: "", error: "", busy: false,
+  };
+
+  function alarmAudienceOptions() {
+    return [
+      ["all", "Every team: players and families"],
+      ["team", "One team: players and families"],
+      ["players", "Hand-picked players and families"],
+      ["staff", "All coaches and staff"],
+      ["staff_members", "Hand-picked coaches and staff"],
+      ["contacts", "Other contacts (email or text only)"],
+    ];
   }
 
-  function renderAlarmList() {
-    if (!alarmList) return;
-    alarmList.replaceChildren();
-    const items = state.alarms || [];
-    if (!items.length) {
-      alarmList.append(
-        el(
-          "li",
-          { className: "comm-empty meta" },
-          canContent() ? "No alarms yet. Add one above." : "No alarms yet.",
-        ),
-      );
-      return;
+  function alarmEventStart(ev) {
+    return new Date(`${ev.date}T${ev.all_day || !ev.start_time ? "08:00" : ev.start_time}`);
+  }
+
+  function alarmUpcomingEvents() {
+    const now = Date.now();
+    const horizon = now + 60 * 86400000;
+    return (shell.events || [])
+      .filter((ev) => !ev.cancelled && alarmEventStart(ev).getTime() > now && alarmEventStart(ev).getTime() < horizon)
+      .sort((a, b) => alarmEventStart(a) - alarmEventStart(b))
+      .slice(0, 40);
+  }
+
+  function alarmEventLine(ev) {
+    const day = parseYmd(ev.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    return [ev.title, `${day} ${eventTimeLabel(ev)}`, ev.location].filter(Boolean).join(" · ");
+  }
+
+  function alarmSendAt() {
+    if (alarmUi.when === "later") return alarmUi.at ? new Date(alarmUi.at) : null;
+    if (alarmUi.when === "before") {
+      const ev = shell.events.find((e) => e.id === alarmUi.eventId);
+      return ev ? new Date(alarmEventStart(ev).getTime() - Number(alarmUi.lead) * 60000) : null;
     }
-    items.forEach((alarm) => {
-      const audience =
-        alarm.target_name || (alarm.target === "all" ? "All players" : "");
-      const meta = [
-        formatWhen(alarm.created_at),
-        state.role !== "player" && audience ? `To: ${audience}` : null,
-      ]
-        .filter(Boolean)
-        .join(" \u00b7 ");
-      const del =
-        canContent()
-          ? el(
-              "button",
-              {
-                type: "button",
-                className: "comm-remove",
-                title: "Delete alarm",
-                "aria-label": "Delete alarm",
-                onClick: () => removeAlarm(alarm.id),
-              },
-              "\u00d7",
-            )
-          : null;
-      alarmList.append(
-        el(
-          "li",
-          { className: `comm-item${alarm.read === false ? " unread" : ""}` },
-          el(
-            "div",
-            { className: "comm-item-body" },
-            el("div", { className: "comm-meta meta" }, meta),
-            el("p", { className: "comm-text" }, alarm.text || ""),
-            state.role === "player" ? alarmAckControl(alarm) : alarmAckList(alarm),
-          ),
-          del,
-        ),
-      );
+    return null;
+  }
+
+  function localInputValue(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function alarmRerender() {
+    if (shell.view === "alarms") renderAlarmsPage();
+  }
+
+  function alarmComposer() {
+    const delivery = state.delivery || { email: false, text: false };
+    const anyChannel = delivery.email || delivery.text;
+    const contactsOnly = alarmUi.audience === "contacts";
+    const staffAudience = alarmUi.audience === "staff" || alarmUi.audience === "staff_members";
+    if (contactsOnly && !fam.loaded) loadFamily().then(alarmRerender);
+    const audience = el(
+      "select",
+      { "aria-label": "Remind", onChange: (e) => { alarmUi.audience = e.target.value; alarmRerender(); } },
+      alarmAudienceOptions().map(([v, label]) => el("option", { value: v, selected: alarmUi.audience === v }, label)),
+    );
+    let picker = null;
+    if (alarmUi.audience === "team") {
+      if (!alarmUi.teamId && shell.teams.length) alarmUi.teamId = shell.teams[0].id;
+      picker = el("label", {}, "Team", el("select", { onChange: (e) => (alarmUi.teamId = e.target.value) }, shell.teams.map((t) => el("option", { value: t.id, selected: t.id === alarmUi.teamId }, `${t.name} (${t.sport})`))));
+    } else if (alarmUi.audience === "players") {
+      picker = recipientPicker({ label: "Players", items: state.players || [], picked: alarmUi.picked, searchKey: "pickSearch", sub: (p) => (teamById(p.team_id) || {}).name || "", ui: alarmUi, rerender: alarmRerender });
+    } else if (alarmUi.audience === "staff_members") {
+      picker = recipientPicker({ label: "Staff", items: state.staff || [], picked: alarmUi.pickedStaff, searchKey: "staffSearch", sub: (m) => [m.role, m.contact ? "" : "no email or phone on file"].filter(Boolean).join(" · "), empty: "No staff yet. Add them on Team & Staff.", ui: alarmUi, rerender: alarmRerender });
+    } else if (contactsOnly) {
+      const reachable = (fam.contacts || []).filter((c) => c.email || c.phone);
+      picker = recipientPicker({
+        label: "Contacts",
+        items: reachable,
+        picked: alarmUi.pickedContacts,
+        searchKey: "contactSearch",
+        sub: (c) => [c.kind === "outside" ? c.category || "Outside contact" : "Family", c.email || c.phone].filter(Boolean).join(" · "),
+        empty: fam.loaded ? "No contacts with an email or phone yet. Add them on Contacts." : "Loading contacts…",
+        ui: alarmUi,
+        rerender: alarmRerender,
+      });
+    }
+    const templates = el(
+      "div",
+      { className: "alarm-templates", role: "group", "aria-label": "Start from a template" },
+      el("span", { className: "meta" }, "Start from:"),
+      ALARM_TEMPLATES.map(([label, text]) => el("button", { type: "button", className: "chip", onClick: () => { alarmUi.text = text; if (label === "Staff meeting") alarmUi.audience = "staff"; alarmRerender(); } }, label)),
+    );
+    const events = alarmUpcomingEvents();
+    if (alarmUi.eventId && !events.some((e) => e.id === alarmUi.eventId)) alarmUi.eventId = "";
+    if (!alarmUi.eventId && alarmUi.when === "before") alarmUi.when = "now";
+    const eventSelect = el(
+      "select",
+      {
+        "aria-label": "About an event",
+        onChange: (e) => {
+          alarmUi.eventId = e.target.value;
+          const ev = events.find((x) => x.id === alarmUi.eventId);
+          if (ev && !alarmUi.text.trim()) alarmUi.text = `Reminder: ${alarmEventLine(ev)}.`;
+          if (ev && alarmUi.when === "now") alarmUi.when = "before";
+          alarmRerender();
+        },
+      },
+      el("option", { value: "" }, events.length ? "Not about a specific event" : "No upcoming events on the schedule"),
+      events.map((ev) => el("option", { value: ev.id, selected: ev.id === alarmUi.eventId }, `${alarmEventLine(ev)}${shell.teams.length > 1 ? ` (${teamShort(ev.team_id)})` : ""}`)),
+    );
+    const text = el("textarea", {
+      rows: "3",
+      maxlength: "500",
+      placeholder: "e.g. Picture day is Saturday. Wear your home jersey.",
+      "aria-label": "Reminder",
+      onInput: (e) => {
+        alarmUi.text = e.target.value;
+        const count = pageView.querySelector(".alarm-count");
+        if (count) count.textContent = `${e.target.value.length} / 500`;
+      },
     });
+    text.value = alarmUi.text;
+    const whenSelect = el(
+      "select",
+      { "aria-label": "When", onChange: (e) => { alarmUi.when = e.target.value; if (alarmUi.when === "later" && !alarmUi.at) alarmUi.at = localInputValue(new Date(Date.now() + 86400000)); alarmRerender(); } },
+      [["now", "Send now"], ["later", "Pick a date and time"], ...(alarmUi.eventId ? [["before", "Before the event"]] : [])].map(([v, label]) => el("option", { value: v, selected: alarmUi.when === v }, label)),
+    );
+    let whenExtra = null;
+    if (alarmUi.when === "later") {
+      whenExtra = el("input", { type: "datetime-local", "aria-label": "Send at", value: alarmUi.at, min: localInputValue(new Date()), onChange: (e) => { alarmUi.at = e.target.value; alarmRerender(); } });
+    } else if (alarmUi.when === "before") {
+      whenExtra = el("select", { "aria-label": "How long before", onChange: (e) => { alarmUi.lead = e.target.value; alarmRerender(); } }, ALARM_LEADS.map(([v, label]) => el("option", { value: v, selected: alarmUi.lead === v }, label)));
+    }
+    const sendAt = alarmSendAt();
+    const whenNote = sendAt
+      ? sendAt.getTime() <= Date.now()
+        ? "That time has already passed, so it goes out right away."
+        : `Goes out ${sendAt.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`
+      : "";
+    const repeatSelect = el(
+      "select",
+      { "aria-label": "Repeat", onChange: (e) => { alarmUi.repeat = e.target.value; if (alarmUi.repeat && !alarmUi.until) { const d = new Date(Date.now() + 28 * 86400000); alarmUi.until = localInputValue(d).slice(0, 10); } alarmRerender(); } },
+      [["", "Just once"], ["day", "Every day"], ["week", "Every week"]].map(([v, label]) => el("option", { value: v, selected: alarmUi.repeat === v }, label)),
+    );
+    const untilInput = alarmUi.repeat
+      ? el("label", {}, "Until", el("input", { type: "date", value: alarmUi.until, min: localInputValue(new Date()).slice(0, 10), onChange: (e) => (alarmUi.until = e.target.value) }))
+      : null;
+    const ack = el("input", { type: "checkbox", checked: alarmUi.ack && !contactsOnly, disabled: contactsOnly, onChange: (e) => { alarmUi.ack = e.target.checked; alarmRerender(); } });
+    const followUp = alarmUi.ack && !contactsOnly
+      ? el("label", {}, "If they haven't acknowledged", el("select", { onChange: (e) => (alarmUi.followUp = e.target.value) }, ALARM_FOLLOW_UPS.map(([v, label]) => el("option", { value: v, selected: alarmUi.followUp === v }, label))))
+      : null;
+    const notify = el("input", { type: "checkbox", checked: contactsOnly ? anyChannel : alarmUi.notify && anyChannel, disabled: !anyChannel || contactsOnly, onChange: (e) => (alarmUi.notify = e.target.checked) });
+    const reach = staffAudience
+      ? "Goes to the email or phone on each staff member's record."
+      : contactsOnly
+        ? "Contacts don't sign in, so this reminder only goes by email or text."
+        : "Goes to family contacts who opted in to email or texts.";
+    const channelNote = anyChannel
+      ? `${reach}${!delivery.email ? " Email isn't set up yet." : ""}${!delivery.text ? " Texting isn't set up yet." : ""}`
+      : "Email and texting aren't set up yet.";
+    const statusEl = alarmUi.status ? el("p", { className: "meta store-note", role: "status" }, alarmUi.status) : null;
+    const errorEl = alarmUi.error ? el("p", { className: "form-error", role: "alert" }, alarmUi.error) : null;
+    alarmUi.status = "";
+    alarmUi.error = "";
+    const scheduled = Boolean(sendAt && sendAt.getTime() > Date.now());
+    return el(
+      "section",
+      { className: "card store-section alarm-compose" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "New reminder"), el("p", { className: "meta" }, "Remind players, families, coaches, staff or anyone in Contacts. Schedule it, repeat it, and follow up with whoever hasn't answered."))),
+      statusEl,
+      templates,
+      el(
+        "div",
+        { className: "form alarm-form" },
+        el("div", { className: "alarm-col" },
+          el("label", {}, "Remind", audience),
+          picker,
+          el("label", {}, el("span", { className: "msg-label-row" }, "Reminder", el("span", { className: "meta alarm-count" }, `${alarmUi.text.length} / 500`)), text),
+          el("label", {}, "About an event", eventSelect),
+        ),
+        el("div", { className: "alarm-col alarm-options" },
+          el("div", { className: "alarm-when" }, el("label", {}, "When", whenSelect), whenExtra),
+          whenNote ? el("p", { className: "meta alarm-when-note" }, whenNote) : null,
+          el("div", { className: "alarm-when" }, el("label", {}, "Repeat", repeatSelect), untilInput),
+          el("label", { className: "check-row" + (contactsOnly ? " disabled" : "") }, ack, el("span", {}, "Ask them to acknowledge it", el("span", { className: "meta msg-notify-note" }, contactsOnly ? "Contacts can't acknowledge because they don't sign in." : "You'll see who acknowledged and who hasn't."))),
+          followUp,
+          el("label", { className: "check-row msg-notify" + (anyChannel && !contactsOnly ? "" : " disabled") }, notify, el("span", {}, "Also email or text it", el("span", { className: "meta msg-notify-note" }, channelNote, anyChannel ? null : deliverySetupLink()))),
+        ),
+      ),
+      errorEl,
+      el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", disabled: alarmUi.busy, onClick: submitAlarm }, shellIcon(scheduled ? "clock" : "bell", "ico"), scheduled ? "Schedule reminder" : "Send reminder")),
+    );
+  }
+
+  async function submitAlarm() {
+    const text = alarmUi.text.trim();
+    const fail = (message) => {
+      alarmUi.error = message;
+      alarmRerender();
+    };
+    if (!text) return fail("Write the reminder first.");
+    const payload = { text, target: alarmUi.audience };
+    if (alarmUi.audience === "team") payload.team_id = alarmUi.teamId;
+    const picks = { players: alarmUi.picked, staff_members: alarmUi.pickedStaff, contacts: alarmUi.pickedContacts }[alarmUi.audience];
+    if (picks) {
+      if (!picks.size) return fail("Pick at least one person to remind.");
+      payload.target_ids = [...picks];
+    }
+    if (alarmUi.when !== "now") {
+      const at = alarmSendAt();
+      if (!at || Number.isNaN(at.getTime())) return fail("Choose when to send it.");
+      payload.send_at = at.toISOString();
+    }
+    if (alarmUi.eventId) payload.event_id = alarmUi.eventId;
+    if (alarmUi.repeat) {
+      if (!alarmUi.until) return fail("Choose when it stops repeating.");
+      payload.repeat = { every: alarmUi.repeat, until: alarmUi.until };
+    }
+    const contactsOnly = alarmUi.audience === "contacts";
+    if (alarmUi.ack && !contactsOnly) {
+      payload.require_ack = true;
+      payload.follow_up_days = Number(alarmUi.followUp) || 0;
+    }
+    const delivery = state.delivery || {};
+    if (contactsOnly || (alarmUi.notify && (delivery.email || delivery.text))) payload.notify = true;
+    alarmUi.busy = true;
+    try {
+      const made = await request("/api/alarms", { method: "POST", body: JSON.stringify(payload) });
+      Object.assign(alarmUi, { text: "", eventId: "", when: "now", at: "", repeat: "", until: "", picked: new Set(), pickedStaff: new Set(), pickedContacts: new Set() });
+      const d = made.delivery;
+      const sentTo = d && (d.email || d.text) ? ` Emailing ${d.email} and texting ${d.text}.` : "";
+      alarmUi.status = made.status === "scheduled"
+        ? `Scheduled for ${new Date(made.send_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`
+        : `Sent to ${made.target_name}.${sentTo}`;
+      await loadAlarms();
+      if (d && !d.done) setTimeout(loadAlarms, 4000);
+    } catch (error) {
+      alarmUi.error = error.message;
+    } finally {
+      alarmUi.busy = false;
+      alarmRerender();
+    }
+  }
+
+  async function alarmAction(alarm, action) {
+    if (action === "delete" && !window.confirm(alarm.status === "scheduled" ? "Cancel this scheduled reminder?" : "Delete this reminder? It disappears for everyone it went to.")) return;
+    try {
+      if (action === "delete") {
+        await request(`/api/alarms/${encodeURIComponent(alarm.id)}`, { method: "DELETE" });
+        alarmUi.status = alarm.status === "scheduled" ? "Scheduled reminder canceled." : "Reminder deleted.";
+      } else if (action === "nudge") {
+        const res = await request(`/api/alarms/${encodeURIComponent(alarm.id)}/nudge`, { method: "POST" });
+        const extra = res.email || res.text ? ` Emailing ${res.email} and texting ${res.text}.` : "";
+        alarmUi.status = res.reminded ? `Reminded ${peopleCount(res.reminded)} again.${extra}` : "Everyone already answered.";
+      } else {
+        await request(`/api/alarms/${encodeURIComponent(alarm.id)}/send`, { method: "POST" });
+        alarmUi.status = "Sent.";
+      }
+      await loadAlarms();
+    } catch (error) {
+      showError(error.message);
+    }
+    alarmRerender();
   }
 
   function alarmAckControl(alarm) {
@@ -826,12 +1040,12 @@
       try {
         await request(`/api/alarms/${encodeURIComponent(alarm.id)}/ack`, { method: "POST" });
         await loadAlarms();
-        renderAlarmList();
+        alarmRerender();
       } catch (error) {
         button.disabled = false;
         showError(error.message);
       }
-    } }, "Acknowledge"));
+    } }, shellIcon("check", "ico ico-sm"), "Acknowledge"));
   }
 
   function alarmAckList(alarm) {
@@ -846,51 +1060,185 @@
     )));
   }
 
-  function openAlarmModal() {
-    if (!alarmModal) return;
-    const canSend = canContent();
-    if (alarmForm) alarmForm.classList.toggle("hidden", !canSend);
-    if (canSend) populateAlarmTargets();
-    renderAlarmList();
-    showDialog(alarmModal);
-    if (state.role === "player") {
-      request("/api/alarms/read", { method: "POST" })
-        .then(() => loadAlarms())
-        .catch(() => {});
-    } else if (newAckCount()) {
-      request("/api/alarms/acks/seen", { method: "POST" })
-        .then(() => loadAlarms())
-        .catch(() => {});
-    }
+  function alarmWaiting(a) {
+    return a.status !== "scheduled" && (a.pending || []).length > 0 && a.require_ack;
   }
 
-  async function submitAlarm(event) {
-    event.preventDefault();
-    const text = (alarmText.value || "").trim();
-    if (!text) return;
-    try {
-      await request("/api/alarms", {
-        method: "POST",
-        body: JSON.stringify({ text, target: alarmTarget.value || "all" }),
-      });
-      alarmForm.reset();
-      if (alarmTarget) alarmTarget.value = "all";
-      await loadAlarms();
-      renderAlarmList();
-    } catch (error) {
-      showError(error.message);
+  function alarmTags(a) {
+    const tags = [];
+    if (a.status === "scheduled") tags.push(el("span", { className: "contact-tag primary" }, shellIcon("clock", "ico ico-sm"), "Scheduled"));
+    if (a.repeat) tags.push(el("span", { className: "contact-tag" }, a.repeat.every === "day" ? "Repeats daily" : "Repeats weekly"));
+    if (a.require_ack) tags.push(el("span", { className: "contact-tag" }, "Asks to acknowledge"));
+    if (a.follow_up_days && a.status !== "scheduled") {
+      tags.push(el("span", { className: "contact-tag" }, a.follow_up_sent_at ? "Followed up" : `Follows up after ${plural(a.follow_up_days, "day")}`));
     }
+    if (a.target === "contacts") tags.push(el("span", { className: "contact-tag" }, "Email / text only"));
+    return tags;
   }
 
-  async function removeAlarm(id) {
-    if (!window.confirm("Delete this alarm?")) return;
-    try {
-      await request(`/api/alarms/${encodeURIComponent(id)}`, { method: "DELETE" });
-      await loadAlarms();
-      renderAlarmList();
-    } catch (error) {
-      showError(error.message);
+  function alarmDeliveryLine(a) {
+    const d = a.delivery;
+    if (!d) return "";
+    if (!d.done) return "Sending emails and texts…";
+    const parts = [];
+    if (d.email) parts.push(`emailed ${d.email}`);
+    if (d.text) parts.push(`texted ${d.text}`);
+    if (d.failed) parts.push(`${d.failed} failed`);
+    return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : "No one had email or text set up";
+  }
+
+  function alarmCard(a, content) {
+    const scheduled = a.status === "scheduled";
+    const when = scheduled ? `Goes out ${msgWhen(a.send_at)}` : msgWhen(a.sent_at || a.created_at);
+    const total = a.recipient_count || 0;
+    const done = a.require_ack ? a.ack_count || 0 : a.read_count || 0;
+    const pending = a.pending || [];
+    const progress = !scheduled && total
+      ? el(
+          "div",
+          { className: "alarm-progress" },
+          el("div", { className: "alarm-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(total), "aria-valuenow": String(done), "aria-label": a.require_ack ? "Acknowledged" : "Read" }, el("span", { className: `alarm-bar-fill w${Math.round((done / total) * 20) * 5}` })),
+          el("span", { className: "meta" }, `${a.require_ack ? "Acknowledged" : "Read"} by ${done} of ${total}`),
+        )
+      : null;
+    const waiting = !scheduled && pending.length && a.target !== "contacts"
+      ? el(
+          "details",
+          { className: "alarm-pending" },
+          el("summary", {}, `Waiting on ${peopleCount(pending.length)}`),
+          el("p", { className: "meta" }, pending.map((p) => p.name + (p.kind === "staff" ? " (staff)" : "")).join(", ")),
+        )
+      : null;
+    const nudges = (a.nudges || []).length
+      ? el("p", { className: "meta" }, `Reminded again ${a.nudges.map((n) => `${msgWhen(n.at)} (${n.count})`).join(", ")}`)
+      : null;
+    const stats = [alarmDeliveryLine(a)].filter(Boolean).join(" · ");
+    const actions = el(
+      "div",
+      { className: "msg-tools" },
+      content && scheduled ? el("button", { type: "button", className: "btn btn-sm", onClick: () => alarmAction(a, "send") }, menuIcon("send"), "Send now") : null,
+      content && !scheduled && pending.length && a.target !== "contacts"
+        ? el("button", { type: "button", className: "btn btn-sm" + (a.require_ack ? " btn-primary" : ""), onClick: () => alarmAction(a, "nudge") }, shellIcon("bell", "ico ico-sm"), `Remind the ${pending.length} who haven't`)
+        : null,
+      content ? el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": scheduled ? "Cancel reminder" : "Delete reminder", title: scheduled ? "Cancel" : "Delete", onClick: () => alarmAction(a, "delete") }, menuIcon("delete")) : null,
+    );
+    return el(
+      "article",
+      { className: "msg-card alarm-card" + (scheduled ? " scheduled" : "") + (alarmWaiting(a) ? " waiting" : "") },
+      el("div", { className: "msg-head" }, alarmTags(a), el("span", { className: "meta" }, [when, a.created_by ? `from ${a.created_by}` : "", `To: ${a.target_name || "All players"}`].filter(Boolean).join(" · ")), actions),
+      el("p", { className: "msg-body" }, a.text),
+      a.event_title ? el("p", { className: "meta alarm-event" }, shellIcon("calendar", "ico ico-sm"), a.event_title) : null,
+      progress,
+      waiting,
+      stats ? el("p", { className: "meta msg-stats" }, stats) : null,
+      nudges,
+      a.for_me ? alarmAckControl(a) : null,
+      alarmAckList(a),
+    );
+  }
+
+  function renderAlarmsPage() {
+    if (shell.view !== "alarms") return;
+    renderSide();
+    if (isPlayerView()) {
+      renderAlarmInbox();
+      return;
     }
+    const content = canContent();
+    const all = state.alarms || [];
+    const mine = all.filter((a) => a.for_me && !a.acknowledged_at);
+    const counts = {
+      all: all.length,
+      waiting: all.filter(alarmWaiting).length,
+      scheduled: all.filter((a) => a.status === "scheduled").length,
+      sent: all.filter((a) => a.status !== "scheduled").length,
+    };
+    const items = all.filter((a) => (alarmUi.filter === "waiting" ? alarmWaiting(a) : alarmUi.filter === "scheduled" ? a.status === "scheduled" : alarmUi.filter === "sent" ? a.status !== "scheduled" : true));
+    const sorted = alarmUi.filter === "scheduled" ? [...items].sort((x, y) => String(x.send_at).localeCompare(String(y.send_at))) : items;
+    const chips = el(
+      "div",
+      { className: "chips", role: "group", "aria-label": "Filter reminders" },
+      [["all", "All"], ["waiting", "Waiting on answers"], ["scheduled", "Scheduled"], ["sent", "Sent"]].map(([id, label]) =>
+        el("button", { type: "button", className: "chip" + (alarmUi.filter === id ? " on" : ""), "aria-pressed": String(alarmUi.filter === id), onClick: () => { alarmUi.filter = id; renderAlarmsPage(); } }, label, el("span", { className: "chip-count" }, String(counts[id]))),
+      ),
+    );
+    const statusEl = !content && alarmUi.status ? el("p", { className: "meta store-note", role: "status" }, alarmUi.status) : null;
+    fill(
+      pageView,
+      pageTop("Reminders", []),
+      mine.length
+        ? el(
+            "section",
+            { className: "card store-section alarm-mine" },
+            el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "For you"), el("p", { className: "meta" }, "Reminders sent to you as staff."))),
+            el("div", { className: "msg-list" }, mine.map((a) => el("article", { className: "msg-card alarm-card waiting" }, el("div", { className: "msg-head" }, alarmTags(a), el("span", { className: "meta" }, [msgWhen(a.sent_at || a.created_at), a.created_by ? `from ${a.created_by}` : ""].filter(Boolean).join(" · "))), el("p", { className: "msg-body" }, a.text), alarmAckControl(a)))),
+          )
+        : null,
+      content ? alarmComposer() : null,
+      statusEl,
+      el(
+        "section",
+        { className: "card store-section" },
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Reminders"), el("p", { className: "meta" }, "Track who has seen each reminder, follow up with anyone who hasn't, and manage what's scheduled."))),
+        el("div", { className: "filters" }, chips),
+        sorted.length
+          ? el("div", { className: "msg-list" }, sorted.map((a) => alarmCard(a, content)))
+          : el("p", { className: "empty" }, alarmUi.filter === "waiting" ? "Everyone has answered." : alarmUi.filter === "scheduled" ? "Nothing scheduled." : "No reminders yet."),
+      ),
+    );
+  }
+
+  function renderAlarmInbox() {
+    const items = state.alarms || [];
+    const open = items.filter((a) => !a.acknowledged_at);
+    fill(
+      pageView,
+      pageTop("Reminders", []),
+      el(
+        "section",
+        { className: "card store-section" },
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "From your coaches"), el("p", { className: "meta" }, open.length ? `${plural(open.length, "reminder")} to acknowledge. Acknowledging lets your coaches know you saw it.` : "You're all caught up."))),
+        items.length
+          ? el(
+              "div",
+              { className: "msg-list" },
+              items.map((a) =>
+                el(
+                  "article",
+                  { className: "msg-card alarm-card" + (a.read === false ? " unread" : "") + (!a.acknowledged_at && a.require_ack ? " waiting" : "") },
+                  el(
+                    "div",
+                    { className: "msg-head" },
+                    a.read === false ? el("span", { className: "contact-tag primary" }, "New") : null,
+                    !a.acknowledged_at && a.require_ack ? el("span", { className: "contact-tag emergency" }, "Please acknowledge") : null,
+                    el("span", { className: "meta" }, [msgWhen(a.sent_at || a.created_at), a.created_by ? `from ${a.created_by}` : ""].filter(Boolean).join(" · ")),
+                  ),
+                  el("p", { className: "msg-body" }, a.text),
+                  a.event_title ? el("p", { className: "meta alarm-event" }, shellIcon("calendar", "ico ico-sm"), a.event_title) : null,
+                  alarmAckControl(a),
+                ),
+              ),
+            )
+          : el("p", { className: "empty" }, "No reminders yet."),
+      ),
+    );
+  }
+
+  // Opening the page clears the bell: reminders count as read and new
+  // acknowledgements as seen, after they've been drawn once as new.
+  function markAlarmsSeen() {
+    const unread = unreadCount(state.alarms) || (state.alarms || []).some((a) => a.for_me && a.read === false);
+    const calls = [];
+    if (unread) calls.push(request("/api/alarms/read", { method: "POST" }));
+    if (!isPlayerView() && newAckCount()) calls.push(request("/api/alarms/acks/seen", { method: "POST" }));
+    if (!calls.length) return;
+    Promise.all(calls)
+      .then(async () => {
+        const data = await request("/api/alarms");
+        state.alarms = data.alarms || [];
+        renderCommBadges();
+      })
+      .catch(() => {});
   }
 
   function updateMessageRecipient() {
@@ -5356,20 +5704,7 @@
   }
 
   if (alarmBtn) {
-    alarmBtn.addEventListener("click", openAlarmModal);
-  }
-  if (closeAlarm) {
-    closeAlarm.addEventListener("click", () => hideDialog(alarmModal));
-  }
-  if (alarmForm) {
-    alarmForm.addEventListener("submit", submitAlarm);
-  }
-  if (alarmModal) {
-    alarmModal.addEventListener("click", (event) => {
-      if (event.target === alarmModal) {
-        hideDialog(alarmModal);
-      }
-    });
+    alarmBtn.addEventListener("click", () => go("alarms"));
   }
   if (messageBtn) {
     messageBtn.addEventListener("click", openMessageModal);
@@ -5704,7 +6039,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "roster", "teams", "site-admin", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "roster", "teams", "site-admin", "help"];
   const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
@@ -5929,7 +6264,7 @@
         ],
         [
           { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge },
-          { id: "alarms", label: "Reminders", icon: "bell", badge: alarmsBadge, action: openAlarmModal },
+          { id: "alarms", label: "Reminders", icon: "bell", badge: alarmsBadge },
           { id: "help", label: "Help", icon: "help" },
         ],
       ];
@@ -5944,7 +6279,7 @@
     manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
     manage.push(
       { id: "messages", label: "Messages", icon: "mail" },
-      { id: "alarms", label: "Alarms", icon: "bell", badge: alarmsBadge, action: openAlarmModal },
+      { id: "alarms", label: "Reminders", icon: "bell", badge: alarmsBadge },
     );
     if (canAdmin()) manage.push({ id: "site-admin", label: "Site Admin", icon: "settings" });
     manage.push({ id: "help", label: "Help", icon: "help" });
@@ -6193,7 +6528,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "site-admin", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -6207,6 +6542,7 @@
       family: "My family",
       contacts: "Contacts",
       messages: "Messages",
+      alarms: "Reminders",
       roster: "Roster & Logins",
       teams: "Team & Staff",
       "site-admin": "Site Admin",
@@ -6216,6 +6552,7 @@
     // Home, Schedule and the info pages carry their own large title.
     pageHeading.classList.toggle("hidden", view !== "dev");
     renderShell();
+    if (view === "alarms") markAlarmsSeen();
     window.scrollTo(0, 0);
   }
 
@@ -6236,6 +6573,7 @@
     else if (shell.view === "social") renderSocial();
     else if (shell.view === "family" || shell.view === "contacts") renderFamily();
     else if (shell.view === "messages") renderMessagesPage();
+    else if (shell.view === "alarms") renderAlarmsPage();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
@@ -17496,8 +17834,8 @@
     );
   }
 
-  function recipientPicker({ label, items, picked, searchKey, sub, empty }) {
-    const q = msgUi[searchKey].trim().toLowerCase();
+  function recipientPicker({ label, items, picked, searchKey, sub, empty, ui = msgUi, rerender = renderMessagesPage }) {
+    const q = ui[searchKey].trim().toLowerCase();
     const list = items
       .filter((p) => picked.has(p.id) || !q || p.name.toLowerCase().includes(q))
       .sort((a, b) => Number(picked.has(b.id)) - Number(picked.has(a.id)) || a.name.localeCompare(b.name));
@@ -17540,11 +17878,11 @@
         type: "search",
         placeholder: `Search ${label.toLowerCase()}`,
         "aria-label": `Search ${label.toLowerCase()}`,
-        value: msgUi[searchKey],
+        value: ui[searchKey],
         onInput: (e) => {
-          msgUi[searchKey] = e.target.value;
+          ui[searchKey] = e.target.value;
           const pos = e.target.selectionStart;
-          renderMessagesPage();
+          rerender();
           const next = pageView.querySelector(".msg-picker input[type=search]");
           if (next) {
             next.focus();
