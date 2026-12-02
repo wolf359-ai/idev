@@ -64,6 +64,12 @@ MAX_ACTIVITY = 50
 # Coach-to-player alarms (reminders/alerts) and coach messages. Both are
 # broadcast from a coach; recipients (players) track per-item read state.
 MAX_ALARM_LEN = 500
+# Reminder audiences without player recipients, and the scheduling choices.
+ALARM_NON_PLAYER_TARGETS = ("staff", "staff_members", "contacts")
+ALARM_REPEATS = ("day", "week")
+ALARM_FOLLOW_UP_DAYS = (0, 1, 2, 3, 7)
+ALARM_MAX_AHEAD_DAYS = 366
+ALARM_MAX_PICKED = 200
 MAX_MESSAGE_LEN = 2000
 MAX_BROADCASTS = 500
 # Reports compare each player's ratings now with where they stood at the start
@@ -3008,6 +3014,11 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/players/[^/]+/report-summary/generate", "Wrote a report summary with AI"),
     ("POST", r"/api/store/[^/]+/notify", "Sent a team store notice"),
     ("POST", r"/api/store/[^/]+/duplicate", "Duplicated a team store entry"),
+    ("POST", r"/api/alarms", "Sent or scheduled a reminder"),
+    ("POST", r"/api/alarms/[^/]+/nudge", "Followed up on a reminder"),
+    ("POST", r"/api/alarms/[^/]+/send", "Sent a scheduled reminder now"),
+    ("POST", r"/api/alarms/[^/]+/ack", "Acknowledged a reminder"),
+    ("DELETE", r"/api/alarms/[^/]+", "Deleted a reminder"),
 )
 
 SUPPORT_AREAS = {
@@ -3365,6 +3376,8 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
         if path in ("/api/skills", "/api/alarms", "/api/messages"):
+            return PERM_CONTENT
+        if re.fullmatch(rf"/api/alarms/{ID_RE}/(?:nudge|send)", path):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/players/({ID_RE})/(?:ratings|notes|drills)", path):
             return PERM_CONTENT
@@ -6127,6 +6140,8 @@ class Store:
                     alarm["reads"] = [r for r in alarm["reads"] if r != player_id]
                 if isinstance(alarm.get("acks"), list):
                     alarm["acks"] = [a for a in alarm["acks"] if a.get("player_id") != player_id]
+                if alarm.get("target") == "players" and isinstance(alarm.get("target_ids"), list):
+                    alarm["target_ids"] = [t for t in alarm["target_ids"] if t != player_id]
             gone_messages = [
                 m for m in self.data["messages"]
                 if m.get("audience") == "player" and m.get("recipient_id") == player_id
@@ -6418,20 +6433,112 @@ class Store:
             self.data["messages"] = kept
             self._save()
 
-    # -- alarms (coach -> player reminders) --------------------------------
-    def list_alarms(self, viewer: str = "") -> list[dict]:
-        """Every alarm, newest first (coach management view). Each family
-        acknowledgement is flagged new until this viewer has seen it."""
+    # -- alarms (reminders to players, families, staff and contacts) --------
+    @staticmethod
+    def _alarm_sent(alarm: dict) -> bool:
+        return alarm.get("status", "sent") == "sent"
+
+    def _alarm_player_recipients_unlocked(self, alarm: dict) -> list[str]:
+        target = alarm.get("target")
+        players = self.data["players"]
+        if target == "all":
+            return [p.get("id") for p in players]
+        if target == "team":
+            return [p.get("id") for p in players if p.get("team_id") == alarm.get("team_id")]
+        if target == "players":
+            wanted = set(alarm.get("target_ids") or [])
+            return [p.get("id") for p in players if p.get("id") in wanted]
+        if target in ALARM_NON_PLAYER_TARGETS:
+            return []
+        return [p.get("id") for p in players if p.get("id") == target]
+
+    def _alarm_staff_recipients_unlocked(self, alarm: dict) -> list[str]:
+        if alarm.get("target") == "staff":
+            return [s.get("id") for s in self.data["staff"]]
+        if alarm.get("target") == "staff_members":
+            wanted = set(alarm.get("target_ids") or [])
+            return [s.get("id") for s in self.data["staff"] if s.get("id") in wanted]
+        return []
+
+    def _alarm_targets_player(self, alarm: dict, player_id: str) -> bool:
+        if not self._alarm_sent(alarm):
+            return False
+        target = alarm.get("target")
+        if target == "all":
+            return True
+        if target == "team":
+            return bool(alarm.get("team_id")) and self._player_team_unlocked(player_id) == alarm.get("team_id")
+        if target == "players":
+            return player_id in (alarm.get("target_ids") or [])
+        if target in ALARM_NON_PLAYER_TARGETS:
+            return False
+        return target == player_id
+
+    def _alarm_targets_staff(self, alarm: dict, staff_id: str) -> bool:
+        return self._alarm_sent(alarm) and staff_id in self._alarm_staff_recipients_unlocked(alarm)
+
+    def _alarm_in_scope_unlocked(self, alarm: dict, scope: set | None) -> bool:
+        """Team-limited staff see reminders for their teams, to staff, and to contacts."""
+        if scope is None or alarm.get("target") in ALARM_NON_PLAYER_TARGETS:
+            return True
+        if alarm.get("target") == "team":
+            return alarm.get("team_id") in scope
+        team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+        return any(team_of.get(pid) in scope for pid in self._alarm_player_recipients_unlocked(alarm))
+
+    def _alarm_progress_unlocked(self, alarm: dict) -> dict:
+        """Who it reached, who read or acknowledged it, and who is still waiting."""
+        reads = set(alarm.get("reads") or [])
+        acked_players = {a.get("player_id") for a in alarm.get("acks") or [] if a.get("player_id")}
+        acked_staff = {a.get("staff_id") for a in alarm.get("acks") or [] if a.get("staff_id")}
+        players = self._alarm_player_recipients_unlocked(alarm)
+        staff = self._alarm_staff_recipients_unlocked(alarm)
+        need_ack = bool(alarm.get("require_ack"))
+        names = {p.get("id"): p.get("name", "") for p in self.data["players"]}
+        staff_names = {s.get("id"): s.get("name", "") for s in self.data["staff"]}
+        pending = []
+        for pid in players:
+            done = pid in acked_players if need_ack else (pid in reads or pid in acked_players)
+            if not done:
+                pending.append({"kind": "player", "id": pid, "name": names.get(pid, "")})
+        for sid in staff:
+            done = sid in acked_staff if need_ack else (f"staff:{sid}" in reads or sid in acked_staff)
+            if not done:
+                pending.append({"kind": "staff", "id": sid, "name": staff_names.get(sid, "")})
+        total = len(players) + len(staff)
+        return {
+            "recipient_count": total,
+            "read_count": len([p for p in players if p in reads or p in acked_players])
+            + len([s for s in staff if f"staff:{s}" in reads or s in acked_staff]),
+            "ack_count": len([p for p in players if p in acked_players]) + len([s for s in staff if s in acked_staff]),
+            "pending": pending,
+        }
+
+    def list_alarms(self, viewer: str = "", scope: set | None = None) -> list[dict]:
+        """Every reminder, newest first (coach management view), with how far
+        it got. Each acknowledgement is flagged new until this viewer saw it."""
+        staff_id = viewer.split(":", 1)[1] if viewer.startswith("staff:") else ""
         with self.lock:
             out = []
             for alarm in self.data["alarms"]:
+                if not self._alarm_in_scope_unlocked(alarm, scope):
+                    continue
                 item = dict(alarm)
+                item.setdefault("status", "sent")
                 item["acks"] = [
                     {**{k: v for k, v in ack.items() if k != "seen_by"}, "new": viewer not in (ack.get("seen_by") or [])}
                     for ack in alarm.get("acks") or []
                 ]
+                if self._alarm_sent(alarm) and alarm.get("target") != "contacts":
+                    item.update(self._alarm_progress_unlocked(alarm))
+                if staff_id and self._alarm_targets_staff(alarm, staff_id):
+                    item["for_me"] = True
+                    item["read"] = f"staff:{staff_id}" in (alarm.get("reads") or [])
+                    mine = next((a for a in alarm.get("acks") or [] if a.get("staff_id") == staff_id), None)
+                    item["acknowledged_at"] = mine.get("at", "") if mine else ""
+                item.pop("reads", None)
                 out.append(item)
-            return sorted(out, key=lambda a: a.get("created_at", ""), reverse=True)
+            return sorted(out, key=lambda a: a.get("sent_at") or a.get("send_at") or a.get("created_at", ""), reverse=True)
 
     def mark_alarm_acks_seen(self, viewer: str) -> None:
         with self.lock:
@@ -6470,48 +6577,391 @@ class Store:
             self._save()
             return {"id": alarm_id, "acknowledged_at": ack["at"]}
 
-    def add_alarm(self, payload: dict) -> dict:
-        text = clean_text(payload.get("text"), "Alarm", MAX_ALARM_LEN)
-        target = payload.get("target")
+    def acknowledge_alarm_staff(self, alarm_id: str, staff_id: str) -> dict:
         with self.lock:
-            if target in (None, "", "all"):
-                target = "all"
-                target_name = "All players"
-            else:
-                player = next(
-                    (p for p in self.data["players"] if p.get("id") == target), None
-                )
+            alarm = next((a for a in self.data["alarms"] if a.get("id") == alarm_id), None)
+            if not alarm or not self._alarm_targets_staff(alarm, staff_id):
+                raise KeyError("Reminder not found")
+            acks = alarm.setdefault("acks", [])
+            ack = next((a for a in acks if a.get("staff_id") == staff_id), None)
+            if ack is None:
+                member = next((s for s in self.data["staff"] if s.get("id") == staff_id), {})
+                ack = {
+                    "staff_id": staff_id,
+                    "by_name": member.get("name", "Staff"),
+                    "by_role": "staff",
+                    "at": utc_now(),
+                    "seen_by": [f"staff:{staff_id}"],
+                }
+                acks.append(ack)
+            reads = alarm.setdefault("reads", [])
+            if f"staff:{staff_id}" not in reads:
+                reads.append(f"staff:{staff_id}")
+            self._save()
+            return {"id": alarm_id, "acknowledged_at": ack["at"]}
+
+    def mark_staff_alarms_read(self, staff_id: str) -> None:
+        with self.lock:
+            changed = False
+            for alarm in self.data["alarms"]:
+                if not self._alarm_targets_staff(alarm, staff_id):
+                    continue
+                reads = alarm.setdefault("reads", [])
+                if f"staff:{staff_id}" not in reads:
+                    reads.append(f"staff:{staff_id}")
+                    changed = True
+            if changed:
+                self._save()
+
+    def _alarm_audience_unlocked(self, payload: dict, scope: set | None) -> dict:
+        """The target fields of a new reminder, checked against the data and
+        the sender's teams."""
+        target = payload.get("target")
+        if target in (None, "", "all"):
+            if scope is not None:
+                raise PermissionError("Pick one of your own teams")
+            return {"target": "all", "target_name": "All players and families"}
+        if target == "team":
+            team = next((t for t in self.data["teams"] if t.get("id") == payload.get("team_id")), None)
+            if not team:
+                raise ValueError("Choose a valid team")
+            if scope is not None and team.get("id") not in scope:
+                raise PermissionError("Pick one of your own teams")
+            return {"target": "team", "team_id": team["id"], "target_name": f"{team.get('name', 'Team')} players and families"}
+        if target == "staff":
+            return {"target": "staff", "target_name": "All staff"}
+        wanted = payload.get("target_ids")
+        if target in ("players", "staff_members", "contacts"):
+            if not isinstance(wanted, list) or not wanted:
+                raise ValueError("Choose at least one person")
+            if len(wanted) > ALARM_MAX_PICKED:
+                raise ValueError(f"Choose up to {ALARM_MAX_PICKED} people")
+        if target == "players":
+            by_id = {p.get("id"): p for p in self.data["players"]}
+            picked = []
+            for pid in wanted:
+                player = by_id.get(pid)
                 if not player:
                     raise ValueError("Choose a valid player")
-                target_name = player.get("name", "")
+                if scope is not None and player.get("team_id") not in scope:
+                    raise PermissionError("Pick players on your own teams")
+                if pid not in picked:
+                    picked.append(pid)
+            return {"target": "players", "target_ids": picked, "target_name": self._names_label([by_id[p].get("name", "") for p in picked])}
+        if target == "staff_members":
+            by_id = {s.get("id"): s for s in self.data["staff"]}
+            picked = []
+            for sid in wanted:
+                if sid not in by_id:
+                    raise ValueError("Choose a valid staff member")
+                if sid not in picked:
+                    picked.append(sid)
+            return {"target": "staff_members", "target_ids": picked, "target_name": self._names_label([by_id[s].get("name", "") for s in picked])}
+        if target == "contacts":
+            by_id = {c.get("id"): c for c in self.data["contacts"]}
+            picked = []
+            for cid in wanted:
+                if cid not in by_id:
+                    raise ValueError("Choose a valid contact")
+                if cid not in picked:
+                    picked.append(cid)
+            return {"target": "contacts", "target_ids": picked, "target_name": self._names_label([by_id[c].get("name", "") for c in picked])}
+        player = next((p for p in self.data["players"] if p.get("id") == target), None)
+        if not player:
+            raise ValueError("Choose a valid player")
+        if scope is not None and player.get("team_id") not in scope:
+            raise PermissionError("Pick players on your own teams")
+        return {"target": target, "target_name": player.get("name", "")}
+
+    @staticmethod
+    def _names_label(names: list[str]) -> str:
+        return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+    def add_alarm(self, payload: dict, scope: set | None = None, by: str = "") -> dict:
+        text = clean_text(payload.get("text"), "Reminder", MAX_ALARM_LEN)
+        now = datetime.now(timezone.utc)
+        send_at = None
+        if payload.get("send_at"):
+            send_at = parse_utc(payload.get("send_at"))
+            if not send_at:
+                raise ValueError("Choose when to send it")
+            if send_at > now + timedelta(days=ALARM_MAX_AHEAD_DAYS):
+                raise ValueError(f"Schedule it within {ALARM_MAX_AHEAD_DAYS} days")
+        scheduled = bool(send_at and send_at > now + timedelta(seconds=30))
+        repeat = None
+        raw_repeat = payload.get("repeat")
+        if isinstance(raw_repeat, dict) and raw_repeat.get("every"):
+            if raw_repeat.get("every") not in ALARM_REPEATS:
+                raise ValueError("Repeat daily or weekly")
+            until = str(raw_repeat.get("until") or "")
+            try:
+                until_day = datetime.strptime(until, "%Y-%m-%d").date()
+            except ValueError:
+                raise ValueError("Choose when the reminder stops repeating") from None
+            first = (send_at or now).date()
+            if until_day < first:
+                raise ValueError("The repeat end date is before the first reminder")
+            if until_day > first + timedelta(days=ALARM_MAX_AHEAD_DAYS):
+                raise ValueError(f"Repeat for up to {ALARM_MAX_AHEAD_DAYS} days")
+            repeat = {"every": raw_repeat["every"], "until": until}
+        follow_up = payload.get("follow_up_days") or 0
+        if follow_up not in ALARM_FOLLOW_UP_DAYS:
+            raise ValueError("Choose when to follow up")
+        require_ack = payload.get("require_ack") is True
+        if follow_up and not require_ack:
+            raise ValueError("Follow-ups need the reminder to ask for an acknowledgement")
+        notify = payload.get("notify") is True
+        jobs: list = []
+        with self.lock:
+            audience = self._alarm_audience_unlocked(payload, scope)
+            if audience["target"] == "contacts":
+                notify = True
+                if not (self.notifier.email_ready or self.notifier.text_ready):
+                    raise ValueError("Set up email or texting in Admin → Email & texting to remind contacts")
+            if audience["target"] == "contacts" and follow_up:
+                raise ValueError("Contacts don't sign in, so they can't acknowledge a reminder")
+            event = None
+            if payload.get("event_id"):
+                event = next((e for e in self.data["events"] if e.get("id") == payload.get("event_id")), None)
+                if not event:
+                    raise ValueError("That event is no longer on the schedule")
             alarm = {
                 "id": new_id("alarm"),
                 "text": text,
-                "target": target,
-                "target_name": target_name,
+                **audience,
                 "created_at": utc_now(),
+                "created_by": by or "Coach",
+                "status": "scheduled" if scheduled else "sent",
                 "reads": [],
+                "require_ack": require_ack,
+                "notify": notify,
             }
+            if scheduled:
+                alarm["send_at"] = send_at.replace(microsecond=0).isoformat()
+            else:
+                alarm["sent_at"] = utc_now()
+            if repeat:
+                alarm["repeat"] = repeat
+            if follow_up:
+                alarm["follow_up_days"] = follow_up
+            if event:
+                alarm["event_id"] = event["id"]
+                alarm["event_title"] = event.get("title", "")
+            if not scheduled:
+                jobs = self._alarm_send_unlocked(alarm)
+                self._alarm_schedule_next_unlocked(alarm, now)
             self.data["alarms"].append(alarm)
-            if len(self.data["alarms"]) > MAX_BROADCASTS:
-                self.data["alarms"] = self.data["alarms"][-MAX_BROADCASTS:]
+            self._trim_alarms_unlocked()
             self._save()
-            return dict(alarm)
+            view = dict(alarm)
+            view.pop("reads", None)
+        if jobs:
+            self._run_deliveries(alarm["id"], jobs, "alarms")
+        return view
 
-    def delete_alarm(self, alarm_id: str) -> None:
+    def _trim_alarms_unlocked(self) -> None:
+        if len(self.data["alarms"]) > MAX_BROADCASTS:
+            keep_scheduled = [a for a in self.data["alarms"] if not self._alarm_sent(a)]
+            sent = [a for a in self.data["alarms"] if self._alarm_sent(a)]
+            sent = sent[-max(0, MAX_BROADCASTS - len(keep_scheduled)):] if MAX_BROADCASTS > len(keep_scheduled) else []
+            self.data["alarms"] = sorted(sent + keep_scheduled, key=lambda a: a.get("created_at", ""))
+
+    def _alarm_send_unlocked(self, alarm: dict, only: set | None = None) -> list:
+        """Mark the reminder sent and return its email and text jobs."""
+        alarm["status"] = "sent"
+        alarm.setdefault("sent_at", utc_now())
+        if not alarm.get("notify"):
+            return []
+        jobs = self._alarm_delivery_jobs_unlocked(alarm, only)
+        alarm["delivery"] = {
+            "email": sum(1 for j in jobs if j[0] == "email"),
+            "text": sum(1 for j in jobs if j[0] == "text"),
+            "sent": 0,
+            "failed": 0,
+            "done": not jobs,
+        }
+        return jobs
+
+    def _alarm_delivery_jobs_unlocked(self, alarm: dict, only: set | None = None) -> list[tuple[str, str, str, str]]:
+        """(channel, address, subject, body) for everyone the reminder emails or
+        texts: opted-in family contacts of its players, staff by the contact
+        on file, and each picked contact. `only` limits it to those player or
+        staff ids (a follow-up to the people who haven't answered)."""
+        club = self._branding_name_unlocked()
+        sender = alarm.get("created_by") or "Coach"
+        subject = f"Reminder from {sender}, {club}"
+        footer = f"\n\nFrom {sender}, {club}."
+        if alarm.get("require_ack") and alarm.get("target") != "contacts":
+            footer += " Please sign in to the team app to acknowledge it."
+        text = f"Reminder: {alarm['text']}"
+        if len(text) > MAX_TEXT_LEN:
+            text = text[: MAX_TEXT_LEN - 20].rstrip() + "… (more in the app)"
+        email_ok, text_ok = self.notifier.email_ready, self.notifier.text_ready
+        jobs: list[tuple[str, str, str, str]] = []
+        seen: set[str] = set()
+
+        def add(email: str, phone: object) -> None:
+            if email and email_ok and EMAIL_RE.match(email):
+                key = "email:" + email.casefold()
+                if key not in seen:
+                    seen.add(key)
+                    jobs.append(("email", email, subject, f"Reminder: {alarm['text']}" + footer))
+            number = sms_number(phone)
+            if number and text_ok:
+                key = "text:" + number
+                if key not in seen:
+                    seen.add(key)
+                    jobs.append(("text", number, "", text))
+
+        players = set(self._alarm_player_recipients_unlocked(alarm))
+        if only is not None:
+            players &= only
+        if players:
+            for contact in self.data["contacts"]:
+                if self._contact_kind(contact) != "family" or not players.intersection(contact.get("player_ids") or []):
+                    continue
+                add(contact.get("email", "") if contact.get("notify_email") else "", contact.get("phone") if contact.get("notify_text") else "")
+        staff = set(self._alarm_staff_recipients_unlocked(alarm))
+        if only is not None:
+            staff &= only
+        for member in self.data["staff"]:
+            if member.get("id") in staff:
+                info = str(member.get("contact") or "").strip()
+                add(info if EMAIL_RE.match(info) else "", info if not EMAIL_RE.match(info) else "")
+        if alarm.get("target") == "contacts":
+            wanted = set(alarm.get("target_ids") or [])
+            for contact in self.data["contacts"]:
+                if contact.get("id") in wanted:
+                    add(contact.get("email", ""), contact.get("phone"))
+        return jobs
+
+    def _alarm_schedule_next_unlocked(self, alarm: dict, now: datetime) -> None:
+        """For a repeating reminder that just went out, queue the next one."""
+        repeat = alarm.get("repeat")
+        if not repeat or alarm.get("next_id"):
+            return
+        step = timedelta(days=1 if repeat.get("every") == "day" else 7)
+        base = parse_utc(alarm.get("send_at")) or parse_utc(alarm.get("sent_at")) or now
+        nxt = base + step
+        while nxt <= now:
+            nxt += step
+        try:
+            until = datetime.strptime(repeat.get("until", ""), "%Y-%m-%d").date()
+        except ValueError:
+            return
+        if nxt.date() > until:
+            return
+        copy = {
+            k: v for k, v in alarm.items()
+            if k not in ("id", "sent_at", "reads", "acks", "delivery", "nudges", "follow_up_sent_at", "next_id", "status", "send_at")
+        }
+        copy.update({
+            "id": new_id("alarm"),
+            "status": "scheduled",
+            "send_at": nxt.replace(microsecond=0).isoformat(),
+            "reads": [],
+            "series_id": alarm.get("series_id") or alarm["id"],
+            "created_at": utc_now(),
+        })
+        alarm["next_id"] = copy["id"]
+        self.data["alarms"].append(copy)
+
+    def _alarm_nudge_unlocked(self, alarm: dict, by: str) -> tuple[int, list]:
+        """Remind everyone who hasn't acknowledged (or read) it yet: it shows
+        as new again in their app, and is emailed or texted if the original was."""
+        if not self._alarm_sent(alarm):
+            raise ValueError("This reminder hasn't gone out yet")
+        if alarm.get("target") == "contacts":
+            raise ValueError("Contacts don't sign in, so there's no one to follow up with in the app")
+        pending = self._alarm_progress_unlocked(alarm)["pending"]
+        if not pending:
+            return 0, []
+        ids = {p["id"] for p in pending}
+        reads = alarm.get("reads") or []
+        alarm["reads"] = [r for r in reads if r not in ids and r.removeprefix("staff:") not in ids]
+        alarm.setdefault("nudges", []).append({"at": utc_now(), "by": by, "count": len(pending)})
+        jobs = self._alarm_delivery_jobs_unlocked(alarm, ids) if alarm.get("notify") else []
+        return len(pending), jobs
+
+    def nudge_alarm(self, alarm_id: str, scope: set | None, by: str) -> dict:
         with self.lock:
-            before = len(self.data["alarms"])
-            self.data["alarms"] = [
-                a for a in self.data["alarms"] if a.get("id") != alarm_id
-            ]
-            if len(self.data["alarms"]) == before:
-                raise KeyError("Alarm not found")
-            self._save()
+            alarm = next((a for a in self.data["alarms"] if a.get("id") == alarm_id), None)
+            if not alarm or not self._alarm_in_scope_unlocked(alarm, scope):
+                raise KeyError("Reminder not found")
+            count, jobs = self._alarm_nudge_unlocked(alarm, by or "Coach")
+            if count:
+                self._save()
+        if jobs:
+            self._run_deliveries(alarm_id, jobs, "alarms")
+        return {"id": alarm_id, "reminded": count, "email": sum(1 for j in jobs if j[0] == "email"), "text": sum(1 for j in jobs if j[0] == "text")}
 
-    def _alarm_targets_player(self, alarm: dict, player_id: str) -> bool:
-        if alarm.get("target") == "players":
-            return player_id in (alarm.get("target_ids") or [])
-        return alarm.get("target") == "all" or alarm.get("target") == player_id
+    def send_alarm_now(self, alarm_id: str, scope: set | None) -> dict:
+        with self.lock:
+            alarm = next((a for a in self.data["alarms"] if a.get("id") == alarm_id), None)
+            if not alarm or not self._alarm_in_scope_unlocked(alarm, scope):
+                raise KeyError("Reminder not found")
+            if self._alarm_sent(alarm):
+                raise ValueError("This reminder already went out")
+            now = datetime.now(timezone.utc)
+            alarm["sent_at"] = utc_now()
+            jobs = self._alarm_send_unlocked(alarm)
+            self._alarm_schedule_next_unlocked(alarm, now)
+            self._save()
+            view = dict(alarm)
+            view.pop("reads", None)
+        if jobs:
+            self._run_deliveries(alarm_id, jobs, "alarms")
+        return view
+
+    def deliver_due_alarms(self, now: datetime | None = None) -> int:
+        """Send scheduled reminders that came due, queue the next repeat, and
+        follow up with people who still haven't acknowledged."""
+        now = now or datetime.now(timezone.utc)
+        batches: list[tuple[str, list]] = []
+        done = 0
+        with self.lock:
+            changed = False
+            for alarm in list(self.data["alarms"]):
+                if alarm.get("status") == "scheduled":
+                    at = parse_utc(alarm.get("send_at"))
+                    if not at or at > now:
+                        continue
+                    alarm["sent_at"] = now.replace(microsecond=0).isoformat()
+                    batches.append((alarm["id"], self._alarm_send_unlocked(alarm)))
+                    self._alarm_schedule_next_unlocked(alarm, now)
+                    changed = True
+                    done += 1
+                    continue
+                days = alarm.get("follow_up_days")
+                if not days or alarm.get("follow_up_sent_at") or not self._alarm_sent(alarm):
+                    continue
+                sent = parse_utc(alarm.get("sent_at") or alarm.get("created_at"))
+                if not sent or sent + timedelta(days=days) > now:
+                    continue
+                alarm["follow_up_sent_at"] = now.replace(microsecond=0).isoformat()
+                count, jobs = self._alarm_nudge_unlocked(alarm, "Automatic follow-up")
+                if jobs:
+                    batches.append((alarm["id"], jobs))
+                changed = True
+                done += bool(count)
+            if changed:
+                self._trim_alarms_unlocked()
+                self._save()
+        for alarm_id, jobs in batches:
+            if jobs:
+                self._run_deliveries(alarm_id, jobs, "alarms")
+        return done
+
+    def delete_alarm(self, alarm_id: str, scope: set | None = None) -> None:
+        with self.lock:
+            alarm = next((a for a in self.data["alarms"] if a.get("id") == alarm_id), None)
+            if not alarm or not self._alarm_in_scope_unlocked(alarm, scope):
+                raise KeyError("Alarm not found")
+            self.data["alarms"] = [a for a in self.data["alarms"] if a.get("id") != alarm_id]
+            for other in self.data["alarms"]:
+                if other.get("next_id") == alarm_id:
+                    other.pop("next_id", None)
+            self._save()
 
     def alarms_for_player(self, player_id: str) -> list[dict]:
         """Alarms visible to a player, each annotated with a read flag."""
@@ -6520,14 +6970,12 @@ class Store:
             for alarm in self.data["alarms"]:
                 if not self._alarm_targets_player(alarm, player_id):
                     continue
-                item = dict(alarm)
+                item = {k: v for k, v in alarm.items() if k not in ("reads", "acks", "target_ids", "nudges", "delivery", "notify", "next_id", "series_id")}
                 item["read"] = player_id in (alarm.get("reads") or [])
                 mine = next((a for a in alarm.get("acks") or [] if a.get("player_id") == player_id), None)
                 item["acknowledged_at"] = mine.get("at", "") if mine else ""
-                item.pop("reads", None)
-                item.pop("acks", None)
                 result.append(item)
-            result.sort(key=lambda a: a.get("created_at", ""), reverse=True)
+            result.sort(key=lambda a: a.get("sent_at") or a.get("created_at", ""), reverse=True)
             return result
 
     def mark_alarm_read(self, alarm_id: str, player_id: str) -> None:
@@ -7374,7 +7822,7 @@ class Store:
                     jobs.append(("text", number, "", text))
         return jobs
 
-    def _run_deliveries(self, message_id: str, jobs: list) -> None:
+    def _run_deliveries(self, message_id: str, jobs: list, collection: str = "messages") -> None:
         def work() -> None:
             sent = failed = 0
             for channel, address, subject, body in jobs:
@@ -7392,7 +7840,7 @@ class Store:
                         f"Couldn't send to {address}: {delivery_error_text(exc)}",
                     )
             with self.lock:
-                for m in self.data["messages"]:
+                for m in self.data[collection]:
                     if m.get("id") == message_id and isinstance(m.get("delivery"), dict):
                         m["delivery"].update({"sent": sent, "failed": failed, "done": True})
                         self._save()
@@ -11351,11 +11799,16 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/alarms":
                 self.store.deliver_due_store_notices()
+                self.store.deliver_due_alarms()
                 if session and session.get("role") == "player":
                     pid = session.get("player_id", "")
                     send_json(self, 200, {"alarms": self.store.alarms_for_player(pid)})
                 else:
-                    send_json(self, 200, {"alarms": self.store.list_alarms(self._viewer_key(session))})
+                    send_json(
+                        self,
+                        200,
+                        {"alarms": self.store.list_alarms(self._viewer_key(session), self.store.team_scope(session))},
+                    )
                 return
             if path == "/api/messages":
                 self.store.deliver_due_store_notices()
@@ -12126,7 +12579,16 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 201, self.store.add_drill(drill_match.group(1), payload))
                 return
             if path == "/api/alarms":
-                send_json(self, 201, self.store.add_alarm(payload))
+                send_json(self, 201, self.store.add_alarm(payload, self.store.team_scope(session), self._actor(session)))
+                return
+            alarm_action = re.fullmatch(rf"/api/alarms/({ID_RE})/(nudge|send)", path)
+            if alarm_action:
+                alarm_id, action = alarm_action.groups()
+                scope = self.store.team_scope(session)
+                if action == "nudge":
+                    send_json(self, 200, self.store.nudge_alarm(alarm_id, scope, self._actor(session)))
+                else:
+                    send_json(self, 200, self.store.send_alarm_now(alarm_id, scope))
                 return
             if path == "/api/messages":
                 send_json(
@@ -12182,6 +12644,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 pid = session.get("player_id") if session else None
                 if pid:
                     self.store.mark_all_alarms_read(pid)
+                elif session and session.get("role") == "staff" and session.get("staff_id"):
+                    self.store.mark_staff_alarms_read(session["staff_id"])
                 send_json(self, 200, {"ok": True})
                 return
             if path == "/api/messages/read":
@@ -12198,6 +12662,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             alarm_ack = re.fullmatch(rf"/api/alarms/({ID_RE})/ack", path)
             if alarm_ack:
+                if session and session.get("role") == "staff" and session.get("staff_id"):
+                    send_json(self, 200, self.store.acknowledge_alarm_staff(alarm_ack.group(1), session["staff_id"]))
+                    return
                 pid = self._family_player(session)
                 by_role = "parent" if session.get("parent_contact_id") else "player"
                 send_json(self, 200, self.store.acknowledge_alarm(alarm_ack.group(1), pid, session.get("parent_name", ""), by_role))
@@ -12501,7 +12968,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             alarm_match = re.fullmatch(r"/api/alarms/([a-zA-Z0-9_-]{8,64})", path)
             if alarm_match:
-                self.store.delete_alarm(alarm_match.group(1))
+                self.store.delete_alarm(alarm_match.group(1), self.store.team_scope(session))
                 send_json(self, 200, {"ok": True})
                 return
             message_match = re.fullmatch(r"/api/messages/([a-zA-Z0-9_-]{8,64})", path)
@@ -12749,6 +13216,10 @@ def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS
                 store.deliver_due_store_notices()
             except Exception as exc:  # keep the loop alive; the next pass retries
                 store.support.error("Team store", f"Scheduled notices: {exc}", traceback.format_exc())
+            try:
+                store.deliver_due_alarms()
+            except Exception as exc:
+                store.support.error("Reminders", f"Scheduled reminders: {exc}", traceback.format_exc())
             time.sleep(seconds)
 
     thread = threading.Thread(target=loop, name="store-scheduler", daemon=True)
