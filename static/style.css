@@ -5983,6 +5983,19 @@ html {
   height: 16px;
 }
 
+.pop-actions .btn {
+  gap: 0.3rem;
+  padding: 0.32rem 0.6rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.pop-actions .btn .ico {
+  width: 14px;
+  height: 14px;
+}
+
 /* Without the page name, the team line leads the header. */
 .brand p#page-heading.hidden + p.brand-team {
   margin-top: 0;
