@@ -16494,3 +16494,35 @@ body {
 .goal-review .goal-chip {
   margin-left: 0.4rem;
 }
+
+/* Player Development: Players | Measurements | Goals & check-ins */
+.dev-tabs {
+  margin: 0;
+  padding: 0.6rem 1.6rem 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dev-tabs .contact-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.dev-tab-badge {
+  margin-left: 0;
+}
+
+@media (max-width: 760px) {
+  .dev-tabs {
+    padding: 0.4rem 0.6rem 0;
+    gap: 0;
+  }
+
+  .dev-tabs .contact-tab {
+    padding: 0.5rem 0.55rem;
+    font-size: 0.86rem;
+  }
+}

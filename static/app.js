@@ -7650,6 +7650,38 @@
   const sideScrim = document.getElementById("side-scrim");
   const hamburgerBtn = document.getElementById("hamburger");
   const pageHeading = document.getElementById("page-heading");
+  const devTabs = document.getElementById("dev-tabs");
+  const DEV_TABS = [
+    ["dev", "Players"],
+    ["measure", "Measurements"],
+    ["goals", "Goals & check-ins"],
+  ];
+
+  function renderDevTabs() {
+    const on = !isPlayerView() && DEV_TABS.some(([id]) => id === shell.view);
+    devTabs.classList.toggle("hidden", !on);
+    if (!on) return devTabs.replaceChildren();
+    const waiting = goalsBadge();
+    fill(
+      devTabs,
+      DEV_TABS.map(([id, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            className: "contact-tab" + (shell.view === id ? " on" : ""),
+            "aria-selected": String(shell.view === id),
+            onClick: () => shell.view !== id && go(id),
+          },
+          label,
+          id === "goals" && waiting ? el("span", { className: "nav-badge dev-tab-badge", "aria-label": `${waiting} waiting for review` }, waiting > 99 ? "99+" : String(waiting)) : null,
+        ),
+      ),
+    );
+    const current = devTabs.querySelector(".contact-tab.on");
+    if (current && devTabs.scrollWidth > devTabs.clientWidth) devTabs.scrollLeft = current.offsetLeft - 12;
+  }
   const homeView = document.getElementById("home-view");
   const scheduleView = document.getElementById("schedule-view");
   const pageView = document.getElementById("page-view");
@@ -8007,9 +8039,7 @@
       [
         { id: "home", label: "Home", icon: "home" },
         { id: "schedule", label: "Schedule", icon: "calendar" },
-        { id: "dev", label: "Player Development", icon: "trend" },
-        { id: "measure", label: "Measurements", icon: "gauge" },
-        { id: "goals", label: "Goals & check-ins", icon: "target", badge: goalsBadge() },
+        { id: "dev", label: "Player Development", icon: "trend", badge: goalsBadge(), also: ["measure", "goals"] },
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
@@ -8024,6 +8054,7 @@
 
   function renderSide() {
     if (!sideNav) return;
+    renderDevTabs();
     appView.classList.toggle("collapsed", shell.collapsed);
     fill(collapseBtn, shellIcon("chevL"));
     const label = shell.collapsed ? "Expand menu" : "Minimize menu";
@@ -8039,7 +8070,7 @@
           "ul",
           { className: "nav-list" },
           items.map((item) => {
-            const active = !item.action && shell.view === item.id;
+            const active = !item.action && (shell.view === item.id || (item.also || []).includes(shell.view));
             return el(
               "li",
               {},
@@ -8279,7 +8310,8 @@
     if (view === "goals") goalsPage.data = null;
     pageHeading.textContent = headings[view];
     // Home, Schedule and the info pages carry their own large title.
-    pageHeading.classList.toggle("hidden", view !== "dev");
+    if (!isPlayerView() && ["measure", "goals"].includes(view)) pageHeading.textContent = headings.dev;
+    pageHeading.classList.toggle("hidden", view !== "dev" && (isPlayerView() || !["measure", "goals"].includes(view)));
     renderShell();
     if (view === "alarms") markAlarmsSeen();
     if (view === "plan" && !planUi.plan && !planUi.newFor && planUi.id) openPlan(planUi.id, planUi.mode);
