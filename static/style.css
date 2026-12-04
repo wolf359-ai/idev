@@ -14705,3 +14705,11 @@ body {
 .table-scroll {
   overflow-x: auto;
 }
+
+.goal-review li.goal-new strong {
+  color: var(--good);
+}
+
+.goal-review .goal-chip {
+  margin-left: 0.4rem;
+}
