@@ -7087,8 +7087,6 @@ class Store:
                 raise PermissionError("Not allowed")
             skill_now = self._skill_now_unlocked(player)
             goals = [self._goal_view_unlocked(g, player, skill_now) for g in self._goals_unlocked() if g.get("player_id") == player_id]
-            if reader == "parent":
-                goals = [g for g in goals if g.get("approval") == "approved"]
             goals.sort(key=lambda g: ({"suggested": 0, "approved": 1, "declined": 2}.get(g.get("approval"), 1), g.get("status") == "done", g.get("due") or "9999", g.get("created_at") or ""))
             result = {
                 "goals": goals,

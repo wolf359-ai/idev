@@ -90,7 +90,8 @@ class GoalTests(unittest.TestCase):
         row = overview["rows"][0]
         self.assertEqual((row["self_gap"], row["checkin"]["effort"]), (2.0, 4))
 
-        self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "Hidden idea"})
+        self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "Steal more bases"})
+        self.store.data["goals"][-1].update(approval="suggested", origin="player")
         status, mom = self.call("POST", "/api/contacts", {"name": "Lin", "phone": "555-123-4567", "player_ids": [self.ava]})
         self.call("PUT", f"/api/contacts/{mom['id']}/login", {"username": "lin", "password": "family-pass"})
         self.sign_out()
@@ -99,7 +100,7 @@ class GoalTests(unittest.TestCase):
         status, data = self.call("GET", f"/api/players/{self.ava}/goals")
         self.assertEqual(status, 200, data)
         self.assertEqual(data["self_ratings"][0]["checkin"]["note"], "Felt good")
-        self.assertEqual([g["title"] for g in data["goals"]], ["Hidden idea"])
+        self.assertEqual([g["title"] for g in data["goals"]], ["Steal more bases"])
         status, _ = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "x"})
         self.assertEqual(status, 403)
         status, _ = self.call("POST", f"/api/players/{self.ava}/self-ratings", {"skills": {self.skill: 3}})
