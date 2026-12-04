@@ -10746,6 +10746,7 @@
             },
           },
           label,
+          id === "phone" ? el("span", { className: "tab-tag", title: "For testing on your Wi-Fi only" }, "Testing only") : null,
         ),
       ),
     );
@@ -11847,6 +11848,7 @@
       "div",
       { className: "site-admin-head" },
       siteAdminTabs(),
+      el("p", { className: "testing-note", role: "note" }, el("strong", {}, "For testing only. "), "This opens the copy running on this computer, over your Wi-Fi. It isn't how families and coaches should use idev day to day; give them the regular web address instead."),
       el("p", { className: "meta" }, "Open idev on an iPhone, Android phone or tablet that's on the same Wi-Fi as this computer."),
     );
     const v = siteAdmin.phone;
