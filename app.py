@@ -101,6 +101,22 @@ CHECKIN_OPEN_DAYS = 10
 CHECKIN_EVERY = ("off", "week", "2weeks", "game")
 CHECKIN_KINDS = ("skills", "checkin", "both")
 CHECKIN_QUESTIONS = ("effort", "confidence", "practice")
+MAX_TRYOUTS = 100
+MAX_TRYOUT_ENTRIES = 400
+MAX_RUBRIC_ITEMS = 20
+TRYOUT_ITEM_KINDS = ("score", "number")
+TRYOUT_OFFER_STATUSES = ("", "offered", "accepted", "declined")
+# Evaluators this far apart on a 1-5 item are flagged on the board.
+TRYOUT_DISAGREE = 2
+TRYOUT_SIGNUPS_PER_HOUR = 20
+DEFAULT_TRYOUT_RUBRIC = (
+    {"name": "Hitting", "kind": "score", "weight": 1},
+    {"name": "Fielding", "kind": "score", "weight": 1},
+    {"name": "Throwing", "kind": "score", "weight": 1},
+    {"name": "Speed", "kind": "score", "weight": 1},
+    {"name": "Coachability", "kind": "score", "weight": 1},
+    {"name": "60 yard time", "kind": "number", "unit": "s", "higher_better": False},
+)
 MAX_MESSAGE_LEN = 2000
 MAX_BROADCASTS = 500
 # Reports compare each player's ratings now with where they stood at the start
@@ -3526,7 +3542,7 @@ def required_permission(method: str, path: str):
     if method in ("GET", "HEAD"):
         if not path.startswith("/api/"):
             return PERM_PUBLIC  # login page and static assets
-        if path in ("/api/health", "/api/session"):
+        if path in ("/api/health", "/api/session", "/api/public/tryout"):
             return PERM_PUBLIC
         if path == "/api/branding" or re.fullmatch(r"/api/branding/(?:logo|icon)", path):
             return PERM_PUBLIC  # the login page shows the club's name, colors and logo
@@ -3569,8 +3585,10 @@ def required_permission(method: str, path: str):
             return (PERM_PLAYER_VIEW, match.group(1))
         # Roster/staff/skills listings: any coach or staff member may browse.
         return PERM_VIEW
-    if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset"):
+    if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout"):
         return PERM_PUBLIC
+    if method in ("POST", "PUT", "DELETE") and (path == "/api/tryouts" or path.startswith("/api/tryouts/")):
+        return PERM_CONTENT
     if method in ("POST", "PUT", "DELETE") and (path == "/api/fees" or path.startswith("/api/fees/")):
         # The organization account manages fees and families pay their own;
         # each handler checks which (staff are refused either way).
@@ -3742,6 +3760,9 @@ class Store:
             "goals": [],
             "self_ratings": [],
             "checkin_requests": [],
+            "tryouts": [],
+            "tryout_entries": [],
+            "tryout_scores": [],
             "messages": [],
             "teams": [],
             "events": [],
@@ -3805,6 +3826,9 @@ class Store:
             "goals",
             "self_ratings",
             "checkin_requests",
+            "tryouts",
+            "tryout_entries",
+            "tryout_scores",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -9056,6 +9080,431 @@ class Store:
             self._send_checkin_alarm(req)
         return len(made)
 
+    # -- tryouts and evaluations ---------------------------------------------
+    # A tryout has its own rubric. New players sign up through a public link
+    # or are typed in by a coach; returning players come from the roster.
+    # Each evaluator scores on their own and the board averages them.
+    # Evaluator notes are for staff only: families never see any of this.
+    def _tryouts_unlocked(self) -> list[dict]:
+        found = self.data.get("tryouts")
+        if not isinstance(found, list):
+            found = self.data["tryouts"] = []
+        return found
+
+    def _tryout_entries_unlocked(self) -> list[dict]:
+        found = self.data.get("tryout_entries")
+        if not isinstance(found, list):
+            found = self.data["tryout_entries"] = []
+        return found
+
+    def _tryout_scores_unlocked(self) -> list[dict]:
+        found = self.data.get("tryout_scores")
+        if not isinstance(found, list):
+            found = self.data["tryout_scores"] = []
+        return found
+
+    def _tryout_unlocked(self, tryout_id: str, scope: set | None) -> dict:
+        tryout = next((t for t in self._tryouts_unlocked() if t.get("id") == tryout_id), None)
+        if tryout is None or not self._tryout_in_scope(tryout, scope):
+            raise KeyError("Tryout not found")
+        return tryout
+
+    @staticmethod
+    def _tryout_in_scope(tryout: dict, scope: set | None) -> bool:
+        teams = tryout.get("team_ids") or []
+        return scope is None or not teams or bool(set(teams) & scope)
+
+    @staticmethod
+    def _parse_rubric(raw: object) -> list[dict]:
+        if not isinstance(raw, list) or not raw:
+            raise ValueError("Add at least one thing to score")
+        if len(raw) > MAX_RUBRIC_ITEMS:
+            raise ValueError(f"Keep the rubric to {MAX_RUBRIC_ITEMS} items")
+        items, names = [], set()
+        for entry in raw:
+            if not isinstance(entry, dict):
+                raise ValueError("Each rubric item needs a name")
+            name = clean_text(entry.get("name"), "Rubric item", 60)
+            if name.casefold() in names:
+                raise ValueError(f"“{name}” is in the rubric twice")
+            names.add(name.casefold())
+            kind = entry.get("kind", "score")
+            if kind not in TRYOUT_ITEM_KINDS:
+                raise ValueError("Rubric items are scored 1–5 or measured")
+            item = {"id": entry.get("id") if isinstance(entry.get("id"), str) and re.fullmatch(ID_RE, entry.get("id")) else new_id("item"), "name": name, "kind": kind}
+            if kind == "score":
+                weight = entry.get("weight", 1)
+                if not isinstance(weight, (int, float)) or isinstance(weight, bool) or not 0 < weight <= 5:
+                    raise ValueError("Weights must be more than 0 and at most 5")
+                item["weight"] = weight
+            else:
+                item["unit"] = clean_optional_text(entry.get("unit"), 16)
+                item["higher_better"] = entry.get("higher_better") is not False
+            items.append(item)
+        return items
+
+    def _tryout_contact_unlocked(self, player: dict) -> dict:
+        for contact in self.data["contacts"]:
+            if contact.get("kind", "family") == "family" and player.get("id") in (contact.get("player_ids") or []):
+                return {"parent_name": contact.get("name", ""), "email": contact.get("email", ""), "phone": contact.get("phone", "")}
+        return {"parent_name": "", "email": "", "phone": ""}
+
+    def _next_bib_unlocked(self, tryout_id: str) -> int:
+        used = [e.get("bib") for e in self._tryout_entries_unlocked() if e.get("tryout_id") == tryout_id and isinstance(e.get("bib"), int)]
+        return max(used, default=0) + 1
+
+    def _tryout_summary_unlocked(self, tryout: dict) -> dict:
+        entries = [e for e in self._tryout_entries_unlocked() if e.get("tryout_id") == tryout["id"]]
+        return {
+            **{k: tryout.get(k) for k in ("id", "name", "date", "location", "team_ids", "signup_open", "created_at")},
+            "players": len(entries),
+            "checked_in": sum(1 for e in entries if e.get("checked_in_at")),
+            "offers": sum(1 for e in entries if (e.get("offer") or {}).get("status")),
+        }
+
+    def list_tryouts(self, scope: set | None) -> dict:
+        with self.lock:
+            rows = [self._tryout_summary_unlocked(t) for t in self._tryouts_unlocked() if self._tryout_in_scope(t, scope)]
+        rows.sort(key=lambda t: (t.get("date") or "", t.get("created_at") or ""), reverse=True)
+        return {"tryouts": rows, "default_rubric": [dict(i) for i in DEFAULT_TRYOUT_RUBRIC]}
+
+    def tryout_detail(self, tryout_id: str, scope: set | None, viewer: str) -> dict:
+        with self.lock:
+            tryout = self._tryout_unlocked(tryout_id, scope)
+            rubric = tryout.get("rubric") or []
+            scores = [s for s in self._tryout_scores_unlocked() if s.get("tryout_id") == tryout_id]
+            entries = []
+            for entry in self._tryout_entries_unlocked():
+                if entry.get("tryout_id") != tryout_id:
+                    continue
+                mine = [s for s in scores if s.get("entry_id") == entry["id"]]
+                averages, spread = {}, {}
+                for item in rubric:
+                    values = [s["scores"][item["id"]] for s in mine if isinstance((s.get("scores") or {}).get(item["id"]), (int, float))]
+                    if values:
+                        averages[item["id"]] = round(sum(values) / len(values), 2)
+                        spread[item["id"]] = round(max(values) - min(values), 2)
+                weighted = [(averages[i["id"]], i.get("weight", 1)) for i in rubric if i["kind"] == "score" and i["id"] in averages]
+                overall = round(sum(v * w for v, w in weighted) / sum(w for _, w in weighted), 2) if weighted else None
+                entries.append({
+                    **{k: entry.get(k) for k in ("id", "name", "birth_year", "positions", "parent_name", "email", "phone", "bib", "checked_in_at", "source", "player_id", "offer", "delivery", "result_sent_at", "created_at")},
+                    "averages": averages,
+                    "overall": overall,
+                    "evaluators": len(mine),
+                    "disagree": [i["name"] for i in rubric if i["kind"] == "score" and spread.get(i["id"], 0) >= TRYOUT_DISAGREE],
+                    "mine": next(({"scores": dict(s.get("scores") or {}), "note": s.get("note", "")} for s in mine if s.get("evaluator") == viewer), None),
+                    "evaluations": [
+                        {"evaluator_name": s.get("evaluator_name", ""), "scores": dict(s.get("scores") or {}), "note": s.get("note", ""), "updated_at": s.get("updated_at", "")}
+                        for s in sorted(mine, key=lambda s: s.get("updated_at", ""))
+                    ],
+                })
+            entries.sort(key=lambda e: (e.get("bib") is None, e.get("bib") or 0, str(e.get("name") or "").casefold()))
+            return {
+                **{k: tryout.get(k) for k in ("id", "name", "date", "location", "team_ids", "signup_open", "signup_token", "notes", "created_at", "created_by")},
+                "rubric": [dict(i) for i in rubric],
+                "entries": entries,
+                "delivery": {"email": self.notifier.email_ready, "text": self.notifier.text_ready},
+            }
+
+    def save_tryout(self, payload: object, scope: set | None, by: str, tryout_id: str | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the tryout in the request body")
+        with self.lock:
+            if tryout_id:
+                tryout = self._tryout_unlocked(tryout_id, scope)
+            else:
+                if len(self._tryouts_unlocked()) >= MAX_TRYOUTS:
+                    raise ValueError("Remove an old tryout before adding another")
+                tryout = {"id": new_id("tryout"), "signup_token": secrets.token_urlsafe(18), "signup_open": True, "created_at": utc_now(), "created_by": by}
+            if "name" in payload or not tryout_id:
+                tryout["name"] = clean_text(payload.get("name"), "Tryout name", 80)
+            if "date" in payload:
+                date = str(payload.get("date") or "")
+                if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+                    raise ValueError("Pick the tryout date")
+                tryout["date"] = date
+            if "location" in payload:
+                tryout["location"] = clean_optional_text(payload.get("location"), 120)
+            if "notes" in payload:
+                tryout["notes"] = clean_optional_text(payload.get("notes"), 400)
+            if "team_ids" in payload:
+                teams = payload.get("team_ids") or []
+                known = {t.get("id") for t in self.data["teams"]}
+                if not isinstance(teams, list) or any(t not in known for t in teams):
+                    raise ValueError("Unknown team")
+                if scope is not None and any(t not in scope for t in teams):
+                    raise PermissionError("Not allowed")
+                tryout["team_ids"] = list(dict.fromkeys(teams))
+            if "signup_open" in payload:
+                tryout["signup_open"] = payload.get("signup_open") is True
+            if "rubric" in payload or not tryout_id:
+                tryout["rubric"] = self._parse_rubric(payload.get("rubric") if "rubric" in payload else [dict(i) for i in DEFAULT_TRYOUT_RUBRIC])
+            if payload.get("new_link"):
+                tryout["signup_token"] = secrets.token_urlsafe(18)
+            tryout["updated_at"] = utc_now()
+            if not tryout_id:
+                self._tryouts_unlocked().append(tryout)
+            self._save()
+        return self.tryout_detail(tryout["id"], scope, "")
+
+    def delete_tryout(self, tryout_id: str, scope: set | None) -> None:
+        with self.lock:
+            tryout = self._tryout_unlocked(tryout_id, scope)
+            self._tryouts_unlocked().remove(tryout)
+            self.data["tryout_entries"] = [e for e in self._tryout_entries_unlocked() if e.get("tryout_id") != tryout_id]
+            self.data["tryout_scores"] = [s for s in self._tryout_scores_unlocked() if s.get("tryout_id") != tryout_id]
+            self._save()
+
+    def _entry_fields(self, payload: dict, partial: bool) -> dict:
+        out = {}
+        if "name" in payload or not partial:
+            out["name"] = clean_text(payload.get("name"), "Player name", 80)
+        if "birth_year" in payload:
+            year = payload.get("birth_year")
+            if year in (None, ""):
+                out["birth_year"] = None
+            else:
+                try:
+                    year = int(year)
+                except (TypeError, ValueError):
+                    raise ValueError("Birth year must be a year like 2013") from None
+                if not 1990 <= year <= datetime.now().year:
+                    raise ValueError("Birth year must be a year like 2013")
+                out["birth_year"] = year
+        if "positions" in payload:
+            out["positions"] = clean_optional_text(payload.get("positions"), 80)
+        if "parent_name" in payload:
+            out["parent_name"] = clean_optional_text(payload.get("parent_name"), 80)
+        if "email" in payload:
+            email = clean_optional_text(payload.get("email"), 160)
+            if email and not EMAIL_RE.match(email):
+                raise ValueError("Check the email address")
+            out["email"] = email
+        if "phone" in payload:
+            phone = clean_optional_text(payload.get("phone"), 30)
+            if phone and not sms_number(phone):
+                raise ValueError("Check the phone number")
+            out["phone"] = phone
+        return out
+
+    def add_tryout_entries(self, tryout_id: str, payload: object, scope: set | None, by: str) -> dict:
+        """A coach adds one new player, or returning players from the roster."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the player in the request body")
+        with self.lock:
+            self._tryout_unlocked(tryout_id, scope)
+            entries = self._tryout_entries_unlocked()
+            here = [e for e in entries if e.get("tryout_id") == tryout_id]
+            added = []
+            if payload.get("player_ids"):
+                wanted = payload.get("player_ids")
+                if not isinstance(wanted, list):
+                    raise ValueError("Players must be a list")
+                taken = {e.get("player_id") for e in here}
+                for player in self.data["players"]:
+                    if player.get("id") not in wanted or player["id"] in taken:
+                        continue
+                    if scope is not None and player.get("team_id") not in scope:
+                        continue
+                    added.append({
+                        "name": player.get("name", ""),
+                        "player_id": player["id"],
+                        "positions": ", ".join(p for p in (player.get("position"), player.get("secondary_position")) if p),
+                        "source": "returning",
+                        **self._tryout_contact_unlocked(player),
+                    })
+            else:
+                fields = self._entry_fields(payload, partial=False)
+                added.append({"positions": "", "parent_name": "", "email": "", "phone": "", "birth_year": None, **fields, "source": "coach"})
+            if not added:
+                raise ValueError("Those players are already in this tryout")
+            if len(here) + len(added) > MAX_TRYOUT_ENTRIES:
+                raise ValueError(f"A tryout holds up to {MAX_TRYOUT_ENTRIES} players")
+            for item in added:
+                entries.append({"id": new_id("entry"), "tryout_id": tryout_id, "bib": None, "checked_in_at": "", "created_at": utc_now(), "created_by": by, **item})
+            self._save()
+        return {"added": len(added)}
+
+    def update_tryout_entry(self, tryout_id: str, entry_id: str, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the change in the request body")
+        with self.lock:
+            self._tryout_unlocked(tryout_id, scope)
+            entry = next((e for e in self._tryout_entries_unlocked() if e.get("id") == entry_id and e.get("tryout_id") == tryout_id), None)
+            if entry is None:
+                raise KeyError("Player not found in this tryout")
+            entry.update(self._entry_fields(payload, partial=True))
+            if "bib" in payload:
+                bib = payload.get("bib")
+                if bib in (None, ""):
+                    entry["bib"] = None
+                else:
+                    if not isinstance(bib, int) or isinstance(bib, bool) or not 1 <= bib <= 9999:
+                        raise ValueError("Tryout numbers run from 1 to 9999")
+                    if any(e.get("bib") == bib and e["id"] != entry_id for e in self._tryout_entries_unlocked() if e.get("tryout_id") == tryout_id):
+                        raise ValueError(f"Number {bib} is already taken")
+                    entry["bib"] = bib
+            if "checked_in" in payload:
+                if payload.get("checked_in") is True:
+                    entry["checked_in_at"] = entry.get("checked_in_at") or utc_now()
+                    if entry.get("bib") is None:
+                        entry["bib"] = self._next_bib_unlocked(tryout_id)
+                else:
+                    entry["checked_in_at"] = ""
+            if "offer_status" in payload:
+                status = payload.get("offer_status")
+                if status not in TRYOUT_OFFER_STATUSES:
+                    raise ValueError("Unknown offer status")
+                offer = entry.get("offer") if isinstance(entry.get("offer"), dict) else {}
+                offer["status"] = status
+                offer["updated_at"] = utc_now()
+                entry["offer"] = offer if status else None
+            self._save()
+            return {k: entry.get(k) for k in ("id", "name", "bib", "checked_in_at", "offer")}
+
+    def delete_tryout_entry(self, tryout_id: str, entry_id: str, scope: set | None) -> None:
+        with self.lock:
+            self._tryout_unlocked(tryout_id, scope)
+            entries = self._tryout_entries_unlocked()
+            entry = next((e for e in entries if e.get("id") == entry_id and e.get("tryout_id") == tryout_id), None)
+            if entry is None:
+                raise KeyError("Player not found in this tryout")
+            entries.remove(entry)
+            self.data["tryout_scores"] = [s for s in self._tryout_scores_unlocked() if s.get("entry_id") != entry_id]
+            self._save()
+
+    def save_tryout_score(self, tryout_id: str, entry_id: str, payload: object, scope: set | None, viewer: str, name: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the scores in the request body")
+        with self.lock:
+            tryout = self._tryout_unlocked(tryout_id, scope)
+            if not any(e.get("id") == entry_id and e.get("tryout_id") == tryout_id for e in self._tryout_entries_unlocked()):
+                raise KeyError("Player not found in this tryout")
+            items = {i["id"]: i for i in tryout.get("rubric") or []}
+            raw = payload.get("scores") or {}
+            if not isinstance(raw, dict):
+                raise ValueError("Scores must be a list of ratings")
+            scores = {}
+            for key, value in raw.items():
+                item = items.get(key)
+                if item is None:
+                    raise ValueError("That item isn't on this tryout's rubric")
+                if value is None or value == "":
+                    continue
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ValueError(f"Enter a number for {item['name']}")
+                if item["kind"] == "score" and not (1 <= value <= 5 and value * 2 == int(value * 2)):
+                    raise ValueError(f"Score {item['name']} from 1 to 5")
+                if item["kind"] == "number" and not 0 <= value <= 100000:
+                    raise ValueError(f"Check the {item['name']} measurement")
+                scores[key] = value
+            note = parse_optional_notes(payload.get("note"))
+            if len(note) > 1000:
+                raise ValueError("Keep the note to 1000 characters")
+            found = self._tryout_scores_unlocked()
+            record = next((s for s in found if s.get("entry_id") == entry_id and s.get("evaluator") == viewer), None)
+            if record is None:
+                record = {"id": new_id("score"), "tryout_id": tryout_id, "entry_id": entry_id, "evaluator": viewer}
+                found.append(record)
+            record.update(scores=scores, note=note, evaluator_name=name, updated_at=utc_now())
+            if not scores and not note:
+                found.remove(record)
+            self._save()
+            return {"scores": scores, "note": note}
+
+    def send_tryout_offers(self, tryout_id: str, payload: object, scope: set | None, by: str) -> dict:
+        """Email or text each chosen family an offer (or any result message)."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the offer in the request body")
+        message = clean_text_block(payload.get("message"), "Message", 1500)
+        channels = payload.get("channels") or ["email", "text"]
+        if not isinstance(channels, list) or not channels or any(c not in ("email", "text") for c in channels):
+            raise ValueError("Choose email, text or both")
+        is_offer = payload.get("kind", "offer") == "offer"
+        with self.lock:
+            tryout = self._tryout_unlocked(tryout_id, scope)
+            team_name = ""
+            if payload.get("team_id"):
+                team = next((t for t in self.data["teams"] if t.get("id") == payload.get("team_id")), None)
+                if team is None:
+                    raise ValueError("Unknown team")
+                team_name = team.get("name", "")
+            wanted = payload.get("entry_ids") or []
+            if not isinstance(wanted, list) or not wanted:
+                raise ValueError("Choose who to send it to")
+            club = self._branding_name_unlocked()
+            sent_to, skipped, batches = 0, [], []
+            for entry in self._tryout_entries_unlocked():
+                if entry.get("tryout_id") != tryout_id or entry.get("id") not in wanted:
+                    continue
+                first = (entry.get("name") or "").split(" ")[0]
+                body = message.replace("{player}", first).replace("{team}", team_name or "the team")
+                jobs = []
+                email = entry.get("email") or ""
+                if "email" in channels and email and self.notifier.email_ready:
+                    jobs.append(("email", email, f"{club}: {tryout.get('name', 'Tryout')} results for {first}", body))
+                phone = sms_number(entry.get("phone"))
+                if "text" in channels and phone and self.notifier.text_ready:
+                    jobs.append(("text", phone, "", f"{club}: {body}"[:MAX_TEXT_LEN]))
+                if not jobs:
+                    skipped.append(entry.get("name", ""))
+                    continue
+                sent_to += 1
+                if is_offer:
+                    entry["offer"] = {"status": "offered", "team_id": payload.get("team_id") or "", "team_name": team_name, "sent_at": utc_now(), "sent_by": by, "updated_at": utc_now()}
+                else:
+                    entry["result_sent_at"] = utc_now()
+                entry["delivery"] = {"sent": 0, "failed": 0, "done": False}
+                batches.append((entry["id"], jobs))
+            if not sent_to and not skipped:
+                raise ValueError("Choose who to send it to")
+            self._save()
+        for entry_id, jobs in batches:
+            self._run_deliveries(entry_id, jobs, "tryout_entries")
+        return {"sent": sent_to, "skipped": skipped}
+
+    # Public sign-up: anyone with the link may add a player, nothing else.
+    def public_tryout(self, token: str) -> dict:
+        with self.lock:
+            tryout = next((t for t in self._tryouts_unlocked() if token and hmac.compare_digest(t.get("signup_token", ""), token)), None)
+            if tryout is None:
+                raise KeyError("This sign-up link isn't valid anymore")
+            return {
+                "name": tryout.get("name", ""),
+                "date": tryout.get("date", ""),
+                "location": tryout.get("location", ""),
+                "notes": tryout.get("notes", ""),
+                "open": bool(tryout.get("signup_open")),
+                "club": self._branding_name_unlocked(),
+            }
+
+    def public_tryout_signup(self, token: str, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Fill in the form")
+        if payload.get("website"):
+            return {"ok": True}
+        fields = {"birth_year": None, "positions": "", "parent_name": "", "email": "", "phone": "", **self._entry_fields(payload, partial=False)}
+        if not fields.get("parent_name"):
+            raise ValueError("Add a parent or guardian name")
+        if not fields.get("email") and not fields.get("phone"):
+            raise ValueError("Add an email or phone so the club can reach you")
+        with self.lock:
+            tryout = next((t for t in self._tryouts_unlocked() if token and hmac.compare_digest(t.get("signup_token", ""), token)), None)
+            if tryout is None:
+                raise KeyError("This sign-up link isn't valid anymore")
+            if not tryout.get("signup_open"):
+                raise ValueError("Sign-ups for this tryout are closed")
+            entries = self._tryout_entries_unlocked()
+            here = [e for e in entries if e.get("tryout_id") == tryout["id"]]
+            key = (fields["name"].casefold(), (fields.get("email") or fields.get("phone") or "").casefold())
+            if any((e.get("name", "").casefold(), (e.get("email") or e.get("phone") or "").casefold()) == key for e in here):
+                return {"ok": True}
+            if len(here) >= MAX_TRYOUT_ENTRIES:
+                raise ValueError("This tryout is full")
+            entries.append({"id": new_id("entry"), "tryout_id": tryout["id"], "bib": None, "checked_in_at": "", "created_at": utc_now(), "source": "signup", **fields})
+            self._save()
+        return {"ok": True}
+
     def deliver_due_alarms(self, now: datetime | None = None) -> int:
         """Send scheduled reminders that came due, queue the next repeat, and
         follow up with people who still haven't acknowledged."""
@@ -14179,6 +14628,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/health":
                 send_json(self, 200, {"ok": True, "app": "idev"})
                 return
+            if path == "/api/public/tryout":
+                token = parse_qs(parsed.query).get("t", [""])[0]
+                send_json(self, 200, self.store.public_tryout(token))
+                return
             if path == "/api/branding":
                 send_json(self, 200, self.store.branding())
                 return
@@ -14358,6 +14811,13 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
+                return
+            if path == "/api/tryouts":
+                send_json(self, 200, self.store.list_tryouts(self.store.team_scope(session)))
+                return
+            tryout_get = re.fullmatch(rf"/api/tryouts/({ID_RE})", path)
+            if tryout_get:
+                send_json(self, 200, self.store.tryout_detail(tryout_get.group(1), self.store.team_scope(session), self._viewer_key(session)))
                 return
             goals_get = re.fullmatch(rf"/api/players/({ID_RE})/goals", path)
             if goals_get:
@@ -14646,6 +15106,55 @@ class IdevHandler(BaseHTTPRequestHandler):
             except KeyError:
                 return "Player"
         return self._actor(session)
+
+    _signup_hits: dict[str, list[float]] = {}
+    _signup_lock = threading.Lock()
+
+    def _handle_tryout_signup(self, query: str) -> None:
+        key = self._client_key()
+        now = time.time()
+        with self._signup_lock:
+            hits = [t for t in self._signup_hits.get(key, []) if now - t < 3600]
+            if len(hits) >= TRYOUT_SIGNUPS_PER_HOUR:
+                self._reject(429, "Too many sign-ups from here. Try again later.")
+                return
+            hits.append(now)
+            self._signup_hits[key] = hits
+        payload = json_body(self)
+        token = parse_qs(query).get("t", [""])[0]
+        send_json(self, 201, self.store.public_tryout_signup(token, payload))
+
+    def _handle_tryouts_write(self, method: str, path: str, payload: dict, session: dict) -> bool:
+        if not path.startswith("/api/tryouts"):
+            return False
+        scope = self.store.team_scope(session)
+        by = self._actor(session)
+        if path == "/api/tryouts" and method == "POST":
+            send_json(self, 201, self.store.save_tryout(payload, scope, by))
+            return True
+        match = re.fullmatch(rf"/api/tryouts/({ID_RE})(?:/(entries|offers)(?:/({ID_RE})(/score)?)?)?", path)
+        if not match:
+            raise KeyError("Not found")
+        tid, part, eid, score = match.groups()
+        if not part and method == "PUT":
+            send_json(self, 200, self.store.save_tryout(payload, scope, by, tid))
+        elif not part and method == "DELETE":
+            self.store.delete_tryout(tid, scope)
+            send_json(self, 200, {"ok": True})
+        elif part == "offers" and not eid and method == "POST":
+            send_json(self, 200, self.store.send_tryout_offers(tid, payload, scope, by))
+        elif part == "entries" and not eid and method == "POST":
+            send_json(self, 201, self.store.add_tryout_entries(tid, payload, scope, by))
+        elif part == "entries" and eid and score and method == "PUT":
+            send_json(self, 200, self.store.save_tryout_score(tid, eid, payload, scope, self._viewer_key(session), by))
+        elif part == "entries" and eid and not score and method == "PUT":
+            send_json(self, 200, self.store.update_tryout_entry(tid, eid, payload, scope))
+        elif part == "entries" and eid and not score and method == "DELETE":
+            self.store.delete_tryout_entry(tid, eid, scope)
+            send_json(self, 200, {"ok": True})
+        else:
+            raise KeyError("Not found")
+        return True
 
     def _handle_goals_write(self, method: str, path: str, payload: dict, session: dict) -> bool:
         match = re.fullmatch(rf"/api/players/({ID_RE})/(goals|self-ratings)(?:/({ID_RE}))?", path)
@@ -15051,6 +15560,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/password/reset":
                 self._handle_password_reset()
                 return
+            if path == "/api/public/tryout":
+                self._handle_tryout_signup(parsed.query)
+                return
             if not self._require_csrf(session, perm):
                 return
             if path == "/api/resources/upload":
@@ -15089,6 +15601,8 @@ class IdevHandler(BaseHTTPRequestHandler):
             payload = json_body(self)
             if path == "/api/fees" or path.startswith("/api/fees/"):
                 self._handle_fees_write("POST", path, payload, session)
+                return
+            if self._handle_tryouts_write("POST", path, payload, session):
                 return
             if self._handle_goals_write("POST", path, payload, session):
                 return
@@ -15444,6 +15958,8 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/fees" or path.startswith("/api/fees/"):
                 self._handle_fees_write("PUT", path, payload, session)
                 return
+            if self._handle_tryouts_write("PUT", path, payload, session):
+                return
             if self._handle_goals_write("PUT", path, payload, session):
                 return
             if path == "/api/branding":
@@ -15644,6 +16160,8 @@ class IdevHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/fees" or path.startswith("/api/fees/"):
                 self._handle_fees_write("DELETE", path, {}, session)
+                return
+            if self._handle_tryouts_write("DELETE", path, {}, session):
                 return
             if self._handle_goals_write("DELETE", path, {}, session):
                 return
