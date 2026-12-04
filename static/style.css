@@ -11980,10 +11980,9 @@ input::-webkit-calendar-picker-indicator:hover {
   margin-left: auto;
 }
 
-/* Below the settings: the app preview beside the report, email and login. */
 #brand-preview .bp {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 880px;
 }
 
 @media (max-width: 1250px) {
@@ -12006,9 +12005,6 @@ input::-webkit-calendar-picker-indicator:hover {
     grid-column: 1 / -1;
   }
 
-  #brand-preview .bp {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 760px) {
@@ -12367,9 +12363,7 @@ input::-webkit-calendar-picker-indicator:hover {
   font-size: 0.68rem;
   color: var(--bp-muted);
 }
-
-.bp-bar i,
-.bp-report-body i {
+.bp-bar i {
   position: relative;
   display: block;
   height: 7px;
@@ -12377,10 +12371,8 @@ input::-webkit-calendar-picker-indicator:hover {
   background: color-mix(in srgb, var(--bp-muted) 18%, transparent);
   overflow: hidden;
 }
-
 .bp-bar u,
-.bp-bar s,
-.bp-report-body u {
+.bp-bar s {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 4px;
@@ -12420,135 +12412,6 @@ input::-webkit-calendar-picker-indicator:hover {
   color: var(--bp-a);
   font-size: 0.72rem;
   font-weight: 700;
-}
-
-.bp-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-@media (max-width: 700px) {
-  .bp-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-.bp-card {
-  display: grid;
-  align-content: start;
-  gap: 0.4rem;
-}
-
-.bp-cap {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.bp-mini-logo {
-  display: block;
-  max-width: 110px;
-  height: 30px;
-  object-fit: contain;
-  object-position: left center;
-}
-
-.bp-report-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 0.7rem;
-  border-radius: 8px 8px 0 0;
-  background: color-mix(in srgb, var(--bp-p) 35%, #0b1220);
-  color: var(--bp-a);
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.bp-report-body,
-.bp-email-body {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.6rem 0.7rem;
-  background: #ffffff;
-  color: #111827;
-  font-size: 0.72rem;
-}
-
-.bp-report-body {
-  margin-top: -0.4rem;
-  border: 1px solid #dde3ea;
-  border-top: 0;
-  border-radius: 0 0 8px 8px;
-}
-
-.bp-report-body i {
-  background: #eef1f5;
-}
-
-.bp-email-head {
-  margin-bottom: -0.4rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid #dde3ea;
-  border-top: 4px solid var(--bp-a);
-  border-bottom-color: #eef1f5;
-  border-radius: 8px 8px 0 0;
-  background: #ffffff;
-}
-
-.bp-email-body {
-  border-left: 1px solid #dde3ea;
-  border-right: 1px solid #dde3ea;
-}
-
-.bp-email-btn {
-  justify-self: start;
-  padding: 0.3rem 0.65rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--bp-p) 70%, #000000);
-  color: #ffffff;
-  font-weight: 700;
-}
-
-.bp-email-foot {
-  margin-top: -0.4rem;
-  padding: 0.4rem 0.7rem;
-  border: 1px solid #dde3ea;
-  border-top: 0;
-  border-radius: 0 0 8px 8px;
-  background: #f8fafc;
-  color: #8494a5;
-  font-size: 0.62rem;
-}
-
-.bp-login-card {
-  display: grid;
-  justify-items: stretch;
-  gap: 0.35rem;
-  padding: 0.7rem;
-  border: 1px solid var(--bp-line);
-  border-radius: 8px;
-  background: var(--bp-bg);
-}
-
-.bp-login-card .bp-mini-logo {
-  justify-self: center;
-  object-position: center;
-}
-
-.bp-login-card i {
-  display: block;
-  height: 18px;
-  border: 1px solid var(--bp-line);
-  border-radius: 5px;
-  background: var(--bp-panel);
-}
-
-.bp-login-card .bp-btn {
-  text-align: center;
 }
 
 .radar-ring {
@@ -13769,7 +13632,6 @@ body {
 
 .home-row.has-board .week-num { font-size: 1.35rem; }
 .home-row.has-board .week-today { font-size: 0.78rem; }
-
 
 .board-card {
   display: flex;
@@ -15143,7 +15005,6 @@ body {
   }
 }
 
-
 /* ----- Measurement trends ----- */
 .trend-chart {
   display: block;
@@ -15589,7 +15450,6 @@ body {
 .trend-tile-head .meta {
   white-space: nowrap;
 }
-
 
 /* ----- fees and payments ----- */
 .modal-fee {
@@ -16158,7 +16018,6 @@ body {
 .fee-export-row a.btn {
   text-decoration: none;
 }
-
 
 /* ---------- Goals and self-ratings ---------- */
 

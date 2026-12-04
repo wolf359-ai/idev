@@ -10630,31 +10630,6 @@
           ),
         ),
       ),
-      el(
-        "div",
-        { className: "bp-row" },
-        el(
-          "div",
-          { className: "bp-card bp-report" },
-          el("div", { className: "bp-cap" }, "Progress report"),
-          el("div", { className: "bp-report-head" }, logo("bp-mini-logo"), el("span", {}, "PROGRESS REPORT")),
-          el("div", { className: "bp-report-body" }, el("b", {}, "Avery Lopez · #12"), el("i", {}, el("u", { style: "width:72%" }))),
-        ),
-        el(
-          "div",
-          { className: "bp-card bp-email" },
-          el("div", { className: "bp-cap" }, "Email to families"),
-          el("div", { className: "bp-email-head" }, logo("bp-mini-logo")),
-          el("div", { className: "bp-email-body" }, el("b", {}, "Avery's progress report is ready"), el("span", { className: "bp-email-btn" }, "View report")),
-          el("div", { className: "bp-email-foot" }, `Sent by ${name}`),
-        ),
-        el(
-          "div",
-          { className: "bp-card bp-login" },
-          el("div", { className: "bp-cap" }, "Login page"),
-          el("div", { className: "bp-login-card" }, logo("bp-mini-logo"), el("i", {}), el("i", {}), el("span", { className: "bp-btn" }, "Sign in")),
-        ),
-      ),
     );
     root.style.setProperty("--bp-p", d.primary);
     root.style.setProperty("--bp-s", d.secondary);
@@ -12413,7 +12388,7 @@
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
             ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
-            ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app, reports, emails and login page before you save. On a light background, a color that would be hard to read is shown a little darker."],
+            ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app before you save. On a light background, a color that would be hard to read is shown a little darker."],
             ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
             ["Calendar sync", "Site Admin → Calendar sync brings GameChanger schedules into idev. Add a calendar link for each team or age group (a team can have several, like league games and tournaments), choose how often they sync, and sync, pause, edit or remove each one. Games on two of a team's calendars are only added once."],
             ["Backups", "Site Admin → Backups makes full backups of everything in idev, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save each backup to one or more places (this computer, OneDrive or Google Drive through their apps on this computer, or other folders) and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data."],
