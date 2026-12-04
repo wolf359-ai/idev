@@ -197,7 +197,7 @@ class ParentHttpTests(unittest.TestCase):
         _s, blue = self.call("POST", "/api/teams", {"name": "14U Blue", "sport": "Softball"})
         _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": gold})
         _s, zoe = self.call("POST", "/api/players", {"name": "Zoe", "position": "Catcher", "team_id": blue["id"]})
-        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "phone": "555-123-4567", "player_ids": [ava["id"], zoe["id"]]})
+        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "relationship": "Mom", "phone": "555-123-4567", "player_ids": [ava["id"], zoe["id"]]})
         status, view = self.call("PUT", f"/api/contacts/{mom['id']}/login", {"username": "dana", "password": "family-pass"})
         self.assertEqual((status, view["has_login"]), (200, True), view)
         _s, msg = self.call("POST", "/api/messages", {"audience": "team", "team_id": blue["id"], "body": "Blue practice"})
@@ -207,6 +207,7 @@ class ParentHttpTests(unittest.TestCase):
         self.assertEqual(status, 200, session)
         self.assertEqual((session["role"], session["parent"]["name"]), ("player", "Dana"))
         self.assertEqual({p["name"] for p in session["parent"]["players"]}, {"Ava", "Zoe"})
+        self.assertEqual(session["parent"]["relationship"], "Mom")
         _s, inbox = self.call("GET", "/api/messages")
         start = session["player"]["name"]
         status, switched = self.call("POST", "/api/session/player", {"player_id": zoe["id"] if start == "Ava" else ava["id"]})

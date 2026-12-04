@@ -13976,6 +13976,11 @@ class Store:
                 if p.get("id") in ids
             ]
 
+    def parent_relationship(self, contact_id: str) -> str:
+        with self.lock:
+            contact = next((c for c in self.data["contacts"] if c.get("id") == contact_id), None)
+            return (contact or {}).get("relationship", "")
+
     def set_player_login(self, player_id: str, username: object, password: object) -> dict:
         """Set a player's sign-in username and password (only a hash is stored)."""
         clean_username = parse_login_username(username)
@@ -14530,6 +14535,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             payload["parent"] = {
                 "name": session.get("parent_name", ""),
                 "players": self.store.parent_players(session["parent_contact_id"]),
+                "relationship": self.store.parent_relationship(session["parent_contact_id"]),
             }
         if session["role"] == "staff":
             payload["access_level"] = session.get("access_level", "")

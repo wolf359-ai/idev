@@ -9308,6 +9308,14 @@
     return first ? `${timeOfDay()}, ${first}` : timeOfDay();
   }
 
+  function parentOf() {
+    if (!state.parent || !state.player) return null;
+    const kid = (state.player.name || "").trim().split(/\s+/)[0];
+    if (!kid) return null;
+    const rel = (state.parent.relationship || "").trim();
+    return el("span", { className: "greeting-of" }, `${rel ? rel[0].toUpperCase() + rel.slice(1) : "Parent"} of ${kid}`);
+  }
+
   let greetedAs = "";
   window.setInterval(() => {
     if (!greetedAs || timeOfDay() === greetedAs) return;
@@ -9742,7 +9750,7 @@
       ),
     );
 
-    fill(homeView, pageTop(greeting(), actions), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" + (player ? "" : " has-board") }, agenda, player ? progress : messageBoard()), grid);
+    fill(homeView, pageTop(greeting(), actions, parentOf()), el("div", { className: "kpis" }, kpis.map(kpiCard)), el("div", { className: "home-row" + (player ? "" : " has-board") }, agenda, player ? progress : messageBoard()), grid);
   }
 
   // Every rated skill as a tile: rating bar, recent trend and the change since

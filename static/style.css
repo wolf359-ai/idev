@@ -4539,6 +4539,12 @@ html {
   margin: 0;
 }
 
+.greeting-of {
+  color: var(--muted);
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
 /* Room for the title and what's beside it comes first; the actions drop to
    the next line, still on the right, when the row runs out of space. */
 .page-top.has-beside {
