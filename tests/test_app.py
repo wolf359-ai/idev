@@ -361,7 +361,7 @@ class StoreTests(unittest.TestCase):
         detail = self.store.get_player(pid)
         self.assertEqual(len(detail["records"]), 1)
         self.assertEqual(detail["records"][0]["metric"], "base_time")
-        self.assertEqual(detail["records"][0]["label"], "Running speed")
+        self.assertEqual(detail["records"][0]["label"], "Home to first")
         self.assertEqual(detail["records"][0]["delta"], -0.4)
         self.assertFalse(detail["records"][0]["higher_better"])
         # A slower (higher) time is not a PR.

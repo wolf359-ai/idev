@@ -113,6 +113,43 @@ class MeasurementStoreTests(unittest.TestCase):
         self.assertEqual(metric["change"], 7.0)
 
 
+class CustomMeasurementTests(unittest.TestCase):
+    setUp = MeasurementStoreTests.setUp
+    tearDown = MeasurementStoreTests.tearDown
+
+    def test_custom_measurement_lifecycle(self) -> None:
+        made = self.store.add_metric_type({"label": "Pop time", "unit": "s", "higher_better": False}, "Coach")
+        key = made["key"]
+        self.assertEqual(made["types"][-1]["label"], "Pop time")
+        with self.assertRaises(ValueError):
+            self.store.add_metric_type({"label": "pop TIME", "unit": "s", "higher_better": False}, "Coach")
+        with self.assertRaises(ValueError):
+            self.store.add_metric_type({"label": "Exit Velo", "unit": "MPH"}, "Coach")
+        today = date.today()
+        old = (today - timedelta(days=20)).isoformat()
+        self.store.record_testing_day(self.blue, {"date": old, "rows": [{"player_id": self.ava, "values": {key: "2.3"}}]}, None, "Coach")
+        self.store.add_measurements(self.ava, {"values": {key: "2.1"}}, None, "Coach")
+        player = self.store._player_unlocked(self.ava)
+        self.assertEqual(player["custom_values"][key], 2.1)
+        self.assertEqual(player["metric_best"][key], 2.1)
+        self.assertTrue(any(r.get("metric") == key for r in player.get("records") or []))
+        with self.assertRaises(ValueError):
+            self.store.add_measurements(self.ava, {"values": {key: "-1"}}, None, "Coach")
+        team = self.store.team_measurements(self.blue, None)
+        self.assertEqual(team["team_avg"][key][-1][1], 2.1)
+        report = self.store.player_report(self.ava, 30)
+        self.assertIn("Pop time", [m["label"] for m in report["metrics"]])
+        self.store.update_metric_type(key, {"label": "Catcher pop time"})
+        self.assertEqual(self.store.metric_types()[-1]["label"], "Catcher pop time")
+        self.store.delete_metric_type(key)
+        self.assertEqual(self.history(self.ava, key), [])
+        self.assertNotIn(key, player.get("custom_values") or {})
+        with self.assertRaises(ValueError):
+            self.store.add_measurements(self.ava, {"values": {key: "2"}}, None, "Coach")
+
+    history = MeasurementStoreTests.history
+
+
 class MeasurementHttpTests(unittest.TestCase):
     setUp = test_app.HttpTests.setUp
     tearDown = test_app.HttpTests.tearDown

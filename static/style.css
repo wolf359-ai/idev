@@ -14772,3 +14772,36 @@ body {
     display: none;
   }
 }
+
+.trends-card .profile-head {
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.trend-head-range {
+  margin-left: auto;
+}
+
+.trend-range .chip {
+  font-size: 0.72rem;
+}
+
+.measure-types-add-title {
+  margin: 1.2rem 0 0.6rem;
+}
+
+.measure-type-add select {
+  width: 11rem;
+}
+
+@media (max-width: 640px) {
+  .trend-head-range {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+.trend-tile-head .meta {
+  white-space: nowrap;
+}
