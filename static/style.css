@@ -17029,3 +17029,32 @@ body {
     text-align: left;
   }
 }
+
+/* Site Admin: "Use on your phone" is a testing aid */
+.site-admin-tabs .contact-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tab-tag {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--orange) 55%, transparent);
+  border-radius: 999px;
+  color: var(--orange);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.testing-note {
+  margin: 0 0 0.6rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--orange) 10%, transparent);
+  font-size: 0.88rem;
+  max-width: 760px;
+}
