@@ -392,6 +392,18 @@
       <div class="radar-modal-body" id="radar-modal-body"></div>
     </dialog>
 
+    <dialog id="metrics-modal" class="modal modal-metrics" aria-labelledby="metrics-title">
+      <form id="metrics-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="metrics-title">Update measurements</h3>
+        <p class="meta" id="metrics-sub"></p>
+        <div id="metrics-fields" class="metrics-fields"></div>
+        <div class="row modal-actions">
+          <button type="submit" class="btn btn-primary">Save measurements</button>
+          <button type="button" id="cancel-metrics" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="player-skills-modal" class="modal modal-player-skills" aria-labelledby="player-skills-title">
       <form id="player-skills-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="player-skills-title">Skills</h3>

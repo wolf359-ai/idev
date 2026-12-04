@@ -14289,3 +14289,73 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ----- Performance Profile: panel menu and editable measurements ----- */
+.profile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.profile-menu-btn {
+  width: 2rem;
+  height: 2rem;
+}
+
+.profile-menu-btn .menu-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.profile-card .skills .skill.menu-open {
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
+}
+
+.profile-card .skills .skill-metric-input {
+  border-bottom: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 4px 4px 0 0;
+  padding: 0 0.15rem;
+  cursor: text;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.profile-card .skills .skill-metric-input:hover {
+  border-bottom-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
+}
+
+.profile-card .skills .skill-metric-input:focus {
+  border-bottom: 1px solid var(--cyan);
+  background: var(--field-bg, var(--panel-2));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 35%, transparent);
+  border-radius: 4px;
+}
+
+.modal-metrics {
+  width: min(28rem, calc(100vw - 2rem));
+}
+
+.metrics-fields {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.metrics-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.metrics-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.6rem;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.metrics-input input {
+  text-align: right;
+}
