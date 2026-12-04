@@ -46,17 +46,21 @@ class GoalTests(unittest.TestCase):
         self.assertEqual((status, goal["start"], goal["reached"]), (201, 3, False), goal)
         status, goal = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "Learn a changeup", "steps": [{"text": "Grip"}, {"text": "Throw 20 in a bullpen"}]})
         self.assertEqual((status, len(goal["steps"]), goal["pct"]), (201, 2, 0))
+        status, goal = self.call("PUT", f"/api/players/{self.ava}/goals/{goal['id']}", {"steps": [{"id": goal["steps"][1]["id"], "done": True}]})
+        self.assertEqual((status, [s["done"] for s in goal["steps"]], goal["pct"]), (200, [False, True], 50))
 
     def test_player_suggests_and_coach_approves(self) -> None:
         self.seed()
         status, coach_goal = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "Bunt for a hit", "steps": [{"text": "Square early"}]})
         self.as_player()
-        status, mine = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "Steal 5 bases"})
+        status, mine = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "Steal 5 bases", "steps": [{"text": "Work on my lead"}]})
         self.assertEqual((status, mine["approval"], mine["origin"]), (201, "suggested", "player"), mine)
         step = coach_goal["steps"][0]
         status, done = self.call("PUT", f"/api/players/{self.ava}/goals/{coach_goal['id']}", {"steps": [{"id": step["id"], "done": True}]})
         self.assertEqual((status, done["pct"]), (200, 100), done)
         status, _ = self.call("PUT", f"/api/players/{self.ava}/goals/{coach_goal['id']}", {"title": "Something else"})
+        self.assertEqual(status, 403)
+        status, _ = self.call("PUT", f"/api/players/{self.ava}/goals/{coach_goal['id']}", {"steps": [{"id": step["id"], "text": "Rewritten"}]})
         self.assertEqual(status, 403)
         status, _ = self.call("PUT", f"/api/players/{self.ava}/goals/{mine['id']}", {"approval": "approved"})
         self.assertEqual(status, 403)

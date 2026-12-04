@@ -7153,22 +7153,25 @@ class Store:
             goal = next((g for g in self._goals_unlocked() if g.get("id") == goal_id and g.get("player_id") == player_id), None)
             if goal is None:
                 raise KeyError("Goal not found")
-            if reader == "player":
-                if goal.get("approval") == "suggested" and goal.get("origin") == "player":
-                    allowed = {"title", "kind", "metric_key", "skill_id", "target", "steps", "due", "notes"}
-                else:
-                    allowed = {"steps"}
-                extra = set(payload) - allowed
-                if extra:
-                    raise PermissionError("Your coach manages this goal")
-                if "steps" in payload and allowed == {"steps"}:
-                    done = {s.get("id"): bool(s.get("done")) for s in payload["steps"] if isinstance(s, dict)}
-                    if {s["id"] for s in goal.get("steps") or []} != set(done):
-                        raise PermissionError("Your coach manages this goal's steps")
-                    for step in goal.get("steps") or []:
+            # {"steps": [{"id", "done"}]} ticks steps off without editing them.
+            ticks = payload.get("steps") if set(payload) == {"steps"} else None
+            step_ids = {s.get("id") for s in goal.get("steps") or []}
+            if (
+                isinstance(ticks, list)
+                and ticks
+                and all(isinstance(t, dict) and t.get("id") in step_ids and "text" not in t for t in ticks)
+            ):
+                done = {t["id"]: bool(t.get("done")) for t in ticks}
+                for step in goal.get("steps") or []:
+                    if step.get("id") in done:
                         step["done"] = done[step["id"]]
-                    self._save()
-                    return self._goal_view_unlocked(goal, player, self._skill_now_unlocked(player))
+                self._save()
+                return self._goal_view_unlocked(goal, player, self._skill_now_unlocked(player))
+            if reader == "player":
+                if goal.get("approval") != "suggested" or goal.get("origin") != "player":
+                    raise PermissionError("Your coach manages this goal")
+                if set(payload) - {"title", "kind", "metric_key", "skill_id", "target", "steps", "due", "notes"}:
+                    raise PermissionError("Your coach manages this goal")
             approval = payload.get("approval")
             if approval is not None:
                 if reader != "coach" or approval not in ("approved", "declined"):
