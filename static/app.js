@@ -2671,21 +2671,57 @@
     const kind = el("select", { "aria-label": "What to ask" }, [["both", "Skill ratings and quick check-in"], ["skills", "Skill ratings only"], ["checkin", "Quick check-in only"]].map(([id, label]) => el("option", { value: id }, label)));
     const message = el("input", { type: "text", maxlength: "200", placeholder: "Optional, e.g. How did the tournament feel?" });
     const notify = notifyFamilyBox();
-    openGoalDialog("Ask a team to check in", [goalField("Team", team), goalField("Ask for", kind), goalField("Message", message), notify.row], "Send", () =>
+    const now = el("div", { className: "checkin-now" }, el("h4", { className: "checkin-sub" }, "Ask now"), goalField("Team", team), goalField("Ask for", kind), goalField("Message", message), notify.row);
+    openGoalDialog("Ask a team to check in", [now], "Send", () =>
       request("/api/goals/checkins", { method: "POST", body: JSON.stringify({ team_id: team.value, kind: kind.value, message: message.value.trim(), notify: notify.box.checked }) }).then((result) => {
         goalsPage.status = `Asked ${result.sent} player${result.sent === 1 ? "" : "s"} to check in.`;
         return loadGoalsPage();
       }),
     );
+    goalForm.append(checkinScheduleSection(teams));
+    const close = goalForm.querySelector(".modal-actions .btn:not(.btn-primary)");
+    if (close) close.textContent = "Close";
   }
 
-  function saveCheckinSchedule(teamId, every, kind, notify) {
-    request(`/api/teams/${encodeURIComponent(teamId)}/checkins`, { method: "PUT", body: JSON.stringify({ every, kind, notify }) })
-      .then(() => {
-        goalsPage.status = "Check-in schedule saved.";
-        return loadGoalsPage();
-      })
-      .catch((error) => showError(error.message));
+  function checkinScheduleSection(schedules) {
+    const sel = shell.teamSel;
+    const status = el("span", { className: "meta checkin-saved", role: "status" });
+    const everyLabels = [["off", "Off"], ["week", "Every week"], ["2weeks", "Every 2 weeks"], ["game", "After each game"]];
+    const kindLabels = [["both", "Skills + check-in"], ["skills", "Skills only"], ["checkin", "Check-in only"]];
+    const save = (s, every, kind, notify) => {
+      status.textContent = "Saving…";
+      request(`/api/teams/${encodeURIComponent(s.team_id)}/checkins`, { method: "PUT", body: JSON.stringify({ every: every.value, kind: kind.value, notify: notify.checked }) })
+        .then(() => {
+          status.textContent = `Saved ${s.team_name}.`;
+          return loadGoalsPage();
+        })
+        .catch((error) => {
+          status.textContent = "";
+          showError(error.message);
+        });
+    };
+    return el(
+      "div",
+      { className: "checkin-auto" },
+      el("div", { className: "checkin-auto-head" }, el("h4", { className: "checkin-sub" }, "Automatic check-ins"), status),
+      el("p", { className: "meta" }, "Ask a team on a schedule. Players always get a reminder in the app; tick Email/text to also reach the family. Changes save right away."),
+      el(
+        "table",
+        { className: "goals-table checkin-auto-table" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Team"), el("th", {}, "Ask"), el("th", {}, "What"), el("th", {}, "Email/text"))),
+        el(
+          "tbody",
+          {},
+          schedules.filter((s) => !sel.size || sel.has(s.team_id)).map((s) => {
+            const every = el("select", { "aria-label": `Check-in schedule for ${s.team_name}` }, everyLabels.map(([id, label]) => el("option", { value: id, selected: s.every === id }, label)));
+            const kind = el("select", { "aria-label": `Check-in type for ${s.team_name}` }, kindLabels.map(([id, label]) => el("option", { value: id, selected: s.kind === id }, label)));
+            const notify = el("input", { type: "checkbox", checked: s.notify, "aria-label": `Also email or text families for ${s.team_name}` });
+            [every, kind, notify].forEach((c) => c.addEventListener("change", () => save(s, every, kind, notify)));
+            return el("tr", {}, el("td", { className: "checkin-team" }, s.team_name), el("td", { "data-label": "Ask" }, every), el("td", { "data-label": "What" }, kind), el("td", { className: "num", "data-label": "Email/text" }, notify));
+          }),
+        ),
+      ),
+    );
   }
 
   function renderGoalsPage() {
@@ -2717,7 +2753,7 @@
     });
     const review = el(
       "section",
-      { className: "card" },
+      { className: "card goals-wide" },
       el("div", { className: "card-head" }, el("h2", {}, "Goal ideas to review"), el("span", { className: "chip-count" }, String(suggestions.length))),
       suggestions.length
         ? el(
@@ -2747,7 +2783,7 @@
     });
     const reached = el(
       "section",
-      { className: "card" },
+      { className: "card goals-wide" },
       el("div", { className: "card-head" }, el("h2", {}, "Goals reached"), el("span", { className: "chip-count" }, String(reachedList.length))),
       reachedList.length
         ? el(
@@ -2770,33 +2806,6 @@
             ),
           )
         : el("p", { className: "meta" }, "When a player hits a goal it shows up here, and on the Goals & check-ins badge."),
-    );
-    const everyLabels = [["off", "Off"], ["week", "Every week"], ["2weeks", "Every 2 weeks"], ["game", "After each game"]];
-    const kindLabels = [["both", "Skills + check-in"], ["skills", "Skills only"], ["checkin", "Check-in only"]];
-    const schedules = el(
-      "section",
-      { className: "card" },
-      el("div", { className: "card-head" }, el("h2", {}, "Automatic check-ins")),
-      el("p", { className: "meta" }, "Players always get a reminder in the app; tick Email/text to also reach the family. Players can check in any time on their own."),
-      el(
-        "table",
-        { className: "goals-table" },
-        el("thead", {}, el("tr", {}, el("th", {}, "Team"), el("th", {}, "Ask"), el("th", {}, "What"), el("th", {}, "Email/text"))),
-        el(
-          "tbody",
-          {},
-          data.schedules.filter((s) => inTeams(s.team_id)).map((s) => {
-            const every = el("select", { "aria-label": `Check-in schedule for ${s.team_name}`, disabled: !content }, everyLabels.map(([id, label]) => el("option", { value: id, selected: s.every === id }, label)));
-            const kind = el("select", { "aria-label": `Check-in type for ${s.team_name}`, disabled: !content }, kindLabels.map(([id, label]) => el("option", { value: id, selected: s.kind === id }, label)));
-            const notify = el("input", { type: "checkbox", checked: s.notify, disabled: !content, "aria-label": `Also email or text families for ${s.team_name}` });
-            const save = () => saveCheckinSchedule(s.team_id, every.value, kind.value, notify.checked);
-            every.addEventListener("change", save);
-            kind.addEventListener("change", save);
-            notify.addEventListener("change", save);
-            return el("tr", {}, el("td", {}, s.team_name), el("td", {}, every), el("td", {}, kind), el("td", {}, notify));
-          }),
-        ),
-      ),
     );
     const rows = data.rows.filter((r) => inTeams(r.team_id));
     const players = el(
@@ -2836,7 +2845,7 @@
         ),
       ),
     );
-    fill(pageView, top, goalsPage.status ? el("p", { className: "store-note", role: "status" }, goalsPage.status) : null, el("div", { className: "goals-page" }, review, reached, schedules, players));
+    fill(pageView, top, goalsPage.status ? el("p", { className: "store-note", role: "status" }, goalsPage.status) : null, el("div", { className: "goals-page" }, review, reached, players));
   }
 
   function expandIcon() {
