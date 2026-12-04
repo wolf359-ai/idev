@@ -14907,6 +14907,134 @@ body {
   margin-bottom: 0.4rem;
 }
 
+.plan-mystation {
+  display: none;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.plan-mystation label,
+.plan-live-station label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.plan-mystation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-mystation-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.plan-mystation-list li.now {
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
+}
+
+.plan-live {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+  max-width: 34rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.plan-live-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.plan-live-body p {
+  margin: 0;
+}
+
+.plan-live-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.plan-live-title {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.plan-live-count {
+  font-size: clamp(3.6rem, 18vw, 6.5rem);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-live-count.soon {
+  color: var(--red, #ef4444);
+}
+
+.plan-live-sub {
+  margin-top: -0.2rem !important;
+}
+
+.plan-live-station {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  text-align: left;
+}
+
+.plan-live-here,
+.plan-live-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.plan-live-station .plan-live-here {
+  justify-content: flex-start;
+  font-size: 1.05rem;
+}
+
+.plan-live-station .plan-facts {
+  justify-content: flex-start;
+}
+
+.plan-live-next {
+  font-size: 1rem;
+}
+
+.plan-live-go {
+  margin-top: 0.4rem;
+}
+
+.plan-live-tools {
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 900px) {
   .plan-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -14927,6 +15055,14 @@ body {
 
   .plan-time {
     min-width: 0;
+  }
+
+  .plan-rotation {
+    display: none;
+  }
+
+  .plan-mystation {
+    display: flex;
   }
 
   .plan-block {

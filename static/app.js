@@ -15201,6 +15201,69 @@
     );
   }
 
+  function readStoredJson(key) {
+    try {
+      const value = JSON.parse(readStored(key, "{}"));
+      return value && typeof value === "object" ? value : {};
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function stationChoice(block) {
+    const saved = readStoredJson("idev.planStation");
+    const stations = block.stations || [];
+    const pick = saved && typeof saved === "object" ? Number(saved[block.id]) : NaN;
+    if (Number.isInteger(pick) && pick >= 0 && pick < stations.length) return pick;
+    const me = ((state.staffName || "").trim().split(/\s+/)[0] || "").toLowerCase();
+    const mine = me ? stations.findIndex((st) => (st.coach || "").toLowerCase().includes(me)) : -1;
+    return Math.max(0, mine);
+  }
+
+  function saveStationChoice(block, index) {
+    const saved = readStoredJson("idev.planStation");
+    saved[block.id] = index;
+    writeStored("idev.planStation", JSON.stringify(saved));
+  }
+
+  function stationArrivals(block, groups, index) {
+    const n = (block.stations || []).length;
+    return Array.from({ length: n }, (_x, r) => groups.filter((_g, gi) => (gi + r) % n === index));
+  }
+
+  // The phone view of a stations block: one coach's station and who arrives when.
+  function myStation(block, groups, base, offset, now) {
+    const stations = block.stations || [];
+    const minutes = Number(block.minutes) || 0;
+    const list = el("ol", { className: "plan-mystation-list" });
+    const select = el("select", { "aria-label": "Your station" }, stations.map((st, i) => el("option", { value: String(i) }, `${i + 1}. ${st.title}`)));
+    const draw = (index) => {
+      fill(
+        list,
+        stationArrivals(block, groups, index).map((here, r) => {
+          const start = offset + r * minutes;
+          const live = now !== null && now >= start && now < start + minutes;
+          return el(
+            "li",
+            { className: live ? "now" : "" },
+            el("span", { className: "plan-time" }, planClock(base, start)),
+            here.length ? here.map((g) => el("span", { className: `plan-group-chip g${groups.indexOf(g) % 6}` }, g.name)) : el("span", { className: "meta" }, "Open"),
+            live ? el("span", { className: "contact-tag primary" }, "Now") : null,
+          );
+        }),
+      );
+    };
+    const start = stationChoice(block);
+    select.value = String(start);
+    select.addEventListener("change", () => {
+      const index = Number(select.value);
+      saveStationChoice(block, index);
+      draw(index);
+    });
+    draw(start);
+    return el("div", { className: "plan-mystation" }, el("label", {}, el("span", { className: "meta" }, "My station"), select), list);
+  }
+
   function planSheet(plan, review) {
     const base = planEventStart(plan);
     const groups = plan.groups || [];
@@ -15237,6 +15300,7 @@
         head,
         block.notes ? el("p", { className: "plan-notes" }, block.notes) : null,
         groups.length ? rotationTable(block, groups, base, start, nowMin) : el("p", { className: "meta" }, "Add groups to see which group is at each station."),
+        groups.length ? myStation(block, groups, base, start, nowMin) : null,
         el(
           "div",
           { className: "plan-stations" },
@@ -15392,8 +15456,193 @@
     runPrint();
   }
 
+  // Live mode runs off a start time the coach can reset or nudge, since
+  // practices rarely start on the minute. It is kept per plan on this device.
+  let planLiveTimer = 0;
+
+  function planLiveStart(plan) {
+    const saved = readStoredJson("idev.planLive");
+    const at = saved.id === plan.id ? Number(saved.at) : NaN;
+    if (Number.isFinite(at)) return at;
+    const base = planEventStart(plan);
+    return base && plan.event.date === ymd(new Date()) ? base.getTime() : null;
+  }
+
+  function setPlanLiveStart(plan, at) {
+    writeStored("idev.planLive", JSON.stringify(at === null ? {} : { id: plan.id, at }));
+  }
+
+  function planCountdown(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = String(total % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  }
+
+  // Where practice is at `elapsed` minutes: the block, the rotation inside a
+  // stations block, when that segment ends and what comes next.
+  function planPosition(plan, elapsed) {
+    let offset = 0;
+    const blocks = plan.blocks || [];
+    for (let i = 0; i < blocks.length; i += 1) {
+      const block = blocks[i];
+      const total = blockMinutes(block);
+      if (elapsed < offset + total) {
+        if (block.kind !== "stations") return { index: i, block, rotation: -1, start: offset, end: offset + total, blockEnd: offset + total };
+        const minutes = Number(block.minutes) || 0;
+        const rotation = Math.floor((elapsed - offset) / minutes);
+        return { index: i, block, rotation, start: offset + rotation * minutes, end: offset + (rotation + 1) * minutes, blockEnd: offset + total };
+      }
+      offset += total;
+    }
+    return null;
+  }
+
+  function stopPlanLive() {
+    if (planLiveTimer) window.clearInterval(planLiveTimer);
+    planLiveTimer = 0;
+  }
+
+  function renderPlanLive(plan) {
+    const groups = plan.groups || [];
+    const body = el("div", { className: "plan-live-body", "aria-live": "polite" });
+    let lastKey = "";
+    const exit = () => {
+      stopPlanLive();
+      planUi.mode = "view";
+      renderPlanPage();
+    };
+    const restart = () => {
+      setPlanLiveStart(plan, Date.now());
+      lastKey = "";
+      tick();
+    };
+    const nudge = (minutes) => {
+      const at = planLiveStart(plan);
+      if (at === null) return;
+      setPlanLiveStart(plan, at + minutes * 60000);
+      tick();
+    };
+    const tick = () => {
+      if (shell.view !== "plan" || planUi.mode !== "live" || planUi.plan !== plan) {
+        stopPlanLive();
+        return;
+      }
+      const at = planLiveStart(plan);
+      if (at === null) {
+        fill(
+          body,
+          el("p", { className: "plan-live-label" }, "Ready when you are"),
+          el("p", { className: "plan-live-title" }, (plan.blocks[0] || {}).title || plan.title),
+          el("button", { type: "button", className: "btn btn-primary plan-live-go", onClick: restart }, shellIcon("clock", "ico"), "Start practice now"),
+        );
+        return;
+      }
+      const elapsedMs = Date.now() - at;
+      const elapsed = elapsedMs / 60000;
+      const clockAt = (min) => new Date(at + min * 60000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      if (elapsed < 0) {
+        const first = plan.blocks[0];
+        fill(
+          body,
+          el("p", { className: "plan-live-label" }, "Practice starts in"),
+          el("p", { className: "plan-live-count" }, planCountdown(-elapsedMs)),
+          first ? el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, "First up"), ` ${first.title}`) : null,
+          el("button", { type: "button", className: "btn plan-live-go", onClick: restart }, "Start now instead"),
+        );
+        return;
+      }
+      const pos = planPosition(plan, elapsed);
+      if (!pos) {
+        stopPlanLive();
+        fill(
+          body,
+          el("p", { className: "plan-live-label" }, "Practice complete"),
+          el("p", { className: "plan-live-title" }, plan.title),
+          canContent() && !plan.template ? el("button", { type: "button", className: "btn btn-primary plan-live-go", onClick: () => { planUi.mode = "review"; renderPlanPage(); } }, shellIcon("check", "ico"), "Review practice") : null,
+        );
+        return;
+      }
+      const key = `${pos.index}:${pos.rotation}`;
+      if (lastKey && key !== lastKey && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      lastKey = key;
+      const block = pos.block;
+      const stations = block.stations || [];
+      const nextBlock = plan.blocks[pos.index + 1];
+      const lastRotation = block.kind === "stations" && pos.rotation >= stations.length - 1;
+      let current = null;
+      let nextLine = null;
+      if (block.kind === "stations") {
+        const mine = stationChoice(block);
+        const select = el("select", { "aria-label": "Your station" }, stations.map((st, i) => el("option", { value: String(i) }, `${i + 1}. ${st.title}`)));
+        select.value = String(mine);
+        select.addEventListener("change", () => {
+          saveStationChoice(block, Number(select.value));
+          tick();
+        });
+        const arrivals = stationArrivals(block, groups, mine);
+        const chips = (list) => (list && list.length ? list.map((g) => el("span", { className: `plan-group-chip g${groups.indexOf(g) % 6}` }, g.name)) : el("span", { className: "meta" }, groups.length ? "Open" : "Everyone"));
+        current = el(
+          "div",
+          { className: "plan-live-station" },
+          el("label", {}, el("span", { className: "meta" }, "My station"), select),
+          el("p", { className: "plan-live-here" }, el("span", { className: "meta" }, "Here now"), chips(arrivals[pos.rotation])),
+          stations[mine] ? el("div", { className: "plan-facts" }, planFacts(stations[mine])) : null,
+          stations[mine] && stations[mine].notes ? el("p", { className: "plan-notes" }, stations[mine].notes) : null,
+        );
+        nextLine = lastRotation
+          ? null
+          : el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, `Next at ${clockAt(pos.end)}`), chips(arrivals[pos.rotation + 1]));
+      } else {
+        current = el(
+          "div",
+          { className: "plan-live-station" },
+          el("div", { className: "plan-facts" }, planFacts(block)),
+          block.notes ? el("p", { className: "plan-notes" }, block.notes) : null,
+        );
+      }
+      if (!nextLine) {
+        nextLine = nextBlock
+          ? el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, `Next at ${clockAt(pos.blockEnd)}`), ` ${nextBlock.title}`)
+          : el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, `Wrap-up at ${clockAt(pos.blockEnd)}`));
+      }
+      fill(
+        body,
+        el("p", { className: "plan-live-label" }, block.kind === "stations" ? `${block.title} · rotation ${pos.rotation + 1} of ${stations.length}` : `Block ${pos.index + 1} of ${plan.blocks.length}`),
+        el("p", { className: "plan-live-title" }, block.kind === "stations" ? (stations[stationChoice(block)] || {}).title || block.title : block.title),
+        el("p", { className: "plan-live-count" + (pos.end - elapsed < 1 ? " soon" : "") }, planCountdown((pos.end - elapsed) * 60000)),
+        el("p", { className: "meta plan-live-sub" }, block.kind === "stations" && !lastRotation ? "until groups rotate" : "left in this block"),
+        current,
+        nextLine,
+      );
+    };
+    fill(
+      pageView,
+      pageTop(plan.title, [
+        el("button", { type: "button", className: "btn", onClick: exit }, shellIcon("x", "ico"), "Exit live"),
+      ]),
+      el(
+        "section",
+        { className: "card plan-live" },
+        body,
+        el(
+          "div",
+          { className: "row plan-live-tools" },
+          el("button", { type: "button", className: "btn", onClick: () => nudge(1), title: "Push the rest of practice back a minute" }, "+1 min"),
+          el("button", { type: "button", className: "btn", onClick: () => nudge(-1), title: "Pull the rest of practice forward a minute" }, "−1 min"),
+          el("button", { type: "button", className: "btn", onClick: restart }, "Restart from now"),
+        ),
+      ),
+    );
+    stopPlanLive();
+    tick();
+    planLiveTimer = window.setInterval(tick, 1000);
+  }
+
   function renderPlanPage() {
     if (shell.view !== "plan") return;
+    if (planUi.mode !== "live") stopPlanLive();
     renderSide();
     if (planUi.newFor) {
       renderPlanChooser(planUi.newFor);
@@ -15414,6 +15663,10 @@
       renderPlanEditor(plan);
       return;
     }
+    if (planUi.mode === "live" && !isPlayerView() && !plan.template) {
+      renderPlanLive(plan);
+      return;
+    }
     const length = planLengthNote(plan, plan.blocks);
     const statusEl = planUi.status ? el("p", { className: "meta store-note", role: "status" }, planUi.status) : null;
     planUi.status = "";
@@ -15425,6 +15678,7 @@
     } else if (plan.starter && canContent()) {
       actions.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => createPlan({ template: true, team_id: "", copy_from: plan.id, title: plan.title }) }, menuIcon("copy"), "Make my own copy"));
     }
+    if (!isPlayerView() && !plan.template) actions.splice(1, 0, el("button", { type: "button", className: "btn plan-live-btn", onClick: () => { planUi.mode = "live"; renderPlanPage(); } }, shellIcon("clock", "ico"), "Live"));
     actions.push(el("button", { type: "button", className: "btn", onClick: printPlan }, shellIcon("printer", "ico"), "Print"));
     if (canContent()) actions.push(el("button", { type: "button", className: "icon-btn plan-more", "aria-label": "More plan options", "aria-haspopup": "menu", onClick: (e) => planMenu(plan, e.currentTarget) }, menuIcon("more")));
     fill(
