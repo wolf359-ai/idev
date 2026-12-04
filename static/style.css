@@ -16507,3 +16507,67 @@ body {
 .goal-review .goal-chip {
   margin-left: 0.4rem;
 }
+
+/* Plan chooser: pick drills or a program from Drills & Plans */
+.plan-pick-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.6rem;
+  padding-right: 0.25rem;
+}
+
+.plan-pick-group {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.plan-pick-group .plan-chooser-label {
+  margin: 0.2rem 0;
+}
+
+.plan-pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.plan-pick-row .check-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-pick-min {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.plan-pick-min input {
+  width: 4.2rem;
+  text-align: right;
+}
+
+.plan-pick-min input:disabled {
+  opacity: 0.45;
+}
+
+.plan-pick-program {
+  align-items: flex-start;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.plan-pick-min input {
+  padding: 0.25rem 0.45rem;
+}
+
+.plan-pick-list .check-row {
+  min-height: 0;
+  margin: 0;
+}
+
+.plan-pick-program input {
+  margin-top: 0.2rem;
+}

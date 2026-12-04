@@ -17406,12 +17406,98 @@
         ),
         templates.length ? el("h3", { className: "plan-chooser-label" }, "Your templates") : null,
         templates.length ? el("div", { className: "plan-options" }, templates.map((t) => option(t.title, `${t.total_minutes} min · ${(t.blocks || []).length} blocks`, () => createPlan({ event_id: ev.id, copy_from: t.id })))) : null,
+        el("h3", { className: "plan-chooser-label" }, "From Drills & Plans"),
+        planLibraryOptions(ev, option),
         el("h3", { className: "plan-chooser-label" }, "Starter templates"),
         el("div", { className: "plan-options" }, planUi.starters.map((t) => option(t.title, `${t.total_minutes} min · ${t.notes}`, () => createPlan({ event_id: ev.id, copy_from: t.id })))),
       ),
     );
     const disabled = pageView.querySelectorAll(".plan-option");
     if (!earlier.length && disabled[1]) disabled[1].disabled = true;
+  }
+
+
+  function planLibraryFiles(ev) {
+    return libraries.drills.items.filter((r) => !r.team_id || r.team_id === ev.team_id);
+  }
+
+  function planLibraryOptions(ev, option) {
+    if (!libraries.drills.loaded || !progs.loaded) {
+      Promise.all([libraries.drills.loaded ? null : loadResources("drills"), progs.loaded ? null : loadPrograms()]).then(() => {
+        if (shell.view === "plan" && planUi.newFor === ev) renderPlanPage();
+      });
+      return el("p", { className: "meta" }, "Loading Drills & Plans…");
+    }
+    const files = planLibraryFiles(ev);
+    const plans = files.filter((r) => r.category === "practice");
+    const drills = files.filter((r) => r.category !== "practice" && r.category !== "program");
+    const programs = progs.items.filter((p) => !p.team_id || p.team_id === ev.team_id);
+    const fromFile = (r) => () => createPlan({ event_id: ev.id, copy_from: `resource:${r.id}` });
+    const desc = (r) => [resourceCategory(r.category, "drills").one, r.notes].filter(Boolean).join(" · ");
+    return el(
+      "div",
+      { className: "plan-options" },
+      plans.map((r) => option(r.title, desc(r), fromFile(r))),
+      option("Pick drills", drills.length ? `Choose from ${plural(drills.length, "drill")} and add each one as a block.` : "No drills in the library yet.", () => openPlanDrillPicker(ev, drills)),
+      programs.length ? option("From a program", `Turn one of ${plural(programs.length, "program")} into a plan, one block per file.`, () => openPlanProgramPicker(ev, programs)) : null,
+    );
+  }
+
+  function openPlanDrillPicker(ev, drills) {
+    if (!drills.length) return showError("Add drills on the Drills & Plans page first.");
+    const picked = new Map();
+    const search = el("input", { type: "search", placeholder: "Search drills", "aria-label": "Search drills" });
+    const list = el("div", { className: "plan-pick-list" });
+    const count = el("p", { className: "meta" });
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const shown = drills.filter((r) => !q || `${r.title} ${r.notes || ""}`.toLowerCase().includes(q));
+      const groups = LIBRARIES.drills.cats.map((c) => [c, shown.filter((r) => resourceCategory(r.category, "drills").id === c.id)]).filter(([, items]) => items.length);
+      fill(
+        list,
+        groups.length
+          ? groups.map(([cat, items]) =>
+              el("div", { className: "plan-pick-group" },
+                el("p", { className: "plan-chooser-label" }, cat.label),
+                items.map((r) => {
+                  const minutes = el("input", { type: "number", min: "1", max: "180", value: String(picked.get(r.id) || 10), "aria-label": `${r.title} minutes`, disabled: !picked.has(r.id), onInput: (e) => picked.has(r.id) && picked.set(r.id, Number(e.target.value) || 10) });
+                  return el("div", { className: "plan-pick-row" },
+                    el("label", { className: "check-row" },
+                      el("input", { type: "checkbox", checked: picked.has(r.id), onChange: (e) => { if (e.target.checked) picked.set(r.id, Number(minutes.value) || 10); else picked.delete(r.id); minutes.disabled = !e.target.checked; count.textContent = picked.size ? `${plural(picked.size, "drill")} picked, in the order you picked them.` : "Pick the drills for this practice."; } }),
+                      el("span", {}, r.title)),
+                    el("label", { className: "plan-pick-min" }, minutes, el("span", { className: "meta" }, "min")));
+                })))
+          : el("p", { className: "empty" }, "No drills match."),
+      );
+    };
+    search.addEventListener("input", draw);
+    count.textContent = "Pick the drills for this practice.";
+    draw();
+    openGoalDialog("Pick drills", [el("p", { className: "meta" }, "Each drill or workout becomes a block linked to its file. A warm-up is added first; you can change anything after."), search, count, list], "Build the plan", () => {
+      if (!picked.size) throw new Error("Pick at least one drill");
+      const warm = drills.find((r) => /warm/i.test(r.title));
+      const blocks = [
+        ...(warm && !picked.has(warm.id) ? [{ kind: "team", minutes: 10, title: "Warm-up", resource_id: warm.id }] : []),
+        ...[...picked].map(([id, minutes]) => {
+          const r = drills.find((d) => d.id === id);
+          return { kind: "team", minutes: Math.max(1, Math.min(180, minutes)), title: r.title, resource_id: id };
+        }),
+      ];
+      createPlan({ event_id: ev.id, blocks });
+    });
+    search.focus();
+  }
+
+  function openPlanProgramPicker(ev, programs) {
+    let chosen = "";
+    const rows = programs.map((p) =>
+      el("label", { className: "check-row plan-pick-program" },
+        el("input", { type: "radio", name: "plan-program", value: p.id, onChange: () => (chosen = p.id) }),
+        el("span", {}, el("strong", {}, p.title), el("span", { className: "meta" }, ` · ${plural((p.items || p.resources || []).length, "file")}${p.description ? ` · ${p.description}` : ""}`))));
+    openGoalDialog("From a program", [el("p", { className: "meta" }, "Each file in the program becomes a 15-minute block linked to it. Adjust the times after."), el("div", { className: "plan-pick-list" }, rows)], "Build the plan", () => {
+      if (!chosen) throw new Error("Pick a program");
+      createPlan({ event_id: ev.id, copy_from: `program:${chosen}` });
+    });
   }
 
   function planDraft(plan) {

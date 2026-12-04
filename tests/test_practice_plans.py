@@ -94,6 +94,43 @@ class PracticePlanStoreTests(unittest.TestCase):
         self.assertEqual(starter["title"], "Defense day")
         self.assertEqual(len(self.store.starter_plans()), 3)
 
+    def test_plans_from_drills_and_plans(self) -> None:
+        self.store.seed_drill_library()
+        files = {r["seed"]: r for r in self.store.data["resources"] if r.get("seed")}
+        third = self.store.add_event({**practice("2026-12-12"), "team_id": self.blue}, None)
+        fourth = self.store.add_event({**practice("2026-12-14"), "team_id": self.blue}, None)
+
+        plan = self.store.add_practice_plan({"event_id": self.first["id"], "copy_from": f"resource:{files['plan-90-minute']['id']}"}, None, "Coach")
+        self.assertEqual(plan["title"], "90-Minute Practice Plan")
+        self.assertEqual(plan["total_minutes"], 89)
+        warmup, throwing, hitting = plan["blocks"][:3]
+        self.assertEqual((warmup["title"], warmup["minutes"], warmup["resource_id"]), ("Dynamic warm-up", 10, files["drill-dynamic-warmup"]["id"]))
+        self.assertEqual(hitting["kind"], "stations")
+        self.assertEqual(hitting["minutes"], 8)
+        self.assertEqual([s["title"] for s in hitting["stations"]], ["Tee Work Progression", "Front Toss", "Kneeling Hitting"])
+        self.assertEqual([s["resource_id"] for s in hitting["stations"]], [files[k]["id"] for k in ("drill-tee-progression", "drill-front-toss", "drill-kneeling-hitting")])
+        self.assertIn("Before practice", plan["notes"])
+
+        pregame = self.store.add_practice_plan({"event_id": self.second["id"], "copy_from": f"resource:{files['plan-pregame']['id']}"}, None, "Coach")
+        self.assertEqual([b["minutes"] for b in pregame["blocks"]], [5, 10, 10, 10, 5, 5])
+
+        drill = self.store.add_practice_plan({"event_id": third["id"], "copy_from": f"resource:{files['drill-front-toss']['id']}"}, None, "Coach")
+        self.assertEqual([b["title"] for b in drill["blocks"]], ["Warm-up", "Front Toss"])
+        self.assertEqual(drill["blocks"][1]["resource_id"], files["drill-front-toss"]["id"])
+
+        program = next(p for p in self.store.data["programs"] if p.get("seed") == "program-practice-starter")
+        bundle = self.store.add_practice_plan({"event_id": fourth["id"], "copy_from": f"program:{program['id']}"}, None, "Coach")
+        self.assertEqual(len(bundle["blocks"]), 7)
+        self.assertEqual(bundle["blocks"][0]["title"], "90-minute practice")
+
+        own = self.store.add_resource_link({"library": "drills", "title": "Coach K's Tuesday plan", "category": "practice", "url": "https://example.com/plan"}, None, "Coach")
+        fifth = self.store.add_event({**practice("2026-12-16"), "team_id": self.blue}, None)
+        mine = self.store.add_practice_plan({"event_id": fifth["id"], "copy_from": f"resource:{own['id']}"}, None, "Coach")
+        self.assertEqual([(b["title"], b["minutes"], b["resource_id"]) for b in mine["blocks"]], [("Coach K's Tuesday plan", 90, own["id"])])
+        sixth = self.store.add_event({**practice("2026-12-18"), "team_id": self.blue}, None)
+        with self.assertRaises(KeyError):
+            self.store.add_practice_plan({"event_id": sixth["id"], "copy_from": "resource:nope"}, None, "Coach")
+
     def test_review_and_player_notes(self) -> None:
         plan = self.make(self.first)
         hitting = plan["blocks"][1]["id"]
