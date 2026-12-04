@@ -2775,7 +2775,7 @@
     const kindLabels = [["both", "Skills + check-in"], ["skills", "Skills only"], ["checkin", "Check-in only"]];
     const schedules = el(
       "section",
-      { className: "card" },
+      { className: "card goals-wide" },
       el("div", { className: "card-head" }, el("h2", {}, "Automatic check-ins")),
       el("p", { className: "meta" }, "Players always get a reminder in the app; tick Email/text to also reach the family. Players can check in any time on their own."),
       el(
