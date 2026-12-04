@@ -345,6 +345,26 @@ class FeeTests(unittest.TestCase):
         self.assertEqual(status, 200, data)
         self.assertEqual(data["items"][0]["paid"], 2000)
 
+    def test_full_staff_can_hide_fees_from_families(self) -> None:
+        self.seed()
+        self.make_staff("Tom", "Full", "tom-pass-1")
+        self.make_staff("Dee", "Manager", "dee-pass-1")
+        self.sign_out()
+        self.login_staff("Tom", "tom-pass-1")
+        status, data = self.call("GET", "/api/fees")
+        self.assertEqual((status, data["access"], data["settings"]["family_visible"]), (200, "view", True))
+        status, data = self.call("PUT", "/api/fees/settings", {"family_visible": False})
+        self.assertEqual((status, data), (200, {"family_visible": False}))
+        status, _ = self.call("PUT", "/api/fees/settings", {"family_visible": True, "receipts": False})
+        self.assertEqual(status, 403)
+        status, _ = self.call("PUT", "/api/fees/settings", {"methods": {"venmo": "@x"}})
+        self.assertEqual(status, 403)
+        self.sign_out()
+        self.login_staff("Dee", "dee-pass-1")
+        status, _ = self.call("PUT", "/api/fees/settings", {"family_visible": True})
+        self.assertEqual(status, 403)
+        self.assertFalse(self.store.data["fee_settings"]["family_visible"])
+
     def test_fee_with_payments_cannot_be_deleted(self) -> None:
         self.seed()
         fee = self.add_dues()

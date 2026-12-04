@@ -12074,12 +12074,13 @@
   function renderFeesAdminTab() {
     const s = (fees.data && fees.data.settings) || null;
     const manage = canManageFees();
+    const canToggle = manage || canAdmin();
     let body;
     if (!s) {
       body = el("section", { className: "card" }, el("p", { className: "meta" }, fees.error || "Loading payment settings…"));
     } else {
       const visible = s.family_visible !== false;
-      const box = el("input", { type: "checkbox", checked: visible, disabled: !manage || siteAdmin.feeBusy, onChange: (e) => setFamilyFeesVisible(e.target.checked) });
+      const box = el("input", { type: "checkbox", checked: visible, disabled: !canToggle || siteAdmin.feeBusy, onChange: (e) => setFamilyFeesVisible(e.target.checked) });
       const apps = Object.keys(s.methods || {}).length + (s.links || []).length;
       const summary = [
         apps ? `${apps} payment ${apps === 1 ? "app or link" : "apps and links"}` : "No payment apps or links yet",
@@ -12101,13 +12102,13 @@
               : "Hidden: the Fees page is gone from player and parent logins, and automatic reminders and receipts are paused. Your fees and payments stay; you can still record payments.",
           ),
           siteAdmin.feeNote ? el("p", { className: "store-note", role: "status" }, siteAdmin.feeNote) : null,
-          manage ? null : el("p", { className: "meta" }, "Only people who manage fees can change this."),
+          canToggle ? null : el("p", { className: "meta" }, "Only site admins and people who manage fees can change this."),
         ),
         el(
           "section",
           { className: "card fee-admin-card" },
           el("div", { className: "card-head" }, el("h2", {}, "Payment settings")),
-          el("p", { className: "meta" }, summary),
+          manage ? el("p", { className: "meta" }, summary) : el("p", { className: "meta" }, "Changing these needs Manage fee access. Give it on the Fees page under Fee access."),
           el("p", { className: "meta" }, "Payment apps, card payments, reminders, receipts and the sibling discount."),
           el(
             "div",

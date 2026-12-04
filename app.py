@@ -7622,10 +7622,10 @@ class Store:
             "card_fee": dict(s.get("card_fee") or {}),
             "links": [dict(link) for link in s.get("links") or []],
             "sibling": dict(s.get("sibling") or {}),
+            "family_visible": s["family_visible"],
         }
         if org:
             view["receipts"] = bool(s.get("receipts", True))
-            view["family_visible"] = s["family_visible"]
             view["staff_view"] = s["staff_view"]
             view["remind_before_days"] = s.get("remind_before_days", 3)
             view["overdue_every_days"] = s.get("overdue_every_days", 7)
@@ -7984,7 +7984,7 @@ class Store:
     @staticmethod
     def _fee_staff_redact(result: dict, detail: str) -> dict:
         result["detail"] = detail
-        result["settings"] = {}
+        result["settings"] = {"family_visible": (result.get("settings") or {}).get("family_visible", True)}
         if detail == "amounts":
             return result
         result["to_confirm"] = []
@@ -15170,6 +15170,10 @@ class IdevHandler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/fees/card/confirm":
             ids = None if org else self._fee_family_ids(session)
             send_json(self, 200, self.store.confirm_card_payment(str(payload.get("session_id") or ""), ids))
+            return
+        if method == "PUT" and path == "/api/fees/settings" and not org and session_is_admin(session) and set(payload or {}) == {"family_visible"}:
+            settings = self.store.update_fee_settings(payload)
+            send_json(self, 200, {"family_visible": settings["family_visible"]})
             return
         if not org:
             raise PermissionError("Only the organization and people it gives fee access can change fees")
