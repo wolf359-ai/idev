@@ -16886,3 +16886,146 @@ body {
   color: var(--muted);
   line-height: 1.5;
 }
+
+/* Player Development: Players | Measurements | Goals & check-ins */
+.dev-tabs {
+  margin: 0;
+  padding: 0.6rem 1.6rem 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dev-tabs .contact-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.dev-tab-badge {
+  margin-left: 0;
+}
+
+@media (max-width: 760px) {
+  .dev-tabs {
+    padding: 0.4rem 0.6rem 0;
+    gap: 0;
+  }
+
+  .dev-tabs .contact-tab {
+    padding: 0.5rem 0.55rem;
+    font-size: 0.86rem;
+  }
+}
+
+/* Ask a team to check in: one-off request plus the automatic schedule */
+.modal-goal:has(.checkin-auto) {
+  width: min(680px, 94vw);
+}
+
+.checkin-now {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.checkin-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.checkin-auto {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.4rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.checkin-auto-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.checkin-auto .meta {
+  margin: 0;
+}
+
+.checkin-saved {
+  color: var(--good);
+}
+
+.checkin-auto-table select {
+  width: 100%;
+  min-width: 0;
+}
+
+.checkin-auto-table td,
+.checkin-auto-table th {
+  padding: 0.35rem 0.4rem;
+}
+
+.checkin-auto-table td:first-child {
+  white-space: nowrap;
+}
+
+.checkin-auto {
+  margin-top: 1rem;
+}
+
+@media (max-width: 560px) {
+  .checkin-auto-table thead {
+    display: none;
+  }
+
+  .checkin-auto-table,
+  .checkin-auto-table tbody {
+    display: block;
+  }
+
+  .checkin-auto-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem 0.5rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  .checkin-auto-table td {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0;
+    border: 0;
+  }
+
+  .checkin-auto-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.72rem;
+  }
+
+  .checkin-auto-table .checkin-team {
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
+
+  .checkin-auto-table td.num {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+  }
+
+  .checkin-auto-table td.num input {
+    width: auto;
+    flex: none;
+    align-items: center;
+    gap: 0.45rem;
+    text-align: left;
+  }
+}
