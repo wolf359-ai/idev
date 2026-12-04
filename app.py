@@ -12749,6 +12749,8 @@ class IdevHandler(BaseHTTPRequestHandler):
         by = self._actor(session)
         if method == "POST" and path == "/api/fees/report":
             name = session.get("parent_name") or ""
+            if not name and session.get("player_id"):
+                name = next((p.get("name", "") for p in self.store.data["players"] if p.get("id") == session["player_id"]), "")
             send_json(self, 201, self.store.report_payment(self._fee_family_ids(session), payload, name or "Family"))
             return
         if method == "POST" and path == "/api/fees/card":
