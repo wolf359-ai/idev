@@ -2839,6 +2839,610 @@
     fill(pageView, top, goalsPage.status ? el("p", { className: "store-note", role: "status" }, goalsPage.status) : null, el("div", { className: "goals-page" }, review, reached, schedules, players));
   }
 
+  // ----- Tryouts and evaluations (staff) -----
+  const tryoutUi = { list: null, detail: null, id: "", tab: "checkin", query: "", scoring: "", picked: new Set(), open: new Set(), sort: "overall", status: "" };
+
+  function tryoutApi(method, url, body) {
+    return request(url, { method, body: body ? JSON.stringify(body) : undefined });
+  }
+
+  function loadTryouts() {
+    return tryoutApi("GET", "/api/tryouts")
+      .then((data) => {
+        tryoutUi.list = data;
+      })
+      .catch((error) => {
+        tryoutUi.list = { tryouts: [], default_rubric: [] };
+        showError(error.message);
+      })
+      .finally(() => {
+        if (shell.view === "tryouts") renderTryoutsPage();
+      });
+  }
+
+  function loadTryout(id) {
+    tryoutUi.id = id;
+    return tryoutApi("GET", `/api/tryouts/${encodeURIComponent(id)}`)
+      .then((data) => {
+        if (tryoutUi.id === id) tryoutUi.detail = data;
+      })
+      .catch((error) => {
+        showError(error.message);
+        tryoutUi.id = "";
+        tryoutUi.detail = null;
+      })
+      .finally(() => {
+        if (shell.view === "tryouts") renderTryoutsPage();
+      });
+  }
+
+  function tryoutWrite(method, url, body, status) {
+    return tryoutApi(method, url, body).then((result) => {
+      tryoutUi.status = typeof status === "function" ? status(result) : status || "";
+      return loadTryout(tryoutUi.id).then(() => result);
+    });
+  }
+
+  function signupUrl(t) {
+    return `${location.origin}/static/tryout.html?t=${encodeURIComponent(t.signup_token)}`;
+  }
+
+  function birthAge(year) {
+    return year ? `${new Date().getFullYear() - year}` : "";
+  }
+
+  function fmtTryoutDate(day) {
+    return day ? parseYmd(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "No date yet";
+  }
+
+  function openTryoutEditor(t) {
+    const editing = Boolean(t);
+    const name = el("input", { type: "text", maxlength: "80", required: true, placeholder: "e.g. Spring 12U tryouts", value: t ? t.name : "" });
+    const date = el("input", { type: "date", value: t ? t.date || "" : "" });
+    const where = el("input", { type: "text", maxlength: "120", placeholder: "Field or address", value: t ? t.location || "" : "" });
+    const notes = el("textarea", { rows: "3", maxlength: "400", placeholder: "Shown on the sign-up form, e.g. bring a glove and cleats; arrive 15 minutes early" });
+    notes.value = t ? t.notes || "" : "";
+    const teamBoxes = (shell.teams || []).map((team) => {
+      const box = el("input", { type: "checkbox", value: team.id, checked: Boolean(t && (t.team_ids || []).includes(team.id)) });
+      return { box, row: el("label", { className: "check-row" }, box, el("span", {}, team.name)) };
+    });
+    openGoalDialog(
+      editing ? "Tryout details" : "New tryout",
+      [
+        goalField("Name", name),
+        goalField("Date", date),
+        goalField("Location", where),
+        goalField("Note for families", notes, "(optional)"),
+        teamBoxes.length ? el("fieldset", { className: "checkin-group" }, el("legend", {}, "For teams"), el("p", { className: "meta" }, "Optional. Staff limited to some teams only see tryouts for their teams."), teamBoxes.map((b) => b.row)) : null,
+        editing ? null : el("p", { className: "meta" }, "You'll get a sign-up link to share and a starter rubric you can change under Setup."),
+      ],
+      editing ? "Save" : "Create tryout",
+      () => {
+        const body = { name: name.value.trim(), date: date.value, location: where.value.trim(), notes: notes.value.trim(), team_ids: teamBoxes.filter((b) => b.box.checked).map((b) => b.box.value) };
+        if (editing) return tryoutWrite("PUT", `/api/tryouts/${t.id}`, body, "Tryout saved.");
+        return tryoutApi("POST", "/api/tryouts", body).then((made) => {
+          tryoutUi.tab = "checkin";
+          tryoutUi.detail = made;
+          tryoutUi.id = made.id;
+          tryoutUi.status = "Tryout created. Share the sign-up link with families.";
+          renderTryoutsPage();
+        });
+      },
+    );
+  }
+
+  function openTryoutPlayer(t, entry) {
+    const f = (key, attrs) => el("input", { type: "text", value: entry ? entry[key] || "" : "", ...attrs });
+    const name = f("name", { maxlength: "80", required: true });
+    const year = el("input", { type: "number", min: "1990", max: String(new Date().getFullYear()), placeholder: "e.g. 2014", value: entry && entry.birth_year ? String(entry.birth_year) : "" });
+    const positions = f("positions", { maxlength: "80", placeholder: "e.g. SS, P" });
+    const parent = f("parent_name", { maxlength: "80" });
+    const email = f("email", { type: "email", maxlength: "160" });
+    const phone = f("phone", { type: "tel", maxlength: "30" });
+    openGoalDialog(
+      entry ? `Edit ${entry.name}` : "Add a player",
+      [goalField("Player name", name), goalField("Birth year", year, "(optional)"), goalField("Positions", positions, "(optional)"), goalField("Parent or guardian", parent), goalField("Email", email), goalField("Mobile", phone)],
+      entry ? "Save" : "Add player",
+      () => {
+        const body = { name: name.value.trim(), birth_year: year.value, positions: positions.value.trim(), parent_name: parent.value.trim(), email: email.value.trim(), phone: phone.value.trim() };
+        return entry
+          ? tryoutWrite("PUT", `/api/tryouts/${t.id}/entries/${entry.id}`, body, "Player saved.")
+          : tryoutWrite("POST", `/api/tryouts/${t.id}/entries`, body, `Added ${body.name}.`);
+      },
+    );
+  }
+
+  function openReturningPlayers(t) {
+    const taken = new Set(t.entries.map((e) => e.player_id).filter(Boolean));
+    const players = (state.players || []).filter((p) => !taken.has(p.id)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const picks = new Set();
+    const teams = shell.teams || [];
+    const list = el(
+      "div",
+      { className: "tryout-pick-list" },
+      players.length
+        ? teams.concat([{ id: "", name: "No team" }]).map((team) => {
+            const mine = players.filter((p) => (p.team_id || "") === team.id);
+            if (!mine.length) return null;
+            const all = el("input", { type: "checkbox", "aria-label": `All of ${team.name}` });
+            const boxes = mine.map((p) => el("input", { type: "checkbox", value: p.id, onChange: (e) => (e.target.checked ? picks.add(p.id) : picks.delete(p.id)) }));
+            all.addEventListener("change", () => boxes.forEach((b) => { b.checked = all.checked; if (all.checked) picks.add(b.value); else picks.delete(b.value); }));
+            return el("fieldset", { className: "checkin-group" }, el("legend", {}, el("label", { className: "check-row" }, all, el("span", {}, team.name))), mine.map((p, i) => el("label", { className: "check-row" }, boxes[i], el("span", {}, p.number ? `#${p.number} ${p.name}` : p.name))));
+          })
+        : el("p", { className: "meta" }, "Everyone on the roster is already in this tryout."),
+    );
+    openGoalDialog("Add returning players", [el("p", { className: "meta" }, "Their family contact comes along so you can send results."), list], "Add players", () => {
+      if (!picks.size) return Promise.reject(new Error("Pick at least one player."));
+      return tryoutWrite("POST", `/api/tryouts/${t.id}/entries`, { player_ids: [...picks] }, (r) => `Added ${r.added} returning player${r.added === 1 ? "" : "s"}.`);
+    });
+  }
+
+  function openTryoutEntryMenu(t, entry, anchor, x, y) {
+    const base = `/api/tryouts/${t.id}/entries/${entry.id}`;
+    showContextMenu({
+      title: entry.name,
+      sub: entry.bib ? `Tryout #${entry.bib}` : "No number yet",
+      groups: [
+        {
+          label: "Player",
+          items: [
+            { label: "Edit details", icon: "edit", action: () => openTryoutPlayer(t, entry) },
+            {
+              label: "Change tryout number",
+              icon: "edit",
+              action: () => {
+                const bib = el("input", { type: "number", min: "1", max: "9999", value: entry.bib ? String(entry.bib) : "" });
+                openGoalDialog(`Tryout number for ${entry.name}`, [goalField("Number", bib)], "Save", () =>
+                  tryoutWrite("PUT", base, { bib: bib.value ? Number(bib.value) : null }, "Number saved."),
+                );
+              },
+            },
+          ],
+        },
+        {
+          label: "",
+          items: [
+            {
+              label: "Remove from tryout",
+              icon: "delete",
+              danger: true,
+              action: () => {
+                if (!window.confirm(`Remove ${entry.name} and their scores from this tryout?`)) return;
+                tryoutWrite("DELETE", base, null, `Removed ${entry.name}.`).catch((e) => showError(e.message));
+              },
+            },
+          ],
+        },
+      ],
+      row: anchor,
+      x,
+      y,
+    });
+  }
+
+  function tryoutTabs(t) {
+    const tabs = [["checkin", `Players & check-in (${t.entries.length})`], ["score", "Score"], ["board", "Results board"], ["setup", "Setup"]];
+    return el(
+      "div",
+      { className: "contact-tabs", role: "tablist", "aria-label": "Tryout sections" },
+      tabs.map(([id, label]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            className: "contact-tab" + (tryoutUi.tab === id ? " on" : ""),
+            "aria-selected": String(tryoutUi.tab === id),
+            onClick: () => {
+              tryoutUi.tab = id;
+              tryoutUi.status = "";
+              renderTryoutsPage();
+            },
+          },
+          label,
+        ),
+      ),
+    );
+  }
+
+  function tryoutCheckinTab(t, content) {
+    const url = signupUrl(t);
+    const link = el(
+      "section",
+      { className: "card tryout-link" },
+      el("div", { className: "card-head" }, el("h2", {}, "Sign-up link"), el("span", { className: `chip goal-chip ${t.signup_open ? "goal-chip-done" : ""}` }, t.signup_open ? "Open" : "Closed")),
+      el("p", { className: "meta" }, "Share this with new families. They fill in the player's name, birth year, positions and a parent contact; nothing else in the app is visible to them."),
+      el("div", { className: "tryout-link-row" }, el("input", { type: "text", readonly: true, value: url, "aria-label": "Sign-up link", onFocus: (e) => e.target.select() }),
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => navigator.clipboard.writeText(url).then(() => { tryoutUi.status = "Sign-up link copied."; renderTryoutsPage(); }).catch(() => showError("Couldn't copy; select the link and copy it.")) }, "Copy"),
+        el("a", { className: "btn btn-sm", href: url, target: "_blank", rel: "noopener" }, "Preview"),
+        content ? el("button", { type: "button", className: "btn btn-sm", onClick: () => tryoutWrite("PUT", `/api/tryouts/${t.id}`, { signup_open: !t.signup_open }, t.signup_open ? "Sign-ups closed." : "Sign-ups open.").catch((e) => showError(e.message)) }, t.signup_open ? "Close sign-ups" : "Open sign-ups") : null),
+    );
+    const q = tryoutUi.query.trim().toLowerCase();
+    const rows = t.entries.filter((e) => !q || [e.name, e.parent_name, e.positions, e.bib].join(" ").toLowerCase().includes(q));
+    const checked = t.entries.filter((e) => e.checked_in_at).length;
+    const sourceLabel = { signup: "Signed up", coach: "Added", returning: "Returning" };
+    const search = el("input", { type: "search", placeholder: "Search name, number or parent", value: tryoutUi.query, "aria-label": "Search players" });
+    search.addEventListener("input", () => {
+      tryoutUi.query = search.value;
+      const pos = search.selectionStart;
+      renderTryoutsPage();
+      const again = pageView.querySelector(".tryout-search input");
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    });
+    const table = el(
+      "section",
+      { className: "card" },
+      el(
+        "div",
+        { className: "card-head" },
+        el("div", {}, el("h2", {}, "Players"), el("p", { className: "meta" }, `${checked} of ${t.entries.length} checked in. Checking someone in gives them the next tryout number.`)),
+        content ? el("div", { className: "goal-actions" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => openReturningPlayers(t) }, "Add returning players"), el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => openTryoutPlayer(t, null) }, "Add a player")) : null,
+      ),
+      el("div", { className: "tryout-search" }, search),
+      t.entries.length
+        ? el(
+            "div",
+            { className: "table-scroll" },
+            el(
+              "table",
+              { className: "goals-table tryout-table" },
+              el("thead", {}, el("tr", {}, el("th", {}, "Here"), el("th", { className: "num" }, "No."), el("th", {}, "Player"), el("th", {}, "Age"), el("th", {}, "Positions"), el("th", {}, "Parent"), el("th", {}, "Contact"), el("th", {}, ""), el("th", {}, ""))),
+              el(
+                "tbody",
+                {},
+                rows.map((e) =>
+                  el(
+                    "tr",
+                    { className: e.checked_in_at ? "is-here" : "" },
+                    el("td", {}, el("input", { type: "checkbox", checked: Boolean(e.checked_in_at), disabled: !content, "aria-label": `${e.name} checked in`, onChange: (ev) => tryoutWrite("PUT", `/api/tryouts/${t.id}/entries/${e.id}`, { checked_in: ev.target.checked }, (r) => (r.checked_in_at ? `${e.name} is #${r.bib}.` : "")).catch((err) => showError(err.message)) })),
+                    el("td", { className: "num" }, e.bib ? el("strong", { className: "tryout-bib" }, String(e.bib)) : "—"),
+                    el("td", {}, e.name),
+                    el("td", {}, birthAge(e.birth_year)),
+                    el("td", {}, e.positions || ""),
+                    el("td", {}, e.parent_name || ""),
+                    el("td", { className: "meta" }, [e.email, e.phone].filter(Boolean).join(" · ") || "—"),
+                    el("td", {}, el("span", { className: "chip goal-chip" }, sourceLabel[e.source] || "Added")),
+                    el("td", {}, content ? el("button", { type: "button", className: "icon-btn", "aria-label": `Options for ${e.name}`, "aria-haspopup": "menu", onClick: (ev) => { const box = ev.currentTarget.getBoundingClientRect(); openTryoutEntryMenu(t, e, ev.currentTarget, box.left, box.bottom + 4); } }, menuIcon("more")) : null),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : el("p", { className: "meta" }, "No players yet. Share the sign-up link, add players yourself, or bring in returning players from the roster."),
+    );
+    return [link, table];
+  }
+
+  function tryoutScoreTab(t, content) {
+    if (!content) return [el("p", { className: "meta" }, "Coaches and Manager staff score players. You can see everyone's scores on the Results board.")];
+    const pool = t.entries.filter((e) => e.checked_in_at && e.bib).sort((a, b) => a.bib - b.bib);
+    const list = pool.length ? pool : t.entries;
+    if (!list.length) return [el("p", { className: "meta" }, "Add players and check them in to start scoring.")];
+    const current = list.find((e) => e.id === tryoutUi.scoring) || list.find((e) => !e.mine) || list[0];
+    tryoutUi.scoring = current.id;
+    const grid = el(
+      "div",
+      { className: "bib-grid", role: "list", "aria-label": "Players to score" },
+      list.map((e) =>
+        el(
+          "button",
+          {
+            type: "button",
+            role: "listitem",
+            className: `bib-btn${e.id === current.id ? " is-on" : ""}${e.mine ? " is-done" : ""}`,
+            title: e.name,
+            "aria-label": `${e.bib ? `Number ${e.bib}, ` : ""}${e.name}${e.mine ? ", scored" : ""}`,
+            onClick: () => {
+              tryoutUi.scoring = e.id;
+              renderTryoutsPage();
+            },
+          },
+          e.bib ? String(e.bib) : e.name.split(" ").map((w) => w[0]).join(""),
+        ),
+      ),
+    );
+    const mine = (current.mine && current.mine.scores) || {};
+    const values = { ...mine };
+    const note = el("textarea", { rows: "3", maxlength: "1000", placeholder: "Private: only coaches and staff see notes" });
+    note.value = (current.mine && current.mine.note) || "";
+    const items = t.rubric.map((item) => {
+      if (item.kind === "score") {
+        return el("div", { className: "checkin-line" }, el("span", {}, item.name, item.weight && item.weight !== 1 ? el("span", { className: "meta" }, ` ×${item.weight}`) : null), ratingButtons(item.name, values[item.id] || null, (n) => (values[item.id] = n)));
+      }
+      const input = el("input", { type: "number", step: "any", min: "0", inputmode: "decimal", value: values[item.id] != null ? String(values[item.id]) : "", "aria-label": item.name, onInput: (e) => (values[item.id] = e.target.value === "" ? null : Number(e.target.value)) });
+      return el("div", { className: "checkin-line" }, el("span", {}, item.name, item.unit ? el("span", { className: "meta" }, ` (${item.unit})`) : null), el("div", { className: "tryout-measure" }, input));
+    });
+    const idx = list.indexOf(current);
+    const next = list[idx + 1];
+    const error = el("p", { className: "form-error hidden", role: "alert" });
+    const save = (goNext) =>
+      tryoutApi("PUT", `/api/tryouts/${t.id}/entries/${current.id}/score`, { scores: values, note: note.value.trim() })
+        .then(() => {
+          tryoutUi.status = `Saved scores for ${current.bib ? `#${current.bib} ` : ""}${current.name}.`;
+          if (goNext && next) tryoutUi.scoring = next.id;
+          return loadTryout(t.id);
+        })
+        .catch((err) => {
+          error.textContent = err.message;
+          error.classList.remove("hidden");
+        });
+    const panel = el(
+      "section",
+      { className: "card tryout-score-card" },
+      el("div", { className: "card-head" }, el("div", {}, el("p", { className: "eyebrow" }, current.bib ? `Tryout #${current.bib}` : "No number yet"), el("h2", { className: "tryout-score-name" }, current.name), el("p", { className: "meta" }, [birthAge(current.birth_year) ? `age ${birthAge(current.birth_year)}` : "", current.positions].filter(Boolean).join(" · "))), current.evaluators ? el("span", { className: "chip goal-chip" }, `${current.evaluators} evaluator${current.evaluators === 1 ? "" : "s"}`) : null),
+      el("div", { className: "tryout-items" }, items),
+      goalField("Notes", note),
+      error,
+      el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: () => save(true) }, next ? "Save & next" : "Save"), next ? el("button", { type: "button", className: "btn", onClick: () => save(false) }, "Save") : null),
+    );
+    return [el("p", { className: "meta tryout-hint" }, "Tap a number, score what you saw, then Save & next. Your scores are yours; the board averages every evaluator."), grid, panel];
+  }
+
+  function tryoutBoardTab(t, content) {
+    const scoreItems = t.rubric.filter((i) => i.kind === "score");
+    const numberItems = t.rubric.filter((i) => i.kind === "number");
+    const sortKey = tryoutUi.sort;
+    const value = (e) => {
+      if (sortKey === "overall") return e.overall == null ? -1 : e.overall;
+      if (sortKey === "bib") return -(e.bib || 99999);
+      const item = t.rubric.find((i) => i.id === sortKey);
+      const v = e.averages[sortKey];
+      if (v == null) return -Infinity;
+      return item && item.kind === "number" && item.higher_better === false ? -v : v;
+    };
+    const rows = t.entries.slice().sort((a, b) => value(b) - value(a));
+    const head = (key, label, cls = "num") =>
+      el("th", { className: cls }, el("button", { type: "button", className: "link-btn" + (sortKey === key ? " on" : ""), onClick: () => { tryoutUi.sort = key; renderTryoutsPage(); } }, label));
+    const allBox = el("input", { type: "checkbox", "aria-label": "Select everyone", checked: rows.length > 0 && rows.every((e) => tryoutUi.picked.has(e.id)) });
+    allBox.addEventListener("change", () => {
+      rows.forEach((e) => (allBox.checked ? tryoutUi.picked.add(e.id) : tryoutUi.picked.delete(e.id)));
+      renderTryoutsPage();
+    });
+    const offerNames = { offered: "Offered", accepted: "Accepted", declined: "Declined" };
+    const cells = [];
+    rows.forEach((e, rank) => {
+      const open = tryoutUi.open.has(e.id);
+      const box = el("input", { type: "checkbox", checked: tryoutUi.picked.has(e.id), "aria-label": `Select ${e.name}`, onChange: (ev) => { if (ev.target.checked) tryoutUi.picked.add(e.id); else tryoutUi.picked.delete(e.id); renderTryoutsPage(); } });
+      const offer = content
+        ? el("select", { "aria-label": `Offer status for ${e.name}`, onChange: (ev) => tryoutWrite("PUT", `/api/tryouts/${t.id}/entries/${e.id}`, { offer_status: ev.target.value }, "Status saved.").catch((err) => showError(err.message)) },
+            [["", "—"], ["offered", "Offered"], ["accepted", "Accepted"], ["declined", "Declined"]].map(([id, label]) => el("option", { value: id, selected: ((e.offer && e.offer.status) || "") === id }, label)))
+        : el("span", {}, (e.offer && offerNames[e.offer.status]) || "—");
+      cells.push(
+        el(
+          "tr",
+          { className: open ? "is-open" : "" },
+          content ? el("td", {}, box) : null,
+          el("td", { className: "num meta" }, e.overall == null ? "" : String(rank + 1)),
+          el("td", { className: "num" }, e.bib ? el("strong", { className: "tryout-bib" }, String(e.bib)) : "—"),
+          el("td", {}, el("button", { type: "button", className: "link-btn", "aria-expanded": String(open), onClick: () => { if (open) tryoutUi.open.delete(e.id); else tryoutUi.open.add(e.id); renderTryoutsPage(); } }, e.name), e.disagree.length ? el("span", { className: "chip goal-chip goal-chip-suggested tryout-split", title: `Evaluators are 2+ points apart on ${e.disagree.join(", ")}` }, "Split") : null),
+          el("td", { className: "num tryout-overall" }, e.overall == null ? "—" : e.overall.toFixed(2)),
+          scoreItems.map((i) => el("td", { className: "num" }, e.averages[i.id] == null ? "—" : fmtGoalNumber(e.averages[i.id]))),
+          numberItems.map((i) => el("td", { className: "num" }, e.averages[i.id] == null ? "—" : `${fmtGoalNumber(e.averages[i.id])}${i.unit ? ` ${i.unit}` : ""}`)),
+          el("td", { className: "num" }, String(e.evaluators)),
+          el("td", {}, offer, e.offer && e.offer.team_name ? el("div", { className: "meta" }, e.offer.team_name) : null),
+        ),
+      );
+      if (open) {
+        const span = 6 + scoreItems.length + numberItems.length + (content ? 1 : 0);
+        cells.push(
+          el(
+            "tr",
+            { className: "tryout-detail-row" },
+            el(
+              "td",
+              { colspan: String(span) },
+              e.evaluations.length
+                ? el(
+                    "ul",
+                    { className: "tryout-evals" },
+                    e.evaluations.map((ev) =>
+                      el(
+                        "li",
+                        {},
+                        el("strong", {}, ev.evaluator_name || "Evaluator"),
+                        el("span", { className: "checkin-scores" }, t.rubric.filter((i) => ev.scores[i.id] != null).map((i) => el("span", { className: "chip goal-chip" }, `${i.name} ${fmtGoalNumber(ev.scores[i.id])}${i.kind === "number" && i.unit ? ` ${i.unit}` : ""}`))),
+                        ev.note ? el("span", { className: "checkin-note" }, `Private note: “${ev.note}”`) : null,
+                      ),
+                    ),
+                  )
+                : el("p", { className: "meta" }, "Not scored yet."),
+              el("p", { className: "meta" }, [e.parent_name, e.email, e.phone].filter(Boolean).join(" · ")),
+            ),
+          ),
+        );
+      }
+    });
+    const picked = t.entries.filter((e) => tryoutUi.picked.has(e.id));
+    const bar = content
+      ? el(
+          "div",
+          { className: "tryout-bar" },
+          el("span", { className: "meta" }, picked.length ? `${picked.length} selected` : "Select players to send an offer or a message."),
+          el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !picked.length, onClick: () => openTryoutOffer(t, picked, "offer") }, "Send offer"),
+          el("button", { type: "button", className: "btn btn-sm", disabled: !picked.length, onClick: () => openTryoutOffer(t, picked, "message") }, "Send a message"),
+        )
+      : null;
+    return [
+      el(
+        "section",
+        { className: "card" },
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Results board"), el("p", { className: "meta" }, "Each score is the average across evaluators. The overall uses the 1–5 items and their weights. “Split” means evaluators are 2 or more points apart. Click a name for each evaluator's scores and private notes."))),
+        bar,
+        t.entries.length
+          ? el(
+              "div",
+              { className: "table-scroll" },
+              el(
+                "table",
+                { className: "goals-table tryout-table" },
+                el("thead", {}, el("tr", {}, content ? el("th", {}, allBox) : null, el("th", { className: "num" }, "Rank"), head("bib", "No."), el("th", {}, "Player"), head("overall", "Overall"), scoreItems.map((i) => head(i.id, i.name)), numberItems.map((i) => head(i.id, i.name)), el("th", { className: "num" }, "Evals"), el("th", {}, "Offer"))),
+                el("tbody", {}, cells),
+              ),
+            )
+          : el("p", { className: "meta" }, "No players yet."),
+      ),
+    ];
+  }
+
+  function openTryoutOffer(t, picked, kind) {
+    const isOffer = kind === "offer";
+    const team = el("select", { "aria-label": "Team" }, [el("option", { value: "" }, isOffer ? "Choose a team" : "No team")].concat((shell.teams || []).map((tm) => el("option", { value: tm.id, selected: (t.team_ids || []).length === 1 && t.team_ids[0] === tm.id }, tm.name))));
+    const message = el("textarea", { rows: "5", maxlength: "1500", required: true });
+    message.value = isOffer
+      ? "Congratulations! We'd love to have {player} on {team} this season. Please reply to let us know if {player} will join, and we'll send next steps."
+      : "Thank you for bringing {player} to tryouts. ";
+    const email = el("input", { type: "checkbox", checked: true });
+    const text = el("input", { type: "checkbox", checked: true });
+    const ready = t.delivery || {};
+    const missing = picked.filter((e) => !e.email && !e.phone).map((e) => e.name);
+    openGoalDialog(
+      isOffer ? `Send an offer to ${picked.length} famil${picked.length === 1 ? "y" : "ies"}` : `Message ${picked.length} famil${picked.length === 1 ? "y" : "ies"}`,
+      [
+        goalField("Team", team),
+        goalField("Message", message, "{player} becomes the first name, {team} the team"),
+        el("label", { className: "check-row" }, email, el("span", {}, ready.email ? "Email" : "Email (not set up yet in Site Admin → Email & texting)")),
+        el("label", { className: "check-row" }, text, el("span", {}, ready.text ? "Text" : "Text (not set up yet in Site Admin → Email & texting)")),
+        missing.length ? el("p", { className: "meta tryout-warn" }, `No email or phone for ${missing.join(", ")}; they'll be skipped.`) : null,
+      ],
+      isOffer ? "Send offer" : "Send",
+      () => {
+        if (isOffer && !team.value) return Promise.reject(new Error("Choose the team you're offering."));
+        const channels = [email.checked ? "email" : "", text.checked ? "text" : ""].filter(Boolean);
+        if (!channels.length) return Promise.reject(new Error("Choose email, text or both."));
+        return tryoutWrite("POST", `/api/tryouts/${t.id}/offers`, { entry_ids: picked.map((e) => e.id), team_id: team.value, message: message.value, channels, kind }, (r) => {
+          tryoutUi.picked.clear();
+          return `Sent to ${r.sent} famil${r.sent === 1 ? "y" : "ies"}.${r.skipped.length ? ` Skipped ${r.skipped.join(", ")} (no email or phone that can be reached).` : ""}`;
+        });
+      },
+    );
+  }
+
+  function tryoutSetupTab(t, content) {
+    const rubric = t.rubric.map((i) => ({ ...i }));
+    const box = el("div", { className: "rubric-edit" });
+    const draw = () => {
+      fill(
+        box,
+        rubric.map((item, idx) => {
+          const name = el("input", { type: "text", maxlength: "60", value: item.name, "aria-label": `Item ${idx + 1} name`, disabled: !content, onInput: (e) => (item.name = e.target.value) });
+          const kind = el("select", { "aria-label": `Item ${idx + 1} type`, disabled: !content, onChange: (e) => { item.kind = e.target.value; draw(); } }, [["score", "Score 1–5"], ["number", "Measurement"]].map(([id, label]) => el("option", { value: id, selected: item.kind === id }, label)));
+          const extra =
+            item.kind === "score"
+              ? el("label", { className: "rubric-measure rubric-weight" }, el("span", { className: "meta" }, "Weight ×"), el("input", { type: "number", min: "0.5", max: "5", step: "0.5", value: String(item.weight || 1), "aria-label": `Item ${idx + 1} weight`, title: "How much this item counts in the overall", disabled: !content, onInput: (e) => (item.weight = Number(e.target.value) || 1) }))
+              : el("span", { className: "rubric-measure" },
+                  el("input", { type: "text", maxlength: "16", placeholder: "unit", value: item.unit || "", "aria-label": `Item ${idx + 1} unit`, disabled: !content, onInput: (e) => (item.unit = e.target.value) }),
+                  el("select", { "aria-label": `Item ${idx + 1} better`, disabled: !content, onChange: (e) => (item.higher_better = e.target.value === "high") }, [["high", "Higher is better"], ["low", "Lower is better"]].map(([id, label]) => el("option", { value: id, selected: (item.higher_better !== false) === (id === "high") }, label))));
+          return el(
+            "div",
+            { className: "rubric-row" },
+            name,
+            kind,
+            extra,
+            content
+              ? el("span", { className: "rubric-move" },
+                  el("button", { type: "button", className: "icon-btn", "aria-label": `Move ${item.name} up`, disabled: idx === 0, onClick: () => { rubric.splice(idx - 1, 0, rubric.splice(idx, 1)[0]); draw(); } }, shellIcon("chevU", "ico")),
+                  el("button", { type: "button", className: "icon-btn", "aria-label": `Remove ${item.name}`, onClick: () => { rubric.splice(idx, 1); draw(); } }, menuIcon("clear")))
+              : null,
+          );
+        }),
+        content && rubric.length < 20 ? el("button", { type: "button", className: "link-btn", onClick: () => { rubric.push({ name: "", kind: "score", weight: 1 }); draw(); const inputs = box.querySelectorAll(".rubric-row input[type=text]"); if (inputs.length) inputs[inputs.length - 1].focus(); } }, "+ Add an item") : null,
+      );
+    };
+    draw();
+    const scored = t.entries.some((e) => e.evaluators);
+    const copyFrom = (tryoutUi.list && tryoutUi.list.tryouts || []).filter((o) => o.id !== t.id);
+    return [
+      el(
+        "section",
+        { className: "card" },
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Rubric"), el("p", { className: "meta" }, "What evaluators score. 1–5 items make up the overall (with their weights); measurements like a 60 time are averaged and shown on the board."))),
+        scored ? el("p", { className: "meta tryout-warn" }, "Players already have scores. Renaming or reordering is fine; removing an item hides its scores.") : null,
+        box,
+        content
+          ? el(
+              "div",
+              { className: "row modal-actions" },
+              el("button", { type: "button", className: "btn btn-primary", onClick: () => tryoutWrite("PUT", `/api/tryouts/${t.id}`, { rubric: rubric.map((i) => ({ ...i, name: (i.name || "").trim() })) }, "Rubric saved.").catch((e) => showError(e.message)) }, "Save rubric"),
+              copyFrom.length
+                ? el("select", { "aria-label": "Copy the rubric from another tryout", onChange: (e) => { if (!e.target.value) return; tryoutApi("GET", `/api/tryouts/${e.target.value}`).then((other) => { rubric.splice(0, rubric.length, ...other.rubric.map((i) => ({ ...i, id: undefined }))); draw(); tryoutUi.status = `Copied the rubric from ${other.name}. Save to keep it.`; }).catch((err) => showError(err.message)); } },
+                    [el("option", { value: "" }, "Copy from another tryout…")].concat(copyFrom.map((o) => el("option", { value: o.id }, o.name))))
+                : null,
+            )
+          : null,
+      ),
+      el(
+        "section",
+        { className: "card" },
+        el("div", { className: "card-head" }, el("h2", {}, "Tryout")),
+        el("p", {}, el("strong", {}, t.name), el("span", { className: "meta" }, ` · ${fmtTryoutDate(t.date)}${t.location ? ` · ${t.location}` : ""}`)),
+        t.notes ? el("p", { className: "meta" }, t.notes) : null,
+        content
+          ? el(
+              "div",
+              { className: "row modal-actions" },
+              el("button", { type: "button", className: "btn", onClick: () => openTryoutEditor(t) }, "Edit details"),
+              el("button", { type: "button", className: "btn", onClick: () => { if (window.confirm("Make a new sign-up link? The old link stops working.")) tryoutWrite("PUT", `/api/tryouts/${t.id}`, { new_link: true }, "New sign-up link made.").catch((e) => showError(e.message)); } }, "New sign-up link"),
+              el("button", { type: "button", className: "btn btn-danger", onClick: () => { if (!window.confirm(`Delete ${t.name}, its players and every score? This can't be undone.`)) return; tryoutApi("DELETE", `/api/tryouts/${t.id}`).then(() => { tryoutUi.id = ""; tryoutUi.detail = null; tryoutUi.status = "Tryout deleted."; return loadTryouts(); }).catch((e) => showError(e.message)); } }, "Delete tryout"),
+            )
+          : null,
+      ),
+    ];
+  }
+
+  function renderTryoutsPage() {
+    const content = canContent();
+    const statusLine = tryoutUi.status ? el("p", { className: "store-note", role: "status" }, tryoutUi.status) : null;
+    if (tryoutUi.id) {
+      const t = tryoutUi.detail;
+      if (!t || t.id !== tryoutUi.id) {
+        fill(pageView, pageTop("Tryouts", []), el("p", { className: "meta" }, "Loading…"));
+        return;
+      }
+      const back = el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.id = ""; tryoutUi.detail = null; tryoutUi.status = ""; tryoutUi.picked.clear(); loadTryouts(); } }, shellIcon("chevL", "ico"), "All tryouts");
+      const body = { checkin: tryoutCheckinTab, score: tryoutScoreTab, board: tryoutBoardTab, setup: tryoutSetupTab }[tryoutUi.tab] || tryoutCheckinTab;
+      fill(
+        pageView,
+        pageTop(t.name, [back]),
+        el("p", { className: "meta tryout-sub" }, `${fmtTryoutDate(t.date)}${t.location ? ` · ${t.location}` : ""}`),
+        tryoutTabs(t),
+        statusLine,
+        el("div", { className: `tryout-body tryout-${tryoutUi.tab}` }, body(t, content)),
+      );
+      return;
+    }
+    if (!tryoutUi.list) {
+      fill(pageView, pageTop("Tryouts", []), el("p", { className: "meta" }, "Loading…"));
+      loadTryouts();
+      return;
+    }
+    const list = tryoutUi.list.tryouts;
+    fill(
+      pageView,
+      pageTop("Tryouts", content ? [el("button", { type: "button", className: "btn btn-primary", onClick: () => openTryoutEditor(null) }, "New tryout")] : []),
+      statusLine,
+      list.length
+        ? el(
+            "div",
+            { className: "tryout-list" },
+            list.map((t) =>
+              el(
+                "button",
+                { type: "button", className: "card tryout-card", onClick: () => { tryoutUi.status = ""; tryoutUi.tab = "checkin"; tryoutUi.detail = null; loadTryout(t.id); renderTryoutsPage(); } },
+                el("p", { className: "eyebrow" }, fmtTryoutDate(t.date)),
+                el("h3", { className: "tryout-card-name" }, t.name),
+                el("p", { className: "meta" }, t.location || "No location yet"),
+                el("div", { className: "tryout-card-stats" },
+                  el("span", {}, el("strong", {}, String(t.players)), " players"),
+                  el("span", {}, el("strong", {}, String(t.checked_in)), " checked in"),
+                  el("span", {}, el("strong", {}, String(t.offers)), " offers"),
+                  el("span", { className: `chip goal-chip ${t.signup_open ? "goal-chip-done" : ""}` }, t.signup_open ? "Sign-ups open" : "Sign-ups closed")),
+              ),
+            ),
+          )
+        : el("section", { className: "card" }, el("h2", {}, "No tryouts yet"), el("p", { className: "meta" }, "Create a tryout to get a sign-up link for new families, add returning players from the roster, check everyone in with a tryout number, and score them with your own rubric.")),
+    );
+  }
+
   function expandIcon() {
     return svgEl(
       "svg",
@@ -7756,13 +8360,13 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "goals", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
+  const VIEWS = ["home", "schedule", "dev", "goals", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
   const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
     if (ADMIN_VIEWS.includes(name)) return canAdmin();
-    if (name === "social" || name === "goals") return !isPlayerView();
+    if (name === "social" || name === "goals" || name === "tryouts") return !isPlayerView();
     if (name === "family") return isPlayerView();
     if (name === "fees") return feeAccess() !== "none";
     if (name === "contacts") return !isPlayerView();
@@ -8010,6 +8614,7 @@
         { id: "dev", label: "Player Development", icon: "trend" },
         { id: "measure", label: "Measurements", icon: "gauge" },
         { id: "goals", label: "Goals & check-ins", icon: "target", badge: goalsBadge() },
+        { id: "tryouts", label: "Tryouts", icon: "star" },
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
@@ -8252,12 +8857,13 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["goals", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["goals", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
       dev: isPlayerView() ? "My development" : "Player development",
       goals: "Goals & check-ins",
+      tryouts: "Tryouts",
       reports: isPlayerView() ? "My report" : "Reports",
       drills: "Drills & plans",
       resources: "Resources",
@@ -8277,6 +8883,10 @@
       help: "Help",
     };
     if (view === "goals") goalsPage.data = null;
+    if (view === "tryouts") {
+      tryoutUi.list = null;
+      if (tryoutUi.id) loadTryout(tryoutUi.id);
+    }
     pageHeading.textContent = headings[view];
     // Home, Schedule and the info pages carry their own large title.
     pageHeading.classList.toggle("hidden", view !== "dev");
@@ -8311,6 +8921,7 @@
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
     else if (shell.view === "goals") renderGoalsPage();
+    else if (shell.view === "tryouts") renderTryoutsPage();
     else if (shell.view === "site-admin") {
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
       if (siteAdmin.tab === "support") loadSupport();
