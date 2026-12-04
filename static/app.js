@@ -2164,18 +2164,41 @@
     return el(
       "section",
       { className: "card skills-card profile-card" },
-      el("h2", {}, "Performance Profile"),
+      el(
+        "div",
+        { className: "profile-head" },
+        el("h2", {}, "Performance Profile"),
+        el(
+          "button",
+          {
+            type: "button",
+            className: "icon-btn profile-menu-btn",
+            title: "Panel options (or right-click a skill)",
+            "aria-label": "Performance Profile options",
+            "aria-haspopup": "menu",
+            onClick: (event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              openProfileMenu(player, null, event.currentTarget, box.left, box.bottom + 4);
+            },
+          },
+          menuIcon("more"),
+        ),
+      ),
       el(
         "p",
         { className: "meta" },
         readOnly
           ? "Strengths and weaknesses across every skill, with your latest rating (1–5) for each."
-          : "Strengths and weaknesses at a glance. Click a circle to rate (1–5); click its left half for a half point.",
+          : "Strengths and weaknesses at a glance. Click a circle to rate (1–5); click its left half for a half point. Click a measurement to edit it, or right-click a skill for more.",
       ),
       el(
         "div",
         { className: "profile-body" },
-        el("div", { className: "skills" }, items.map(skillTile)),
+        (() => {
+          const list = el("div", { className: "skills", title: "Right-click a skill for options" }, items.map(skillTile));
+          wireProfileMenu(list, player);
+          return list;
+        })(),
         el(
           "div",
           {
@@ -3991,6 +4014,8 @@
       step: String(spec.step),
       placeholder: "—",
       "aria-label": spec.aria,
+      title: `Click to edit ${spec.heading}. Press Enter to save.`,
+      "data-metric": spec.key,
       value: value === "" || value === null || value === undefined ? "" : String(value),
     });
     input.addEventListener("change", () => saveMetric(spec.key, input));
@@ -4027,6 +4052,152 @@
     } catch (error) {
       showError(error.message);
     }
+  }
+
+  // Right-click menu for the Performance Profile list: rate, update the
+  // measurements beside each skill, and the panel's other tools.
+  function openProfileMenu(player, item, row, x, y) {
+    const readOnly = isReadOnly();
+    const canEdit = canAdmin();
+    const groups = [];
+    const spec = item ? SKILL_METRICS[item.skill_name || ""] : null;
+    if (item && !readOnly) {
+      const current = Number(item.current) || 0;
+      const rate = [];
+      if (current < 5) rate.push({ label: current ? `Raise to ${Math.min(5, current + 0.5)}` : "Rate 1", icon: "rate", action: () => saveRating(item.skill_id, current ? Math.min(5, current + 0.5) : 1) });
+      if (current > 1) rate.push({ label: `Lower to ${Math.max(1, current - 0.5)}`, icon: "rate", action: () => saveRating(item.skill_id, Math.max(1, current - 0.5)) });
+      if (rate.length) groups.push({ label: "Rating", items: rate });
+    }
+    if (canEdit) {
+      const measure = [];
+      if (spec) {
+        measure.push({ label: `Edit ${spec.heading} here`, icon: "edit", action: () => focusMetric(spec.key) });
+      }
+      measure.push({ label: spec ? "Update all measurements…" : "Update measurements…", icon: "formula", action: () => openMetricsModal(player, spec ? spec.key : "") });
+      if (spec && player[spec.key] !== "" && player[spec.key] !== null && player[spec.key] !== undefined) {
+        measure.push({ label: `Clear ${spec.heading}`, icon: "clear", danger: true, action: () => saveMetrics({ [spec.key]: "" }) });
+      }
+      groups.push({ label: "Measurements", items: measure });
+    }
+    const panel = [];
+    if (!readOnly) panel.push({ label: "Add profile note", icon: "edit", action: () => openNoteModal("profile") });
+    if (canEdit) panel.push({ label: "Choose skills…", icon: "filter", action: () => openPlayerSkills(player) });
+    panel.push({ label: "Enlarge chart", icon: "view", action: () => openRadarModal(player) });
+    if (state.can.view_all || canEdit) panel.push({ label: "All game stats", icon: "view", action: openStatsModal });
+    groups.push({ label: "Panel", items: panel });
+    const value = spec ? player[spec.key] : "";
+    showContextMenu({
+      title: item ? item.skill_name || "Skill" : "Performance Profile",
+      sub: item
+        ? [player.name, item.current ? `${item.current} / 5` : "Not rated", spec && value !== "" && value !== null && value !== undefined ? `${spec.heading} ${value} ${spec.unit}` : ""].filter(Boolean).join(" · ")
+        : player.name,
+      groups,
+      row,
+      x,
+      y,
+    });
+  }
+
+  function focusMetric(key) {
+    const input = main.querySelector(`.profile-card .skill-metric-input[data-metric="${key}"]`);
+    if (!input) return;
+    input.focus();
+    input.select();
+  }
+
+  async function saveMetrics(body) {
+    if (!state.selectedId) return;
+    try {
+      await request(`/api/players/${encodeURIComponent(state.selectedId)}`, { method: "PUT", body: JSON.stringify(body) });
+      await loadDetail(state.selectedId);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  const metricsModal = document.getElementById("metrics-modal");
+  const metricsForm = document.getElementById("metrics-form");
+
+  function openMetricsModal(player, focusKey) {
+    if (!metricsModal) return;
+    const shown = new Set((player.progress || []).map((item) => item.skill_name));
+    const entries = Object.entries(SKILL_METRICS).sort(([a], [b]) => Number(shown.has(b)) - Number(shown.has(a)));
+    document.getElementById("metrics-sub").textContent = `${player.name}. Leave a box empty to clear it.`;
+    fill(
+      document.getElementById("metrics-fields"),
+      entries.map(([skill, spec]) => {
+        const value = player[spec.key];
+        return el(
+          "label",
+          { className: "metrics-field" },
+          el("span", {}, spec.heading, el("span", { className: "meta" }, ` · ${skill}${shown.has(skill) ? "" : " (not on the profile)"}`)),
+          el(
+            "span",
+            { className: "metrics-input" },
+            el("input", {
+              type: "number",
+              name: spec.key,
+              min: String(spec.min),
+              max: String(spec.max),
+              step: String(spec.step),
+              inputmode: "decimal",
+              placeholder: "—",
+              "aria-label": spec.aria,
+              value: value === "" || value === null || value === undefined ? "" : String(value),
+            }),
+            el("span", { className: "meta" }, spec.unit),
+          ),
+        );
+      }),
+    );
+    showDialog(metricsModal);
+    const target = metricsForm.querySelector(`input[name="${focusKey}"]`) || metricsForm.querySelector("input");
+    if (target) {
+      target.focus();
+      target.select();
+    }
+  }
+
+  if (metricsForm) {
+    metricsForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const body = {};
+      metricsForm.querySelectorAll("input[name]").forEach((input) => {
+        body[input.name] = input.value.trim();
+      });
+      const submit = metricsForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        await request(`/api/players/${encodeURIComponent(state.selectedId)}`, { method: "PUT", body: JSON.stringify(body) });
+        hideDialog(metricsModal);
+        await loadDetail(state.selectedId);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    document.getElementById("cancel-metrics").addEventListener("click", () => hideDialog(metricsModal));
+  }
+
+  function wireProfileMenu(list, player) {
+    const itemFor = (target) => {
+      const row = target.closest(".skill");
+      return row ? [row, (player.progress || []).find((item) => item.skill_id === row.dataset.skillId)] : [list, null];
+    };
+    list.addEventListener("contextmenu", (event) => {
+      if (event.target.closest("input")) return;
+      event.preventDefault();
+      const [row, item] = itemFor(event.target);
+      openProfileMenu(player, item, row, event.clientX, event.clientY);
+    });
+    list.addEventListener("keydown", (event) => {
+      if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+      event.preventDefault();
+      const [row, item] = itemFor(event.target);
+      const box = row.getBoundingClientRect();
+      openProfileMenu(player, item, row, box.left + 24, box.bottom - 4);
+    });
   }
 
   async function saveRating(skillId, score) {
@@ -5393,6 +5564,11 @@
   document.getElementById("close-kpi").addEventListener("click", () => hideDialog(kpiModal));
   const radarModal = document.getElementById("radar-modal");
   document.getElementById("close-radar").addEventListener("click", () => hideDialog(radarModal));
+  if (metricsModal) {
+    metricsModal.addEventListener("click", (event) => {
+      if (event.target === metricsModal) hideDialog(metricsModal);
+    });
+  }
   radarModal.addEventListener("click", (event) => {
     if (event.target === radarModal) hideDialog(radarModal);
   });
