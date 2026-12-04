@@ -82,6 +82,9 @@ FEE_METHODS = ("cash", "check", *FEE_APP_METHODS, "card", "online", "other")
 FEE_ACCESS_LEVELS = ("none", "view", "manage")
 FEE_SIBLING_ORDERS = ("oldest", "youngest", "alpha")
 MAX_FEE_LINKS = 6
+# What view-only staff see: paid/due/overdue per player, every amount, or
+# only the team totals.
+FEE_STAFF_VIEWS = ("status", "amounts", "totals")
 FEE_METHOD_NAMES = {"cash": "Cash", "check": "Check", "venmo": "Venmo", "zelle": "Zelle", "paypal": "PayPal", "cashapp": "Cash App", "card": "Card", "online": "Online", "other": "Other"}
 FEE_STATUS_NAMES = {"paid": "Paid", "partial": "Part paid", "due": "Due", "overdue": "Overdue", "waived": "Waived"}
 CARD_SESSION_SECONDS = 60 * 60  # Stripe allows 30 minutes to 24 hours
@@ -7104,6 +7107,8 @@ class Store:
         settings.setdefault("card_fee", {"mode": "absorb", "percent": 2.9, "fixed": 30})
         settings.setdefault("links", [])
         settings.setdefault("receipts", True)
+        if settings.get("staff_view") not in FEE_STAFF_VIEWS:
+            settings["staff_view"] = "status"
         return settings
 
     def _fee_settings_view_unlocked(self, org: bool) -> dict:
@@ -7118,6 +7123,7 @@ class Store:
         }
         if org:
             view["receipts"] = bool(s.get("receipts", True))
+            view["staff_view"] = s["staff_view"]
             view["remind_before_days"] = s.get("remind_before_days", 3)
             view["overdue_every_days"] = s.get("overdue_every_days", 7)
             key = str(s.get("stripe_key") or "")
@@ -7178,6 +7184,10 @@ class Store:
                         raise ValueError(f"{label}: use a web address that starts with https://")
                     clean_links.append({"id": str(link.get("id") or "") if re.fullmatch(ID_RE, str(link.get("id") or "")) else new_id("link"), "label": label, "url": url})
                 s["links"] = clean_links
+            if "staff_view" in payload:
+                if payload["staff_view"] not in FEE_STAFF_VIEWS:
+                    raise ValueError("Choose what view-only staff can see")
+                s["staff_view"] = payload["staff_view"]
             if "receipts" in payload:
                 if not isinstance(payload["receipts"], bool):
                     raise ValueError("Receipts must be on or off")
@@ -7445,7 +7455,7 @@ class Store:
                     {"id": m["id"], "name": m.get("name", ""), "role": m.get("role", ""), "fees_access": m.get("fees_access", "view") if m.get("fees_access") in FEE_ACCESS_LEVELS else "view"}
                     for m in sorted(self.data["staff"], key=lambda m: str(m.get("name") or "").casefold())
                 ]
-            return {
+            result = {
                 **extra,
                 "access": "manage" if manage else "view",
                 "fees": fees,
@@ -7460,6 +7470,32 @@ class Store:
                 },
                 "settings": self._fee_settings_view_unlocked(manage),
             }
+            if not manage:
+                result = self._fee_staff_redact(result, self._fee_settings_unlocked()["staff_view"])
+            return result
+
+    @staticmethod
+    def _fee_staff_redact(result: dict, detail: str) -> dict:
+        result["detail"] = detail
+        result["settings"] = {}
+        if detail == "amounts":
+            return result
+        result["to_confirm"] = []
+        result["payments"] = []
+        money_line = ("base", "sibling_discount", "discount", "discount_note", "due_total", "paid", "credit", "awaiting", "balance", "next_amount", "overdue_amount", "installments", "sibling_place")
+        for fee in result["fees"]:
+            if detail == "totals":
+                fee["lines"] = []
+                continue
+            for key in ("amount", "expected", "collected", "outstanding", "overdue", "notes"):
+                fee.pop(key, None)
+            fee["installments"] = [{"id": i["id"], "due": i["due"]} for i in fee.get("installments") or []]
+            for line in fee["lines"]:
+                for key in money_line:
+                    line.pop(key, None)
+        if detail == "status":
+            result["totals"] = {"overdue_players": result["totals"]["overdue_players"]}
+        return result
 
     def family_fees(self, player_ids: list[str], today: str | None = None) -> dict:
         today = today or datetime.now().date().isoformat()
@@ -7737,13 +7773,24 @@ class Store:
             return lines
         return [l for l in lines if l.get("team_id") in scope]
 
-    def fee_export_csv(self, kind: str, scope: set | None = None) -> str:
+    def fee_staff_view(self) -> str:
+        with self.lock:
+            return self._fee_settings_unlocked()["staff_view"]
+
+    def fee_export_csv(self, kind: str, scope: set | None = None, detail: str = "amounts") -> str:
         today = datetime.now().date().isoformat()
         out = io.StringIO()
         writer = csv.writer(out)
         with self.lock:
             teams = {t.get("id"): t.get("name", "") for t in self.data["teams"]}
-            if kind == "payments":
+            if detail == "status":
+                writer.writerow(["Fee", "Player", "Team", "Next due", "Status"])
+                for fee in self._fees_unlocked():
+                    if fee.get("archived"):
+                        continue
+                    for l in self._fee_scope_unlocked(fee, self._fee_lines_unlocked(fee, today), scope):
+                        writer.writerow([csv_cell(v) for v in (fee.get("title"), l["player_name"], teams.get(l.get("team_id"), ""), l["next_due"], FEE_STATUS_NAMES.get(l["status"], l["status"]))])
+            elif kind == "payments":
                 writer.writerow(["Date", "Player", "Team", "Fee", "Amount", "Method", "Status", "Recorded by", "Note"])
                 players = {p.get("id"): p for p in self.data["players"]}
                 fees = {f.get("id"): f for f in self._fees_unlocked()}
@@ -12812,7 +12859,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                     raise PermissionError("You don't have access to fees")
                 kind = "payments" if parse_qs(parsed.query).get("kind", [""])[0] == "payments" else "balances"
                 scope = None if access == "manage" else self.store.team_scope(session)
-                body = ("\ufeff" + self.store.fee_export_csv(kind, scope)).encode("utf-8")
+                detail = "amounts" if access == "manage" else self.store.fee_staff_view()
+                if detail == "totals" or (detail == "status" and kind == "payments"):
+                    raise PermissionError("The organization hasn't shared that with staff")
+                body = ("\ufeff" + self.store.fee_export_csv(kind, scope, detail)).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/csv; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))

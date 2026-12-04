@@ -14923,3 +14923,7 @@ body {
     grid-row: 2;
   }
 }
+
+.fee-export-row a.btn {
+  text-decoration: none;
+}

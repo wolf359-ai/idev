@@ -19295,10 +19295,17 @@
     const staff = (fees.data && fees.data.staff) || [];
     const picks = new Map();
     const levels = [["manage", "Manage fees"], ["view", "View only"], ["none", "No access"]];
+    const currentView = ((fees.data && fees.data.settings) || {}).staff_view || "status";
+    const viewSel = el(
+      "select",
+      { "aria-label": "What view-only staff see" },
+      [["status", "Paid, due or overdue for each player (no amounts)"], ["amounts", "Every amount for each player"], ["totals", "Team totals only"]].map(([id, label]) => el("option", { value: id, selected: currentView === id }, label)),
+    );
     openFeeDialog(
       "Who can see fees",
       [
-        el("p", { className: "meta" }, "You always manage fees. Give a finance person or team owner Manage to add fees, record payments and change settings. View-only staff see the fees and balances for their own teams."),
+        feeLabel("View-only staff see", viewSel),
+        el("p", { className: "meta" }, "You always manage fees. Give a finance person or team owner Manage to add fees, record payments and change settings. View-only staff see their own teams' fees, in the detail you choose here."),
         staff.length
           ? el(
               "div",
@@ -19313,7 +19320,8 @@
       "Save",
       () => {
         const changed = [...picks.entries()].filter(([id, level]) => staff.find((m) => m.id === id)?.fees_access !== level);
-        return changed.reduce((chain, [id, level]) => chain.then(() => request(`/api/fees/access/${id}`, { method: "PUT", body: JSON.stringify({ fees_access: level }) })), Promise.resolve()).then(() => {
+        const first = viewSel.value !== currentView ? request("/api/fees/settings", { method: "PUT", body: JSON.stringify({ staff_view: viewSel.value }) }).then(() => changed.push(["", ""])) : Promise.resolve();
+        return changed.filter(([id]) => id).reduce((chain, [id, level]) => chain.then(() => request(`/api/fees/access/${id}`, { method: "PUT", body: JSON.stringify({ fees_access: level }) })), first).then(() => {
           fees.status = changed.length ? "Fee access saved." : "";
           return loadFees();
         });
@@ -19332,7 +19340,26 @@
     return el("div", { className: "fee-bar", role: "img", "aria-label": `${pct}% collected` }, bar);
   }
 
+  function feeDetail() {
+    return (fees.data && fees.data.detail) || "amounts";
+  }
+
+  function feeStatusTable(fee) {
+    return el(
+      "div",
+      { className: "fee-table-wrap" },
+      el(
+        "table",
+        { className: "fee-table" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Player"), el("th", {}, "Next due"), el("th", {}, "Status"))),
+        el("tbody", {}, fee.lines.map((line) => el("tr", { className: line.status === "overdue" ? "is-overdue" : "" }, el("td", {}, el("span", { className: "fee-player" }, line.player_name)), el("td", {}, line.next_due ? feeDay(line.next_due) : "—"), el("td", {}, feeChip(line.status))))),
+      ),
+    );
+  }
+
   function feeLinesTable(fee) {
+    if (feeDetail() === "status") return feeStatusTable(fee);
+    if (!fee.lines.length && feeDetail() === "totals") return null;
     const many = fee.installments.length > 1;
     return el(
       "div",
@@ -19368,7 +19395,8 @@
     const open = fees.open === fee.id;
     const c = fee.counts || {};
     const due = fee.installments.map((i) => feeDay(i.due));
-    const summary = [fee.kind === "one_off" ? "One-off" : fee.installments.length > 1 ? `${fee.installments.length} installments` : "Dues", fee.team_name || `${fee.lines.length} players`, `${cents(fee.amount)} each`, due.length > 1 ? `${due[0]} – ${due[due.length - 1]}` : `due ${due[0]}`, fee.family_discount ? "sibling discount" : ""].filter(Boolean).join(" · ");
+    const money = feeDetail() !== "status";
+    const summary = [fee.kind === "one_off" ? "One-off" : fee.installments.length > 1 ? `${fee.installments.length} installments` : "Dues", fee.team_name || `${fee.lines.length} players`, money ? `${cents(fee.amount)} each` : "", due.length > 1 ? `${due[0]} – ${due[due.length - 1]}` : `due ${due[0]}`, fee.family_discount ? "sibling discount" : ""].filter(Boolean).join(" · ");
     return el(
       "article",
       { className: `card fee-card${open ? " open" : ""}${fee.archived ? " archived" : ""}` },
@@ -19386,8 +19414,8 @@
       el(
         "div",
         { className: "fee-card-numbers" },
-        el("div", { className: "fee-card-money" }, el("strong", {}, cents(fee.collected)), el("span", { className: "meta" }, ` of ${cents(fee.expected)} collected`)),
-        feeProgress(fee.collected, fee.expected),
+        money ? el("div", { className: "fee-card-money" }, el("strong", {}, cents(fee.collected)), el("span", { className: "meta" }, ` of ${cents(fee.expected)} collected`)) : el("span", {}),
+        money ? feeProgress(fee.collected, fee.expected) : el("span", {}),
         el(
           "div",
           { className: "fee-counts" },
@@ -19437,9 +19465,11 @@
             ]
           : [],
       ),
-      manage ? null : el("p", { className: "meta fee-view-note" }, "View only. The organization manages fees and payments; ask them if you need to record a payment."),
+      manage ? null : el("p", { className: "meta fee-view-note" }, { status: "View only: who's paid, due or overdue on your teams. The organization manages fees and payments.", totals: "View only: totals for your teams. The organization manages fees and payments.", amounts: "View only. The organization manages fees and payments; ask them if you need to record a payment." }[feeDetail()]),
       fees.status ? el("p", { className: "meta store-note", role: "status" }, fees.status) : null,
-      el(
+      feeDetail() === "status"
+        ? el("div", { className: "fee-stats" }, feeStat("Players overdue", String(t.overdue_players || 0), t.overdue_players ? "bad" : ""), feeStat("Fees", String(active.length)))
+        : el(
         "div",
         { className: "fee-stats" },
         feeStat("Expected", cents(t.expected)),
@@ -19478,7 +19508,10 @@
           ? el("div", { className: "fee-list" }, shown.map(feeCard))
           : el("div", { className: "card fee-empty" }, el("p", {}, fees.archived ? "No archived fees." : "No fees yet."), fees.archived || !manage ? null : el("p", { className: "meta" }, "Add season dues with installments, or a one-off fee for a tournament or uniform. Families see their balance and can pay from their Fees page.")),
       ),
-      payments.length || active.length
+      feeDetail() === "status" && active.length
+        ? el("div", { className: "row fee-export-row" }, exportLink("balances", "Download status (CSV)"))
+        : null,
+      feeDetail() === "amounts" && (payments.length || active.length)
         ? el(
             "section",
             { className: "card fee-history" },
