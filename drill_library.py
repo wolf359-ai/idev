@@ -768,3 +768,22 @@ def seed_programs() -> list[dict]:
                   ("Four-corner throwing", "drill-four-corner")],
     })
     return out
+
+
+def plan_outline(seed: str) -> dict | None:
+    """The schedule rows and note sections of a premade practice or workout
+    plan, so it can be turned into an editable practice plan."""
+    plan = next((p for p in PLANS if p["seed"] == seed), None)
+    if not plan:
+        return None
+    rows, sections, heading = [], [], None
+    for block in plan["doc"]["blocks"]:
+        if block[0] == "row":
+            rows.append((block[1], block[2], block[3]))
+        elif block[0] == "h":
+            heading = None if block[1] == "Schedule" else (block[1], [])
+            if heading:
+                sections.append(heading)
+        elif block[0] == "li" and heading:
+            heading[1].append(block[1])
+    return {"rows": rows, "sections": sections}

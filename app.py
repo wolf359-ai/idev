@@ -10977,6 +10977,108 @@ class Store:
     def starter_plans(self) -> list[dict]:
         return [self._starter_view(key) for key in STARTER_PLANS]
 
+    @staticmethod
+    def _plan_row_minutes(rows: list) -> list[int]:
+        """Minutes for each schedule row: "0:10-0:20" ranges, or "-45 min"
+        countdowns that run until the next row."""
+        def clock(text: str) -> int | None:
+            m = re.fullmatch(r"(\d+):(\d{2})", text.strip())
+            return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+        out = []
+        for index, (when, _name, _detail) in enumerate(rows):
+            minutes = None
+            span = when.split("-")
+            if len(span) == 2 and clock(span[0]) is not None and clock(span[1]) is not None:
+                minutes = clock(span[1]) - clock(span[0])
+            else:
+                m = re.fullmatch(r"-(\d+) min", when.strip())
+                if m:
+                    start = int(m.group(1))
+                    nxt = re.fullmatch(r"-(\d+) min", rows[index + 1][0].strip()) if index + 1 < len(rows) else None
+                    minutes = start - int(nxt.group(1)) if nxt else start
+            out.append(max(1, min(180, minutes)) if minutes else 30)
+        return out
+
+    def _library_plan_source_unlocked(self, copy_from: str, team_id: str, scope: set | None, event: dict | None) -> dict:
+        """A plan built from Drills & Plans: a premade practice plan becomes
+        timed blocks (rotations become stations), any other file becomes a
+        block linked to it, and a program becomes one block per file."""
+        drills = [
+            r for r in self.data["resources"]
+            if not r.get("deleted_at") and resource_library(r) == "drills"
+            and (not r.get("team_id") or not team_id or r.get("team_id") == team_id)
+            and (scope is None or not r.get("team_id") or r.get("team_id") in scope)
+        ]
+
+        def norm(text: str) -> str:
+            return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+        named = [(norm(re.sub(r"\s+drill$", "", r.get("title", ""), flags=re.I)), r) for r in drills if r.get("category") not in ("practice", "workout", "program")]
+
+        def linked(text: str) -> str:
+            hay = f" {norm(text)} "
+            hits = [(hay.find(f" {n} "), r) for n, r in named if n and f" {n} " in hay]
+            return min(hits, key=lambda h: h[0])[1].get("id", "") if hits else ""
+
+        kind, _, ref = copy_from.partition(":")
+        if kind == "program":
+            prog = self._program_unlocked(ref, scope)
+            files = self._program_resources_unlocked(prog)[:MAX_PLAN_BLOCKS]
+            if not files:
+                raise ValueError("That program has no files left to plan from")
+            blocks = [
+                {"kind": "team", "minutes": 15, "title": (label or r.get("title", ""))[:MAX_PLAN_TITLE_LEN], "resource_id": r.get("id"),
+                 "notes": (r.get("notes") or "")[:MAX_PLAN_NOTE_LEN]}
+                for r, label in files
+            ]
+            return {"title": prog.get("title", ""), "notes": (prog.get("description") or "")[:MAX_PLAN_NOTE_LEN], "groups": [], "blocks": blocks}
+        if kind != "resource":
+            raise KeyError("Practice plan not found")
+        item = next((r for r in drills if r.get("id") == ref), None)
+        if not item:
+            raise KeyError("That file isn't in Drills & Plans anymore")
+        title = item.get("title", "")[:MAX_PLAN_TITLE_LEN]
+        outline = drill_library.plan_outline(item.get("seed", "")) if item.get("seed") else None
+        if outline and outline["rows"]:
+            blocks = []
+            for (when, name, detail), minutes in zip(outline["rows"], self._plan_row_minutes(outline["rows"])):
+                rotation = re.search(r"\((\d+)\s*x\s*(\d+)\s*min\)", name)
+                parts = []
+                if rotation and detail:
+                    first = detail.split(".")[0]
+                    parts = [re.sub(r"^and\s+", "", p.strip(), flags=re.I) for p in first.split(",")]
+                    parts = [p[:1].upper() + p[1:] for p in parts if p][:MAX_PLAN_STATIONS]
+                if rotation and len(parts) >= 2:
+                    rest = detail[len(detail.split(".")[0]) + 1:].strip()
+                    blocks.append({
+                        "kind": "stations",
+                        "title": re.sub(r"\s*\(.*?\)", "", name).strip()[:MAX_PLAN_TITLE_LEN] or "Stations",
+                        "minutes": max(1, min(180, int(rotation.group(2)))),
+                        "notes": rest[:MAX_PLAN_NOTE_LEN],
+                        "stations": [{"title": part[:MAX_PLAN_TITLE_LEN], "resource_id": linked(part)} for part in parts],
+                    })
+                else:
+                    blocks.append({"kind": "team", "minutes": minutes, "title": name[:MAX_PLAN_TITLE_LEN],
+                                   "resource_id": linked(f"{name} {detail}"), "notes": detail[:MAX_PLAN_NOTE_LEN]})
+            notes = "\n\n".join(f"{heading}:\n" + "\n".join(f"- {line}" for line in lines) for heading, lines in outline["sections"])
+            notes = f'From "{title}" in Drills & Plans.' + (f"\n\n{notes}" if notes else "")
+            return {"title": title, "notes": notes[:MAX_PLAN_NOTE_LEN], "groups": [], "blocks": blocks[:MAX_PLAN_BLOCKS]}
+        if item.get("category") in ("practice", "workout", "program"):
+            length = 60
+            if event and event.get("start_time") and event.get("end_time") and not event.get("all_day"):
+                sh, sm = map(int, event["start_time"].split(":"))
+                eh, em = map(int, event["end_time"].split(":"))
+                length = max(1, min(180, (eh * 60 + em) - (sh * 60 + sm))) if (eh * 60 + em) > (sh * 60 + sm) else 60
+            blocks = [{"kind": "team", "minutes": length, "title": title, "resource_id": item.get("id"),
+                       "notes": "Open the file for the full plan, then split this into blocks."}]
+        else:
+            blocks = [
+                {"kind": "team", "minutes": 10, "title": "Warm-up", "resource_id": linked("dynamic warm up")},
+                {"kind": "team", "minutes": 15, "title": title, "resource_id": item.get("id"), "notes": (item.get("notes") or "")[:MAX_PLAN_NOTE_LEN]},
+            ]
+        return {"title": title, "notes": (item.get("notes") or "")[:MAX_PLAN_NOTE_LEN], "groups": [], "blocks": blocks}
+
     def add_practice_plan(self, payload: object, scope: set | None, by: str) -> dict:
         """New plan for a practice (event_id) or a template (template: true).
         `copy_from` starts from another plan or a starter template; "last"
@@ -11014,6 +11116,8 @@ class Store:
                 source = max(earlier, key=self._plan_event_date_unlocked)
             elif isinstance(copy_from, str) and copy_from in STARTER_PLANS:
                 source = self._starter_view(copy_from)
+            elif isinstance(copy_from, str) and copy_from.startswith(("resource:", "program:")):
+                source = self._library_plan_source_unlocked(copy_from, team_id, scope, event)
             elif copy_from:
                 source = self._plan_unlocked(str(copy_from), scope)
             body = dict(payload)
