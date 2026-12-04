@@ -6215,7 +6215,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "roster", "teams", "site-admin", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "plan", "roster", "teams", "site-admin", "help"];
   const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
@@ -6704,7 +6704,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "site-admin", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "plan", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -6719,6 +6719,7 @@
       contacts: "Contacts",
       messages: "Messages",
       alarms: "Reminders",
+      plan: "Practice plan",
       roster: "Roster & Logins",
       teams: "Team & Staff",
       "site-admin": "Site Admin",
@@ -6729,6 +6730,7 @@
     pageHeading.classList.toggle("hidden", view !== "dev");
     renderShell();
     if (view === "alarms") markAlarmsSeen();
+    if (view === "plan" && !planUi.plan && !planUi.newFor && planUi.id) openPlan(planUi.id, planUi.mode);
     window.scrollTo(0, 0);
   }
 
@@ -6750,6 +6752,7 @@
     else if (shell.view === "family" || shell.view === "contacts") renderFamily();
     else if (shell.view === "messages") renderMessagesPage();
     else if (shell.view === "alarms") renderAlarmsPage();
+    else if (shell.view === "plan") renderPlanPage();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
@@ -7838,7 +7841,14 @@
     const start = parseYmd(ev.date);
     const dateLine = span > 1 ? `${fmtDay(start)} – ${fmtDay(parseYmd(ev.end_date))}` : fmtDay(start);
     const actions = [];
+    const planBtn = ev.plan_id
+      ? el("button", { type: "button", className: "btn" + (isPlayerView() ? "" : " btn-primary"), onClick: () => { closeEventPop(); openPlan(ev.plan_id); } }, shellIcon("clipboard", "ico ico-sm"), "Practice plan")
+      : canContent() && ["practice", "training"].includes(ev.type) && !ev.cancelled
+        ? el("button", { type: "button", className: "btn btn-primary", onClick: () => startPlanFor(ev) }, shellIcon("clipboard", "ico ico-sm"), "Plan this practice")
+        : null;
+    if (planBtn && !isPlayerView()) actions.push(planBtn);
     if (isPlayerView()) {
+      if (planBtn) actions.push(planBtn);
       const answer = (status) =>
         el(
           "button",
@@ -7854,7 +7864,7 @@
     } else if (canContent()) {
       const synced = ev.source === "gamechanger";
       if (!synced) {
-        actions.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => openEventModal(ev) }, "Edit"));
+        actions.push(el("button", { type: "button", className: "btn" + (planBtn ? "" : " btn-primary"), onClick: () => openEventModal(ev) }, "Edit"));
       }
       if (!synced || ev.cancelled) {
         actions.push(el("button", { type: "button", className: "btn btn-danger", onClick: () => removeEvent(ev) }, "Delete"));
@@ -14299,6 +14309,7 @@
     fill(
       pageView,
       pageTop(lib().title, actions, statusChips),
+      res.library === "drills" ? practicePlansSection(content, player) : null,
       res.library === "drills" ? programsSection(content, player) : null,
       el(
         "section",
@@ -15032,6 +15043,1070 @@
 
   function programInScope(p) {
     return !p.team_id || isPlayerView() || teamSelected(p.team_id);
+  }
+
+  // ---------- Practice plans ----------
+  const planUi = { plans: [], starters: [], loaded: false, id: readStored("idev.planId", ""), plan: null, mode: "view", draft: null, newFor: null, skills: [], status: "", error: "", busy: false };
+  const PLAN_NOTE_CATEGORIES = [["focus", "Focus area"], ["top", "Top skill"], ["profile", "Performance profile"]];
+
+  async function loadPracticePlans() {
+    if (!state.role) return;
+    try {
+      const data = await request("/api/practice-plans");
+      planUi.plans = data.plans || [];
+      planUi.starters = data.starters || [];
+    } catch (_error) {
+      planUi.plans = [];
+    }
+    planUi.loaded = true;
+    if (shell.view === "drills") renderResources();
+  }
+
+  async function openPlan(id, mode = "view") {
+    planUi.id = id;
+    planUi.newFor = null;
+    planUi.mode = mode;
+    planUi.plan = null;
+    planUi.draft = null;
+    writeStored("idev.planId", id);
+    if (shell.view === "plan") renderPlanPage();
+    else go("plan");
+    try {
+      planUi.plan = await request(`/api/practice-plans/${encodeURIComponent(id)}`);
+      if (mode === "edit") planUi.draft = planDraft(planUi.plan);
+    } catch (error) {
+      planUi.error = error.message;
+    }
+    renderPlanPage();
+  }
+
+  function startPlanFor(ev) {
+    closeEventPop();
+    planUi.newFor = ev;
+    planUi.plan = null;
+    planUi.id = "";
+    if (shell.view === "plan") renderPlanPage();
+    else go("plan");
+  }
+
+  async function createPlan(body) {
+    if (planUi.busy) return;
+    planUi.busy = true;
+    try {
+      const made = await request("/api/practice-plans", { method: "POST", body: JSON.stringify(body) });
+      await loadPracticePlans();
+      if (made.event_id) {
+        const ev = shell.events.find((e) => e.id === made.event_id);
+        if (ev) ev.plan_id = made.id;
+      }
+      planUi.busy = false;
+      openPlan(made.id, "edit");
+    } catch (error) {
+      planUi.busy = false;
+      showError(error.message);
+    }
+  }
+
+  function planEventStart(plan) {
+    const ev = plan && plan.event;
+    if (!ev || ev.all_day || !ev.start_time) return null;
+    return new Date(`${ev.date}T${ev.start_time}`);
+  }
+
+  function planLength(plan) {
+    const ev = plan && plan.event;
+    if (!ev || ev.all_day || !ev.start_time || !ev.end_time) return 0;
+    return Math.round((new Date(`${ev.date}T${ev.end_time}`) - new Date(`${ev.date}T${ev.start_time}`)) / 60000);
+  }
+
+  function blockMinutes(block) {
+    const minutes = Number(block.minutes) || 0;
+    return block.kind === "stations" ? minutes * Math.max(1, (block.stations || []).length) : minutes;
+  }
+
+  function planTotal(blocks) {
+    return (blocks || []).reduce((sum, b) => sum + blockMinutes(b), 0);
+  }
+
+  function planClock(base, offset) {
+    if (!base) return `${offset}′`;
+    return new Date(base.getTime() + offset * 60000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+
+  function planDateLine(plan) {
+    const ev = plan.event;
+    if (!ev) return plan.template ? (plan.starter ? "Starter template" : "Template") : "";
+    const day = parseYmd(ev.date).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+    return [day, eventTimeLabel(ev), ev.location].filter(Boolean).join(" · ");
+  }
+
+  function planLengthNote(plan, blocks) {
+    const total = planTotal(blocks);
+    const length = planLength(plan);
+    if (!length) return { text: `${total} min planned`, over: false };
+    const diff = length - total;
+    return {
+      text: `${total} of ${length} min planned${diff > 0 ? ` · ${diff} min open` : diff < 0 ? ` · ${-diff} min over` : ""}`,
+      over: diff < 0,
+    };
+  }
+
+  function planDrill(entry) {
+    if (!entry.resource_id) return null;
+    const item = (libraries.drills.items || []).find((r) => r.id === entry.resource_id);
+    const label = entry.drill_title || (item && item.title) || "Drill";
+    return item
+      ? el("button", { type: "button", className: "link-btn plan-drill", onClick: () => previewResource(item) }, menuIcon("view"), label)
+      : el("span", { className: "meta plan-drill" }, label);
+  }
+
+  function planFacts(entry) {
+    return [
+      entry.skill ? el("span", { className: "contact-tag" }, entry.skill) : null,
+      entry.coach ? el("span", { className: "meta" }, shellIcon("users", "ico ico-sm"), entry.coach) : null,
+      planDrill(entry),
+    ].filter(Boolean);
+  }
+
+  // Group g is at station (g + r) % stations in rotation r.
+  function rotationTable(block, groups, base, offset, now) {
+    const stations = block.stations || [];
+    const n = stations.length;
+    const minutes = Number(block.minutes) || 0;
+    const rows = [];
+    for (let r = 0; r < n; r += 1) {
+      const start = offset + r * minutes;
+      const live = now !== null && now >= start && now < start + minutes;
+      rows.push(
+        el(
+          "tr",
+          { className: live ? "now" : "" },
+          el("th", { scope: "row" }, planClock(base, start), live ? el("span", { className: "contact-tag primary" }, "Now") : null),
+          stations.map((_s, sIndex) => {
+            const here = groups.filter((_g, gIndex) => (gIndex + r) % n === sIndex);
+            return el("td", {}, here.length ? here.map((g) => el("span", { className: `plan-group-chip g${groups.indexOf(g) % 6}` }, g.name)) : el("span", { className: "meta" }, "—"));
+          }),
+        ),
+      );
+    }
+    return el(
+      "div",
+      { className: "plan-rotation" },
+      el(
+        "table",
+        {},
+        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Rotation"), stations.map((s) => el("th", { scope: "col" }, s.title)))),
+        el("tbody", {}, rows),
+      ),
+    );
+  }
+
+  function readStoredJson(key) {
+    try {
+      const value = JSON.parse(readStored(key, "{}"));
+      return value && typeof value === "object" ? value : {};
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function stationChoice(block) {
+    const saved = readStoredJson("idev.planStation");
+    const stations = block.stations || [];
+    const pick = saved && typeof saved === "object" ? Number(saved[block.id]) : NaN;
+    if (Number.isInteger(pick) && pick >= 0 && pick < stations.length) return pick;
+    const me = ((state.staffName || "").trim().split(/\s+/)[0] || "").toLowerCase();
+    const mine = me ? stations.findIndex((st) => (st.coach || "").toLowerCase().includes(me)) : -1;
+    return Math.max(0, mine);
+  }
+
+  function saveStationChoice(block, index) {
+    const saved = readStoredJson("idev.planStation");
+    saved[block.id] = index;
+    writeStored("idev.planStation", JSON.stringify(saved));
+  }
+
+  function stationArrivals(block, groups, index) {
+    const n = (block.stations || []).length;
+    return Array.from({ length: n }, (_x, r) => groups.filter((_g, gi) => (gi + r) % n === index));
+  }
+
+  // The phone view of a stations block: one coach's station and who arrives when.
+  function myStation(block, groups, base, offset, now) {
+    const stations = block.stations || [];
+    const minutes = Number(block.minutes) || 0;
+    const list = el("ol", { className: "plan-mystation-list" });
+    const select = el("select", { "aria-label": "Your station" }, stations.map((st, i) => el("option", { value: String(i) }, `${i + 1}. ${st.title}`)));
+    const draw = (index) => {
+      fill(
+        list,
+        stationArrivals(block, groups, index).map((here, r) => {
+          const start = offset + r * minutes;
+          const live = now !== null && now >= start && now < start + minutes;
+          return el(
+            "li",
+            { className: live ? "now" : "" },
+            el("span", { className: "plan-time" }, planClock(base, start)),
+            here.length ? here.map((g) => el("span", { className: `plan-group-chip g${groups.indexOf(g) % 6}` }, g.name)) : el("span", { className: "meta" }, "Open"),
+            live ? el("span", { className: "contact-tag primary" }, "Now") : null,
+          );
+        }),
+      );
+    };
+    const start = stationChoice(block);
+    select.value = String(start);
+    select.addEventListener("change", () => {
+      const index = Number(select.value);
+      saveStationChoice(block, index);
+      draw(index);
+    });
+    draw(start);
+    return el("div", { className: "plan-mystation" }, el("label", {}, el("span", { className: "meta" }, "My station"), select), list);
+  }
+
+  function planSheet(plan, review) {
+    const base = planEventStart(plan);
+    const groups = plan.groups || [];
+    const nowMin = base && plan.event && plan.event.date === ymd(new Date()) ? (Date.now() - base.getTime()) / 60000 : null;
+    let offset = 0;
+    const blocks = (plan.blocks || []).map((block) => {
+      const start = offset;
+      const total = blockMinutes(block);
+      offset += total;
+      const live = nowMin !== null && nowMin >= start && nowMin < start + total;
+      const r = review && review.blocks ? review.blocks[block.id] : null;
+      const head = el(
+        "div",
+        { className: "plan-block-head" },
+        el("span", { className: "plan-time" }, planClock(base, start)),
+        el("h3", {}, block.title),
+        el("span", { className: "meta" }, block.kind === "stations" ? `${total} min · ${(block.stations || []).length} stations × ${block.minutes} min` : `${total} min`),
+        live ? el("span", { className: "contact-tag primary" }, "Now") : null,
+        r && r.status ? el("span", { className: "contact-tag" + (r.status === "done" ? " ok" : "") }, r.status === "done" ? "Done" : "Skipped") : null,
+      );
+      if (block.kind !== "stations") {
+        return el(
+          "article",
+          { className: "plan-block" + (live ? " now" : "") },
+          head,
+          el("div", { className: "plan-facts" }, planFacts(block)),
+          block.notes ? el("p", { className: "plan-notes" }, block.notes) : null,
+          r && r.note ? el("p", { className: "meta plan-review-note" }, `After practice: ${r.note}`) : null,
+        );
+      }
+      return el(
+        "article",
+        { className: "plan-block stations" + (live ? " now" : "") },
+        head,
+        block.notes ? el("p", { className: "plan-notes" }, block.notes) : null,
+        groups.length ? rotationTable(block, groups, base, start, nowMin) : el("p", { className: "meta" }, "Add groups to see which group is at each station."),
+        groups.length ? myStation(block, groups, base, start, nowMin) : null,
+        el(
+          "div",
+          { className: "plan-stations" },
+          (block.stations || []).map((s, i) =>
+            el(
+              "div",
+              { className: "plan-station" },
+              el("div", { className: "plan-station-title" }, el("span", { className: "plan-station-num" }, String(i + 1)), s.title),
+              el("div", { className: "plan-facts" }, planFacts(s)),
+              s.notes ? el("p", { className: "plan-notes" }, s.notes) : null,
+            ),
+          ),
+        ),
+        r && r.note ? el("p", { className: "meta plan-review-note" }, `After practice: ${r.note}`) : null,
+      );
+    });
+    return el("div", { className: "plan-sheet" }, blocks);
+  }
+
+  function planGroupsCard(plan) {
+    const groups = plan.groups || [];
+    if (!groups.length) return null;
+    return el(
+      "section",
+      { className: "card plan-groups" },
+      el("h2", {}, "Groups"),
+      el(
+        "div",
+        { className: "plan-group-list" },
+        groups.map((g, i) =>
+          el(
+            "div",
+            { className: "plan-group" },
+            el("span", { className: `plan-group-chip g${i % 6}` }, g.name),
+            el("p", {}, (g.players || []).map((p) => p.name).join(", ") || el("span", { className: "meta" }, "No players yet")),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function planMenu(plan, anchor) {
+    const box = anchor.getBoundingClientRect();
+    const items = [];
+    if (!plan.starter) items.push({ label: plan.template ? "Edit template" : "Edit plan", icon: "edit", action: () => openPlan(plan.id, "edit") });
+    if (!plan.template) items.push({ label: "Review practice", icon: "check", action: () => { planUi.mode = "review"; renderPlanPage(); } });
+    items.push({ label: "Print", icon: "download", action: printPlan });
+    const more = [];
+    if (!plan.starter) more.push({ label: "Save as template…", icon: "copy", action: () => savePlanTemplate(plan) });
+    if (!plan.template) more.push({ label: plan.shared ? "Hide from players and families" : "Share with players and families", icon: plan.shared ? "unshare" : "send", action: () => setPlanShared(plan, !plan.shared) });
+    const danger = plan.starter ? [] : [{ label: plan.template ? "Delete template" : "Delete plan", icon: "delete", danger: true, action: () => deletePlan(plan) }];
+    showContextMenu({
+      title: plan.title,
+      sub: planDateLine(plan),
+      groups: [{ label: "Plan", items }, ...(more.length ? [{ label: "Share and reuse", items: more }] : []), ...(danger.length ? [{ label: "Danger", items: danger }] : [])],
+      row: anchor,
+      x: box.left,
+      y: box.bottom + 4,
+    });
+  }
+
+  function planPayload(plan) {
+    return {
+      title: plan.title,
+      notes: plan.notes || "",
+      shared: Boolean(plan.shared),
+      groups: (plan.groups || []).map((g) => ({ id: g.id, name: g.name, player_ids: g.player_ids || [] })),
+      blocks: (plan.blocks || []).map((b) => {
+        const base = { id: b.id, kind: b.kind, minutes: Number(b.minutes) || 0, title: b.title || "", notes: b.notes || "" };
+        const act = (s) => ({ id: s.id, title: s.title || "", resource_id: s.resource_id || "", skill: s.skill || "", coach: s.coach || "", notes: s.notes || "" });
+        return b.kind === "stations" ? { ...base, stations: (b.stations || []).map(act) } : { ...base, ...act(b) };
+      }),
+    };
+  }
+
+  async function setPlanShared(plan, shared) {
+    try {
+      planUi.plan = await request(`/api/practice-plans/${encodeURIComponent(plan.id)}`, { method: "PUT", body: JSON.stringify({ ...planPayload(plan), shared }) });
+      planUi.status = shared ? "Players and families on this team can now see the plan." : "Only coaches and staff can see the plan now.";
+      loadPracticePlans();
+    } catch (error) {
+      showError(error.message);
+    }
+    renderPlanPage();
+  }
+
+  async function savePlanTemplate(plan) {
+    const title = window.prompt("Name the template", plan.template ? `Copy of ${plan.title}` : `${plan.title} template`);
+    if (title === null) return;
+    try {
+      const made = await request(`/api/practice-plans/${encodeURIComponent(plan.id)}/template`, { method: "POST", body: JSON.stringify({ title }) });
+      planUi.status = `Saved "${made.title}" as a template. Start future practices from it.`;
+      loadPracticePlans();
+    } catch (error) {
+      showError(error.message);
+    }
+    renderPlanPage();
+  }
+
+  async function deletePlan(plan) {
+    if (!window.confirm(plan.template ? `Delete the template "${plan.title}"?` : "Delete this practice plan? The practice stays on the Schedule.")) return;
+    try {
+      await request(`/api/practice-plans/${encodeURIComponent(plan.id)}`, { method: "DELETE" });
+      const ev = shell.events.find((e) => e.plan_id === plan.id);
+      if (ev) delete ev.plan_id;
+      await loadPracticePlans();
+      go("drills");
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function printPlan() {
+    const plan = planUi.plan;
+    if (!plan) return;
+    const base = planEventStart(plan);
+    const groups = plan.groups || [];
+    let offset = 0;
+    const rows = [];
+    (plan.blocks || []).forEach((b) => {
+      const start = offset;
+      offset += blockMinutes(b);
+      const who = (e) => [e.coach, e.skill].filter(Boolean).join(" · ");
+      const notes = (e) => [e.drill_title ? `Drill: ${e.drill_title}` : "", e.notes].filter(Boolean).join(" — ");
+      if (b.kind !== "stations") {
+        rows.push(el("tr", {}, el("td", { className: "ps-check" }, "☐"), el("td", {}, planClock(base, start)), el("td", {}, el("strong", {}, b.title)), el("td", {}, String(blockMinutes(b))), el("td", {}, who(b)), el("td", {}, notes(b))));
+        return;
+      }
+      const n = b.stations.length;
+      rows.push(el("tr", { className: "ps-stations" }, el("td", { className: "ps-check" }, "☐"), el("td", {}, planClock(base, start)), el("td", {}, el("strong", {}, b.title), ` (${n} × ${b.minutes} min)`), el("td", {}, String(blockMinutes(b))), el("td", {}, ""), el("td", {}, b.notes || "")));
+      b.stations.forEach((st, i) => {
+        const order = groups.length
+          ? Array.from({ length: n }, (_x, r) => groups.filter((_g, gi) => (gi + r) % n === i).map((g) => g.name).join("+") || "—").join(" → ")
+          : "";
+        rows.push(el("tr", { className: "ps-station" }, el("td", {}, ""), el("td", {}, ""), el("td", {}, `${i + 1}. ${st.title}`), el("td", {}, ""), el("td", {}, who(st)), el("td", {}, [order ? `Groups: ${order}` : "", notes(st)].filter(Boolean).join(" — "))));
+      });
+    });
+    fill(
+      document.getElementById("print-root"),
+      el(
+        "section",
+        { className: "sheet-team plan-print" },
+        el("h1", {}, plan.title),
+        el("p", { className: "sheet-meta" }, [planDateLine(plan), plan.team_id && teamById(plan.team_id) ? teamById(plan.team_id).name : "", planLengthNote(plan, plan.blocks).text].filter(Boolean).join(" · ")),
+        plan.notes ? el("p", { className: "ps-notes" }, plan.notes) : null,
+        groups.length ? el("p", { className: "ps-groups" }, groups.map((g) => el("span", {}, el("strong", {}, `${g.name}: `), (g.players || []).map((x) => x.name).join(", ") || "—"))) : null,
+        el("table", { className: "ps-table" },
+          el("thead", {}, el("tr", {}, ["", "Time", "Block", "Min", "Coach · skill", "Notes"].map((h) => el("th", {}, h)))),
+          el("tbody", {}, rows)),
+        el("p", { className: "ps-foot" }, "Notes after practice:"),
+      ),
+    );
+    runPrint();
+  }
+
+  // Live mode runs off a start time the coach can reset or nudge, since
+  // practices rarely start on the minute. It is kept per plan on this device.
+  let planLiveTimer = 0;
+
+  function planLiveStart(plan) {
+    const saved = readStoredJson("idev.planLive");
+    const at = saved.id === plan.id ? Number(saved.at) : NaN;
+    if (Number.isFinite(at)) return at;
+    const base = planEventStart(plan);
+    return base && plan.event.date === ymd(new Date()) ? base.getTime() : null;
+  }
+
+  function setPlanLiveStart(plan, at) {
+    writeStored("idev.planLive", JSON.stringify(at === null ? {} : { id: plan.id, at }));
+  }
+
+  function planCountdown(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = String(total % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  }
+
+  // Where practice is at `elapsed` minutes: the block, the rotation inside a
+  // stations block, when that segment ends and what comes next.
+  function planPosition(plan, elapsed) {
+    let offset = 0;
+    const blocks = plan.blocks || [];
+    for (let i = 0; i < blocks.length; i += 1) {
+      const block = blocks[i];
+      const total = blockMinutes(block);
+      if (elapsed < offset + total) {
+        if (block.kind !== "stations") return { index: i, block, rotation: -1, start: offset, end: offset + total, blockEnd: offset + total };
+        const minutes = Number(block.minutes) || 0;
+        const rotation = Math.floor((elapsed - offset) / minutes);
+        return { index: i, block, rotation, start: offset + rotation * minutes, end: offset + (rotation + 1) * minutes, blockEnd: offset + total };
+      }
+      offset += total;
+    }
+    return null;
+  }
+
+  function stopPlanLive() {
+    if (planLiveTimer) window.clearInterval(planLiveTimer);
+    planLiveTimer = 0;
+  }
+
+  function renderPlanLive(plan) {
+    const groups = plan.groups || [];
+    const body = el("div", { className: "plan-live-body", "aria-live": "polite" });
+    let lastKey = "";
+    const exit = () => {
+      stopPlanLive();
+      planUi.mode = "view";
+      renderPlanPage();
+    };
+    const restart = () => {
+      setPlanLiveStart(plan, Date.now());
+      lastKey = "";
+      tick();
+    };
+    const nudge = (minutes) => {
+      const at = planLiveStart(plan);
+      if (at === null) return;
+      setPlanLiveStart(plan, at + minutes * 60000);
+      tick();
+    };
+    const tick = () => {
+      if (shell.view !== "plan" || planUi.mode !== "live" || planUi.plan !== plan) {
+        stopPlanLive();
+        return;
+      }
+      const at = planLiveStart(plan);
+      if (at === null) {
+        fill(
+          body,
+          el("p", { className: "plan-live-label" }, "Ready when you are"),
+          el("p", { className: "plan-live-title" }, (plan.blocks[0] || {}).title || plan.title),
+          el("button", { type: "button", className: "btn btn-primary plan-live-go", onClick: restart }, shellIcon("clock", "ico"), "Start practice now"),
+        );
+        return;
+      }
+      const elapsedMs = Date.now() - at;
+      const elapsed = elapsedMs / 60000;
+      const clockAt = (min) => new Date(at + min * 60000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      if (elapsed < 0) {
+        const first = plan.blocks[0];
+        fill(
+          body,
+          el("p", { className: "plan-live-label" }, "Practice starts in"),
+          el("p", { className: "plan-live-count" }, planCountdown(-elapsedMs)),
+          first ? el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, "First up"), ` ${first.title}`) : null,
+          el("button", { type: "button", className: "btn plan-live-go", onClick: restart }, "Start now instead"),
+        );
+        return;
+      }
+      const pos = planPosition(plan, elapsed);
+      if (!pos) {
+        stopPlanLive();
+        fill(
+          body,
+          el("p", { className: "plan-live-label" }, "Practice complete"),
+          el("p", { className: "plan-live-title" }, plan.title),
+          canContent() && !plan.template ? el("button", { type: "button", className: "btn btn-primary plan-live-go", onClick: () => { planUi.mode = "review"; renderPlanPage(); } }, shellIcon("check", "ico"), "Review practice") : null,
+        );
+        return;
+      }
+      const key = `${pos.index}:${pos.rotation}`;
+      if (lastKey && key !== lastKey && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      lastKey = key;
+      const block = pos.block;
+      const stations = block.stations || [];
+      const nextBlock = plan.blocks[pos.index + 1];
+      const lastRotation = block.kind === "stations" && pos.rotation >= stations.length - 1;
+      let current = null;
+      let nextLine = null;
+      if (block.kind === "stations") {
+        const mine = stationChoice(block);
+        const select = el("select", { "aria-label": "Your station" }, stations.map((st, i) => el("option", { value: String(i) }, `${i + 1}. ${st.title}`)));
+        select.value = String(mine);
+        select.addEventListener("change", () => {
+          saveStationChoice(block, Number(select.value));
+          tick();
+        });
+        const arrivals = stationArrivals(block, groups, mine);
+        const chips = (list) => (list && list.length ? list.map((g) => el("span", { className: `plan-group-chip g${groups.indexOf(g) % 6}` }, g.name)) : el("span", { className: "meta" }, groups.length ? "Open" : "Everyone"));
+        current = el(
+          "div",
+          { className: "plan-live-station" },
+          el("label", {}, el("span", { className: "meta" }, "My station"), select),
+          el("p", { className: "plan-live-here" }, el("span", { className: "meta" }, "Here now"), chips(arrivals[pos.rotation])),
+          stations[mine] ? el("div", { className: "plan-facts" }, planFacts(stations[mine])) : null,
+          stations[mine] && stations[mine].notes ? el("p", { className: "plan-notes" }, stations[mine].notes) : null,
+        );
+        nextLine = lastRotation
+          ? null
+          : el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, `Next at ${clockAt(pos.end)}`), chips(arrivals[pos.rotation + 1]));
+      } else {
+        current = el(
+          "div",
+          { className: "plan-live-station" },
+          el("div", { className: "plan-facts" }, planFacts(block)),
+          block.notes ? el("p", { className: "plan-notes" }, block.notes) : null,
+        );
+      }
+      if (!nextLine) {
+        nextLine = nextBlock
+          ? el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, `Next at ${clockAt(pos.blockEnd)}`), ` ${nextBlock.title}`)
+          : el("p", { className: "plan-live-next" }, el("span", { className: "meta" }, `Wrap-up at ${clockAt(pos.blockEnd)}`));
+      }
+      fill(
+        body,
+        el("p", { className: "plan-live-label" }, block.kind === "stations" ? `${block.title} · rotation ${pos.rotation + 1} of ${stations.length}` : `Block ${pos.index + 1} of ${plan.blocks.length}`),
+        el("p", { className: "plan-live-title" }, block.kind === "stations" ? (stations[stationChoice(block)] || {}).title || block.title : block.title),
+        el("p", { className: "plan-live-count" + (pos.end - elapsed < 1 ? " soon" : "") }, planCountdown((pos.end - elapsed) * 60000)),
+        el("p", { className: "meta plan-live-sub" }, block.kind === "stations" && !lastRotation ? "until groups rotate" : "left in this block"),
+        current,
+        nextLine,
+      );
+    };
+    fill(
+      pageView,
+      pageTop(plan.title, [
+        el("button", { type: "button", className: "btn", onClick: exit }, shellIcon("x", "ico"), "Exit live"),
+      ]),
+      el(
+        "section",
+        { className: "card plan-live" },
+        body,
+        el(
+          "div",
+          { className: "row plan-live-tools" },
+          el("button", { type: "button", className: "btn", onClick: () => nudge(1), title: "Push the rest of practice back a minute" }, "+1 min"),
+          el("button", { type: "button", className: "btn", onClick: () => nudge(-1), title: "Pull the rest of practice forward a minute" }, "−1 min"),
+          el("button", { type: "button", className: "btn", onClick: restart }, "Restart from now"),
+        ),
+      ),
+    );
+    stopPlanLive();
+    tick();
+    planLiveTimer = window.setInterval(tick, 1000);
+  }
+
+  function renderPlanPage() {
+    if (shell.view !== "plan") return;
+    if (planUi.mode !== "live") stopPlanLive();
+    renderSide();
+    if (planUi.newFor) {
+      renderPlanChooser(planUi.newFor);
+      return;
+    }
+    const plan = planUi.plan;
+    if (!plan) {
+      fill(
+        pageView,
+        pageTop("Practice plan", [el("button", { type: "button", className: "btn", onClick: () => go("drills") }, shellIcon("chevL", "ico"), "Drills & Plans")]),
+        el("section", { className: "card" }, el("p", { className: "empty" }, planUi.error || (planUi.id ? "Loading the plan…" : "Pick a practice on the Schedule and choose Plan this practice."))),
+      );
+      planUi.error = "";
+      return;
+    }
+    const content = canContent() && !plan.starter;
+    if (planUi.mode === "edit" && content) {
+      renderPlanEditor(plan);
+      return;
+    }
+    if (planUi.mode === "live" && !isPlayerView() && !plan.template) {
+      renderPlanLive(plan);
+      return;
+    }
+    const length = planLengthNote(plan, plan.blocks);
+    const statusEl = planUi.status ? el("p", { className: "meta store-note", role: "status" }, planUi.status) : null;
+    planUi.status = "";
+    const team = plan.team_id ? teamById(plan.team_id) : null;
+    const actions = [el("button", { type: "button", className: "btn", onClick: () => (plan.event ? go("schedule") : go("drills")) }, shellIcon("chevL", "ico"), plan.event ? "Schedule" : "Drills & Plans")];
+    if (content) {
+      actions.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => openPlan(plan.id, "edit") }, menuIcon("edit"), plan.template ? "Edit template" : "Edit plan"));
+      if (!plan.template) actions.push(el("button", { type: "button", className: "btn", onClick: () => { planUi.mode = planUi.mode === "review" ? "view" : "review"; renderPlanPage(); } }, shellIcon("check", "ico"), planUi.mode === "review" ? "Done reviewing" : "Review practice"));
+    } else if (plan.starter && canContent()) {
+      actions.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => createPlan({ template: true, team_id: "", copy_from: plan.id, title: plan.title }) }, menuIcon("copy"), "Make my own copy"));
+    }
+    if (!isPlayerView() && !plan.template) actions.splice(1, 0, el("button", { type: "button", className: "btn plan-live-btn", onClick: () => { planUi.mode = "live"; renderPlanPage(); } }, shellIcon("clock", "ico"), "Live"));
+    actions.push(el("button", { type: "button", className: "btn", onClick: printPlan }, shellIcon("printer", "ico"), "Print"));
+    if (canContent()) actions.push(el("button", { type: "button", className: "icon-btn plan-more", "aria-label": "More plan options", "aria-haspopup": "menu", onClick: (e) => planMenu(plan, e.currentTarget) }, menuIcon("more")));
+    fill(
+      pageView,
+      pageTop(plan.title, actions),
+      statusEl,
+      el(
+        "section",
+        { className: "card plan-summary" },
+        el("div", { className: "plan-summary-line" },
+          el("span", {}, shellIcon("calendar", "ico ico-sm"), planDateLine(plan)),
+          team ? el("span", {}, shellIcon("users", "ico ico-sm"), team.name) : null,
+          el("span", { className: length.over ? "plan-over" : "" }, shellIcon("clock", "ico ico-sm"), length.text),
+          !plan.template && canContent() ? el("span", { className: "contact-tag" + (plan.shared ? " primary" : "") }, plan.shared ? "Shared with players and families" : "Coaches and staff only") : null,
+        ),
+        plan.notes ? el("p", { className: "plan-notes" }, plan.notes) : null,
+      ),
+      el("div", { className: "plan-layout" },
+        el("div", { className: "plan-main" }, planUi.mode === "review" && content ? planReview(plan) : planSheet(plan, plan.review)),
+        el("div", { className: "plan-aside" },
+          planGroupsCard(plan),
+          content && !plan.template && planUi.mode !== "review" ? planReviewSummary(plan) : null,
+        ),
+      ),
+    );
+  }
+
+  function planReviewSummary(plan) {
+    const review = plan.review || {};
+    const notes = plan.player_notes || [];
+    const blocks = Object.values(review.blocks || {});
+    if (!review.at && !notes.length) {
+      return el("section", { className: "card plan-review-card" }, el("h2", {}, "After practice"), el("p", { className: "meta" }, "Mark blocks done or skipped, add notes, and send notes to players' development pages."), el("button", { type: "button", className: "btn btn-sm", onClick: () => { planUi.mode = "review"; renderPlanPage(); } }, shellIcon("check", "ico ico-sm"), "Review practice"));
+    }
+    return el(
+      "section",
+      { className: "card plan-review-card" },
+      el("h2", {}, "After practice"),
+      review.at ? el("p", { className: "meta" }, `${blocks.filter((b) => b.status === "done").length} done · ${blocks.filter((b) => b.status === "skipped").length} skipped · reviewed by ${review.by || "Coach"}`) : null,
+      review.note ? el("p", { className: "plan-notes" }, review.note) : null,
+      notes.length ? el("ul", { className: "plan-player-notes" }, notes.map((n) => el("li", {}, el("strong", {}, n.player_name || "Player"), ` ${n.text}`))) : null,
+    );
+  }
+
+  function planReview(plan) {
+    const review = plan.review || {};
+    const state2 = { blocks: JSON.parse(JSON.stringify(review.blocks || {})), note: review.note || "" };
+    const entry = (id) => (state2.blocks[id] = state2.blocks[id] || { status: "", note: "" });
+    const rows = (plan.blocks || []).map((block) => {
+      const current = (review.blocks || {})[block.id] || {};
+      const btn = (status, label) =>
+        el("button", {
+          type: "button",
+          className: "chip" + (current.status === status ? " on" : ""),
+          "aria-pressed": String(current.status === status),
+          onClick: (e) => {
+            const item = entry(block.id);
+            item.status = item.status === status ? "" : status;
+            current.status = item.status;
+            e.currentTarget.parentElement.querySelectorAll(".chip").forEach((c) => {
+              const on = c === e.currentTarget && item.status === status;
+              c.classList.toggle("on", on);
+              c.setAttribute("aria-pressed", String(on));
+            });
+          },
+        }, label);
+      return el(
+        "article",
+        { className: "plan-block review" },
+        el("div", { className: "plan-block-head" }, el("h3", {}, block.title), el("span", { className: "meta" }, `${blockMinutes(block)} min`), el("span", { className: "chips plan-review-chips" }, btn("done", "Done"), btn("skipped", "Skipped"))),
+        el("input", { type: "text", maxlength: "1000", placeholder: "Note on this block (optional)", "aria-label": `Note on ${block.title}`, value: current.note || "", onInput: (e) => (entry(block.id).note = e.target.value) }),
+      );
+    });
+    const overall = el("textarea", { rows: "3", maxlength: "1000", placeholder: "How did practice go? What should next practice cover?", "aria-label": "Practice note", onInput: (e) => (state2.note = e.target.value) });
+    overall.value = state2.note;
+    const save = async (e) => {
+      e.currentTarget.disabled = true;
+      try {
+        planUi.plan = await request(`/api/practice-plans/${encodeURIComponent(plan.id)}/review`, { method: "PUT", body: JSON.stringify(state2) });
+        planUi.status = "Saved the practice review.";
+        planUi.mode = "view";
+      } catch (error) {
+        showError(error.message);
+      }
+      renderPlanPage();
+    };
+    return el(
+      "div",
+      { className: "plan-review" },
+      el("section", { className: "card" }, el("h2", {}, "How did each block go?"), el("div", { className: "plan-sheet" }, rows),
+        el("label", { className: "plan-overall" }, "Practice notes", overall),
+        el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: save }, shellIcon("check", "ico"), "Save review"))),
+      planPlayerNotes(plan),
+    );
+  }
+
+  function planPlayerNotes(plan) {
+    const roster = (state.players || []).filter((p) => !plan.team_id || p.team_id === plan.team_id).sort((a, b) => a.name.localeCompare(b.name));
+    const player = el("select", { "aria-label": "Player" }, el("option", { value: "" }, "Choose a player"), roster.map((p) => el("option", { value: p.id }, p.name)));
+    const block = el("select", { "aria-label": "Block" }, el("option", { value: "" }, "Whole practice"), (plan.blocks || []).map((b) => el("option", { value: b.id }, b.title)));
+    const category = el("select", { "aria-label": "Where it goes" }, PLAN_NOTE_CATEGORIES.map(([v, label]) => el("option", { value: v }, label)));
+    const text = el("textarea", { rows: "2", maxlength: "900", placeholder: "e.g. Kept her hands inside the ball on every rep at soft toss.", "aria-label": "Note" });
+    const send = async (e) => {
+      if (!player.value || !text.value.trim()) {
+        showError("Choose a player and write the note.");
+        return;
+      }
+      const button = e.currentTarget;
+      button.disabled = true;
+      try {
+        planUi.plan = await request(`/api/practice-plans/${encodeURIComponent(plan.id)}/player-notes`, { method: "POST", body: JSON.stringify({ player_id: player.value, block_id: block.value, category: category.value, text: text.value.trim() }) });
+        planUi.status = `Added the note to ${(roster.find((p) => p.id === player.value) || {}).name || "the player"}'s development page.`;
+      } catch (error) {
+        showError(error.message);
+      }
+      renderPlanPage();
+    };
+    const sent = plan.player_notes || [];
+    return el(
+      "section",
+      { className: "card plan-player-card" },
+      el("h2", {}, "Notes for players"),
+      el("p", { className: "meta" }, "Each note is added to the player's page in Player Development, labeled with this practice."),
+      el("div", { className: "form plan-player-form" },
+        el("div", { className: "plan-player-row" }, el("label", {}, "Player", player), el("label", {}, "During", block), el("label", {}, "Add to", category)),
+        el("label", {}, "Note", text),
+        el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: send }, menuIcon("send"), "Add to player's page")),
+      ),
+      sent.length ? el("ul", { className: "plan-player-notes" }, sent.map((n) => el("li", {}, el("strong", {}, n.player_name || "Player"), ` ${n.text}`, el("span", { className: "meta" }, ` · ${msgWhen(n.at)}`)))) : null,
+    );
+  }
+
+  function renderPlanChooser(ev) {
+    const earlier = planUi.plans
+      .filter((p) => p.event && !p.template && p.team_id === ev.team_id && `${p.event.date} ${p.event.start_time || ""}` < `${ev.date} ${ev.start_time || ""}`)
+      .sort((a, b) => (a.event.date < b.event.date ? 1 : -1));
+    const templates = planUi.plans.filter((p) => p.template && (!p.team_id || p.team_id === ev.team_id));
+    const option = (title, desc, onClick, extra) =>
+      el("button", { type: "button", className: "plan-option", disabled: planUi.busy, onClick }, el("strong", {}, title), el("span", { className: "meta" }, desc), extra || null);
+    const blank = { event_id: ev.id, blocks: [{ kind: "team", minutes: 10, title: "Warm-up" }] };
+    fill(
+      pageView,
+      pageTop(`Plan: ${ev.title}`, [el("button", { type: "button", className: "btn", onClick: () => go("schedule") }, shellIcon("chevL", "ico"), "Schedule")]),
+      el(
+        "section",
+        { className: "card plan-chooser" },
+        el("p", { className: "plan-summary-line" }, el("span", {}, shellIcon("calendar", "ico ico-sm"), planDateLine({ event: ev })), teamById(ev.team_id) ? el("span", {}, shellIcon("users", "ico ico-sm"), teamById(ev.team_id).name) : null),
+        el("h2", {}, "How do you want to start?"),
+        el("div", { className: "plan-options" },
+          option("Blank plan", "Start with a warm-up and build from there.", () => createPlan(blank)),
+          earlier.length
+            ? option("Copy last practice", `${earlier[0].title} · ${parseYmd(earlier[0].event.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · ${earlier[0].total_minutes} min`, () => createPlan({ event_id: ev.id, copy_from: "last" }))
+            : option("Copy last practice", "No earlier plan for this team yet.", () => {}, null),
+        ),
+        templates.length ? el("h3", { className: "plan-chooser-label" }, "Your templates") : null,
+        templates.length ? el("div", { className: "plan-options" }, templates.map((t) => option(t.title, `${t.total_minutes} min · ${(t.blocks || []).length} blocks`, () => createPlan({ event_id: ev.id, copy_from: t.id })))) : null,
+        el("h3", { className: "plan-chooser-label" }, "Starter templates"),
+        el("div", { className: "plan-options" }, planUi.starters.map((t) => option(t.title, `${t.total_minutes} min · ${t.notes}`, () => createPlan({ event_id: ev.id, copy_from: t.id })))),
+      ),
+    );
+    const disabled = pageView.querySelectorAll(".plan-option");
+    if (!earlier.length && disabled[1]) disabled[1].disabled = true;
+  }
+
+  function planDraft(plan) {
+    return JSON.parse(JSON.stringify(planPayload(plan)));
+  }
+
+  async function ensurePlanEditorData() {
+    if (!planUi.skills.length) {
+      try {
+        planUi.skills = ((await request("/api/skills")).skills || []).map((s) => s.name);
+      } catch (_error) {
+        planUi.skills = [];
+      }
+    }
+    if (!libraries.drills.loaded) await loadResources("drills");
+  }
+
+  function renderPlanEditor(plan) {
+    if (!planUi.draft) planUi.draft = planDraft(plan);
+    if (!planUi.skills.length && !planUi.loadingSkills) {
+      planUi.loadingSkills = true;
+      ensurePlanEditorData().then(() => renderPlanPage());
+    }
+    const d = planUi.draft;
+    const rerender = () => renderPlanPage();
+    const drills = (libraries.drills.items || []).filter((r) => !r.deleted_at && (!r.team_id || !plan.team_id || r.team_id === plan.team_id)).sort((a, b) => a.title.localeCompare(b.title));
+    const coaches = [...new Set((state.staff || []).map((s) => s.name).filter(Boolean))];
+    const textInput = (obj, key, attrs) => el("input", { type: "text", value: obj[key] || "", onInput: (e) => (obj[key] = e.target.value), ...attrs });
+    const drillSelect = (obj) =>
+      el(
+        "select",
+        {
+          "aria-label": "Drill",
+          onChange: (e) => {
+            obj.resource_id = e.target.value;
+            const item = drills.find((r) => r.id === obj.resource_id);
+            if (item && !(obj.title || "").trim()) obj.title = item.title;
+            rerender();
+          },
+        },
+        el("option", { value: "" }, "No drill from the library"),
+        drills.map((r) => el("option", { value: r.id, selected: r.id === obj.resource_id }, r.title)),
+      );
+    const skillSelect = (obj) =>
+      el("select", { "aria-label": "Skill", onChange: (e) => (obj.skill = e.target.value) }, el("option", { value: "" }, "No skill"), [...new Set([...planUi.skills, ...(obj.skill ? [obj.skill] : [])])].map((s) => el("option", { value: s, selected: s === obj.skill }, s)));
+    const coachInput = (obj) => textInput(obj, "coach", { list: "plan-coaches", placeholder: "Coach", "aria-label": "Coach", maxlength: "120" });
+    const move = (i, step) => {
+      const j = i + step;
+      if (j < 0 || j >= d.blocks.length) return;
+      [d.blocks[i], d.blocks[j]] = [d.blocks[j], d.blocks[i]];
+      rerender();
+    };
+    const tool = (icon, label, onClick, danger) => el("button", { type: "button", className: "icon-btn msg-tool" + (danger ? " danger" : ""), title: label, "aria-label": label, onClick }, icon);
+    const blocks = d.blocks.map((b, i) => {
+      const kind = el(
+        "select",
+        {
+          "aria-label": "Block type",
+          onChange: (e) => {
+            b.kind = e.target.value;
+            if (b.kind === "stations" && !(b.stations || []).length) {
+              b.stations = [{ title: b.title || "Station 1", resource_id: b.resource_id || "", skill: b.skill || "", coach: b.coach || "", notes: "" }, { title: "Station 2", resource_id: "", skill: "", coach: "", notes: "" }];
+              b.title = "Stations";
+            }
+            rerender();
+          },
+        },
+        el("option", { value: "team", selected: b.kind !== "stations" }, "Whole team"),
+        el("option", { value: "stations", selected: b.kind === "stations" }, "Stations"),
+      );
+      const minutes = el("input", { type: "number", min: "1", max: "180", value: String(b.minutes || ""), "aria-label": b.kind === "stations" ? "Minutes per rotation" : "Minutes", onChange: (e) => { b.minutes = Number(e.target.value) || 0; rerender(); } });
+      const head = el(
+        "div",
+        { className: "plan-edit-head" },
+        el("span", { className: "plan-edit-num" }, String(i + 1)),
+        el("label", {}, "Type", kind),
+        el("label", { className: "plan-edit-min" }, b.kind === "stations" ? "Min per rotation" : "Minutes", minutes),
+        b.kind === "stations" ? el("span", { className: "meta" }, `= ${blockMinutes(b)} min`) : null,
+        el("span", { className: "plan-edit-tools" },
+          tool(shellIcon("chevU", "ico ico-sm"), "Move up", () => move(i, -1)),
+          tool(shellIcon("chevD", "ico ico-sm"), "Move down", () => move(i, 1)),
+          tool(menuIcon("copy"), "Duplicate block", () => { d.blocks.splice(i + 1, 0, JSON.parse(JSON.stringify({ ...b, id: undefined, stations: (b.stations || []).map((s) => ({ ...s, id: undefined })) }))); rerender(); }),
+          tool(menuIcon("delete"), "Remove block", () => { if (d.blocks.length === 1) { showError("A plan needs at least one block."); return; } d.blocks.splice(i, 1); rerender(); }, true),
+        ),
+      );
+      if (b.kind !== "stations") {
+        return el(
+          "article",
+          { className: "plan-edit-block" },
+          head,
+          el("div", { className: "plan-edit-grid" },
+            el("label", { className: "wide" }, "Activity", textInput(b, "title", { maxlength: "120", placeholder: "e.g. Partner throwing" })),
+            el("label", {}, "Drill", drillSelect(b)),
+            el("label", {}, "Skill", skillSelect(b)),
+            el("label", {}, "Coach", coachInput(b)),
+            el("label", { className: "wide" }, "Notes", textInput(b, "notes", { maxlength: "1000", placeholder: "Setup, reps, coaching points" })),
+          ),
+        );
+      }
+      return el(
+        "article",
+        { className: "plan-edit-block stations" },
+        head,
+        el("div", { className: "plan-edit-grid" },
+          el("label", { className: "wide" }, "Block name", textInput(b, "title", { maxlength: "120", placeholder: "e.g. Hitting stations" })),
+          el("label", { className: "wide" }, "Notes", textInput(b, "notes", { maxlength: "1000", placeholder: "e.g. Rotate on the whistle" })),
+        ),
+        el("div", { className: "plan-edit-stations" },
+          b.stations.map((s, j) =>
+            el(
+              "div",
+              { className: "plan-edit-station" },
+              el("span", { className: "plan-station-num" }, String(j + 1)),
+              el("div", { className: "plan-edit-grid" },
+                el("label", { className: "wide" }, "Station", textInput(s, "title", { maxlength: "120", placeholder: "e.g. Tee work" })),
+                el("label", {}, "Drill", drillSelect(s)),
+                el("label", {}, "Skill", skillSelect(s)),
+                el("label", {}, "Coach", coachInput(s)),
+                el("label", { className: "wide" }, "Notes", textInput(s, "notes", { maxlength: "1000" })),
+              ),
+              tool(menuIcon("delete"), "Remove station", () => { if (b.stations.length <= 2) { showError("A stations block needs at least two stations."); return; } b.stations.splice(j, 1); rerender(); }, true),
+            ),
+          ),
+          b.stations.length < 8 ? el("button", { type: "button", className: "btn btn-sm", onClick: () => { b.stations.push({ title: `Station ${b.stations.length + 1}`, resource_id: "", skill: "", coach: "", notes: "" }); rerender(); } }, shellIcon("plus", "ico ico-sm"), "Add station") : null,
+        ),
+      );
+    });
+    const length = planLengthNote(plan, d.blocks);
+    const save = async () => {
+      try {
+        planUi.plan = await request(`/api/practice-plans/${encodeURIComponent(plan.id)}`, { method: "PUT", body: JSON.stringify(d) });
+        planUi.draft = null;
+        planUi.mode = "view";
+        planUi.status = "Saved the plan.";
+        loadPracticePlans();
+      } catch (error) {
+        showError(error.message);
+        return;
+      }
+      renderPlanPage();
+    };
+    const cancel = () => {
+      planUi.draft = null;
+      planUi.mode = "view";
+      renderPlanPage();
+    };
+    const notes = el("textarea", { rows: "2", maxlength: "1000", placeholder: "Focus for the day, equipment, field setup", "aria-label": "Plan notes", onInput: (e) => (d.notes = e.target.value) });
+    notes.value = d.notes || "";
+    fill(
+      pageView,
+      pageTop(plan.template ? "Edit template" : "Edit practice plan", [
+        el("button", { type: "button", className: "btn", onClick: cancel }, "Cancel"),
+        el("button", { type: "button", className: "btn btn-primary", onClick: save }, shellIcon("check", "ico"), "Save plan"),
+      ]),
+      el("datalist", { id: "plan-coaches" }, coaches.map((c) => el("option", { value: c }))),
+      el(
+        "section",
+        { className: "card plan-edit-top" },
+        el("p", { className: "plan-summary-line" }, el("span", {}, shellIcon("calendar", "ico ico-sm"), planDateLine(plan)), el("span", { className: length.over ? "plan-over" : "" }, shellIcon("clock", "ico ico-sm"), length.text)),
+        el("div", { className: "form plan-edit-meta" },
+          el("label", {}, "Plan name", textInput(d, "title", { maxlength: "120" })),
+          el("label", {}, "Notes for coaches", notes),
+          plan.template ? null : el("label", { className: "check-row" }, el("input", { type: "checkbox", checked: Boolean(d.shared), onChange: (e) => (d.shared = e.target.checked) }), el("span", {}, "Players and families can see this plan", el("span", { className: "meta msg-notify-note" }, "They see the blocks, times, stations and groups, never your after-practice notes."))),
+        ),
+      ),
+      planGroupsEditor(plan, d, rerender),
+      el("section", { className: "card" }, el("h2", {}, "Blocks"), el("div", { className: "plan-edit-list" }, blocks),
+        el("div", { className: "row plan-add-row" },
+          el("button", { type: "button", className: "btn", onClick: () => { d.blocks.push({ kind: "team", minutes: 10, title: "", resource_id: "", skill: "", coach: "", notes: "" }); rerender(); } }, shellIcon("plus", "ico"), "Whole-team block"),
+          el("button", { type: "button", className: "btn", onClick: () => { d.blocks.push({ kind: "stations", minutes: 10, title: "Stations", notes: "", stations: [1, 2, 3].map((n) => ({ title: `Station ${n}`, resource_id: "", skill: "", coach: "", notes: "" })) }); rerender(); } }, shellIcon("plus", "ico"), "Stations block"),
+        ),
+        el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn", onClick: cancel }, "Cancel"), el("button", { type: "button", className: "btn btn-primary", onClick: save }, shellIcon("check", "ico"), "Save plan")),
+      ),
+    );
+  }
+
+  function planGroupsEditor(plan, d, rerender) {
+    const roster = (state.players || []).filter((p) => !plan.team_id || p.team_id === plan.team_id).sort((a, b) => a.name.localeCompare(b.name));
+    const count = el(
+      "select",
+      {
+        "aria-label": "Number of groups",
+        onChange: (e) => {
+          const n = Number(e.target.value);
+          while (d.groups.length < n) d.groups.push({ name: `Group ${String.fromCharCode(65 + d.groups.length)}`, player_ids: [] });
+          d.groups.length = n;
+          rerender();
+        },
+      },
+      [0, 2, 3, 4, 5, 6].map((n) => el("option", { value: String(n), selected: d.groups.length === n }, n ? `${n} groups` : "No groups")),
+    );
+    const split = () => {
+      if (!d.groups.length) return;
+      d.groups.forEach((g) => (g.player_ids = []));
+      roster.forEach((p, i) => d.groups[i % d.groups.length].player_ids.push(p.id));
+      rerender();
+    };
+    const groupOf = (pid) => d.groups.findIndex((g) => (g.player_ids || []).includes(pid));
+    const assign = (pid, index) => {
+      d.groups.forEach((g) => (g.player_ids = (g.player_ids || []).filter((x) => x !== pid)));
+      if (index >= 0) d.groups[index].player_ids.push(pid);
+    };
+    return el(
+      "section",
+      { className: "card plan-groups-edit" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Groups"), el("p", { className: "meta" }, "Groups rotate through every stations block together."))),
+      el("div", { className: "row plan-groups-tools" }, count, roster.length && d.groups.length ? el("button", { type: "button", className: "btn btn-sm", onClick: split }, "Split the roster evenly") : null),
+      d.groups.length
+        ? el("div", { className: "plan-group-names" }, d.groups.map((g, i) => el("label", {}, el("span", { className: `plan-group-chip g${i % 6}` }, `Group ${i + 1}`), el("input", { type: "text", maxlength: "40", value: g.name, "aria-label": `Group ${i + 1} name`, onInput: (e) => (g.name = e.target.value), onChange: rerender }))))
+        : null,
+      d.groups.length && roster.length
+        ? el(
+            "div",
+            { className: "plan-assign" },
+            roster.map((p) =>
+              el(
+                "label",
+                { className: "plan-assign-row" },
+                el("span", {}, p.name),
+                el("select", { "aria-label": `Group for ${p.name}`, onChange: (e) => assign(p.id, Number(e.target.value)) }, el("option", { value: "-1" }, "Not in a group"), d.groups.map((g, i) => el("option", { value: String(i), selected: groupOf(p.id) === i }, g.name))),
+              ),
+            ),
+          )
+        : null,
+    );
+  }
+
+  function practicePlansSection(content, player) {
+    if (!planUi.loaded) return null;
+    const today = ymd(new Date());
+    const plans = planUi.plans.filter((p) => !p.template && p.event && (!p.team_id || teamSelected(p.team_id)));
+    const upcoming = plans.filter((p) => p.event.date >= today).sort((a, b) => (a.event.date > b.event.date ? 1 : -1));
+    const past = plans.filter((p) => p.event.date < today).slice(0, 5);
+    if (player && !upcoming.length) return null;
+    const row = (p) =>
+      el(
+        "button",
+        { type: "button", className: "plan-row", onClick: () => openPlan(p.id) },
+        el("span", { className: "plan-row-date" }, el("b", {}, parseYmd(p.event.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })), parseYmd(p.event.date).toLocaleDateString(undefined, { weekday: "short" })),
+        el("span", { className: "plan-row-main" }, el("strong", {}, p.title), el("span", { className: "meta" }, [p.event.start_time ? fmtTime(p.event.start_time) : "", `${p.total_minutes} min`, (p.blocks || []).length + " blocks", shell.teams.length > 1 && p.team_id ? teamShort(p.team_id) : ""].filter(Boolean).join(" · "))),
+        !player && p.shared ? el("span", { className: "contact-tag primary" }, "Shared") : null,
+        !player && p.review && p.review.at ? el("span", { className: "contact-tag ok" }, "Reviewed") : null,
+      );
+    const unplanned = content
+      ? (shell.events || []).filter((ev) => ["practice", "training"].includes(ev.type) && !ev.cancelled && !ev.plan_id && ev.date >= today && ev.date <= ymd(new Date(Date.now() + 14 * 86400000)) && teamSelected(ev.team_id)).slice(0, 6)
+      : [];
+    const templates = planUi.plans.filter((p) => p.template);
+    return el(
+      "section",
+      { className: "card plan-list-card" },
+      el("div", { className: "prog-head" }, el("h2", {}, "Practice plans"), el("p", { className: "meta" }, player ? "What your coaches have planned for upcoming practices." : "Timed plans for practices on the Schedule, with stations and groups. Open a practice on the Schedule and choose Plan this practice.")),
+      upcoming.length ? el("div", { className: "plan-rows" }, upcoming.map(row)) : el("p", { className: "empty" }, "No upcoming practices are planned yet."),
+      unplanned.length
+        ? el("div", { className: "plan-unplanned" }, el("span", { className: "meta" }, "Not planned yet:"), unplanned.map((ev) => el("button", { type: "button", className: "chip", onClick: () => startPlanFor(ev) }, shellIcon("plus", "ico ico-sm"), `${parseYmd(ev.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} ${ev.title}`)))
+        : null,
+      !player && past.length ? el("details", { className: "plan-past" }, el("summary", {}, `Recent practices (${past.length})`), el("div", { className: "plan-rows" }, past.map(row))) : null,
+      content
+        ? el(
+            "div",
+            { className: "plan-templates" },
+            el("span", { className: "meta" }, "Templates:"),
+            templates.map((t) => el("button", { type: "button", className: "chip", onClick: () => openPlan(t.id) }, t.title)),
+            planUi.starters.map((t) => el("button", { type: "button", className: "chip", title: "Starter template", onClick: () => openPlan(t.id) }, `${t.title} (starter)`)),
+          )
+        : null,
+    );
   }
 
   function programsSection(content, player) {
@@ -18858,6 +19933,10 @@
     res = libraries[shell.view === "drills" ? "drills" : "resources"];
     progs.items = [];
     progs.loaded = false;
+    planUi.loaded = false;
+    planUi.plans = [];
+    planUi.plan = null;
+    loadPracticePlans();
     loadResources();
     loadResources("drills");
     loadPrograms();

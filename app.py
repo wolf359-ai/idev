@@ -122,6 +122,60 @@ MAX_PROGRAMS = 100
 MAX_PROGRAM_ITEMS = 60
 MAX_PROGRAM_DESC_LEN = 800
 MAX_PROGRAM_LABEL_LEN = 120
+MAX_PRACTICE_PLANS = 1000
+MAX_PLAN_BLOCKS = 40
+MAX_PLAN_STATIONS = 8
+MAX_PLAN_GROUPS = 8
+MAX_PLAN_TITLE_LEN = 120
+MAX_PLAN_NOTE_LEN = 1000
+# Premade practice templates coaches can start from; never stored.
+STARTER_PLANS = {
+    "starter-hitting": {
+        "title": "Hitting day",
+        "notes": "Three hitting stations; groups rotate every 12 minutes.",
+        "blocks": [
+            {"kind": "team", "minutes": 10, "title": "Dynamic warm-up and throwing", "skill": "Throwing"},
+            {"kind": "stations", "minutes": 12, "title": "Hitting stations", "stations": [
+                {"title": "Tee work", "skill": "Hitting", "notes": "High and low tee, 10 swings each"},
+                {"title": "Soft toss", "skill": "Hitting", "notes": "Front toss, focus on staying through the ball"},
+                {"title": "Live BP", "skill": "Hitting", "notes": "5 swings plus 2 bunts per round"},
+            ]},
+            {"kind": "team", "minutes": 10, "title": "Bunting and slap drills", "skill": "Bunting"},
+            {"kind": "team", "minutes": 10, "title": "Base running: home to first", "skill": "Base running"},
+            {"kind": "team", "minutes": 5, "title": "Team talk and stretch"},
+        ],
+    },
+    "starter-defense": {
+        "title": "Defense day",
+        "notes": "Infield, outfield and catcher work in stations, then team defense.",
+        "blocks": [
+            {"kind": "team", "minutes": 10, "title": "Warm-up and partner throwing", "skill": "Throwing"},
+            {"kind": "stations", "minutes": 12, "title": "Position stations", "stations": [
+                {"title": "Infield ground balls", "skill": "Fielding"},
+                {"title": "Outfield fly balls and crow hops", "skill": "Fielding"},
+                {"title": "Pitchers and catchers", "skill": "Pitching"},
+            ]},
+            {"kind": "team", "minutes": 15, "title": "Team defense: bunt coverage and cutoffs", "skill": "Game IQ"},
+            {"kind": "team", "minutes": 10, "title": "Situational scrimmage", "skill": "Game IQ"},
+            {"kind": "team", "minutes": 5, "title": "Team talk and stretch"},
+        ],
+    },
+    "starter-pregame": {
+        "title": "Pre-game warm-up",
+        "notes": "Starts about 60 minutes before first pitch.",
+        "blocks": [
+            {"kind": "team", "minutes": 10, "title": "Jog, dynamic stretch and band work"},
+            {"kind": "team", "minutes": 10, "title": "Throwing progression", "skill": "Throwing"},
+            {"kind": "stations", "minutes": 8, "title": "Warm-up stations", "stations": [
+                {"title": "Tee and front toss", "skill": "Hitting"},
+                {"title": "Infield and outfield reps", "skill": "Fielding"},
+                {"title": "Pitcher and catcher warm-up", "skill": "Pitching"},
+            ]},
+            {"kind": "team", "minutes": 10, "title": "Infield/outfield on the field", "skill": "Fielding"},
+            {"kind": "team", "minutes": 5, "title": "Lineup and game plan"},
+        ],
+    },
+}
 STORE_KINDS = ("item", "fundraiser")
 STORE_CATEGORIES = ("uniforms", "equipment", "workout", "other")
 STORE_CATEGORY_LABELS = {
@@ -3015,6 +3069,12 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/store/[^/]+/notify", "Sent a team store notice"),
     ("POST", r"/api/store/[^/]+/duplicate", "Duplicated a team store entry"),
     ("POST", r"/api/alarms", "Sent or scheduled a reminder"),
+    ("POST", r"/api/practice-plans", "Made a practice plan"),
+    ("PUT", r"/api/practice-plans/[^/]+", "Changed a practice plan"),
+    ("PUT", r"/api/practice-plans/[^/]+/review", "Reviewed a practice"),
+    ("POST", r"/api/practice-plans/[^/]+/player-notes", "Added a practice note for a player"),
+    ("POST", r"/api/practice-plans/[^/]+/template", "Saved a practice plan as a template"),
+    ("DELETE", r"/api/practice-plans/[^/]+", "Deleted a practice plan"),
     ("POST", r"/api/alarms/[^/]+/nudge", "Followed up on a reminder"),
     ("POST", r"/api/alarms/[^/]+/send", "Sent a scheduled reminder now"),
     ("POST", r"/api/alarms/[^/]+/ack", "Acknowledged a reminder"),
@@ -3290,6 +3350,8 @@ def required_permission(method: str, path: str):
         if path in ("/api/resources", "/api/programs") or re.fullmatch(rf"/api/resources/{ID_RE}/file", path):
             # Players get only what was shared with them (checked in the store).
             return PERM_AUTHED
+        if path == "/api/practice-plans" or re.fullmatch(rf"/api/practice-plans/{ID_RE}", path):
+            return PERM_AUTHED  # players and parents see only shared plans (do_GET)
         if path == "/api/ai":
             return PERM_CONTENT
         if path == "/api/reports/schedules":
@@ -3374,6 +3436,8 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if path == "/api/programs" or re.fullmatch(rf"/api/programs/{ID_RE}/(?:share|duplicate)", path):
             return PERM_CONTENT
+        if path == "/api/practice-plans" or re.fullmatch(rf"/api/practice-plans/{ID_RE}/(?:player-notes|template)", path):
+            return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
         if path in ("/api/skills", "/api/alarms", "/api/messages"):
             return PERM_CONTENT
@@ -3392,7 +3456,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/players/{ID_RE}/drills/{ID_RE}", path):
             return PERM_CONTENT
-        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store|programs)/{ID_RE}", path):
+        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store|programs|practice-plans)/{ID_RE}", path):
             return PERM_CONTENT
         if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
             return PERM_CONTENT
@@ -3401,7 +3465,9 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/social/{ID_RE}(?:/image)?", path):
             return PERM_CONTENT
         return PERM_ADMIN
-    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social|programs)/{ID_RE}", path):
+    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social|programs|practice-plans)/{ID_RE}", path):
+        return PERM_CONTENT
+    if method == "PUT" and re.fullmatch(rf"/api/practice-plans/{ID_RE}/review", path):
         return PERM_CONTENT
     if method == "PUT" and re.fullmatch(rf"/api/messages/{ID_RE}/(?:pin|archive)", path):
         return PERM_CONTENT
@@ -3458,6 +3524,7 @@ class Store:
             "resources": [],
             "resource_categories": {},
             "programs": [],
+            "practice_plans": [],
             "store": [],
             "social": [],
             "social_accounts": [],
@@ -3495,6 +3562,7 @@ class Store:
             "events",
             "resources",
             "programs",
+            "practice_plans",
             "store",
             "social",
             "social_accounts",
@@ -5097,6 +5165,9 @@ class Store:
     # -- schedule ------------------------------------------------------------
     def _event_view(self, event: dict, viewer_player_id: str | None) -> dict:
         view = {key: value for key, value in event.items() if key != "rsvps"}
+        plan = next((p for p in self._plans_unlocked() if p.get("event_id") == event.get("id")), None)
+        if plan and (viewer_player_id is None or plan.get("shared")):
+            view["plan_id"] = plan["id"]
         rsvps = event.get("rsvps") if isinstance(event.get("rsvps"), dict) else {}
         if viewer_player_id is not None:
             view["my_rsvp"] = rsvps.get(viewer_player_id, "")
@@ -5177,6 +5248,7 @@ class Store:
             if scope is not None and event.get("team_id") not in scope:
                 raise KeyError("Event not found")
             self.data["events"] = [e for e in self.data["events"] if e.get("id") != event_id]
+            self.data["practice_plans"] = [p for p in self._plans_unlocked() if p.get("event_id") != event_id]
             self._save()
 
     # -- GameChanger schedule sync ------------------------------------------
@@ -8635,6 +8707,380 @@ class Store:
         ]
         return view
 
+    # -- practice plans: timed run sheets for practices -----------------------
+    # A plan is a list of blocks. A "team" block is one activity for everyone;
+    # a "stations" block lists stations that the plan's groups rotate through,
+    # `minutes` per rotation, so it lasts minutes x stations.
+    def _plans_unlocked(self) -> list[dict]:
+        plans = self.data.get("practice_plans")
+        if not isinstance(plans, list):
+            plans = self.data["practice_plans"] = []
+        return plans
+
+    @staticmethod
+    def plan_minutes(plan: dict) -> int:
+        total = 0
+        for block in plan.get("blocks") or []:
+            if block.get("kind") == "stations":
+                total += int(block.get("minutes") or 0) * max(1, len(block.get("stations") or []))
+            else:
+                total += int(block.get("minutes") or 0)
+        return total
+
+    def _plan_text(self, value: object, field: str, max_len: int) -> str:
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise ValueError(f"{field} must be text")
+        text = value.strip()
+        if len(text) > max_len:
+            raise ValueError(f"{field} must be {max_len} characters or fewer")
+        return text
+
+    def _plan_drill_unlocked(self, value: object, team_id: str, scope: set | None) -> str:
+        rid = str(value or "").strip()
+        if not rid:
+            return ""
+        try:
+            item = self._resource_unlocked(rid, scope)
+        except KeyError:
+            raise ValueError("One of the drills was deleted; refresh and try again") from None
+        if resource_library(item) != "drills":
+            raise ValueError("Pick drills from Drills & Plans")
+        if item.get("team_id") and team_id and item.get("team_id") != team_id:
+            raise ValueError(f'"{item.get("title")}" belongs to another team')
+        return rid
+
+    def _plan_activity_unlocked(self, raw: object, team_id: str, scope: set | None, label: str) -> dict:
+        if not isinstance(raw, dict):
+            raise ValueError(f"Each {label} needs a name or a drill")
+        resource_id = self._plan_drill_unlocked(raw.get("resource_id"), team_id, scope)
+        title = parse_optional_name(raw.get("title"), f"{label.capitalize()} name", MAX_PLAN_TITLE_LEN)
+        if not title and resource_id:
+            title = next((r.get("title", "") for r in self.data["resources"] if r.get("id") == resource_id), "")[:MAX_PLAN_TITLE_LEN]
+        if not title:
+            raise ValueError(f"Give each {label} a name or pick a drill")
+        skill = parse_optional_name(raw.get("skill"), "Skill", MAX_PLAN_TITLE_LEN)
+        return {
+            "id": raw.get("id") if isinstance(raw.get("id"), str) and re.fullmatch(ID_RE, raw.get("id")) else new_id("blk"),
+            "title": title,
+            "resource_id": resource_id,
+            "skill": skill,
+            "coach": parse_optional_name(raw.get("coach"), "Coach", MAX_PLAN_TITLE_LEN),
+            "notes": self._plan_text(raw.get("notes"), "Notes", MAX_PLAN_NOTE_LEN),
+        }
+
+    def _plan_fields_unlocked(self, payload: dict, team_id: str, scope: set | None) -> dict:
+        groups_raw = payload.get("groups") if payload.get("groups") is not None else []
+        if not isinstance(groups_raw, list) or len(groups_raw) > MAX_PLAN_GROUPS:
+            raise ValueError(f"Use up to {MAX_PLAN_GROUPS} groups")
+        roster = {p.get("id") for p in self.data["players"] if not team_id or p.get("team_id") == team_id}
+        groups, placed = [], set()
+        for index, raw in enumerate(groups_raw):
+            if not isinstance(raw, dict):
+                raise ValueError("Each group needs a name")
+            name = parse_optional_name(raw.get("name"), "Group name", 40) or f"Group {chr(65 + index)}"
+            ids = []
+            for pid in raw.get("player_ids") or []:
+                if pid in roster and pid not in placed:
+                    ids.append(pid)
+                    placed.add(pid)
+            groups.append({"id": raw.get("id") if isinstance(raw.get("id"), str) and re.fullmatch(ID_RE, raw.get("id")) else new_id("grp"), "name": name, "player_ids": ids})
+        blocks_raw = payload.get("blocks")
+        if not isinstance(blocks_raw, list) or not blocks_raw:
+            raise ValueError("Add at least one block to the plan")
+        if len(blocks_raw) > MAX_PLAN_BLOCKS:
+            raise ValueError(f"A plan can hold up to {MAX_PLAN_BLOCKS} blocks")
+        blocks = []
+        for raw in blocks_raw:
+            if not isinstance(raw, dict):
+                raise ValueError("Each block needs a name")
+            try:
+                minutes = int(raw.get("minutes"))
+            except (TypeError, ValueError):
+                raise ValueError("Give each block its minutes") from None
+            if not 1 <= minutes <= 180:
+                raise ValueError("Blocks run from 1 to 180 minutes")
+            if raw.get("kind") == "stations":
+                stations_raw = raw.get("stations")
+                if not isinstance(stations_raw, list) or len(stations_raw) < 2:
+                    raise ValueError("A stations block needs at least two stations")
+                if len(stations_raw) > MAX_PLAN_STATIONS:
+                    raise ValueError(f"Use up to {MAX_PLAN_STATIONS} stations in a block")
+                block = {
+                    "id": raw.get("id") if isinstance(raw.get("id"), str) and re.fullmatch(ID_RE, raw.get("id")) else new_id("blk"),
+                    "kind": "stations",
+                    "title": parse_optional_name(raw.get("title"), "Block name", MAX_PLAN_TITLE_LEN) or "Stations",
+                    "minutes": minutes,
+                    "notes": self._plan_text(raw.get("notes"), "Notes", MAX_PLAN_NOTE_LEN),
+                    "stations": [self._plan_activity_unlocked(s, team_id, scope, "station") for s in stations_raw],
+                }
+            else:
+                block = {"kind": "team", "minutes": minutes, **self._plan_activity_unlocked(raw, team_id, scope, "block")}
+            blocks.append(block)
+        return {
+            "title": parse_optional_name(payload.get("title"), "Plan name", MAX_PLAN_TITLE_LEN),
+            "notes": self._plan_text(payload.get("notes"), "Plan notes", MAX_PLAN_NOTE_LEN),
+            "shared": payload.get("shared") is True,
+            "groups": groups,
+            "blocks": blocks,
+        }
+
+    def _plan_unlocked(self, plan_id: str, scope: set | None) -> dict:
+        for plan in self._plans_unlocked():
+            if plan.get("id") == plan_id:
+                if scope is not None and plan.get("team_id") and plan.get("team_id") not in scope:
+                    break
+                return plan
+        raise KeyError("Practice plan not found")
+
+    def _plan_view_unlocked(self, plan: dict, staff: bool = True) -> dict:
+        view = {k: v for k, v in plan.items() if k not in ("review", "player_notes")}
+        view["total_minutes"] = self.plan_minutes(plan)
+        event = next((e for e in self.data["events"] if e.get("id") == plan.get("event_id")), None) if plan.get("event_id") else None
+        if event:
+            view["event"] = {k: event.get(k) for k in ("id", "title", "type", "date", "start_time", "end_time", "all_day", "location", "cancelled")}
+        drills = {r.get("id"): r for r in self.data["resources"] if resource_library(r) == "drills"}
+        names = {p.get("id"): p.get("name", "") for p in self.data["players"]}
+        view["groups"] = [{**g, "players": [{"id": pid, "name": names.get(pid, "")} for pid in g.get("player_ids") or [] if pid in names]} for g in plan.get("groups") or []]
+
+        def drill(entry: dict) -> dict:
+            item = drills.get(entry.get("resource_id"))
+            return {**entry, "drill_title": item.get("title", "") if item else ""}
+
+        view["blocks"] = [
+            {**drill(b), "stations": [drill(s) for s in b.get("stations") or []]} if b.get("kind") == "stations" else drill(b)
+            for b in plan.get("blocks") or []
+        ]
+        if staff:
+            view["review"] = plan.get("review") or {}
+            view["player_notes"] = [{**n, "player_name": names.get(n.get("player_id"), "")} for n in plan.get("player_notes") or []]
+        return view
+
+    def list_practice_plans(self, scope: set | None, player_id: str | None = None) -> list[dict]:
+        """Staff get every plan and template for their teams; players and
+        parents only shared plans for their team's practices."""
+        with self.lock:
+            team = self._player_team_unlocked(player_id) if player_id else None
+            out = []
+            for plan in self._plans_unlocked():
+                if player_id is not None:
+                    if plan.get("template") or not plan.get("shared") or plan.get("team_id") != team:
+                        continue
+                elif scope is not None and plan.get("team_id") and plan.get("team_id") not in scope:
+                    continue
+                out.append(self._plan_view_unlocked(plan, player_id is None))
+            out.sort(key=lambda p: ((p.get("event") or {}).get("date", ""), p.get("updated_at", "")), reverse=True)
+            return out
+
+    def practice_plan(self, plan_id: str, scope: set | None, player_id: str | None = None) -> dict:
+        if plan_id in STARTER_PLANS and player_id is None:
+            return self._starter_view(plan_id)
+        with self.lock:
+            plan = self._plan_unlocked(plan_id, scope if player_id is None else None)
+            if player_id is not None and (plan.get("template") or not plan.get("shared") or plan.get("team_id") != self._player_team_unlocked(player_id)):
+                raise KeyError("Practice plan not found")
+            return self._plan_view_unlocked(plan, player_id is None)
+
+    @staticmethod
+    def _starter_view(key: str) -> dict:
+        starter = STARTER_PLANS[key]
+        plan = {
+            "id": key,
+            "starter": True,
+            "template": True,
+            "team_id": "",
+            "title": starter["title"],
+            "notes": starter["notes"],
+            "shared": False,
+            "groups": [{"id": f"grp-starter-{i}", "name": f"Group {chr(65 + i)}", "player_ids": [], "players": []} for i in range(3)],
+            "blocks": [
+                {**b, "id": f"blk-{key}-{i}", "resource_id": "", "drill_title": "", "coach": "", "skill": b.get("skill", ""), "notes": b.get("notes", ""),
+                 **({"stations": [{"id": f"blk-{key}-{i}-{j}", "resource_id": "", "drill_title": "", "coach": "", "skill": s.get("skill", ""), "notes": s.get("notes", ""), "title": s["title"]} for j, s in enumerate(b["stations"])]} if b.get("kind") == "stations" else {})}
+                for i, b in enumerate(starter["blocks"])
+            ],
+        }
+        plan["total_minutes"] = Store.plan_minutes(plan)
+        return plan
+
+    def starter_plans(self) -> list[dict]:
+        return [self._starter_view(key) for key in STARTER_PLANS]
+
+    def add_practice_plan(self, payload: object, scope: set | None, by: str) -> dict:
+        """New plan for a practice (event_id) or a template (template: true).
+        `copy_from` starts from another plan or a starter template; "last"
+        copies the team's latest earlier practice plan."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the plan in the request body")
+        with self.lock:
+            plans = self._plans_unlocked()
+            if len(plans) >= MAX_PRACTICE_PLANS:
+                raise ValueError(f"You can keep up to {MAX_PRACTICE_PLANS} practice plans; delete old ones first")
+            event = None
+            if payload.get("event_id"):
+                event = self._event_unlocked(str(payload.get("event_id")))
+                if scope is not None and event.get("team_id") not in scope:
+                    raise KeyError("Event not found")
+                if any(p.get("event_id") == event["id"] for p in plans):
+                    raise ValueError("This practice already has a plan")
+                team_id = event.get("team_id", "")
+            elif payload.get("template") is True:
+                team_id = self._resource_team_unlocked(payload.get("team_id"), scope)
+            else:
+                raise ValueError("Pick a practice on the Schedule, or save it as a template")
+            source = None
+            copy_from = payload.get("copy_from")
+            if copy_from == "last":
+                if not event:
+                    raise ValueError("Copying the last plan needs a practice")
+                earlier = [
+                    p for p in plans
+                    if p.get("event_id") and p.get("team_id") == team_id and not p.get("template")
+                    and self._plan_event_date_unlocked(p) < event.get("date", "")
+                ]
+                if not earlier:
+                    raise ValueError("There's no earlier practice plan for this team to copy")
+                source = max(earlier, key=self._plan_event_date_unlocked)
+            elif isinstance(copy_from, str) and copy_from in STARTER_PLANS:
+                source = self._starter_view(copy_from)
+            elif copy_from:
+                source = self._plan_unlocked(str(copy_from), scope)
+            body = dict(payload)
+            if source is not None:
+                body = {
+                    "title": payload.get("title") or ("" if source.get("event_id") else source.get("title", "")),
+                    "notes": source.get("notes", ""),
+                    "shared": payload.get("shared", source.get("shared", False)) is True,
+                    "groups": [{"name": g.get("name"), "player_ids": g.get("player_ids") or []} for g in source.get("groups") or []],
+                    "blocks": [
+                        {k: v for k, v in b.items() if k not in ("id", "drill_title")}
+                        | ({"stations": [{k: v for k, v in s.items() if k not in ("id", "drill_title")} for s in b.get("stations") or []]} if b.get("kind") == "stations" else {})
+                        for b in source.get("blocks") or []
+                    ],
+                }
+                for block in body["blocks"]:
+                    for entry in [block, *(block.get("stations") or [])]:
+                        if entry.get("resource_id"):
+                            try:
+                                self._plan_drill_unlocked(entry["resource_id"], team_id, scope)
+                            except ValueError:
+                                entry["resource_id"] = ""
+            fields = self._plan_fields_unlocked(body, team_id, scope)
+            if not fields["title"]:
+                fields["title"] = event.get("title", "Practice") if event else "Practice template"
+            plan = {
+                "id": new_id("plan"),
+                "team_id": team_id,
+                "event_id": event["id"] if event else "",
+                "template": event is None,
+                **fields,
+                "created_by": by or "Coach",
+                "created_at": utc_now(),
+                "updated_at": utc_now(),
+            }
+            if plan["template"]:
+                plan["shared"] = False
+            plans.append(plan)
+            self._save()
+            return self._plan_view_unlocked(plan)
+
+    def _plan_event_date_unlocked(self, plan: dict) -> str:
+        event = next((e for e in self.data["events"] if e.get("id") == plan.get("event_id")), None)
+        return f"{event.get('date', '')} {event.get('start_time', '')}" if event else ""
+
+    def update_practice_plan(self, plan_id: str, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the plan in the request body")
+        with self.lock:
+            plan = self._plan_unlocked(plan_id, scope)
+            fields = self._plan_fields_unlocked(payload, plan.get("team_id", ""), scope)
+            if not fields["title"]:
+                fields["title"] = plan.get("title") or "Practice"
+            if plan.get("template"):
+                fields["shared"] = False
+            kept = {b["id"] for b in fields["blocks"]}
+            review = plan.get("review") or {}
+            if isinstance(review.get("blocks"), dict):
+                review["blocks"] = {k: v for k, v in review["blocks"].items() if k in kept}
+            plan.update(fields)
+            plan["updated_at"] = utc_now()
+            self._save()
+            return self._plan_view_unlocked(plan)
+
+    def review_practice_plan(self, plan_id: str, payload: object, scope: set | None, by: str) -> dict:
+        """After practice: done or skipped and a note per block, plus a note
+        for the whole practice."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the review in the request body")
+        with self.lock:
+            plan = self._plan_unlocked(plan_id, scope)
+            if plan.get("template"):
+                raise ValueError("Templates don't have a practice to review")
+            ids = {b.get("id") for b in plan.get("blocks") or []}
+            blocks = {}
+            raw = payload.get("blocks") if isinstance(payload.get("blocks"), dict) else {}
+            for block_id, entry in raw.items():
+                if block_id not in ids or not isinstance(entry, dict):
+                    continue
+                status = entry.get("status") or ""
+                if status not in ("", "done", "skipped"):
+                    raise ValueError("Mark a block done or skipped")
+                note = self._plan_text(entry.get("note"), "Block note", MAX_PLAN_NOTE_LEN)
+                if status or note:
+                    blocks[block_id] = {"status": status, "note": note}
+            plan["review"] = {
+                "blocks": blocks,
+                "note": self._plan_text(payload.get("note"), "Practice note", MAX_PLAN_NOTE_LEN),
+                "by": by or "Coach",
+                "at": utc_now(),
+            }
+            self._save()
+            return self._plan_view_unlocked(plan)
+
+    def add_plan_player_note(self, plan_id: str, payload: object, scope: set | None, by: str) -> dict:
+        """Write a note from this practice onto a player's development page."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the note in the request body")
+        with self.lock:
+            plan = self._plan_unlocked(plan_id, scope)
+            if plan.get("template"):
+                raise ValueError("Templates don't have a practice to note")
+            pid = str(payload.get("player_id") or "")
+            player = next((p for p in self.data["players"] if p.get("id") == pid), None)
+            if not player or (plan.get("team_id") and player.get("team_id") != plan.get("team_id")):
+                raise ValueError("Pick a player on this team")
+            block = next((b for b in plan.get("blocks") or [] if b.get("id") == payload.get("block_id")), None)
+            event = next((e for e in self.data["events"] if e.get("id") == plan.get("event_id")), {})
+        text = clean_text(payload.get("text"), "Note", MAX_NOTE_LEN - 80)
+        where = " · ".join(x for x in (event.get("date", ""), (block or {}).get("title", "")) if x)
+        note = self.add_note(pid, {"text": f"Practice{f' ({where})' if where else ''}: {text}", "category": payload.get("category") or DEFAULT_NOTE_CATEGORY})
+        with self.lock:
+            plan = self._plan_unlocked(plan_id, scope)
+            plan.setdefault("player_notes", []).append({
+                "id": note["id"],
+                "player_id": pid,
+                "block_id": block.get("id", "") if block else "",
+                "text": text,
+                "category": note["category"],
+                "by": by or "Coach",
+                "at": note["created_at"],
+            })
+            self._save()
+            return self._plan_view_unlocked(plan)
+
+    def save_plan_as_template(self, plan_id: str, payload: object, scope: set | None, by: str) -> dict:
+        title = parse_optional_name((payload or {}).get("title") if isinstance(payload, dict) else None, "Template name", MAX_PLAN_TITLE_LEN)
+        with self.lock:
+            source = self._plan_unlocked(plan_id, scope)
+            body = {"template": True, "team_id": source.get("team_id", ""), "copy_from": plan_id, "title": title or f"{source.get('title', 'Practice')} template"}
+        return self.add_practice_plan(body, scope, by)
+
+    def delete_practice_plan(self, plan_id: str, scope: set | None) -> None:
+        with self.lock:
+            plan = self._plan_unlocked(plan_id, scope)
+            self.data["practice_plans"] = [p for p in self._plans_unlocked() if p is not plan]
+            self._save()
+
     def list_programs(self, session: dict | None) -> list[dict]:
         scope = self.team_scope(session)
         with self.lock:
@@ -11853,6 +12299,17 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/programs":
                 send_json(self, 200, {"programs": self.store.list_programs(session)})
                 return
+            if path == "/api/practice-plans":
+                if session and session.get("role") == "player":
+                    send_json(self, 200, {"plans": self.store.list_practice_plans(None, session.get("player_id", ""))})
+                else:
+                    send_json(self, 200, {"plans": self.store.list_practice_plans(self.store.team_scope(session)), "starters": self.store.starter_plans()})
+                return
+            plan_get = re.fullmatch(rf"/api/practice-plans/({ID_RE})", path)
+            if plan_get:
+                player_id = session.get("player_id", "") if session and session.get("role") == "player" else None
+                send_json(self, 200, self.store.practice_plan(plan_get.group(1), self.store.team_scope(session), player_id))
+                return
             if path == "/api/store":
                 self.store.deliver_due_store_notices()
                 send_json(self, 200, {"store": self.store.list_store(session)})
@@ -12472,6 +12929,18 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/programs":
                 send_json(self, 201, self.store.add_program(payload, self.store.team_scope(session), self._actor(session)))
                 return
+            if path == "/api/practice-plans":
+                send_json(self, 201, self.store.add_practice_plan(payload, self.store.team_scope(session), self._actor(session)))
+                return
+            plan_post = re.fullmatch(rf"/api/practice-plans/({ID_RE})/(player-notes|template)", path)
+            if plan_post:
+                plan_id, action = plan_post.groups()
+                scope = self.store.team_scope(session)
+                if action == "template":
+                    send_json(self, 201, self.store.save_plan_as_template(plan_id, payload, scope, self._actor(session)))
+                else:
+                    send_json(self, 200, self.store.add_plan_player_note(plan_id, payload, scope, self._actor(session)))
+                return
             prog_match = re.fullmatch(rf"/api/programs/({ID_RE})/(share|duplicate)", path)
             if prog_match:
                 pid, action = prog_match.groups()
@@ -12861,6 +13330,14 @@ class IdevHandler(BaseHTTPRequestHandler):
             if prog_match:
                 send_json(self, 200, self.store.update_program(prog_match.group(1), payload, self.store.team_scope(session)))
                 return
+            plan_put = re.fullmatch(rf"/api/practice-plans/({ID_RE})(/review)?", path)
+            if plan_put:
+                scope = self.store.team_scope(session)
+                if plan_put.group(2):
+                    send_json(self, 200, self.store.review_practice_plan(plan_put.group(1), payload, scope, self._actor(session)))
+                else:
+                    send_json(self, 200, self.store.update_practice_plan(plan_put.group(1), payload, scope))
+                return
             event_match = re.fullmatch(rf"/api/events/({ID_RE})", path)
             if event_match:
                 send_json(
@@ -12995,6 +13472,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             prog_match = re.fullmatch(rf"/api/programs/({ID_RE})", path)
             if prog_match:
                 self.store.delete_program(prog_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
+                return
+            plan_del = re.fullmatch(rf"/api/practice-plans/({ID_RE})", path)
+            if plan_del:
+                self.store.delete_practice_plan(plan_del.group(1), self.store.team_scope(session))
                 send_json(self, 200, {"ok": True})
                 return
             notice_match = re.fullmatch(rf"/api/store/({ID_RE})/notify", path)
