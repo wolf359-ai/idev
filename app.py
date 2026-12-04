@@ -7035,7 +7035,7 @@ class Store:
         return f"{name} to {fields['target']:g}"
 
     def _goal_view_unlocked(self, goal: dict, player: dict, skill_now: dict) -> dict:
-        view = {k: goal.get(k) for k in ("id", "player_id", "kind", "title", "metric_key", "skill_id", "target", "start", "steps", "due", "notes", "status", "approval", "origin", "created_by", "created_at", "done_at", "decline_note", "reached_at", "team_goal")}
+        view = {k: goal.get(k) for k in ("id", "player_id", "kind", "title", "metric_key", "skill_id", "target", "start", "steps", "due", "notes", "status", "approval", "origin", "created_by", "created_at", "done_at", "decline_note", "reached_at", "team_goal", "by_parent")}
         current = None
         lower = False
         if goal.get("kind") == "metric":
@@ -7213,8 +7213,12 @@ class Store:
         if not isinstance(payload, dict):
             raise ValueError("Send the goal in the request body")
         reader = self._goal_reader(session, player_id)
-        if reader in ("parent", "staff"):
+        if reader == "staff":
             raise PermissionError("Only coaches and the player can add goals")
+        # A parent signed in for a child (usually under 18) acts as the player.
+        by_parent = session.get("parent_name", "") if reader == "parent" else ""
+        if by_parent:
+            reader = "player"
         with self.lock:
             player = self._player_unlocked(player_id)
             mine = [g for g in self._goals_unlocked() if g.get("player_id") == player_id]
@@ -7231,6 +7235,7 @@ class Store:
                 "approval": "approved" if reader == "coach" else "suggested",
                 "origin": "coach" if reader == "coach" else "player",
                 "created_by": by,
+                "by_parent": by_parent,
                 "created_at": utc_now(),
                 "done_at": "",
             }
@@ -7242,8 +7247,10 @@ class Store:
         if not isinstance(payload, dict):
             raise ValueError("Send the change in the request body")
         reader = self._goal_reader(session, player_id)
-        if reader in ("parent", "staff"):
+        if reader == "staff":
             raise PermissionError("Only coaches and the player can change goals")
+        if reader == "parent":
+            reader = "player"
         with self.lock:
             player = self._player_unlocked(player_id)
             goal = next((g for g in self._goals_unlocked() if g.get("id") == goal_id and g.get("player_id") == player_id), None)
@@ -7293,7 +7300,7 @@ class Store:
             goal = next((g for g in self._goals_unlocked() if g.get("id") == goal_id and g.get("player_id") == player_id), None)
             if goal is None:
                 raise KeyError("Goal not found")
-            own_pending = reader == "player" and goal.get("origin") == "player" and goal.get("approval") == "suggested"
+            own_pending = reader in ("player", "parent") and goal.get("origin") == "player" and goal.get("approval") == "suggested"
             if reader != "coach" and not own_pending:
                 raise PermissionError("Only coaches can remove goals")
             self._goals_unlocked().remove(goal)
@@ -7302,8 +7309,8 @@ class Store:
     def add_self_rating(self, player_id: str, payload: object, session: dict) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Send the ratings in the request body")
-        if self._goal_reader(session, player_id) != "player":
-            raise PermissionError("Only the player can rate themself")
+        if self._goal_reader(session, player_id) not in ("player", "parent"):
+            raise PermissionError("Only the player or their family can check in")
         with self.lock:
             player = self._player_unlocked(player_id)
             skill_ids = {s["id"] for s in self._player_skills_unlocked(player)}
@@ -7341,6 +7348,7 @@ class Store:
                 "skills": skills,
                 "checkin": {**answers, "note": note} if answers or note else {},
                 "request_id": request["id"] if request else "",
+                "by_parent": session.get("parent_name", "") if session.get("parent_contact_id") else "",
             }
             self._self_ratings_unlocked().append(entry)
             if len(mine) + 1 > MAX_SELF_RATINGS:

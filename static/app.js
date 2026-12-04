@@ -2146,8 +2146,8 @@
   const goalModal = document.getElementById("goal-modal");
   const goalForm = document.getElementById("goal-form");
 
+  // A signed-in parent does everything the player can (the server labels it).
   function goalRole() {
-    if (state.parent) return "parent";
     if (isPlayerView()) return "player";
     return canContent() ? "coach" : "staff";
   }
@@ -2416,7 +2416,7 @@
           ),
         )
       : null;
-    const meta = [goalProgressText(goal), goal.due ? `due ${goal.due}` : "", goal.team_goal ? "team goal" : "", suggested || goal.origin === "player" ? `idea from ${goal.created_by || "the player"}` : ""].filter(Boolean).join(" · ");
+    const meta = [goalProgressText(goal), goal.due ? `due ${goal.due}` : "", goal.team_goal ? "team goal" : "", suggested || goal.origin === "player" ? `idea from ${goal.created_by || "the player"}${goal.by_parent ? " (parent)" : ""}` : ""].filter(Boolean).join(" · ");
     return el(
       "li",
       { className: `goal-row goal-${goal.approval} goal-status-${goal.status}${goal.reached ? " goal-reached" : ""}` },
@@ -2555,6 +2555,7 @@
               {},
               el("span", { className: "meta" }, formatStamp(entry.at).slice(0, 10)),
               el("span", { className: "checkin-scores" }, Object.entries(CHECKIN_LABELS).filter(([k]) => entry.checkin[k]).map(([k, label]) => el("span", { className: "chip" }, `${label.split(" ")[0] === "How" ? "Practice" : label} ${entry.checkin[k]}/5`))),
+              entry.by_parent ? el("span", { className: "meta" }, `entered by ${entry.by_parent}`) : null,
               entry.checkin.note ? el("span", { className: "checkin-note" }, `“${entry.checkin.note}”`) : null,
             ),
           ),
@@ -2602,7 +2603,7 @@
         : role === "coach" && data.request
           ? el("p", { className: "store-note" }, "Check-in requested; waiting for the player.")
           : null;
-      const empty = role === "player" ? "No goals yet. Suggest one and your coach will take a look." : role === "parent" ? "No goals set yet." : "No goals yet. Add one, like an exit velo target or a skill to reach 4.";
+      const empty = role === "player" ? "No goals yet. Suggest one and your coach will take a look." : "No goals yet. Add one, like an exit velo target or a skill to reach 4.";
       body = el(
         "div",
         { className: "goals-body" },

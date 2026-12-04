@@ -101,9 +101,11 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(status, 200, data)
         self.assertEqual(data["self_ratings"][0]["checkin"]["note"], "Felt good")
         self.assertEqual([g["title"] for g in data["goals"]], ["Steal more bases"])
-        status, _ = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "x"})
-        self.assertEqual(status, 403)
-        status, _ = self.call("POST", f"/api/players/{self.ava}/self-ratings", {"skills": {self.skill: 3}})
+        status, idea = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "Hit off a tee daily"})
+        self.assertEqual((status, idea["approval"], idea["by_parent"]), (201, "suggested", "Lin"), idea)
+        status, entry = self.call("POST", f"/api/players/{self.ava}/self-ratings", {"skills": {self.skill: 3}, "checkin": {"effort": 5}})
+        self.assertEqual((status, entry["by_parent"]), (201, "Lin"), entry)
+        status, _ = self.call("PUT", f"/api/players/{self.ava}/goals/{idea['id']}", {"approval": "approved"})
         self.assertEqual(status, 403)
 
     def test_checkin_requests_on_demand_and_on_schedule(self) -> None:
