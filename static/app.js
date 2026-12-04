@@ -6224,7 +6224,7 @@
     if (ADMIN_VIEWS.includes(name)) return canAdmin();
     if (name === "social") return !isPlayerView();
     if (name === "family") return isPlayerView();
-    if (name === "fees") return isPlayerView() || isOrgAccount();
+    if (name === "fees") return feeAccess() !== "none";
     if (name === "contacts") return !isPlayerView();
     return true;
   }
@@ -6472,7 +6472,7 @@
         { id: "resources", label: "Resources", icon: "book" },
         { id: "store", label: "Team store", icon: "bag" },
         { id: "fundraising", label: "Fundraising", icon: "dollar" },
-        isOrgAccount() ? { id: "fees", label: "Fees", icon: "receipt", badge: feesBadge() } : null,
+        feeAccess() !== "none" ? { id: "fees", label: "Fees", icon: "receipt", badge: feesBadge() } : null,
         { id: "social", label: "Social", icon: "megaphone" },
       ].filter(Boolean),
       manage,
@@ -6701,6 +6701,7 @@
     }
     shell.view = view;
     if (view === "messages") markBoardSeen();
+    if (view === "fees" && fees.data) loadFees();
     closeEventPop();
     closeDrawer();
     homeView.classList.toggle("hidden", view !== "home");
@@ -18857,14 +18858,21 @@
     { id: "paypal", label: "PayPal", hint: "paypal.me name" },
     { id: "cashapp", label: "Cash App", hint: "$cashtag" },
   ];
-  const FEE_METHOD_LABELS = { cash: "Cash", check: "Check", venmo: "Venmo", zelle: "Zelle", paypal: "PayPal", cashapp: "Cash App", card: "Card", other: "Other" };
+  const FEE_METHOD_LABELS = { cash: "Cash", check: "Check", venmo: "Venmo", zelle: "Zelle", paypal: "PayPal", cashapp: "Cash App", card: "Card", online: "Online", other: "Other" };
   const FEE_STATUS_LABELS = { paid: "Paid", partial: "Part paid", due: "Due", overdue: "Overdue", waived: "Waived" };
   const fees = { data: null, loading: null, error: "", open: "", archived: false, allPayments: false, status: "", cardChecked: "" };
   const feeModal = document.getElementById("fee-modal");
   const feeForm = document.getElementById("fee-form");
 
-  function isOrgAccount() {
-    return state.role === "coach";
+  // manage (the organization and anyone it trusts with money), view
+  // (read-only staff), family, or none.
+  function feeAccess() {
+    if (isPlayerView()) return "family";
+    return (state.can && state.can.fees) || "none";
+  }
+
+  function canManageFees() {
+    return feeAccess() === "manage";
   }
 
   function cents(n) {
@@ -18878,6 +18886,15 @@
 
   function feeDay(day) {
     return day ? parseYmd(day).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+  }
+
+  function ordinal(n) {
+    const v = n % 100;
+    return n + (v >= 11 && v <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+  }
+
+  function feeMethodLabel(pay) {
+    return pay.provider || FEE_METHOD_LABELS[pay.method] || pay.method;
   }
 
   function feeChip(status) {
@@ -19002,8 +19019,16 @@
     const instBox = el("div", { className: "fee-installments" });
     const family = el("input", { type: "checkbox", checked: fee ? fee.family_discount : true });
     const notes = el("textarea", { rows: "2", maxlength: "1500", placeholder: "Anything families should know" }, fee ? fee.notes || "" : "");
-    const sibling = (fees.data && fees.data.settings && fees.data.settings.sibling) || { kind: "percent", value: 10 };
-    const siblingText = sibling.kind === "amount" ? `${cents(sibling.value)} off` : `${sibling.value}% off`;
+    const orgSibling = (fees.data && fees.data.settings && fees.data.settings.sibling) || { kind: "percent", value: 10 };
+    const custom = el("input", { type: "checkbox", checked: Boolean(fee && fee.sibling) });
+    const customFields = siblingFields((fee && fee.sibling) || orgSibling, false);
+    const customBox = el("div", { className: "fee-sibling-custom" }, customFields.nodes);
+    const drawSibling = () => {
+      custom.closest("label")?.classList.toggle("hidden", !family.checked);
+      customBox.classList.toggle("hidden", !family.checked || !custom.checked);
+    };
+    family.addEventListener("change", drawSibling);
+    custom.addEventListener("change", drawSibling);
 
     function isOneOff() {
       return kindOne.checked;
@@ -19055,6 +19080,7 @@
     amount.addEventListener("change", () => (rows.length > 1 ? splitEvenly() : drawInstallments()));
     drawInstallments();
     drawTarget();
+    setTimeout(drawSibling);
 
     openFeeDialog(
       editing ? "Edit fee" : "New fee",
@@ -19064,7 +19090,9 @@
         el("fieldset", { className: "fee-radio" }, el("legend", {}, "Charge"), el("label", { className: "check-row" }, targetTeam, el("span", {}, "A whole team")), teamSel, el("label", { className: "check-row" }, targetPlayers, el("span", {}, "Chosen players")), playerBox),
         feeLabel("Amount per player", amount),
         instBox,
-        el("label", { className: "check-row" }, family, el("span", {}, `Sibling discount (${siblingText} for each brother or sister after the first)`)),
+        el("label", { className: "check-row" }, family, el("span", {}, `Sibling discount (${siblingText(orgSibling)})`)),
+        el("label", { className: "check-row fee-indent" }, custom, el("span", {}, "Use a different discount for this fee")),
+        customBox,
         feeLabel("Notes", notes, "(optional)"),
       ],
       editing ? "Save" : "Add fee",
@@ -19077,6 +19105,7 @@
           player_ids: [...picked],
           amount: amount.value,
           family_discount: family.checked,
+          sibling: family.checked && custom.checked ? customFields.read() : null,
           notes: notes.value,
           installments: rows.length === 1 ? [{ due: rows[0].due, amount: amount.value }] : rows.map((r) => ({ due: r.due, amount: r.amount })),
         };
@@ -19085,16 +19114,30 @@
     );
   }
 
+  function feeMethodOptions(family, selected) {
+    const s = (fees.data && fees.data.settings) || {};
+    const links = (s.links || []).map((l) => [`online:${l.label}`, l.label]);
+    const list = family
+      ? [...FEE_APPS.filter((a) => (s.methods || {})[a.id]).map((a) => [a.id, a.label]), ...links, ["cash", "Cash"], ["check", "Check"], ["other", "Other"]]
+      : [["cash", "Cash"], ["check", "Check"], ...FEE_APPS.map((a) => [a.id, a.label]), ["card", "Card"], ...links, ["online", "Other online"], ["other", "Other"]];
+    return list.map(([id, label]) => el("option", { value: id, selected: id === selected }, label));
+  }
+
+  function feeMethodBody(value) {
+    if (value.startsWith("online")) return { method: "online", provider: value.slice(7) || "Online" };
+    return { method: value };
+  }
+
   function openRecordPayment(fee, line) {
     const amount = el("input", { type: "text", inputmode: "decimal", required: true, value: dollarsText(line.balance) });
-    const method = el("select", { "aria-label": "How they paid" }, Object.entries(FEE_METHOD_LABELS).map(([id, label]) => el("option", { value: id }, label)));
+    const method = el("select", { "aria-label": "How they paid" }, feeMethodOptions(false, "cash"));
     const date = el("input", { type: "date", required: true, max: ymd(new Date()), value: ymd(new Date()) });
     const note = el("input", { type: "text", maxlength: "200", placeholder: "Check number, who handed it in…" });
     openFeeDialog(
       `Record payment · ${line.player_name}`,
       [el("p", { className: "meta" }, `${fee.title}: ${cents(line.balance)} left of ${cents(line.due_total)}.`), feeLabel("Amount", amount), feeLabel("Paid with", method), feeLabel("Date", date), feeLabel("Note", note, "(optional)")],
       "Record",
-      () => feeAction("/api/fees/payments", "POST", { fee_id: fee.id, player_id: line.player_id, amount: amount.value, method: method.value, date: date.value, note: note.value }, (p) => `Recorded ${cents(p.amount)} from ${line.player_name}.`),
+      () => feeAction("/api/fees/payments", "POST", { fee_id: fee.id, player_id: line.player_id, amount: amount.value, ...feeMethodBody(method.value), date: date.value, note: note.value }, (p) => `Recorded ${cents(p.amount)} from ${line.player_name}.`),
     );
   }
 
@@ -19147,6 +19190,33 @@
     showContextMenu({ title: fee.title, sub: fee.team_name || `${fee.lines.length} players`, groups: [{ label: "Fee", items }], row, x: rect.left, y: rect.bottom + 4 });
   }
 
+  function siblingText(sib) {
+    if (!sib) return "";
+    const one = (v) => (sib.kind === "amount" ? `${cents(v)} off` : `${v}% off`);
+    return sib.value3 !== undefined && sib.value3 !== null && sib.value3 !== sib.value ? `${one(sib.value)} the 2nd child, ${one(sib.value3)} each after` : `${one(sib.value)} each brother or sister after the first`;
+  }
+
+  function siblingFields(sib, withOrder) {
+    const kind = el("select", { "aria-label": "Discount type" }, el("option", { value: "percent", selected: sib.kind !== "amount" }, "Percent"), el("option", { value: "amount", selected: sib.kind === "amount" }, "Dollars"));
+    const shown = (v) => (v === undefined || v === null ? "" : sib.kind === "amount" ? dollarsText(v) : String(v));
+    const second = el("input", { type: "text", inputmode: "decimal", value: shown(sib.value) });
+    const third = el("input", { type: "text", inputmode: "decimal", placeholder: "Same as 2nd", value: shown(sib.value3) });
+    const order = el(
+      "select",
+      { "aria-label": "Who pays full price" },
+      [["oldest", "The oldest (earliest grad year)"], ["youngest", "The youngest (latest grad year)"], ["alpha", "First by name (A–Z)"]].map(([id, label]) => el("option", { value: id, selected: (sib.order || "oldest") === id }, label)),
+    );
+    const nodes = [el("div", { className: "fee-settings-grid" }, feeLabel("Type", kind), feeLabel("2nd child", second), feeLabel("3rd child and after", third, "(optional)")), withOrder ? feeLabel("Who pays full price", order) : null];
+    const read = () => {
+      const num = (input) => (kind.value === "percent" ? parseFloat(input.value) || 0 : input.value || "0");
+      const out = { kind: kind.value, value: num(second) };
+      if (third.value.trim()) out.value3 = num(third);
+      if (withOrder) out.order = order.value;
+      return out;
+    };
+    return { nodes, read };
+  }
+
   function openFeeSettings() {
     const s = (fees.data && fees.data.settings) || {};
     const handles = {};
@@ -19154,34 +19224,99 @@
       handles[app.id] = el("input", { type: "text", maxlength: "120", placeholder: app.hint, value: (s.methods || {})[app.id] || "" });
       return feeLabel(app.label, handles[app.id]);
     });
+    const links = (s.links || []).map((l) => ({ ...l }));
+    const linkBox = el("div", { className: "fee-links-edit" });
+    const drawLinks = () =>
+      fill(
+        linkBox,
+        links.map((link, i) =>
+          el(
+            "div",
+            { className: "fee-link-row" },
+            el("input", { type: "text", maxlength: "40", placeholder: "Name, e.g. Zeffy", "aria-label": `Payment link ${i + 1} name`, value: link.label || "", onInput: (e) => (link.label = e.target.value) }),
+            el("input", { type: "url", maxlength: "500", placeholder: "https://…", "aria-label": `Payment link ${i + 1} address`, value: link.url || "", onInput: (e) => (link.url = e.target.value) }),
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => { links.splice(i, 1); drawLinks(); } }, "Remove"),
+          ),
+        ),
+        links.length < 6 ? el("button", { type: "button", className: "btn btn-sm", onClick: () => { links.push({ label: "", url: "" }); drawLinks(); linkBox.querySelector(".fee-link-row:last-of-type input").focus(); } }, "Add a payment link") : null,
+      );
+    drawLinks();
     const instructions = el("textarea", { rows: "2", maxlength: "1500", placeholder: "e.g. Put your player's name in the note. Checks payable to Gold Baseball." }, s.instructions || "");
-    const stripe = el("input", { type: "password", autocomplete: "off", placeholder: s.stripe_key_hint ? `Saved (${s.stripe_key_hint}) — paste a new key to replace` : "sk_live_…" });
-    const removeStripe = s.card_ready ? el("label", { className: "check-row" }, el("input", { type: "checkbox", id: "fee-stripe-off" }), el("span", {}, "Turn off card payments")) : null;
+    const stripe = el("input", { type: "password", autocomplete: "off", "aria-label": "Stripe secret key", placeholder: s.stripe_key_hint ? `Saved (${s.stripe_key_hint}) — paste a new key to replace` : "sk_live_…" });
+    const removeStripe = s.card_ready ? el("label", { className: "check-row" }, el("input", { type: "checkbox" }), el("span", {}, "Turn off card payments")) : null;
+    const card = s.card_fee || { mode: "absorb", percent: 2.9, fixed: 30 };
+    const absorb = el("input", { type: "radio", name: "fee-card-mode", value: "absorb", checked: card.mode !== "add" });
+    const add = el("input", { type: "radio", name: "fee-card-mode", value: "add", checked: card.mode === "add" });
+    const pct = el("input", { type: "text", inputmode: "decimal", value: String(card.percent ?? 2.9) });
+    const fixed = el("input", { type: "text", inputmode: "decimal", value: dollarsText(card.fixed ?? 30) });
     const before = el("input", { type: "number", min: "0", max: "60", value: String(s.remind_before_days ?? 3) });
     const every = el("input", { type: "number", min: "0", max: "60", value: String(s.overdue_every_days ?? 7) });
-    const sib = s.sibling || { kind: "percent", value: 10 };
-    const sibKind = el("select", { "aria-label": "Sibling discount type" }, el("option", { value: "percent", selected: sib.kind === "percent" }, "Percent"), el("option", { value: "amount", selected: sib.kind === "amount" }, "Dollars"));
-    const sibValue = el("input", { type: "text", inputmode: "decimal", value: sib.kind === "amount" ? dollarsText(sib.value) : String(sib.value) });
+    const receipts = el("input", { type: "checkbox", checked: s.receipts !== false });
+    const sib = siblingFields(s.sibling || { kind: "percent", value: 10, order: "oldest" }, true);
     openFeeDialog(
       "Payment settings",
       [
         el("fieldset", { className: "fee-settings-group" }, el("legend", {}, "Payment apps"), el("p", { className: "meta" }, "Families see these on their Fees page with a button that opens the app. Leave blank to hide."), el("div", { className: "fee-settings-grid" }, appFields), feeLabel("Payment instructions", instructions, "(optional)")),
-        el("fieldset", { className: "fee-settings-group" }, el("legend", {}, "Card payments (Stripe)"), el("p", { className: "meta" }, "Paste your Stripe secret key to let families pay by card. Money goes straight to your Stripe account; Stripe charges its usual fee."), stripe, removeStripe),
-        el("fieldset", { className: "fee-settings-group" }, el("legend", {}, "Automatic reminders"), el("div", { className: "fee-settings-grid" }, feeLabel("Days before a due date", before), feeLabel("Then, while overdue, every (days)", every)), el("p", { className: "meta" }, "Use 0 to turn either one off. Reminders go to the player and their family.")),
-        el("fieldset", { className: "fee-settings-group" }, el("legend", {}, "Sibling discount"), el("div", { className: "fee-settings-grid" }, feeLabel("Type", sibKind), feeLabel("Amount", sibValue)), el("p", { className: "meta" }, "Applies to fees with the sibling discount on, for each brother or sister after the first in a family.")),
+        el("fieldset", { className: "fee-settings-group" }, el("legend", {}, "Other payment links"), el("p", { className: "meta" }, "Any other way to pay online, such as a Zeffy, Square or school payment page. Families get a button that opens it, then tell you they've paid."), linkBox),
+        el(
+          "fieldset",
+          { className: "fee-settings-group" },
+          el("legend", {}, "Card payments (Stripe)"),
+          el("p", { className: "meta" }, "Paste your Stripe secret key to let families pay by card. Money goes straight to your Stripe account."),
+          stripe,
+          removeStripe,
+          el("label", { className: "check-row" }, absorb, el("span", {}, "The organization pays the card fee")),
+          el("label", { className: "check-row" }, add, el("span", {}, "Add the card fee to what the family pays")),
+          el("div", { className: "fee-settings-grid" }, feeLabel("Card fee percent", pct), feeLabel("Plus per payment ($)", fixed)),
+        ),
+        el("fieldset", { className: "fee-settings-group" }, el("legend", {}, "Reminders and receipts"), el("div", { className: "fee-settings-grid" }, feeLabel("Remind this many days before a due date", before), feeLabel("Then, while overdue, every (days)", every)), el("p", { className: "meta" }, "Use 0 to turn either one off."), el("label", { className: "check-row" }, receipts, el("span", {}, "Email or text the family a receipt when a payment is confirmed"))),
+        el("fieldset", { className: "fee-settings-group" }, el("legend", {}, "Sibling discount"), el("p", { className: "meta" }, "The default for fees with the sibling discount on. Families are the players who share a family contact. You can set a different discount on any fee."), sib.nodes),
       ],
       "Save",
       () => {
         const body = {
           methods: Object.fromEntries(FEE_APPS.map((app) => [app.id, handles[app.id].value])),
+          links: links.filter((l) => (l.label || "").trim() || (l.url || "").trim()),
           instructions: instructions.value,
+          card_fee: { mode: add.checked ? "add" : "absorb", percent: parseFloat(pct.value) || 0, fixed: fixed.value || "0" },
           remind_before_days: parseInt(before.value, 10) || 0,
           overdue_every_days: parseInt(every.value, 10) || 0,
-          sibling: { kind: sibKind.value, value: sibKind.value === "percent" ? parseFloat(sibValue.value) || 0 : sibValue.value || "0" },
+          receipts: receipts.checked,
+          sibling: sib.read(),
         };
         if (stripe.value.trim()) body.stripe_key = stripe.value.trim();
         else if (removeStripe && removeStripe.querySelector("input").checked) body.stripe_key = "";
         return feeAction("/api/fees/settings", "PUT", body, "Payment settings saved.");
+      },
+    );
+  }
+
+  function openFeeAccess() {
+    const staff = (fees.data && fees.data.staff) || [];
+    const picks = new Map();
+    const levels = [["manage", "Manage fees"], ["view", "View only"], ["none", "No access"]];
+    openFeeDialog(
+      "Who can see fees",
+      [
+        el("p", { className: "meta" }, "You always manage fees. Give a finance person or team owner Manage to add fees, record payments and change settings. View-only staff see the fees and balances for their own teams."),
+        staff.length
+          ? el(
+              "div",
+              { className: "fee-access-list" },
+              staff.map((m) => {
+                const select = el("select", { "aria-label": `Fee access for ${m.name}`, onChange: (e) => picks.set(m.id, e.target.value) }, levels.map(([id, label]) => el("option", { value: id, selected: m.fees_access === id }, label)));
+                return el("div", { className: "fee-access-row" }, el("div", {}, el("strong", {}, m.name), el("span", { className: "meta" }, m.role || "")), select);
+              }),
+            )
+          : el("p", { className: "meta" }, "No staff yet. Add them under Team & Staff."),
+      ],
+      "Save",
+      () => {
+        const changed = [...picks.entries()].filter(([id, level]) => staff.find((m) => m.id === id)?.fees_access !== level);
+        return changed.reduce((chain, [id, level]) => chain.then(() => request(`/api/fees/access/${id}`, { method: "PUT", body: JSON.stringify({ fees_access: level }) })), Promise.resolve()).then(() => {
+          fees.status = changed.length ? "Fee access saved." : "";
+          return loadFees();
+        });
       },
     );
   }
@@ -19214,13 +19349,13 @@
                 el(
                   "tr",
                   { className: line.status === "overdue" ? "is-overdue" : "" },
-                  el("td", {}, el("span", { className: "fee-player" }, line.player_name), line.sibling_discount || line.discount ? el("span", { className: "meta fee-sub" }, [line.sibling_discount ? `Sibling −${cents(line.sibling_discount)}` : "", line.discount ? `${line.discount_note || "Discount"} −${cents(line.discount)}` : ""].filter(Boolean).join(" · ")) : null),
+                  el("td", {}, el("span", { className: "fee-player" }, line.player_name), line.sibling_discount || line.discount ? el("span", { className: "meta fee-sub" }, [line.sibling_discount ? `${ordinal(line.sibling_place)} child −${cents(line.sibling_discount)}` : "", line.discount ? `${line.discount_note || "Discount"} −${cents(line.discount)}` : ""].filter(Boolean).join(" · ")) : null),
                   el("td", {}, cents(line.due_total)),
                   el("td", {}, cents(line.paid), line.awaiting ? el("span", { className: "meta fee-sub" }, `${cents(line.awaiting)} to confirm`) : null),
                   el("td", { className: "fee-left" }, line.balance ? cents(line.balance) : "—"),
                   el("td", {}, line.next_due ? feeDay(line.next_due) : "—", line.next_due && many ? el("span", { className: "meta fee-sub" }, cents(line.next_amount)) : null),
                   el("td", {}, feeChip(line.status)),
-                  el("td", { className: "fee-act" }, el("button", { type: "button", className: "btn icon-btn fee-more", "aria-haspopup": "menu", "aria-label": `Actions for ${line.player_name}`, onClick: (e) => feeLineMenu(fee, line, e) }, menuIcon("more"))),
+                  el("td", { className: "fee-act" }, !canManageFees() ? null : el("button", { type: "button", className: "btn icon-btn fee-more", "aria-haspopup": "menu", "aria-label": `Actions for ${line.player_name}`, onClick: (e) => feeLineMenu(fee, line, e) }, menuIcon("more"))),
                 ),
               )
             : el("tr", {}, el("td", { colspan: "7", className: "meta" }, "No players on this fee yet.")),
@@ -19246,7 +19381,7 @@
           el("span", { className: "fee-card-title" }, el("h3", {}, fee.title), fee.archived ? el("span", { className: "fee-chip fee-waived" }, "Archived") : null),
           el("span", { className: "meta" }, summary),
         ),
-        el("button", { type: "button", className: "btn icon-btn fee-more", "aria-haspopup": "menu", "aria-label": `Actions for ${fee.title}`, onClick: (e) => feeMenu(fee, e) }, menuIcon("more")),
+        canManageFees() ? el("button", { type: "button", className: "btn icon-btn fee-more", "aria-haspopup": "menu", "aria-label": `Actions for ${fee.title}`, onClick: (e) => feeMenu(fee, e) }, menuIcon("more")) : null,
       ),
       el(
         "div",
@@ -19273,7 +19408,7 @@
         { className: "fee-pay-main" },
         el("strong", {}, cents(pay.amount)),
         el("span", {}, `${pay.player_name} · ${pay.fee_title}`),
-        el("span", { className: "meta" }, [FEE_METHOD_LABELS[pay.method] || pay.method, feeDay(pay.date), pay.status === "reported" ? (isOrgAccount() ? `reported by ${pay.reported_by || "family"}` : "waiting for the team to confirm") : pay.status === "rejected" ? "not received" : pay.status === "card_pending" ? "card checkout started" : pay.by ? `by ${pay.by}` : "", pay.note].filter(Boolean).join(" · ")),
+        el("span", { className: "meta" }, [feeMethodLabel(pay), feeDay(pay.date), pay.status === "reported" ? (isPlayerView() ? "waiting for the team to confirm" : `reported by ${pay.reported_by || "family"}`) : pay.status === "rejected" ? "not received" : pay.status === "card_pending" ? "card checkout started" : pay.by ? `by ${pay.by}` : "", pay.note].filter(Boolean).join(" · ")),
       ),
       actions ? el("div", { className: "row fee-pay-actions" }, actions) : null,
     );
@@ -19287,13 +19422,22 @@
     const shown = fees.archived ? archived : active;
     const payments = data.payments.filter((p) => p.status !== "card_pending" && p.status !== "reported");
     const s = data.settings || {};
-    const ways = [...FEE_APPS.filter((a) => (s.methods || {})[a.id]).map((a) => a.label), s.card_ready ? "Card" : ""].filter(Boolean);
+    const ways = [...FEE_APPS.filter((a) => (s.methods || {})[a.id]).map((a) => a.label), ...(s.links || []).map((l) => l.label), s.card_ready ? "Card" : ""].filter(Boolean);
+    const manage = canManageFees();
+    const exportLink = (kind, label) => el("a", { className: "btn btn-sm", href: `/api/fees/export?kind=${kind}`, download: "" }, label);
     fill(
       pageView,
-      pageTop("Fees", [
-        el("button", { type: "button", className: "btn", onClick: openFeeSettings }, "Payment settings"),
-        el("button", { type: "button", className: "btn btn-primary", onClick: () => openFeeEditor(null) }, "New fee"),
-      ]),
+      pageTop(
+        "Fees",
+        manage
+          ? [
+              el("button", { type: "button", className: "btn", onClick: openFeeAccess }, "Fee access"),
+              el("button", { type: "button", className: "btn", onClick: openFeeSettings }, "Payment settings"),
+              el("button", { type: "button", className: "btn btn-primary", onClick: () => openFeeEditor(null) }, "New fee"),
+            ]
+          : [],
+      ),
+      manage ? null : el("p", { className: "meta fee-view-note" }, "View only. The organization manages fees and payments; ask them if you need to record a payment."),
       fees.status ? el("p", { className: "meta store-note", role: "status" }, fees.status) : null,
       el(
         "div",
@@ -19303,7 +19447,7 @@
         feeStat("Outstanding", cents(t.outstanding)),
         feeStat("Overdue", t.overdue ? `${cents(t.overdue)} · ${t.overdue_players} player${t.overdue_players === 1 ? "" : "s"}` : "None", t.overdue ? "bad" : ""),
       ),
-      ways.length ? null : el("p", { className: "meta fee-setup-note" }, "Families can't pay online yet. ", el("button", { type: "button", className: "link-btn", onClick: openFeeSettings }, "Add Venmo, Zelle, PayPal, Cash App or card payments"), "."),
+      ways.length || !manage ? null : el("p", { className: "meta fee-setup-note" }, "Families can't pay online yet. ", el("button", { type: "button", className: "link-btn", onClick: openFeeSettings }, "Add Venmo, Zelle, PayPal, Cash App, Zeffy or card payments"), "."),
       data.to_confirm.length
         ? el(
             "section",
@@ -19313,7 +19457,7 @@
               "ul",
               { className: "fee-pay-list" },
               data.to_confirm.map((pay) =>
-                paymentRow(pay, [
+                paymentRow(pay, !manage ? null : [
                   el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: feeBusy(() => feeAction(`/api/fees/payments/${pay.id}`, "PUT", { action: "confirm" }, `Confirmed ${cents(pay.amount)} from ${pay.player_name}.`)) }, "Received"),
                   el("button", { type: "button", className: "btn btn-sm", onClick: feeBusy(() => feeAction(`/api/fees/payments/${pay.id}`, "PUT", { action: "reject" }, "Marked as not received.")) }, "Not received"),
                 ]),
@@ -19332,18 +19476,19 @@
         ),
         shown.length
           ? el("div", { className: "fee-list" }, shown.map(feeCard))
-          : el("div", { className: "card fee-empty" }, el("p", {}, fees.archived ? "No archived fees." : "No fees yet."), fees.archived ? null : el("p", { className: "meta" }, "Add season dues with installments, or a one-off fee for a tournament or uniform. Families see their balance and can pay from their Fees page.")),
+          : el("div", { className: "card fee-empty" }, el("p", {}, fees.archived ? "No archived fees." : "No fees yet."), fees.archived || !manage ? null : el("p", { className: "meta" }, "Add season dues with installments, or a one-off fee for a tournament or uniform. Families see their balance and can pay from their Fees page.")),
       ),
-      payments.length
+      payments.length || active.length
         ? el(
             "section",
             { className: "card fee-history" },
-            el("div", { className: "card-head" }, el("h2", {}, "Payments")),
+            el("div", { className: "card-head fee-history-head" }, el("h2", {}, "Payments"), el("div", { className: "row" }, exportLink("balances", "Download balances (CSV)"), exportLink("payments", "Download payments (CSV)"))),
+            payments.length ? null : el("p", { className: "meta" }, "No payments yet."),
             el(
               "ul",
               { className: "fee-pay-list" },
               (fees.allPayments ? payments : payments.slice(0, 10)).map((pay) =>
-                paymentRow(pay, pay.status === "confirmed" || pay.status === "rejected"
+                paymentRow(pay, manage && (pay.status === "confirmed" || pay.status === "rejected")
                   ? [el("button", { type: "button", className: "btn btn-sm", "aria-label": `Remove ${cents(pay.amount)} payment from ${pay.player_name}`, onClick: () => { if (window.confirm(`Remove this ${cents(pay.amount)} payment from ${pay.player_name}?`)) feeAction(`/api/fees/payments/${pay.id}`, "DELETE", null, "Payment removed.").catch((e) => showError(e.message)); } }, "Remove")]
                   : null),
               ),
@@ -19366,15 +19511,21 @@
 
   function openReportPayment(item, appId) {
     const amount = el("input", { type: "text", inputmode: "decimal", required: true, value: dollarsText(item.balance - item.awaiting) });
-    const methods = [...FEE_APPS.map((a) => [a.id, a.label]), ["cash", "Cash"], ["check", "Check"], ["other", "Other"]];
-    const method = el("select", { "aria-label": "How you paid" }, methods.map(([id, label]) => el("option", { value: id, selected: id === appId }, label)));
+    const method = el("select", { "aria-label": "How you paid" }, feeMethodOptions(true, appId));
     const note = el("input", { type: "text", maxlength: "200", placeholder: "Anything the team should know" });
     openFeeDialog(
       "Tell the team you've paid",
       [el("p", { className: "meta" }, `${item.title} for ${item.player_name}. The team confirms it once the money arrives.`), feeLabel("Amount", amount), feeLabel("Paid with", method), feeLabel("Note", note, "(optional)")],
       "Send",
-      () => feeAction("/api/fees/report", "POST", { fee_id: item.fee_id, player_id: item.player_id, amount: amount.value, method: method.value, note: note.value }, "Thanks — the team will confirm your payment."),
+      () => feeAction("/api/fees/report", "POST", { fee_id: item.fee_id, player_id: item.player_id, amount: amount.value, ...feeMethodBody(method.value), note: note.value }, "Thanks — the team will confirm your payment."),
     );
+  }
+
+  function cardLabel(amount, cardFee) {
+    if (!cardFee || cardFee.mode !== "add") return `Pay ${cents(amount)} by card`;
+    const rate = (Number(cardFee.percent) || 0) / 100;
+    const extra = rate < 1 ? Math.max(0, Math.ceil((amount + (Number(cardFee.fixed) || 0)) / (1 - rate)) - amount) : 0;
+    return extra ? `Pay ${cents(amount + extra)} by card (incl. ${cents(extra)} card fee)` : `Pay ${cents(amount)} by card`;
   }
 
   function payByCard(item, btn) {
@@ -19406,13 +19557,14 @@
       ? el(
           "div",
           { className: "fee-pay-ways" },
-          settings.card_ready ? el("button", { type: "button", className: "btn btn-primary", onClick: (e) => payByCard(item, e.currentTarget) }, `Pay ${cents(left)} by card`) : null,
+          settings.card_ready ? el("button", { type: "button", className: "btn btn-primary", onClick: (e) => payByCard(item, e.currentTarget) }, cardLabel(left, settings.card_fee)) : null,
           FEE_APPS.filter((a) => methods[a.id]).map((a) =>
             a.id === "zelle"
               ? el("div", { className: "fee-zelle" }, el("span", {}, "Zelle to ", el("strong", {}, methods.zelle)), el("button", { type: "button", className: "btn btn-sm", onClick: (e) => copyText(methods.zelle, e.currentTarget) }, "Copy"))
               : el("a", { className: "btn", href: appPayLink(a.id, methods[a.id], left, note), target: "_blank", rel: "noopener noreferrer" }, `Pay with ${a.label}`),
           ),
-          el("button", { type: "button", className: "btn btn-sm fee-paid-btn", onClick: () => openReportPayment(item, FEE_APPS.find((a) => methods[a.id])?.id || "cash") }, "I've already paid"),
+          (settings.links || []).map((link) => el("a", { className: "btn", href: link.url, target: "_blank", rel: "noopener noreferrer", onClick: () => (fees.lastLink = link.label) }, `Pay with ${link.label}`)),
+          el("button", { type: "button", className: "btn btn-sm fee-paid-btn", onClick: () => openReportPayment(item, fees.lastLink ? `online:${fees.lastLink}` : FEE_APPS.find((a) => methods[a.id])?.id || ((settings.links || [])[0] ? `online:${settings.links[0].label}` : "cash")) }, "I've already paid"),
         )
       : null;
     return el(
@@ -19433,7 +19585,7 @@
         ),
       ),
       item.sibling_discount || item.discount || item.waived
-        ? el("p", { className: "meta" }, [item.waived ? "Waived" : "", item.sibling_discount ? `Sibling discount ${cents(item.sibling_discount)}` : "", item.discount ? `${item.discount_note || "Discount"} ${cents(item.discount)}` : ""].filter(Boolean).join(" · "))
+        ? el("p", { className: "meta" }, [item.waived ? "Waived" : "", item.sibling_discount ? `${ordinal(item.sibling_place)} child discount ${cents(item.sibling_discount)}` : "", item.discount ? `${item.discount_note || "Discount"} ${cents(item.discount)}` : ""].filter(Boolean).join(" · "))
         : null,
       item.notes ? el("p", { className: "meta fee-notes" }, item.notes) : null,
       payWays,
@@ -19470,19 +19622,20 @@
       fill(pageView, pageTop("Fees", []), fees.error ? el("div", { className: "card fee-empty" }, el("p", {}, fees.error), el("button", { type: "button", className: "btn", onClick: () => { fees.error = ""; loadFees(); renderFeesPage(); } }, "Try again")) : el("p", { className: "meta" }, "Loading fees…"));
       return;
     }
-    if (isOrgAccount()) renderOrgFees();
+    if (!isPlayerView()) renderOrgFees();
     else renderFamilyFees();
   }
 
   function feesBadge() {
-    if (!fees.data || isOrgAccount()) return fees.data && isOrgAccount() ? fees.data.to_confirm.length : 0;
+    if (!fees.data) return 0;
+    if (!isPlayerView()) return canManageFees() ? fees.data.to_confirm.length : 0;
     return fees.data.items.filter((i) => i.status === "overdue").length;
   }
 
   function startShell() {
     fam.loaded = false;
     Object.assign(fees, { data: null, loading: null, error: "", open: "", archived: false, allPayments: false, status: "" });
-    if (isOrgAccount() || isPlayerView()) loadFees();
+    if (feeAccess() !== "none") loadFees();
     fam.contacts = [];
     fam.mine = [];
     shell.view = viewFromHash();

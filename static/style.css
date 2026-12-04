@@ -14849,3 +14849,77 @@ body {
     margin-left: 0;
   }
 }
+
+.fee-link-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 2fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.fee-access-list {
+  display: grid;
+  gap: 2px;
+}
+
+.fee-access-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.fee-access-row > div {
+  display: grid;
+}
+
+.fee-access-row select {
+  width: auto;
+  min-width: 150px;
+}
+
+.fee-indent {
+  margin-left: 26px;
+}
+
+.fee-sibling-custom {
+  margin-left: 26px;
+  display: grid;
+  gap: 6px;
+}
+
+.fee-view-note {
+  margin: -4px 0 14px;
+}
+
+.fee-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fee-history-head .row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fee-history-head a.btn {
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .fee-link-row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .fee-link-row input[type="url"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
