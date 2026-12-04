@@ -3353,8 +3353,10 @@ def required_permission(method: str, path: str):
             # Coaches manage goals; the player suggests goals and rates
             # themself. Parents only look (checked in the store).
             return (PERM_PLAYER_OWN, goal_match.group(1))
-        if path == "/api/goals/checkins" or re.fullmatch(rf"/api/teams/{ID_RE}/checkins", path):
+        if path in ("/api/goals/checkins", "/api/goals/team") or re.fullmatch(rf"/api/teams/{ID_RE}/checkins", path):
             return PERM_CONTENT
+        if path == "/api/goals/seen":
+            return PERM_VIEW
     if method == "POST":
         act_match = re.fullmatch(rf"/api/players/({ID_RE})/activity", path)
         if act_match:
@@ -4536,6 +4538,7 @@ class Store:
             ],
             "drills": drills,
             "notes": notes,
+            "goals": self._report_goals_unlocked(record),
         }
         report["summary"] = report_summary(report)
         if saved and saved.get("text"):
@@ -7032,7 +7035,7 @@ class Store:
         return f"{name} to {fields['target']:g}"
 
     def _goal_view_unlocked(self, goal: dict, player: dict, skill_now: dict) -> dict:
-        view = {k: goal.get(k) for k in ("id", "player_id", "kind", "title", "metric_key", "skill_id", "target", "start", "steps", "due", "notes", "status", "approval", "origin", "created_by", "created_at", "done_at", "decline_note")}
+        view = {k: goal.get(k) for k in ("id", "player_id", "kind", "title", "metric_key", "skill_id", "target", "start", "steps", "due", "notes", "status", "approval", "origin", "created_by", "created_at", "done_at", "decline_note", "reached_at", "team_goal")}
         current = None
         lower = False
         if goal.get("kind") == "metric":
@@ -7093,11 +7096,106 @@ class Store:
                 "metrics": {k: {"label": v["label"], "unit": v["unit"], "lower_better": not v["higher_better"], "current": player.get(k)} for k, v in PR_METRICS.items()},
                 "skills": [{"id": s["id"], "name": s.get("name", ""), "current": skill_now.get(s["id"])} for s in self._player_skills_unlocked(player)],
             }
-            if reader != "parent":
-                mine = sorted((r for r in self._self_ratings_unlocked() if r.get("player_id") == player_id), key=lambda r: r.get("at", ""), reverse=True)
-                result["self_ratings"] = [dict(r) for r in mine[:MAX_SELF_RATING_VIEW]]
-                result["request"] = self._open_checkin_unlocked(player, mine)
+            mine = sorted((r for r in self._self_ratings_unlocked() if r.get("player_id") == player_id), key=lambda r: r.get("at", ""), reverse=True)
+            result["self_ratings"] = [dict(r) for r in mine[:MAX_SELF_RATING_VIEW]]
+            result["request"] = self._open_checkin_unlocked(player, mine)
+            if self._stamp_reached_unlocked():
+                self._save()
             return result
+
+    def _report_goals_unlocked(self, player: dict) -> list[dict]:
+        skill_now = self._skill_now_unlocked(player)
+        views = [
+            self._goal_view_unlocked(g, player, skill_now)
+            for g in self._goals_unlocked()
+            if g.get("player_id") == player.get("id") and g.get("approval") == "approved" and g.get("status") in ("active", "done")
+        ]
+        views.sort(key=lambda g: (g["status"] == "done", g.get("due") or "9999"))
+        return [
+            {k: g.get(k) for k in ("title", "kind", "status", "pct", "reached", "current", "target", "unit", "due")}
+            for g in views[:6]
+        ]
+
+    def _stamp_reached_unlocked(self) -> bool:
+        """Note when an active goal is first reached so coaches get told once."""
+        changed = False
+        players = {p.get("id"): p for p in self.data["players"]}
+        skill_cache: dict[str, dict] = {}
+        for goal in self._goals_unlocked():
+            if goal.get("approval") != "approved" or goal.get("status") != "active" or goal.get("reached_at"):
+                continue
+            player = players.get(goal.get("player_id"))
+            if player is None:
+                continue
+            if player["id"] not in skill_cache:
+                skill_cache[player["id"]] = self._skill_now_unlocked(player)
+            if self._goal_view_unlocked(goal, player, skill_cache[player["id"]])["reached"]:
+                goal["reached_at"] = utc_now()
+                goal["reached_seen_by"] = []
+                changed = True
+        return changed
+
+    def check_goals_reached(self) -> bool:
+        with self.lock:
+            changed = self._stamp_reached_unlocked()
+            if changed:
+                self._save()
+            return changed
+
+    def mark_goals_seen(self, viewer: str) -> None:
+        with self.lock:
+            changed = False
+            for goal in self._goals_unlocked():
+                if goal.get("reached_at") and viewer not in (goal.get("reached_seen_by") or []):
+                    goal.setdefault("reached_seen_by", []).append(viewer)
+                    changed = True
+            if changed:
+                self._save()
+
+    def add_team_goal(self, payload: object, scope: set | None, by: str) -> dict:
+        """One coach goal copied to every player on a team; each copy tracks
+        its own starting point."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the goal in the request body")
+        team_id = payload.get("team_id")
+        fields_in = {k: v for k, v in payload.items() if k != "team_id"}
+        with self.lock:
+            team = next((t for t in self.data["teams"] if t.get("id") == team_id), None)
+            if team is None or (scope is not None and team_id not in scope):
+                raise KeyError("Team not found")
+            players = [p for p in self.data["players"] if p.get("team_id") == team_id]
+            if not players:
+                raise ValueError("This team has no players yet")
+            group = new_id("goalset")
+            made, skipped = 0, []
+            first_error = ""
+            for player in players:
+                if sum(1 for g in self._goals_unlocked() if g.get("player_id") == player["id"]) >= MAX_GOALS_PER_PLAYER:
+                    skipped.append(player.get("name", ""))
+                    continue
+                try:
+                    fields = self._goal_fields_unlocked(player, fields_in, None)
+                except ValueError as exc:
+                    first_error = first_error or str(exc)
+                    skipped.append(player.get("name", ""))
+                    continue
+                self._goals_unlocked().append({
+                    "id": new_id("goal"),
+                    "player_id": player["id"],
+                    **fields,
+                    "status": "active",
+                    "approval": "approved",
+                    "origin": "coach",
+                    "team_goal": group,
+                    "created_by": by,
+                    "created_at": utc_now(),
+                    "done_at": "",
+                })
+                made += 1
+            if not made:
+                raise ValueError(first_error or "No players could take this goal")
+            self._save()
+            return {"created": made, "skipped": skipped, "team_name": team.get("name", "")}
 
     def _open_checkin_unlocked(self, player: dict, mine: list[dict]) -> dict | None:
         """The newest check-in request for this player that they haven't
@@ -7263,10 +7361,13 @@ class Store:
             self._self_ratings_unlocked().remove(entry)
             self._save()
 
-    def goals_overview(self, scope: set | None, team_ids: list[str] | None = None) -> dict:
-        """Suggestions waiting for a coach, each player's latest check-in, and
-        each team's check-in schedule."""
+    def goals_overview(self, scope: set | None, team_ids: list[str] | None = None, viewer: str = "") -> dict:
+        """Suggestions waiting for a coach, goals players just reached, each
+        player's latest check-in, and each team's check-in schedule."""
         with self.lock:
+            if self._stamp_reached_unlocked():
+                self._save()
+            reached = []
             teams = [t for t in self.data["teams"] if (scope is None or t.get("id") in scope) and (not team_ids or t.get("id") in team_ids)]
             team_set = {t.get("id") for t in teams}
             players = [p for p in self.data["players"] if p.get("team_id") in team_set]
@@ -7294,6 +7395,12 @@ class Store:
                 for g in goals:
                     if g.get("approval") == "suggested":
                         suggestions.append({**self._goal_view_unlocked(g, player, skill_now), "player_name": player.get("name", "")})
+                    elif g.get("reached_at") and g.get("approval") == "approved" and g.get("status") == "active":
+                        reached.append({
+                            **self._goal_view_unlocked(g, player, skill_now),
+                            "player_name": player.get("name", ""),
+                            "new": viewer not in (g.get("reached_seen_by") or []),
+                        })
                 rows.append({
                     "player_id": pid,
                     "name": player.get("name", ""),
@@ -7308,11 +7415,19 @@ class Store:
                     "goals_reached": sum(1 for v in views if v["reached"]),
                 })
             schedules = [{"team_id": t["id"], "team_name": t.get("name", ""), **self._checkin_schedule_unlocked(t)} for t in teams]
-            return {"rows": rows, "suggestions": suggestions, "schedules": schedules}
+            reached.sort(key=lambda g: g.get("reached_at", ""), reverse=True)
+            return {
+                "rows": rows,
+                "suggestions": suggestions,
+                "reached": reached[:50],
+                "schedules": schedules,
+                "metrics": {k: {"label": v["label"], "unit": v["unit"]} for k, v in PR_METRICS.items()},
+                "skills": [{"id": sk["id"], "name": sk.get("name", "")} for sk in self.data["skills"]],
+            }
 
     def _checkin_schedule_unlocked(self, team: dict) -> dict:
         sched = team.get("checkins") if isinstance(team.get("checkins"), dict) else {}
-        return {"every": sched.get("every", "off"), "kind": sched.get("kind", "both"), "last_at": sched.get("last_at", "")}
+        return {"every": sched.get("every", "off"), "kind": sched.get("kind", "both"), "notify": bool(sched.get("notify")), "last_at": sched.get("last_at", "")}
 
     def set_checkin_schedule(self, team_id: str, payload: object, scope: set | None) -> dict:
         if not isinstance(payload, dict):
@@ -7330,7 +7445,7 @@ class Store:
             sched = team.get("checkins") if isinstance(team.get("checkins"), dict) else {}
             if sched.get("every") != every:
                 sched["last_at"] = utc_now()
-            sched.update(every=every, kind=kind)
+            sched.update(every=every, kind=kind, notify=payload.get("notify") is True)
             team["checkins"] = sched
             self._save()
             return {"team_id": team_id, "team_name": team.get("name", ""), **self._checkin_schedule_unlocked(team)}
@@ -7357,12 +7472,14 @@ class Store:
                 players = [p for p in players if p.get("team_id") in scope]
             if not players:
                 raise ValueError("Choose a team or players")
-            req = self._new_checkin_request_unlocked([p["id"] for p in players], kind, message, by)
+            req = self._new_checkin_request_unlocked([p["id"] for p in players], kind, message, by, notify=payload.get("notify") is True)
             self._save()
         self._send_checkin_alarm(req)
         return {"id": req["id"], "sent": len(req["player_ids"])}
 
-    def _new_checkin_request_unlocked(self, player_ids: list[str], kind: str, message: str, by: str, event: dict | None = None) -> dict:
+    def _new_checkin_request_unlocked(
+        self, player_ids: list[str], kind: str, message: str, by: str, event: dict | None = None, notify: bool = False
+    ) -> dict:
         req = {
             "id": new_id("checkin"),
             "player_ids": player_ids,
@@ -7371,6 +7488,7 @@ class Store:
             "created_at": utc_now(),
             "created_by": by,
             "event_title": (event or {}).get("title", ""),
+            "notify": notify,
         }
         found = self._checkin_requests_unlocked()
         found.append(req)
@@ -7385,7 +7503,11 @@ class Store:
         if req.get("message"):
             text += f"\n\n{req['message']}"
         try:
-            self.add_alarm({"text": text, "target": "players", "target_ids": req["player_ids"]}, None, req.get("created_by") or "Coach")
+            self.add_alarm(
+                {"text": text, "target": "players", "target_ids": req["player_ids"], "notify": bool(req.get("notify"))},
+                None,
+                req.get("created_by") or "Coach",
+            )
         except ValueError:
             pass
 
@@ -7411,7 +7533,7 @@ class Store:
                     if last and now_utc - last < gap:
                         continue
                     sched["last_at"] = now_utc.replace(microsecond=0).isoformat()
-                    made.append(self._new_checkin_request_unlocked(players, sched.get("kind", "both"), "", "Coach"))
+                    made.append(self._new_checkin_request_unlocked(players, sched.get("kind", "both"), "", "Coach", notify=bool(sched.get("notify"))))
                 else:
                     done = sched.setdefault("games", [])
                     for event in self.data["events"]:
@@ -7430,7 +7552,7 @@ class Store:
                             continue
                         done.append(event["id"])
                         del done[:-50]
-                        made.append(self._new_checkin_request_unlocked(players, sched.get("kind", "both"), "", "Coach", event))
+                        made.append(self._new_checkin_request_unlocked(players, sched.get("kind", "both"), "", "Coach", event, notify=bool(sched.get("notify"))))
                 team["checkins"] = sched
             if made:
                 self._save()
@@ -12328,7 +12450,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/goals":
                 teams = [t for t in parse_qs(parsed.query).get("team", []) if t]
-                send_json(self, 200, self.store.goals_overview(self.store.team_scope(session), teams))
+                send_json(self, 200, self.store.goals_overview(self.store.team_scope(session), teams, self._viewer_key(session)))
                 return
             if path == "/api/alarms":
                 self.store.deliver_due_store_notices()
@@ -12546,6 +12668,13 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"ok": True})
             else:
                 raise KeyError("Not found")
+            return True
+        if method == "POST" and path == "/api/goals/team":
+            send_json(self, 201, self.store.add_team_goal(payload, self.store.team_scope(session), self._actor(session)))
+            return True
+        if method == "POST" and path == "/api/goals/seen":
+            self.store.mark_goals_seen(self._viewer_key(session))
+            send_json(self, 200, {"ok": True})
             return True
         if method == "POST" and path == "/api/goals/checkins":
             send_json(self, 201, self.store.request_checkin(payload, self.store.team_scope(session), self._actor(session)))
@@ -13802,6 +13931,7 @@ def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS
                 store.support.error("Reminders", f"Scheduled reminders: {exc}", traceback.format_exc())
             try:
                 store.deliver_checkin_prompts()
+                store.check_goals_reached()
             except Exception as exc:
                 store.support.error("Check-ins", f"Scheduled check-ins: {exc}", traceback.format_exc())
             time.sleep(seconds)

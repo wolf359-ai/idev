@@ -98,7 +98,7 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(status, 200)
         status, data = self.call("GET", f"/api/players/{self.ava}/goals")
         self.assertEqual(status, 200, data)
-        self.assertNotIn("self_ratings", data)
+        self.assertEqual(data["self_ratings"][0]["checkin"]["note"], "Felt good")
         self.assertEqual([g["title"] for g in data["goals"]], ["Hidden idea"])
         status, _ = self.call("POST", f"/api/players/{self.ava}/goals", {"kind": "free", "title": "x"})
         self.assertEqual(status, 403)
@@ -136,6 +136,33 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(status, 403)
         status, _ = self.call("POST", "/api/goals/checkins", {"team_id": self.team})
         self.assertEqual(status, 403)
+
+    def test_team_goal_reached_notice_report_and_notify(self) -> None:
+        self.seed()
+        bea = self.store.add_player({"name": "Bea Diaz", "team_id": self.team, "position": "Catcher", "exit_velo": 60})["id"]
+        status, made = self.call("POST", "/api/goals/team", {"team_id": self.team, "kind": "metric", "metric_key": "exit_velo", "target": 62})
+        self.assertEqual((status, made["created"]), (201, 2), made)
+        starts = sorted(g["start"] for g in self.store.data["goals"])
+        self.assertEqual(starts, [55, 60])
+
+        status, overview = self.call("GET", "/api/goals")
+        self.assertEqual(overview["reached"], [])
+        self.store.update_player(bea, {"exit_velo": 63})
+        self.assertTrue(self.store.check_goals_reached())
+        status, overview = self.call("GET", "/api/goals")
+        self.assertEqual([(g["player_name"], g["new"]) for g in overview["reached"]], [("Bea Diaz", True)])
+        self.call("POST", "/api/goals/seen", {})
+        status, overview = self.call("GET", "/api/goals")
+        self.assertFalse(overview["reached"][0]["new"])
+
+        status, report = self.call("GET", f"/api/players/{bea}/report")
+        self.assertEqual((report["goals"][0]["title"], report["goals"][0]["reached"]), ("Exit Velo 62 MPH", True))
+
+        status, sent = self.call("POST", "/api/goals/checkins", {"player_ids": [bea], "notify": True})
+        self.assertEqual(status, 201)
+        self.assertTrue(self.store.data["alarms"][-1].get("notify"))
+        status, sched = self.call("PUT", f"/api/teams/{self.team}/checkins", {"every": "week", "kind": "both", "notify": True})
+        self.assertTrue(sched["notify"])
 
 
 if __name__ == "__main__":
