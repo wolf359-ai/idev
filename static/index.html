@@ -392,10 +392,19 @@
       <div class="radar-modal-body" id="radar-modal-body"></div>
     </dialog>
 
+    <dialog id="trend-modal" class="modal modal-trend" aria-labelledby="trend-title">
+      <div class="admin-modal-head">
+        <h3 class="modal-title" id="trend-title">Measurement history</h3>
+        <button type="button" id="close-trend" class="btn">Close</button>
+      </div>
+      <div class="trend-body" id="trend-body"></div>
+    </dialog>
+
     <dialog id="metrics-modal" class="modal modal-metrics" aria-labelledby="metrics-title">
       <form id="metrics-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="metrics-title">Update measurements</h3>
         <p class="meta" id="metrics-sub"></p>
+        <label class="metrics-date"><span>Measured on</span><input type="date" id="metrics-date" name="measured_on" /></label>
         <div id="metrics-fields" class="metrics-fields"></div>
         <div class="row modal-actions">
           <button type="submit" class="btn btn-primary">Save measurements</button>

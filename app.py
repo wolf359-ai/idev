@@ -428,8 +428,13 @@ PR_METRICS = {
     "pitch_velo": {"label": "Velocity", "unit": "MPH", "higher_better": True},
     "throw_speed": {"label": "IF Velo", "unit": "MPH", "higher_better": True},
     "distance": {"label": "Distance", "unit": "Feet", "higher_better": True},
-    "base_time": {"label": "Running speed", "unit": "s", "higher_better": False},
+    "base_time": {"label": "Home to first", "unit": "s", "higher_better": False},
 }
+# Dated history behind each measurement, for the trend charts.
+MAX_METRIC_HISTORY = 600
+MAX_CUSTOM_METRICS = 20
+MAX_CUSTOM_METRIC_VALUE = 100000
+MAX_TESTING_ROWS = 200
 # Keep this many timestamped snapshots in data_backups/ so an accidental
 # deletion or corruption of the data file never loses the roster.
 MAX_BACKUPS = int(os.environ.get("IDEV_MAX_BACKUPS", "40"))
@@ -1504,6 +1509,39 @@ def parse_distance(value: object) -> object:
         raise ValueError("Distance must be between 0 and 1000 feet")
     return round(feet, 2)
 
+
+
+def metric_parser(key: str):
+    return {
+        "exit_velo": parse_exit_velo,
+        "pitch_velo": parse_pitch_velo,
+        "throw_speed": parse_throw_speed,
+        "distance": parse_distance,
+        "base_time": parse_base_time,
+    }[key]
+
+
+def parse_custom_value(value: object, label: str) -> object:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return ""
+    if isinstance(value, bool):
+        raise ValueError(f"{label} must be a number")
+    try:
+        number = float(str(value).strip())
+    except ValueError:
+        raise ValueError(f"{label} must be a number") from None
+    if not math.isfinite(number) or number < 0 or number > MAX_CUSTOM_METRIC_VALUE:
+        raise ValueError(f"{label} must be between 0 and {MAX_CUSTOM_METRIC_VALUE}")
+    return round(number, 2)
+
+
+def parse_measure_date(value: object, today: str | None = None) -> str:
+    if value in (None, ""):
+        return today or datetime.now().date().isoformat()
+    day = parse_event_date(value, "Date")
+    if day > (today or datetime.now().date().isoformat()):
+        raise ValueError("Measurements can't be dated in the future")
+    return day
 
 def parse_optional_contact(value: object) -> str:
     """Contact info (email or phone) is optional; blank means none."""
@@ -3058,6 +3096,11 @@ SUPPORT_ACTIONS = (
     ("DELETE", r"/api/calendars/[^/]+", "Removed a GameChanger calendar"),
     ("PUT", r"/api/calendar-sync", "Changed how often calendars sync"),
     ("POST", r"/api/teams/[^/]+/promote", "Moved a team to a new season"),
+    ("POST", r"/api/teams/[^/]+/testing-day", "Recorded a testing day"),
+    ("POST", r"/api/measurement-types", "Added a custom measurement"),
+    ("DELETE", r"/api/measurement-types/[^/]+", "Removed a custom measurement"),
+    ("POST", r"/api/players/[^/]+/measurements", "Added measurements"),
+    ("DELETE", r"/api/players/[^/]+/measurements/[^/]+", "Deleted a measurement"),
     (None, r"/api/players/[^/]+/login", "Changed a player login"),
     (None, r"/api/contacts/[^/]+/login", "Changed a parent login"),
     (None, r"/api/staff/[^/]+/password", "Changed a staff password"),
@@ -3358,7 +3401,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars", "/api/phone") or path == "/api/backups" or path.startswith("/api/backups/"):
             return PERM_ADMIN
-        match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo)?", path)
+        match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo|/measurements)?", path)
         if match:
             return (PERM_PLAYER_VIEW, match.group(1))
         # Roster/staff/skills listings: any coach or staff member may browse.
@@ -3541,6 +3584,7 @@ class Store:
             "calendar_sync": {},
             "saved_reports": [],
             "report_schedules": [],
+            "custom_metrics": [],
             "auth": {},
         }
 
@@ -3571,6 +3615,7 @@ class Store:
             "calendars",
             "saved_reports",
             "report_schedules",
+            "custom_metrics",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -4512,10 +4557,23 @@ class Store:
                 if stamp and stamp > cutoff and item.get("delta") is not None and item.get("metric") not in records:
                     records[item.get("metric")] = item.get("delta")
             metrics = []
-            for key, meta in PR_METRICS.items():
-                value = record.get(key)
+            custom_values = record.get("custom_values") or {}
+            for key in self._metric_keys_unlocked():
+                meta = self._metric_meta_unlocked(key)
+                value = record.get(key) if key in PR_METRICS else custom_values.get(key)
                 if isinstance(value, (int, float)) and not isinstance(value, bool):
-                    metrics.append({"key": key, "label": meta["label"], "unit": meta["unit"], "value": value, "pr_delta": records.get(key)})
+                    entries = sorted((h for h in self._metric_history_unlocked(record) if h.get("metric") == key), key=self._measure_sort)
+                    start_day = cutoff.date().isoformat()
+                    inside = [e for e in entries if e["date"] >= start_day]
+                    before = [e for e in entries if e["date"] < start_day]
+                    trend = ([before[-1]] if before else []) + inside
+                    first = trend[0]["value"] if len(trend) > 1 else None
+                    metrics.append({
+                        "key": key, "label": meta["label"], "unit": meta["unit"], "value": value, "pr_delta": records.get(key),
+                        "higher_better": meta["higher_better"],
+                        "trend": [[e["date"], e["value"]] for e in trend],
+                        "change": None if first is None else round(value - first, 2),
+                    })
             upcoming = sorted(
                 (
                     e for e in self.data["events"]
@@ -6010,7 +6068,7 @@ class Store:
             "skipped": skipped,
         }
 
-    def update_player(self, player_id: str, payload: dict) -> dict:
+    def update_player(self, player_id: str, payload: dict, by: str = "Coach") -> dict:
         with self.lock:
             player = self._player_unlocked(player_id)
             if "team_id" in payload:
@@ -6031,29 +6089,346 @@ class Store:
                 player["team_type"] = parse_team_type(payload.get("team_type"))
             if "number" in payload:
                 player["number"] = parse_number(payload.get("number"))
-            if "exit_velo" in payload:
-                player["exit_velo"] = parse_exit_velo(payload.get("exit_velo"))
-                self._record_pr(player, "exit_velo", player["exit_velo"])
-            if "base_time" in payload:
-                player["base_time"] = parse_base_time(payload.get("base_time"))
-                self._record_pr(player, "base_time", player["base_time"])
-            if "pitch_velo" in payload:
-                player["pitch_velo"] = parse_pitch_velo(payload.get("pitch_velo"))
-                self._record_pr(player, "pitch_velo", player["pitch_velo"])
-            if "throw_speed" in payload:
-                player["throw_speed"] = parse_throw_speed(payload.get("throw_speed"))
-                self._record_pr(player, "throw_speed", player["throw_speed"])
-            if "distance" in payload:
-                player["distance"] = parse_distance(payload.get("distance"))
-                self._record_pr(player, "distance", player["distance"])
+            measured = [k for k in PR_METRICS if k in payload]
+            if measured:
+                day = parse_measure_date(payload.get("measured_on"))
+                values = {k: metric_parser(k)(payload.get(k)) for k in measured}
+                self._metric_history_unlocked(player)
+                for key, value in values.items():
+                    if value in ("", None):
+                        player[key] = value
+                    elif value != player.get(key) or "measured_on" in payload:
+                        self._add_measurement_unlocked(player, key, value, day, by)
             self._save()
             return public_player(player)
 
+    # -- measurement history --------------------------------------------------
+    # player["metric_history"] holds dated entries; the player's current value
+    # for a metric is always its latest-dated entry. Values entered before the
+    # history existed become one "baseline" entry dated when the player was added.
+    def _metric_history_unlocked(self, player: dict) -> list[dict]:
+        history = player.get("metric_history")
+        if not isinstance(history, list):
+            history = player["metric_history"] = []
+        have = {h.get("metric") for h in history}
+        for key in PR_METRICS:
+            value = player.get(key)
+            if key not in have and isinstance(value, (int, float)) and not isinstance(value, bool):
+                day = str(player.get("created_at") or "")[:10] or datetime.now().date().isoformat()
+                history.append({"id": new_id("meas"), "metric": key, "value": value, "date": day, "by": "", "at": utc_now(), "baseline": True})
+        return history
+
+    @staticmethod
+    def _measure_sort(entry: dict) -> tuple:
+        return (str(entry.get("date") or ""), str(entry.get("at") or ""))
+
+    # -- measurement types: the built-in five plus coach-defined ones --------
+    def _custom_metrics_unlocked(self) -> list[dict]:
+        items = self.data.get("custom_metrics")
+        if not isinstance(items, list):
+            items = self.data["custom_metrics"] = []
+        return items
+
+    def _metric_meta_unlocked(self, key: str) -> dict | None:
+        if key in PR_METRICS:
+            return PR_METRICS[key]
+        return next((m for m in self._custom_metrics_unlocked() if m.get("id") == key), None)
+
+    def _metric_keys_unlocked(self) -> list[str]:
+        return [*PR_METRICS, *(m["id"] for m in self._custom_metrics_unlocked())]
+
+    def _parse_metric_value_unlocked(self, key: str, raw: object) -> object:
+        if key in PR_METRICS:
+            return metric_parser(key)(raw)
+        meta = self._metric_meta_unlocked(key)
+        if meta is None:
+            raise ValueError("That measurement was removed; refresh and try again")
+        return parse_custom_value(raw, meta["label"])
+
+    def _metric_types_unlocked(self) -> list[dict]:
+        builtin = [{"key": k, "label": m["label"], "unit": m["unit"], "higher_better": m["higher_better"], "custom": False} for k, m in PR_METRICS.items()]
+        custom = [{"key": m["id"], "label": m["label"], "unit": m["unit"], "higher_better": m["higher_better"], "custom": True} for m in self._custom_metrics_unlocked()]
+        return builtin + custom
+
+    def _custom_metric_fields(self, payload: object, current: dict | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the measurement in the request body")
+        label = clean_text(payload.get("label", (current or {}).get("label")), "Name", 40)
+        unit = str(payload.get("unit", (current or {}).get("unit", "")) or "").strip()
+        if len(unit) > 12:
+            raise ValueError("Unit must be 12 characters or fewer")
+        higher = payload.get("higher_better", (current or {}).get("higher_better", True))
+        if not isinstance(higher, bool):
+            raise ValueError("Choose whether higher or lower is better")
+        taken = {m["label"].casefold() for m in PR_METRICS.values()} | {
+            m["label"].casefold() for m in self._custom_metrics_unlocked() if not current or m.get("id") != current.get("id")
+        }
+        if label.casefold() in taken:
+            raise ValueError("There's already a measurement with that name")
+        return {"label": label, "unit": unit, "higher_better": higher}
+
+    def metric_types(self) -> list[dict]:
+        with self.lock:
+            return self._metric_types_unlocked()
+
+    def add_metric_type(self, payload: object, by: str) -> dict:
+        with self.lock:
+            if len(self._custom_metrics_unlocked()) >= MAX_CUSTOM_METRICS:
+                raise ValueError(f"You can have up to {MAX_CUSTOM_METRICS} custom measurements")
+            item = {"id": new_id("cm"), **self._custom_metric_fields(payload), "by": by, "created_at": utc_now()}
+            self._custom_metrics_unlocked().append(item)
+            self._save()
+            return {"types": self._metric_types_unlocked(), "key": item["id"]}
+
+    def update_metric_type(self, key: str, payload: object) -> dict:
+        with self.lock:
+            item = next((m for m in self._custom_metrics_unlocked() if m.get("id") == key), None)
+            if item is None:
+                raise KeyError("Measurement not found")
+            item.update(self._custom_metric_fields(payload, item))
+            for player in self.data["players"]:
+                if any(h.get("metric") == key for h in player.get("metric_history") or []):
+                    self._sync_metric_unlocked(player, key)
+            self._save()
+            return {"types": self._metric_types_unlocked()}
+
+    def delete_metric_type(self, key: str) -> dict:
+        with self.lock:
+            items = self._custom_metrics_unlocked()
+            item = next((m for m in items if m.get("id") == key), None)
+            if item is None:
+                raise KeyError("Measurement not found")
+            items.remove(item)
+            for player in self.data["players"]:
+                if isinstance(player.get("metric_history"), list):
+                    player["metric_history"] = [h for h in player["metric_history"] if h.get("metric") != key]
+                (player.get("custom_values") or {}).pop(key, None)
+                (player.get("metric_best") or {}).pop(key, None)
+            self._save()
+            return {"types": self._metric_types_unlocked()}
+
+    def _season_start_unlocked(self, team: dict) -> str:
+        return str(team.get("created_at") or "")[:10]
+
+    def _sync_metric_unlocked(self, player: dict, key: str) -> None:
+        meta = self._metric_meta_unlocked(key)
+        if meta is None:
+            return
+        entries = sorted((h for h in player.get("metric_history") or [] if h.get("metric") == key), key=self._measure_sort)
+        latest = entries[-1]["value"] if entries else ""
+        if key in PR_METRICS:
+            player[key] = latest
+        else:
+            values = player.setdefault("custom_values", {})
+            if entries:
+                values[key] = latest
+            else:
+                values.pop(key, None)
+        best_map = player.setdefault("metric_best", {})
+        if entries:
+            pick = max if meta["higher_better"] else min
+            best_map[key] = pick(e["value"] for e in entries)
+        else:
+            best_map.pop(key, None)
+
+    def _add_measurement_unlocked(self, player: dict, key: str, value: float, day: str, by: str) -> dict:
+        history = self._metric_history_unlocked(player)
+        if len(history) >= MAX_METRIC_HISTORY:
+            history.sort(key=self._measure_sort)
+            del history[0]
+        latest = max((str(h.get("date") or "") for h in history if h.get("metric") == key), default="")
+        entry = {"id": new_id("meas"), "metric": key, "value": value, "date": day, "by": by, "at": utc_now()}
+        history.append(entry)
+        if day >= latest:
+            self._record_pr(player, key, value)
+        self._sync_metric_unlocked(player, key)
+        return entry
+
+    def _measurement_views(self, player: dict) -> list[dict]:
+        return [
+            {k: h.get(k) for k in ("id", "metric", "value", "date", "by", "baseline") if h.get(k) not in (None, "")}
+            for h in sorted(self._metric_history_unlocked(player), key=self._measure_sort)
+        ]
+
+    def _team_metric_avg_unlocked(self, team_id: str) -> dict:
+        """For each metric, the team average on each measured date: the mean of
+        every player's latest value as of that date."""
+        players = [p for p in self.data["players"] if p.get("team_id") == team_id]
+        result = {}
+        for key in self._metric_keys_unlocked():
+            series = {}
+            for p in players:
+                entries = sorted((h for h in self._metric_history_unlocked(p) if h.get("metric") == key), key=self._measure_sort)
+                if entries:
+                    series[p.get("id")] = entries
+            dates = sorted({e["date"] for entries in series.values() for e in entries})
+            points = []
+            for day in dates:
+                latest = [next((e["value"] for e in reversed(entries) if e["date"] <= day), None) for entries in series.values()]
+                latest = [v for v in latest if v is not None]
+                if latest:
+                    points.append([day, round(sum(latest) / len(latest), 2), len(latest)])
+            result[key] = points
+        return result
+
+    def _player_scoped_unlocked(self, player_id: str, scope: set | None) -> dict:
+        player = self._player_unlocked(player_id)
+        if scope is not None and player.get("team_id") not in scope:
+            raise KeyError("Player not found")
+        return player
+
+    def player_measurements(self, player_id: str, scope: set | None, staff: bool) -> dict:
+        with self.lock:
+            player = self._player_scoped_unlocked(player_id, scope)
+            had = len(player.get("metric_history") or [])
+            history = self._measurement_views(player)
+            if len(history) != had:
+                self._save()
+            team = next((t for t in self.data["teams"] if t.get("id") == player.get("team_id")), {})
+            show_avg = staff or bool(team.get("show_metric_avg"))
+            return {
+                "types": self._metric_types_unlocked(),
+                "season_start": self._season_start_unlocked(team) if team else "",
+                "history": history,
+                "team_avg": self._team_metric_avg_unlocked(player.get("team_id")) if show_avg and team else None,
+                "team_name": team.get("name", ""),
+            }
+
+    def add_measurements(self, player_id: str, payload: object, scope: set | None, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the measurements in the request body")
+        day = parse_measure_date(payload.get("date"))
+        values = payload.get("values")
+        if not isinstance(values, dict):
+            raise ValueError("Send values as {metric: number}")
+        with self.lock:
+            clean = {}
+            for key, raw in values.items():
+                if self._metric_meta_unlocked(key) is None:
+                    raise ValueError("Unknown measurement")
+                value = self._parse_metric_value_unlocked(key, raw)
+                if value not in ("", None):
+                    clean[key] = value
+            if not clean:
+                raise ValueError("Enter at least one measurement")
+            player = self._player_scoped_unlocked(player_id, scope)
+            for key, value in clean.items():
+                self._add_measurement_unlocked(player, key, value, day, by)
+            self._save()
+            return {"player": public_player(player), "history": self._measurement_views(player)}
+
+    def update_measurement(self, player_id: str, entry_id: str, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the measurement in the request body")
+        with self.lock:
+            player = self._player_scoped_unlocked(player_id, scope)
+            entry = next((h for h in self._metric_history_unlocked(player) if h.get("id") == entry_id), None)
+            if entry is None:
+                raise KeyError("Measurement not found")
+            if "value" in payload:
+                value = self._parse_metric_value_unlocked(entry["metric"], payload.get("value"))
+                if value in ("", None):
+                    raise ValueError("Enter a value, or delete the measurement")
+                entry["value"] = value
+            if "date" in payload:
+                entry["date"] = parse_measure_date(payload.get("date"))
+            entry.pop("baseline", None)
+            self._sync_metric_unlocked(player, entry["metric"])
+            self._save()
+            return {"player": public_player(player), "history": self._measurement_views(player)}
+
+    def delete_measurement(self, player_id: str, entry_id: str, scope: set | None) -> dict:
+        with self.lock:
+            player = self._player_scoped_unlocked(player_id, scope)
+            history = self._metric_history_unlocked(player)
+            entry = next((h for h in history if h.get("id") == entry_id), None)
+            if entry is None:
+                raise KeyError("Measurement not found")
+            history.remove(entry)
+            self._sync_metric_unlocked(player, entry["metric"])
+            self._save()
+            return {"player": public_player(player), "history": self._measurement_views(player)}
+
+    def team_measurements(self, team_id: str, scope: set | None) -> dict:
+        with self.lock:
+            team = self._team_unlocked(team_id)
+            if scope is not None and team_id not in scope:
+                raise KeyError("Team not found")
+            players = sorted(
+                (p for p in self.data["players"] if p.get("team_id") == team_id),
+                key=lambda p: str(p.get("name") or "").casefold(),
+            )
+            had = sum(len(p.get("metric_history") or []) for p in players)
+            rows = [
+                {"id": p.get("id"), "name": p.get("name", ""), "number": p.get("number"), "position": p.get("position", ""),
+                 "history": self._measurement_views(p)}
+                for p in players
+            ]
+            if sum(len(p.get("metric_history") or []) for p in players) != had:
+                self._save()
+            return {
+                "team_id": team_id,
+                "team_name": team.get("name", ""),
+                "show_metric_avg": bool(team.get("show_metric_avg")),
+                "season_start": self._season_start_unlocked(team),
+                "types": self._metric_types_unlocked(),
+                "players": rows,
+                "team_avg": self._team_metric_avg_unlocked(team_id),
+            }
+
+    def record_testing_day(self, team_id: str, payload: object, scope: set | None, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the testing day in the request body")
+        day = parse_measure_date(payload.get("date"))
+        rows = payload.get("rows")
+        if not isinstance(rows, list) or len(rows) > MAX_TESTING_ROWS:
+            raise ValueError("Send rows as a list of players and values")
+        with self.lock:
+            parsed = []
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get("values"), dict):
+                    raise ValueError("Each row needs a player and values")
+                values = {}
+                for key, raw in row["values"].items():
+                    if self._metric_meta_unlocked(key) is None:
+                        raise ValueError("Unknown measurement")
+                    value = self._parse_metric_value_unlocked(key, raw)
+                    if value not in ("", None):
+                        values[key] = value
+                if values:
+                    parsed.append((str(row.get("player_id") or ""), values))
+            if not parsed:
+                raise ValueError("Enter at least one measurement")
+            self._team_unlocked(team_id)
+            if scope is not None and team_id not in scope:
+                raise KeyError("Team not found")
+            players = {p.get("id"): p for p in self.data["players"] if p.get("team_id") == team_id}
+            if any(pid not in players for pid, _v in parsed):
+                raise ValueError("One of the players isn't on this team; refresh and try again")
+            count = 0
+            for pid, values in parsed:
+                for key, value in values.items():
+                    self._add_measurement_unlocked(players[pid], key, value, day, by)
+                    count += 1
+            self._save()
+        return {"saved": count, "players": len(parsed), "date": day}
+
+    def set_metric_avg_visibility(self, team_id: str, payload: object, scope: set | None) -> dict:
+        if not isinstance(payload, dict) or not isinstance(payload.get("show_metric_avg"), bool):
+            raise ValueError("Send show_metric_avg as true or false")
+        with self.lock:
+            team = self._team_unlocked(team_id)
+            if scope is not None and team_id not in scope:
+                raise KeyError("Team not found")
+            team["show_metric_avg"] = payload["show_metric_avg"]
+            self._save()
+            return {"team_id": team_id, "show_metric_avg": team["show_metric_avg"]}
+
     def _record_pr(self, player: dict, key: str, value: object) -> None:
         """Log a personal-record note when a metric beats its previous best."""
-        if key not in PR_METRICS or not isinstance(value, (int, float)):
+        meta = self._metric_meta_unlocked(key)
+        if meta is None or not isinstance(value, (int, float)):
             return
-        meta = PR_METRICS[key]
         best_map = player.setdefault("metric_best", {})
         previous = best_map.get(key)
         higher = meta["higher_better"]
@@ -12217,6 +12592,19 @@ class IdevHandler(BaseHTTPRequestHandler):
                     download="download" in query,
                 )
                 return
+            measure_match = re.fullmatch(rf"/api/players/({ID_RE})/measurements", path)
+            if measure_match:
+                player_view = session.get("role") == "player"
+                scope = None if player_view else self.store.team_scope(session)
+                send_json(self, 200, self.store.player_measurements(measure_match.group(1), scope, not player_view))
+                return
+            if path == "/api/measurement-types":
+                send_json(self, 200, {"types": self.store.metric_types()})
+                return
+            team_measure = re.fullmatch(rf"/api/teams/({ID_RE})/measurements", path)
+            if team_measure:
+                send_json(self, 200, self.store.team_measurements(team_measure.group(1), self.store.team_scope(session)))
+                return
             report_match = re.fullmatch(rf"/api/players/({ID_RE})/report", path)
             if report_match:
                 pid = report_match.group(1)
@@ -12985,6 +13373,17 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/teams":
                 send_json(self, 201, self.store.add_team(payload))
                 return
+            if path == "/api/measurement-types":
+                send_json(self, 201, self.store.add_metric_type(payload, self._actor(session)))
+                return
+            testing_match = re.fullmatch(rf"/api/teams/({ID_RE})/testing-day", path)
+            if testing_match:
+                send_json(self, 201, self.store.record_testing_day(testing_match.group(1), payload, self.store.team_scope(session), self._actor(session)))
+                return
+            add_measure = re.fullmatch(rf"/api/players/({ID_RE})/measurements", path)
+            if add_measure:
+                send_json(self, 201, self.store.add_measurements(add_measure.group(1), payload, self.store.team_scope(session), self._actor(session)))
+                return
             promote_match = re.fullmatch(rf"/api/teams/({ID_RE})/promote", path)
             if promote_match:
                 send_json(self, 201, self.store.promote_team(promote_match.group(1), payload))
@@ -13247,7 +13646,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             player_match = re.fullmatch(r"/api/players/([a-zA-Z0-9_-]{8,64})", path)
             if player_match:
-                send_json(self, 200, self.store.update_player(player_match.group(1), payload))
+                send_json(self, 200, self.store.update_player(player_match.group(1), payload, self._actor(session)))
                 return
             staff_pw_match = re.fullmatch(
                 r"/api/staff/([a-zA-Z0-9_-]{8,64})/password", path
@@ -13266,6 +13665,18 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/team":
                 send_json(self, 200, {"team": self.store.set_team(payload)})
+                return
+            type_match = re.fullmatch(rf"/api/measurement-types/({ID_RE})", path)
+            if type_match:
+                send_json(self, 200, self.store.update_metric_type(type_match.group(1), payload))
+                return
+            avg_match = re.fullmatch(rf"/api/teams/({ID_RE})/measurement-settings", path)
+            if avg_match:
+                send_json(self, 200, self.store.set_metric_avg_visibility(avg_match.group(1), payload, self.store.team_scope(session)))
+                return
+            edit_measure = re.fullmatch(rf"/api/players/({ID_RE})/measurements/({ID_RE})", path)
+            if edit_measure:
+                send_json(self, 200, self.store.update_measurement(edit_measure.group(1), edit_measure.group(2), payload, self.store.team_scope(session)))
                 return
             team_match = re.fullmatch(rf"/api/teams/({ID_RE})", path)
             if team_match:
@@ -13452,6 +13863,14 @@ class IdevHandler(BaseHTTPRequestHandler):
             if message_match:
                 self.store.delete_message(message_match.group(1))
                 send_json(self, 200, {"ok": True})
+                return
+            drop_type = re.fullmatch(rf"/api/measurement-types/({ID_RE})", path)
+            if drop_type:
+                send_json(self, 200, self.store.delete_metric_type(drop_type.group(1)))
+                return
+            drop_measure = re.fullmatch(rf"/api/players/({ID_RE})/measurements/({ID_RE})", path)
+            if drop_measure:
+                send_json(self, 200, self.store.delete_measurement(drop_measure.group(1), drop_measure.group(2), self.store.team_scope(session)))
                 return
             team_match = re.fullmatch(rf"/api/teams/({ID_RE})", path)
             if team_match:

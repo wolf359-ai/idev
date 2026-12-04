@@ -2137,7 +2137,7 @@
       progress,
     );
 
-    main.replaceChildren(hero, dash);
+    main.replaceChildren(hero, dash, renderTrendsCard(player));
   }
 
   function expandIcon() {
@@ -3956,7 +3956,7 @@
     },
     "Base running": {
       key: "base_time",
-      heading: "Time",
+      heading: "Home to first",
       unit: "(s)",
       min: 0,
       max: 60,
@@ -3982,6 +3982,825 @@
       aria: "Infield throwing velocity in MPH",
     },
   };
+
+  // ---- Measurement trends --------------------------------------------------
+  const MEASURES = Object.values(SKILL_METRICS).map((spec) => ({
+    key: spec.key,
+    label: spec.heading,
+    unit: spec.unit.replace(/[()]/g, ""),
+    higher: spec.key !== "base_time",
+    spec,
+  }));
+  const BUILTIN_MEASURES = MEASURES.length;
+  const trendCache = { id: "", data: null };
+  const MEASURE_RANGES = [["season", "This season"], ["year", "Last 12 months"], ["all", "All time"]];
+  let measureRange = readStored("idev.measureRange", "season");
+
+  function setMeasureTypes(types) {
+    if (!Array.isArray(types)) return;
+    const custom = types.filter((t) => t.custom).map((t) => ({
+      key: t.key,
+      label: t.label,
+      unit: t.unit || "",
+      higher: t.higher_better,
+      custom: true,
+      spec: { min: 0, max: 100000, step: 0.01, aria: t.unit ? `${t.label} in ${t.unit}` : t.label },
+    }));
+    MEASURES.splice(BUILTIN_MEASURES, MEASURES.length - BUILTIN_MEASURES, ...custom);
+  }
+
+  function rangeStart(seasonStart) {
+    if (measureRange === "season") return seasonStart || "";
+    if (measureRange === "year") {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() - 1);
+      return ymd(d);
+    }
+    return "";
+  }
+
+  function inRange(points, seasonStart) {
+    const start = rangeStart(seasonStart);
+    return start ? points.filter((p) => p[0] >= start) : points;
+  }
+
+  function rangeLabel() {
+    return (MEASURE_RANGES.find(([k]) => k === measureRange) || MEASURE_RANGES[0])[1].toLowerCase();
+  }
+
+  function rangeChips(onChange) {
+    return el(
+      "div",
+      { className: "chips trend-range", role: "group", "aria-label": "Date range" },
+      MEASURE_RANGES.map(([key, label]) =>
+        el("button", {
+          type: "button",
+          className: "chip" + (measureRange === key ? " on" : ""),
+          "aria-pressed": String(measureRange === key),
+          onClick: () => {
+            measureRange = key;
+            writeStored("idev.measureRange", key);
+            onChange();
+          },
+        }, label),
+      ),
+    );
+  }
+
+  function measureMeta(key) {
+    return MEASURES.find((m) => m.key === key) || MEASURES[0];
+  }
+
+  function measureDate(day, withYear) {
+    const d = parseYmd(day);
+    const opts = { month: "short", day: "numeric" };
+    if (withYear || d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return d.toLocaleDateString(undefined, opts);
+  }
+
+  function measureValue(value, meta) {
+    return `${Math.round(value * 10) / 10} ${meta.unit}`.trim();
+  }
+
+  // Positive when the change is an improvement (times improve as they drop).
+  function measureChange(first, last, meta) {
+    if (first === null || first === undefined || last === null || last === undefined) return null;
+    const diff = Math.round((last - first) * 100) / 100;
+    return { diff, better: diff === 0 ? 0 : (diff > 0) === meta.higher ? 1 : -1 };
+  }
+
+  function changeTag(change, meta, since) {
+    if (!change) return null;
+    const sign = change.diff > 0 ? "+" : "";
+    return el(
+      "span",
+      { className: "trend-change" + (change.better > 0 ? " up" : change.better < 0 ? " down" : "") },
+      `${sign}${change.diff} ${meta.unit}`.trim(),
+      since ? el("span", { className: "meta" }, ` since ${since}`) : null,
+    );
+  }
+
+  // A line chart of dated values. `lines` are [{points: [[date, value]], cls, label}].
+  function trendChart(lines, opts = {}) {
+    const W = opts.width || 320;
+    const H = opts.height || 90;
+    const axes = Boolean(opts.axes);
+    const pad = axes ? { l: 40, r: 12, t: 12, b: 24 } : { l: 4, r: 4, t: 6, b: 6 };
+    const all = lines.flatMap((l) => l.points);
+    if (!all.length) return null;
+    const time = (d) => parseYmd(d).getTime();
+    let x0 = Math.min(...all.map((p) => time(p[0])));
+    let x1 = Math.max(...all.map((p) => time(p[0])));
+    if (x0 === x1) {
+      x0 -= 86400000;
+      x1 += 86400000;
+    }
+    let y0 = Math.min(...all.map((p) => p[1]));
+    let y1 = Math.max(...all.map((p) => p[1]));
+    const span = y1 - y0 || Math.max(1, Math.abs(y1) * 0.1);
+    y0 -= span * 0.15;
+    y1 += span * 0.15;
+    const sx = (d) => pad.l + ((time(d) - x0) / (x1 - x0)) * (W - pad.l - pad.r);
+    const sy = (v) => H - pad.b - ((v - y0) / (y1 - y0)) * (H - pad.t - pad.b);
+    const parts = [];
+    if (axes) {
+      for (let i = 0; i <= 3; i += 1) {
+        const v = y0 + ((y1 - y0) * i) / 3;
+        const y = sy(v);
+        parts.push(svgEl("line", { x1: pad.l, x2: W - pad.r, y1: y, y2: y, class: "trend-grid" }));
+        parts.push(svgEl("text", { x: pad.l - 6, y: y + 3, class: "trend-axis", "text-anchor": "end" }, String(Math.round(v * 10) / 10)));
+      }
+      const first = all.reduce((a, p) => (p[0] < a ? p[0] : a), all[0][0]);
+      const last = all.reduce((a, p) => (p[0] > a ? p[0] : a), all[0][0]);
+      parts.push(svgEl("text", { x: pad.l, y: H - 6, class: "trend-axis" }, measureDate(first)));
+      if (last !== first) parts.push(svgEl("text", { x: W - pad.r, y: H - 6, class: "trend-axis", "text-anchor": "end" }, measureDate(last)));
+    }
+    lines.forEach((line) => {
+      const pts = [...line.points].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      if (!pts.length) return;
+      const d = pts.map((p, i) => `${i ? "L" : "M"}${sx(p[0]).toFixed(1)} ${sy(p[1]).toFixed(1)}`).join(" ");
+      const group = svgEl("g", { class: `trend-series ${line.cls || ""}`, "data-id": line.id || "" });
+      if (line.label) group.append(svgEl("title", {}, line.label));
+      group.append(svgEl("path", { d, class: "trend-line" }));
+      if (line.dots !== false) {
+        pts.forEach((p) =>
+          group.append(svgEl("circle", { cx: sx(p[0]).toFixed(1), cy: sy(p[1]).toFixed(1), r: axes ? 3.5 : 2.4, class: "trend-dot" }, svgEl("title", {}, `${line.label ? `${line.label} · ` : ""}${measureDate(p[0], true)}: ${p[1]}${opts.unit ? ` ${opts.unit}` : ""}`))),
+        );
+      }
+      parts.push(group);
+    });
+    return svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: `trend-chart${axes ? " big" : ""}`, role: "img", "aria-label": opts.aria || "Trend chart" }, parts);
+  }
+
+  function metricSpark(m) {
+    if (!m.trend || m.trend.length < 2) return null;
+    return trendChart([{ points: m.trend, cls: "me", dots: false }], { width: 64, height: 18, aria: `${m.label} trend` });
+  }
+
+  function seriesFor(history, key) {
+    return (history || []).filter((h) => h.metric === key).map((h) => [h.date, h.value]);
+  }
+
+  function renderTrendsCard(player) {
+    const body = el("div", { className: "trend-tiles" }, el("p", { className: "meta" }, "Loading measurements…"));
+    const card = el(
+      "section",
+      { className: "card trends-card" },
+      el(
+        "div",
+        { className: "profile-head" },
+        el("h2", {}, "Measurement trends"),
+        el("span", { className: "trend-head-range" }),
+        canAdmin() && !isPlayerView()
+          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openTrendModal(player, (trendCache.data && firstMeasured(trendCache.data.history)) || MEASURES[0].key, true) }, shellIcon("plus", "ico ico-sm"), "Add measurement")
+          : null,
+      ),
+      body,
+    );
+    const draw = () => {
+      fill(card.querySelector(".trend-head-range"), rangeChips(draw));
+      drawTrendTiles(body, player, trendCache.data);
+    };
+    if (trendCache.id === player.id && trendCache.data) draw();
+    request(`/api/players/${encodeURIComponent(player.id)}/measurements`)
+      .then((data) => {
+        if (!card.isConnected) return;
+        trendCache.id = player.id;
+        trendCache.data = data;
+        setMeasureTypes(data.types);
+        draw();
+      })
+      .catch((error) => fill(body, el("p", { className: "meta" }, error.message)));
+    return card;
+  }
+
+  function firstMeasured(history) {
+    const hit = MEASURES.find((m) => (history || []).some((h) => h.metric === m.key));
+    return hit ? hit.key : "";
+  }
+
+  function drawTrendTiles(body, player, data) {
+    if (!data) return;
+    const admin = canAdmin() && !isPlayerView();
+    const tiles = MEASURES.map((meta) => {
+      const ever = seriesFor(data.history, meta.key);
+      if (!ever.length && (!admin || meta.custom)) return null;
+      const pts = inRange(ever, data.season_start);
+      const avg = data.team_avg ? inRange((data.team_avg[meta.key] || []).map((p) => [p[0], p[1]]), data.season_start) : [];
+      const last = pts.length ? pts[pts.length - 1] : null;
+      const change = pts.length > 1 ? measureChange(pts[0][1], last[1], meta) : null;
+      return el(
+        "button",
+        { type: "button", className: "trend-tile" + (pts.length ? "" : " empty"), onClick: () => openTrendModal(player, meta.key, !pts.length) },
+        el("span", { className: "trend-tile-head" }, el("span", { className: "trend-tile-label" }, meta.label), last ? el("span", { className: "meta" }, measureDate(last[0])) : null),
+        last
+          ? el("span", { className: "trend-tile-value" }, String(last[1]), el("small", {}, ` ${meta.unit}`))
+          : el("span", { className: "trend-tile-value none" }, "—"),
+        pts.length
+          ? trendChart([...(avg.length > 1 ? [{ points: avg, cls: "avg", dots: false, label: "Team average" }] : []), { points: pts, cls: "me", label: player.name }], { width: 200, height: 54, unit: meta.unit, aria: `${meta.label} over time` })
+          : el("span", { className: "meta trend-tile-empty" }, ever.length ? `None ${rangeLabel() === "all time" ? "yet" : rangeLabel()}` : "No measurements yet"),
+        change ? changeTag(change, meta, measureDate(pts[0][0])) : pts.length === 1 ? el("span", { className: "meta" }, "One measurement so far") : null,
+      );
+    }).filter(Boolean);
+    if (!tiles.length) {
+      fill(body, el("p", { className: "meta" }, "No measurements yet. Your coach adds them after testing."));
+      return;
+    }
+    fill(
+      body,
+      tiles,
+      data.team_avg && Object.values(data.team_avg).some((p) => p.length > 1)
+        ? el("p", { className: "trend-legend" }, el("span", { className: "trend-key me" }), player.name, el("span", { className: "trend-key avg" }), `${data.team_name || "Team"} average`)
+        : null,
+    );
+  }
+
+  const trendModal = document.getElementById("trend-modal");
+  const trendModalUi = { player: null, metric: "", adding: false, editing: "" };
+
+  function openTrendModal(player, metric, adding) {
+    if (!trendModal) return;
+    trendModalUi.player = player;
+    trendModalUi.metric = metric || MEASURES[0].key;
+    trendModalUi.adding = Boolean(adding) && canAdmin() && !isPlayerView();
+    trendModalUi.editing = "";
+    drawTrendModal();
+    if (!trendModal.open) showDialog(trendModal);
+  }
+
+  async function afterMeasureChange(result) {
+    if (trendCache.data && result && result.history) trendCache.data.history = result.history;
+    try {
+      const fresh = await request(`/api/players/${encodeURIComponent(trendModalUi.player.id)}/measurements`);
+      setMeasureTypes(fresh.types);
+      trendCache.id = trendModalUi.player.id;
+      trendCache.data = fresh;
+    } catch (_error) {
+      // The dialog still shows the saved history from the write.
+    }
+    drawTrendModal();
+    if (state.selectedId === trendModalUi.player.id) loadDetail(state.selectedId).catch(() => {});
+  }
+
+  function drawTrendModal() {
+    const player = trendModalUi.player;
+    const data = trendCache.id === player.id ? trendCache.data : null;
+    const meta = measureMeta(trendModalUi.metric);
+    const admin = canAdmin() && !isPlayerView();
+    const start = rangeStart(data && data.season_start);
+    const allEntries = data ? (data.history || []).filter((h) => h.metric === meta.key) : [];
+    const entries = start ? allEntries.filter((h) => h.date >= start) : allEntries;
+    const pts = entries.map((h) => [h.date, h.value]);
+    const avg = data && data.team_avg ? inRange((data.team_avg[meta.key] || []).map((p) => [p[0], p[1]]), data.season_start) : [];
+    document.getElementById("trend-title").textContent = `${meta.label} — ${player.name}`;
+    const best = pts.length ? (meta.higher ? Math.max : Math.min)(...pts.map((p) => p[1])) : null;
+    const change = pts.length > 1 ? measureChange(pts[0][1], pts[pts.length - 1][1], meta) : null;
+    const lastAvg = avg.length ? avg[avg.length - 1][1] : null;
+    const today = ymd(new Date());
+
+    const addForm = () => {
+      const date = el("input", { type: "date", name: "date", value: today, max: today, required: true, "aria-label": "Date measured" });
+      const value = el("input", { type: "number", name: "value", min: String(meta.spec.min), max: String(meta.spec.max), step: String(meta.spec.step), inputmode: "decimal", required: true, placeholder: meta.unit, "aria-label": meta.spec.aria });
+      const form = el(
+        "form",
+        { className: "trend-add", autocomplete: "off" },
+        el("label", {}, el("span", { className: "meta" }, "Date"), date),
+        el("label", {}, el("span", { className: "meta" }, `${meta.label} (${meta.unit})`), value),
+        el("button", { type: "submit", className: "btn btn-primary" }, shellIcon("plus", "ico ico-sm"), "Add"),
+      );
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+          const result = await request(`/api/players/${encodeURIComponent(player.id)}/measurements`, { method: "POST", body: JSON.stringify({ date: date.value, values: { [meta.key]: value.value } }) });
+          trendModalUi.adding = false;
+          await afterMeasureChange(result);
+        } catch (error) {
+          showError(error.message);
+        }
+      });
+      window.setTimeout(() => value.focus(), 0);
+      return form;
+    };
+
+    const row = (h) => {
+      if (trendModalUi.editing === h.id) {
+        const date = el("input", { type: "date", value: h.date, max: today, "aria-label": "Date measured" });
+        const value = el("input", { type: "number", value: String(h.value), min: String(meta.spec.min), max: String(meta.spec.max), step: String(meta.spec.step), inputmode: "decimal", "aria-label": meta.spec.aria });
+        const save = async () => {
+          try {
+            const result = await request(`/api/players/${encodeURIComponent(player.id)}/measurements/${encodeURIComponent(h.id)}`, { method: "PUT", body: JSON.stringify({ date: date.value, value: value.value }) });
+            trendModalUi.editing = "";
+            await afterMeasureChange(result);
+          } catch (error) {
+            showError(error.message);
+          }
+        };
+        value.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            save();
+          }
+        });
+        return el(
+          "tr",
+          { className: "editing" },
+          el("td", {}, date),
+          el("td", {}, value),
+          el("td", {}, ""),
+          el("td", { className: "trend-row-tools" },
+            el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: save }, "Save"),
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => { trendModalUi.editing = ""; drawTrendModal(); } }, "Cancel")),
+        );
+      }
+      return el(
+        "tr",
+        {},
+        el("td", {}, measureDate(h.date, true)),
+        el("td", {}, el("strong", {}, String(h.value)), ` ${meta.unit}`, h.value === best && pts.length > 1 ? el("span", { className: "contact-tag primary trend-best" }, "Best") : null),
+        el("td", { className: "meta" }, h.baseline ? "Earlier value" : h.by || ""),
+        admin
+          ? el("td", { className: "trend-row-tools" },
+              el("button", { type: "button", className: "icon-btn", title: "Edit", "aria-label": `Edit ${measureDate(h.date, true)}`, onClick: () => { trendModalUi.editing = h.id; drawTrendModal(); } }, menuIcon("edit")),
+              el("button", {
+                type: "button",
+                className: "icon-btn danger",
+                title: "Delete",
+                "aria-label": `Delete ${measureDate(h.date, true)}`,
+                onClick: async () => {
+                  if (!window.confirm(`Delete the ${meta.label} of ${h.value} ${meta.unit} from ${measureDate(h.date, true)}?`)) return;
+                  try {
+                    await afterMeasureChange(await request(`/api/players/${encodeURIComponent(player.id)}/measurements/${encodeURIComponent(h.id)}`, { method: "DELETE" }));
+                  } catch (error) {
+                    showError(error.message);
+                  }
+                },
+              }, menuIcon("delete")))
+          : el("td", {}, ""),
+      );
+    };
+
+    fill(
+      document.getElementById("trend-body"),
+      rangeChips(drawTrendModal),
+      el(
+        "div",
+        { className: "chips trend-metric-chips", role: "tablist" },
+        MEASURES.filter((m) => !m.custom || m.key === meta.key || admin || (data && (data.history || []).some((h) => h.metric === m.key))).map((m) =>
+          el("button", {
+            type: "button",
+            role: "tab",
+            className: "chip" + (m.key === meta.key ? " on" : ""),
+            "aria-selected": String(m.key === meta.key),
+            onClick: () => {
+              trendModalUi.metric = m.key;
+              trendModalUi.editing = "";
+              drawTrendModal();
+            },
+          }, m.label),
+        ),
+      ),
+      el(
+        "div",
+        { className: "trend-stats" },
+        el("div", {}, el("span", { className: "meta" }, "Latest"), el("strong", {}, pts.length ? measureValue(pts[pts.length - 1][1], meta) : "—")),
+        el("div", {}, el("span", { className: "meta" }, "Best"), el("strong", {}, best !== null ? measureValue(best, meta) : "—")),
+        el("div", {}, el("span", { className: "meta" }, pts.length > 1 ? `Since ${measureDate(pts[0][0])}` : "Change"), change ? changeTag(change, meta) : el("strong", {}, "—")),
+        lastAvg !== null ? el("div", {}, el("span", { className: "meta" }, "Team average"), el("strong", {}, measureValue(lastAvg, meta))) : null,
+      ),
+      pts.length
+        ? el("div", { className: "trend-chart-wrap" }, trendChart([...(avg.length ? [{ points: avg, cls: "avg", label: "Team average" }] : []), { points: pts, cls: "me", label: player.name }], { width: 640, height: 240, axes: true, unit: meta.unit, aria: `${meta.label} over time for ${player.name}` }))
+        : el("p", { className: "empty" }, allEntries.length ? `No ${meta.label} measurements ${rangeLabel() === "all time" ? "yet" : rangeLabel()}.` : `No ${meta.label} measurements yet.`),
+      avg.length ? el("p", { className: "trend-legend" }, el("span", { className: "trend-key me" }), player.name, el("span", { className: "trend-key avg" }), `${(data && data.team_name) || "Team"} average`) : null,
+      admin
+        ? trendModalUi.adding
+          ? addForm()
+          : el("div", { className: "row" }, el("button", { type: "button", className: "btn", onClick: () => { trendModalUi.adding = true; drawTrendModal(); } }, shellIcon("plus", "ico ico-sm"), `Add ${meta.label}`), el("span", { className: "meta" }, "You can date it in the past to fill in history."))
+        : null,
+      entries.length
+        ? el(
+            "div",
+            { className: "trend-table-wrap" },
+            el("table", { className: "trend-table" },
+              el("thead", {}, el("tr", {}, el("th", {}, "Date"), el("th", {}, meta.label), el("th", {}, "Entered by"), el("th", {}, ""))),
+              el("tbody", {}, [...entries].reverse().map(row))),
+          )
+        : null,
+    );
+  }
+
+  if (trendModal) document.getElementById("close-trend").addEventListener("click", () => hideDialog(trendModal));
+
+  // ---- Measurements page (team trends and testing day) -----------------------
+  const measureUi = {
+    team: readStored("idev.measureTeam", ""),
+    metric: readStored("idev.measureMetric", MEASURES[0].key),
+    data: null,
+    loadedFor: "",
+    loading: false,
+    error: "",
+    mode: "trends",
+    focus: "",
+    sort: "latest",
+    status: "",
+    testing: null,
+  };
+
+  function measureTeams() {
+    const picked = shell.teams.filter((t) => teamSelected(t.id));
+    return picked.length ? picked : shell.teams;
+  }
+
+  function measureTeamId() {
+    const teams = measureTeams();
+    const hit = teams.find((t) => t.id === measureUi.team);
+    return hit ? hit.id : teams[0] ? teams[0].id : "";
+  }
+
+  async function loadTeamMeasures() {
+    const id = measureTeamId();
+    if (!id) return;
+    measureUi.loadedFor = id;
+    measureUi.loading = true;
+    measureUi.error = "";
+    try {
+      const data = await request(`/api/teams/${encodeURIComponent(id)}/measurements`);
+      if (measureUi.loadedFor !== id) return;
+      setMeasureTypes(data.types);
+      measureUi.data = data;
+    } catch (error) {
+      measureUi.data = null;
+      measureUi.error = error.message;
+    }
+    measureUi.loading = false;
+    if (shell.view === "measure") renderMeasurePage();
+  }
+
+  function openPlayerDev(id) {
+    go("dev");
+    selectPlayer(id);
+  }
+
+  function renderMeasurePage() {
+    if (shell.view !== "measure") return;
+    renderSide();
+    const teamId = measureTeamId();
+    const admin = canAdmin();
+    const teams = measureTeams();
+    const actions = [];
+    if (admin && measureUi.mode === "trends") {
+      actions.push(el("button", { type: "button", className: "btn", onClick: () => { measureUi.mode = "types"; renderMeasurePage(); } }, menuIcon("formula"), "Custom measurements"));
+      actions.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => { measureUi.mode = "testing"; measureUi.testing = null; renderMeasurePage(); } }, shellIcon("clipboard", "ico"), "Testing day"));
+    }
+    const teamPick = teams.length > 1
+      ? el("label", { className: "measure-team" }, el("span", { className: "meta" }, "Team"),
+          (() => {
+            const sel = el("select", { "aria-label": "Team" }, teams.map((t) => el("option", { value: t.id }, t.name)));
+            sel.value = teamId;
+            sel.addEventListener("change", () => {
+              measureUi.team = sel.value;
+              writeStored("idev.measureTeam", sel.value);
+              measureUi.loadedFor = "";
+              measureUi.focus = "";
+              renderMeasurePage();
+            });
+            return sel;
+          })())
+      : null;
+    const statusText = measureUi.status;
+    const statusEl = statusText ? el("p", { className: "meta store-note", role: "status" }, statusText) : null;
+    measureUi.status = "";
+    if (!teamId) {
+      fill(pageView, pageTop("Measurements", actions), el("section", { className: "card" }, el("p", { className: "empty" }, "Add a team first.")));
+      return;
+    }
+    if (measureUi.loadedFor !== teamId) {
+      measureUi.data = null;
+      loadTeamMeasures();
+    }
+    if (!measureUi.data) {
+      measureUi.status = statusText;
+      fill(pageView, pageTop("Measurements", actions), teamPick ? el("div", { className: "row measure-controls" }, teamPick) : null, el("section", { className: "card" }, el("p", { className: measureUi.error ? "empty" : "meta" }, measureUi.error || "Loading measurements…")));
+      return;
+    }
+    if (measureUi.mode === "types" && admin) {
+      fill(pageView, pageTop("Custom measurements", [el("button", { type: "button", className: "btn", onClick: () => { measureUi.mode = "trends"; renderMeasurePage(); } }, shellIcon("chevL", "ico"), "Back to trends")]), statusEl, measureTypesCard());
+      return;
+    }
+    if (measureUi.mode === "testing" && admin) {
+      fill(pageView, pageTop("Testing day", [el("button", { type: "button", className: "btn", onClick: () => { measureUi.mode = "trends"; renderMeasurePage(); } }, shellIcon("chevL", "ico"), "Back to trends")]), statusEl, teamPick ? el("div", { className: "row measure-controls" }, teamPick) : null, testingDayCard(measureUi.data));
+      return;
+    }
+    fill(pageView, pageTop("Measurements", actions), statusEl, measureTrendsView(measureUi.data, teamPick));
+  }
+
+  function measureTrendsView(data, teamPick) {
+    const meta = measureMeta(measureUi.metric);
+    const admin = canAdmin();
+    const avg = inRange((data.team_avg[meta.key] || []).map((p) => [p[0], p[1]]), data.season_start);
+    const rows = data.players.map((p) => {
+      const pts = inRange(seriesFor(p.history, meta.key), data.season_start);
+      const last = pts.length ? pts[pts.length - 1] : null;
+      const best = pts.length ? (meta.higher ? Math.max : Math.min)(...pts.map((x) => x[1])) : null;
+      return { p, pts, last, best, change: pts.length > 1 ? measureChange(pts[0][1], last[1], meta) : null };
+    });
+    const measured = rows.filter((r) => r.pts.length);
+    const order = {
+      latest: (a, b) => (b.last ? (meta.higher ? b.last[1] : -b.last[1]) : -Infinity) - (a.last ? (meta.higher ? a.last[1] : -a.last[1]) : -Infinity),
+      change: (a, b) => (b.change ? b.change.diff * (meta.higher ? 1 : -1) : -Infinity) - (a.change ? a.change.diff * (meta.higher ? 1 : -1) : -Infinity),
+      name: (a, b) => a.p.name.localeCompare(b.p.name),
+    };
+    rows.sort(order[measureUi.sort] || order.latest);
+    const chartLines = [
+      ...measured.map((r) => ({ id: r.p.id, points: r.pts, cls: "player" + (measureUi.focus === r.p.id ? " focus" : measureUi.focus ? " dim" : ""), label: r.p.name })),
+      ...(avg.length ? [{ points: avg, cls: "avg", label: "Team average" }] : []),
+    ];
+    const focusRow = (id) => {
+      measureUi.focus = measureUi.focus === id ? "" : id;
+      renderMeasurePage();
+    };
+    const sortBtn = (key, label) =>
+      el("button", { type: "button", className: "link-btn" + (measureUi.sort === key ? " on" : ""), onClick: () => { measureUi.sort = key; renderMeasurePage(); } }, label);
+    const chart = chartLines.length ? trendChart(chartLines, { width: 760, height: 280, axes: true, unit: meta.unit, aria: `${meta.label} for ${data.team_name}` }) : null;
+    if (chart) {
+      chart.addEventListener("click", (e) => {
+        const g = e.target.closest(".trend-series.player");
+        if (g) focusRow(g.getAttribute("data-id"));
+      });
+    }
+    const latestAvg = avg.length ? avg[avg.length - 1][1] : null;
+    return [
+      el(
+        "div",
+        { className: "row measure-controls" },
+        teamPick,
+        el("div", { className: "chips", role: "tablist", "aria-label": "Measurement" },
+          MEASURES.map((m) =>
+            el("button", { type: "button", role: "tab", className: "chip" + (m.key === meta.key ? " on" : ""), "aria-selected": String(m.key === meta.key), onClick: () => { measureUi.metric = m.key; writeStored("idev.measureMetric", m.key); renderMeasurePage(); } }, m.label))),
+        rangeChips(renderMeasurePage),
+      ),
+      el(
+        "section",
+        { className: "card measure-chart-card" },
+        el("div", { className: "measure-chart-head" },
+          el("h2", {}, `${meta.label} · ${data.team_name}`),
+          el("span", { className: "meta" }, measured.length ? `${measured.length} of ${data.players.length} players measured${latestAvg !== null ? ` · team average ${measureValue(latestAvg, meta)}` : ""}` : "")),
+        chart
+          ? el("div", { className: "trend-chart-wrap" }, chart)
+          : el("p", { className: "empty" }, `No ${meta.label} ${rangeLabel() === "all time" ? "yet" : rangeLabel()}.${admin ? " Use Testing day to enter the whole team at once." : ""}`),
+        chart ? el("p", { className: "trend-legend" }, el("span", { className: "trend-key avg" }), "Team average", el("span", { className: "trend-key player" }), "Players", el("span", { className: "meta" }, "· Click a line or a row to highlight a player")) : null,
+        admin
+          ? el("label", { className: "measure-share" },
+              el("input", {
+                type: "checkbox",
+                checked: data.show_metric_avg,
+                onChange: async (e) => {
+                  const on = e.target.checked;
+                  try {
+                    await request(`/api/teams/${encodeURIComponent(data.team_id)}/measurement-settings`, { method: "PUT", body: JSON.stringify({ show_metric_avg: on }) });
+                    data.show_metric_avg = on;
+                    const team = teamById(data.team_id);
+                    if (team) team.show_metric_avg = on;
+                  } catch (error) {
+                    e.target.checked = !on;
+                    showError(error.message);
+                  }
+                },
+              }),
+              el("span", {}, "Players and families see the team average on their charts", el("span", { className: "meta" }, " — they always see their own trends, never other players'.")))
+          : null,
+      ),
+      el(
+        "section",
+        { className: "card measure-table-card" },
+        el("div", { className: "measure-chart-head" }, el("h2", {}, "Players"), el("span", { className: "meta measure-sort" }, "Sort: ", sortBtn("latest", "Latest"), " · ", sortBtn("change", "Most improved"), " · ", sortBtn("name", "Name"))),
+        el(
+          "div",
+          { className: "trend-table-wrap" },
+          el(
+            "table",
+            { className: "trend-table measure-table" },
+            el("thead", {}, el("tr", {}, ["Player", "Latest", "Measured", "Change", "Best", "Trend", ""].map((h) => el("th", {}, h)))),
+            el(
+              "tbody",
+              {},
+              rows.map((r) =>
+                el(
+                  "tr",
+                  { className: measureUi.focus === r.p.id ? "focus" : "", onClick: (e) => { if (!e.target.closest("button")) focusRow(r.p.id); } },
+                  el("td", {}, r.p.number !== null && r.p.number !== undefined && r.p.number !== "" ? el("span", { className: "measure-num" }, `#${r.p.number}`) : null, r.p.name),
+                  el("td", {}, r.last ? el("strong", {}, String(r.last[1])) : el("span", { className: "meta" }, "—"), r.last ? ` ${meta.unit}` : null),
+                  el("td", { className: "meta" }, r.last ? measureDate(r.last[0]) : ""),
+                  el("td", {}, r.change ? changeTag(r.change, meta) : el("span", { className: "meta" }, "—")),
+                  el("td", {}, r.best !== null ? measureValue(r.best, meta) : ""),
+                  el("td", { className: "measure-spark" }, r.pts.length > 1 ? trendChart([{ points: r.pts, cls: "me", dots: false }], { width: 80, height: 22, aria: `${r.p.name} trend` }) : null),
+                  el("td", {}, el("button", { type: "button", className: "link-btn", onClick: () => openPlayerDev(r.p.id) }, "Profile", shellIcon("chevR", "ico ico-sm"))),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  function measureTypesCard() {
+    const custom = MEASURES.filter((m) => m.custom);
+    const saveTypes = (result, note) => {
+      setMeasureTypes(result.types);
+      measureUi.status = note;
+      measureUi.editingType = "";
+      measureUi.loadedFor = "";
+      trendCache.id = "";
+      renderMeasurePage();
+    };
+    const fields = (m) => {
+      const label = el("input", { type: "text", maxlength: "40", required: true, placeholder: "e.g. Pop time", value: m ? m.label : "", "aria-label": "Name" });
+      const unit = el("input", { type: "text", maxlength: "12", placeholder: "e.g. s, MPH, in", value: m ? m.unit : "", "aria-label": "Unit" });
+      const better = el("select", { "aria-label": "Better when" }, el("option", { value: "higher" }, "Higher is better"), el("option", { value: "lower" }, "Lower is better"));
+      better.value = m && !m.higher ? "lower" : "higher";
+      return { label, unit, better, body: () => ({ label: label.value, unit: unit.value, higher_better: better.value === "higher" }) };
+    };
+    const row = (m) => {
+      if (measureUi.editingType === m.key) {
+        const f = fields(m);
+        const save = async () => {
+          try {
+            saveTypes(await request(`/api/measurement-types/${encodeURIComponent(m.key)}`, { method: "PUT", body: JSON.stringify(f.body()) }), `Saved ${f.label.value.trim()}.`);
+          } catch (error) {
+            showError(error.message);
+          }
+        };
+        return el("tr", { className: "editing" }, el("td", {}, f.label), el("td", {}, f.unit), el("td", {}, f.better),
+          el("td", { className: "trend-row-tools" },
+            el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: save }, "Save"),
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => { measureUi.editingType = ""; renderMeasurePage(); } }, "Cancel")));
+      }
+      return el("tr", {}, el("td", {}, el("strong", {}, m.label)), el("td", {}, m.unit || el("span", { className: "meta" }, "—")), el("td", {}, m.higher ? "Higher is better" : "Lower is better"),
+        el("td", { className: "trend-row-tools" },
+          el("button", { type: "button", className: "icon-btn", title: "Edit", "aria-label": `Edit ${m.label}`, onClick: () => { measureUi.editingType = m.key; renderMeasurePage(); } }, menuIcon("edit")),
+          el("button", {
+            type: "button",
+            className: "icon-btn danger",
+            title: "Delete",
+            "aria-label": `Delete ${m.label}`,
+            onClick: async () => {
+              if (!window.confirm(`Delete ${m.label}? Every player's ${m.label} history is deleted too.`)) return;
+              try {
+                saveTypes(await request(`/api/measurement-types/${encodeURIComponent(m.key)}`, { method: "DELETE" }), `Deleted ${m.label}.`);
+              } catch (error) {
+                showError(error.message);
+              }
+            },
+          }, menuIcon("delete"))));
+    };
+    const f = fields(null);
+    const form = el(
+      "form",
+      { className: "trend-add measure-type-add", autocomplete: "off" },
+      el("label", {}, el("span", { className: "meta" }, "Name"), f.label),
+      el("label", {}, el("span", { className: "meta" }, "Unit"), f.unit),
+      el("label", {}, el("span", { className: "meta" }, "Better when"), f.better),
+      el("button", { type: "submit", className: "btn btn-primary" }, shellIcon("plus", "ico ico-sm"), "Add measurement"),
+    );
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        const result = await request("/api/measurement-types", { method: "POST", body: JSON.stringify(f.body()) });
+        measureUi.metric = result.key;
+        writeStored("idev.measureMetric", result.key);
+        saveTypes(result, `Added ${f.label.value.trim()}. It's now on Testing day, the history dialog and report cards.`);
+      } catch (error) {
+        showError(error.message);
+      }
+    });
+    return el(
+      "section",
+      { className: "card measure-types-card" },
+      el("p", { className: "meta" }, `The five built-in measurements (${MEASURES.filter((m) => !m.custom).map((m) => m.label).join(", ")}) are always available. Add your own here, such as pop time, a 60-yard dash, or height and weight. They're shared across all teams.`),
+      custom.length
+        ? el("div", { className: "trend-table-wrap" }, el("table", { className: "trend-table" },
+            el("thead", {}, el("tr", {}, ["Name", "Unit", "Better when", ""].map((h) => el("th", {}, h)))),
+            el("tbody", {}, custom.map(row))))
+        : el("p", { className: "empty" }, "No custom measurements yet."),
+      el("h2", { className: "measure-types-add-title" }, "Add a measurement"),
+      form,
+    );
+  }
+
+  function testingDayCard(data) {
+    const t = (measureUi.testing = measureUi.testing || {
+      date: ymd(new Date()),
+      metrics: new Set(MEASURES.map((m) => m.key)),
+      values: {},
+    });
+    const today = ymd(new Date());
+    const cols = MEASURES.filter((m) => t.metrics.has(m.key));
+    const latest = (p, key) => {
+      const pts = seriesFor(p.history, key);
+      return pts.length ? pts[pts.length - 1][1] : null;
+    };
+    const count = () => Object.values(t.values).reduce((n, row) => n + Object.entries(row).filter(([k, v]) => t.metrics.has(k) && String(v).trim() !== "").length, 0);
+    const saveBtn = el("button", { type: "button", className: "btn btn-primary" }, shellIcon("check", "ico"), "Save");
+    const updateSave = () => {
+      const n = count();
+      saveBtn.disabled = !n;
+      fill(saveBtn, shellIcon("check", "ico"), n ? `Save ${n} measurement${n === 1 ? "" : "s"}` : "Save");
+    };
+    const grid = el(
+      "table",
+      { className: "trend-table testing-grid" },
+      el("thead", {}, el("tr", {}, el("th", {}, "Player"), cols.map((m) => el("th", {}, m.label, el("span", { className: "meta" }, ` ${m.unit}`))))),
+      el(
+        "tbody",
+        {},
+        data.players.map((p, rowIndex) =>
+          el(
+            "tr",
+            {},
+            el("th", { scope: "row" }, p.number !== null && p.number !== undefined && p.number !== "" ? el("span", { className: "measure-num" }, `#${p.number}`) : null, p.name),
+            cols.map((m, colIndex) => {
+              const prev = latest(p, m.key);
+              const input = el("input", {
+                type: "number",
+                min: String(m.spec.min),
+                max: String(m.spec.max),
+                step: String(m.spec.step),
+                inputmode: "decimal",
+                placeholder: prev !== null ? String(prev) : "—",
+                title: prev !== null ? `Last: ${prev} ${m.unit}` : "",
+                "aria-label": `${m.label} for ${p.name}`,
+                "data-row": String(rowIndex),
+                "data-col": String(colIndex),
+                value: (t.values[p.id] || {})[m.key] || "",
+              });
+              input.addEventListener("input", () => {
+                t.values[p.id] = t.values[p.id] || {};
+                t.values[p.id][m.key] = input.value;
+                updateSave();
+              });
+              input.addEventListener("keydown", (e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                const next = grid.querySelector(`input[data-row="${rowIndex + (e.shiftKey ? -1 : 1)}"][data-col="${colIndex}"]`);
+                if (next) next.focus();
+              });
+              return el("td", {}, input);
+            }),
+          ),
+        ),
+      ),
+    );
+    saveBtn.addEventListener("click", async () => {
+      const rows = Object.entries(t.values)
+        .map(([pid, vals]) => ({ player_id: pid, values: Object.fromEntries(Object.entries(vals).filter(([k, v]) => t.metrics.has(k) && String(v).trim() !== "")) }))
+        .filter((r) => Object.keys(r.values).length);
+      saveBtn.disabled = true;
+      try {
+        const res = await request(`/api/teams/${encodeURIComponent(data.team_id)}/testing-day`, { method: "POST", body: JSON.stringify({ date: t.date, rows }) });
+        measureUi.testing = null;
+        measureUi.mode = "trends";
+        measureUi.status = `Saved ${res.saved} measurement${res.saved === 1 ? "" : "s"} for ${res.players} player${res.players === 1 ? "" : "s"} on ${measureDate(res.date, true)}.`;
+        measureUi.loadedFor = "";
+        trendCache.id = "";
+        renderMeasurePage();
+      } catch (error) {
+        saveBtn.disabled = false;
+        showError(error.message);
+      }
+    });
+    updateSave();
+    const date = el("input", { type: "date", value: t.date, max: today, "aria-label": "Testing date" });
+    date.addEventListener("change", () => (t.date = date.value || today));
+    return el(
+      "section",
+      { className: "card testing-card" },
+      el(
+        "div",
+        { className: "testing-head" },
+        el("label", {}, el("span", { className: "meta" }, "Date"), date),
+        el(
+          "div",
+          { className: "testing-cols" },
+          el("span", { className: "meta" }, "Measuring"),
+          el("div", { className: "chips" },
+            MEASURES.map((m) =>
+              el("button", {
+                type: "button",
+                className: "chip" + (t.metrics.has(m.key) ? " on" : ""),
+                "aria-pressed": String(t.metrics.has(m.key)),
+                onClick: () => {
+                  if (t.metrics.has(m.key) && t.metrics.size > 1) t.metrics.delete(m.key);
+                  else t.metrics.add(m.key);
+                  renderMeasurePage();
+                },
+              }, m.label))),
+        ),
+      ),
+      el("p", { className: "meta" }, "Leave a box empty to skip it. The grey number is each player's last measurement. Press Enter to move down a column."),
+      el("div", { className: "trend-table-wrap" }, grid),
+      el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn", onClick: () => { measureUi.mode = "trends"; measureUi.testing = null; renderMeasurePage(); } }, "Cancel"), saveBtn),
+    );
+  }
 
   function metricDisplay(value) {
     return value === "" || value === null || value === undefined ? "—" : String(value);
@@ -4074,6 +4893,7 @@
         measure.push({ label: `Edit ${spec.heading} here`, icon: "edit", action: () => focusMetric(spec.key) });
       }
       measure.push({ label: spec ? "Update all measurements…" : "Update measurements…", icon: "formula", action: () => openMetricsModal(player, spec ? spec.key : "") });
+      measure.push({ label: spec ? `${spec.heading} history…` : "Measurement history…", icon: "history", action: () => openTrendModal(player, spec ? spec.key : firstMeasured(trendCache.data && trendCache.data.history) || MEASURES[0].key) });
       if (spec && player[spec.key] !== "" && player[spec.key] !== null && player[spec.key] !== undefined) {
         measure.push({ label: `Clear ${spec.heading}`, icon: "clear", danger: true, action: () => saveMetrics({ [spec.key]: "" }) });
       }
@@ -4122,7 +4942,10 @@
     if (!metricsModal) return;
     const shown = new Set((player.progress || []).map((item) => item.skill_name));
     const entries = Object.entries(SKILL_METRICS).sort(([a], [b]) => Number(shown.has(b)) - Number(shown.has(a)));
-    document.getElementById("metrics-sub").textContent = `${player.name}. Leave a box empty to clear it.`;
+    document.getElementById("metrics-sub").textContent = `${player.name}. Changed values are added to the trend history on this date.`;
+    const day = document.getElementById("metrics-date");
+    day.value = ymd(new Date());
+    day.max = day.value;
     fill(
       document.getElementById("metrics-fields"),
       entries.map(([skill, spec]) => {
@@ -4162,14 +4985,26 @@
     metricsForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const body = {};
-      metricsForm.querySelectorAll("input[name]").forEach((input) => {
-        body[input.name] = input.value.trim();
+      const player = state.detail || {};
+      const day = document.getElementById("metrics-date").value;
+      const backdated = day && day !== ymd(new Date());
+      metricsForm.querySelectorAll("#metrics-fields input[name]").forEach((input) => {
+        const now = player[input.name];
+        const before = now === null || now === undefined ? "" : String(now);
+        const value = input.value.trim();
+        if (value !== before || (backdated && value !== "")) body[input.name] = value;
       });
+      if (!Object.keys(body).length) {
+        hideDialog(metricsModal);
+        return;
+      }
+      if (day) body.measured_on = day;
       const submit = metricsForm.querySelector('button[type="submit"]');
       submit.disabled = true;
       try {
         await request(`/api/players/${encodeURIComponent(state.selectedId)}`, { method: "PUT", body: JSON.stringify(body) });
         hideDialog(metricsModal);
+        trendCache.id = "";
         await loadDetail(state.selectedId);
       } catch (error) {
         showError(error.message);
@@ -6138,6 +6973,7 @@
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
     chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
+    gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
     book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -6215,7 +7051,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "plan", "roster", "teams", "site-admin", "help"];
+  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
   const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
@@ -6224,6 +7060,7 @@
     if (name === "social") return !isPlayerView();
     if (name === "family") return isPlayerView();
     if (name === "contacts") return !isPlayerView();
+    if (name === "measure") return !isPlayerView();
     return true;
   }
 
@@ -6464,6 +7301,7 @@
         { id: "home", label: "Home", icon: "home" },
         { id: "schedule", label: "Schedule", icon: "calendar" },
         { id: "dev", label: "Player Development", icon: "trend" },
+        { id: "measure", label: "Measurements", icon: "gauge" },
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
@@ -6704,7 +7542,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "plan", "site-admin", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -6720,6 +7558,7 @@
       messages: "Messages",
       alarms: "Reminders",
       plan: "Practice plan",
+      measure: "Measurements",
       roster: "Roster & Logins",
       teams: "Team & Staff",
       "site-admin": "Site Admin",
@@ -6753,6 +7592,7 @@
     else if (shell.view === "messages") renderMessagesPage();
     else if (shell.view === "alarms") renderAlarmsPage();
     else if (shell.view === "plan") renderPlanPage();
+    else if (shell.view === "measure") renderMeasurePage();
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
@@ -10577,7 +11417,7 @@
         ["pitch_velo", "Pitch velo", "MPH", -1],
         ["throw_speed", "IF velo", "MPH", -1],
         ["distance", "Distance", "ft", -1],
-        ["base_time", "Running speed", "s", 1],
+        ["base_time", "Home to first", "s", 1],
       ];
       const rows = players.filter((p) => M.some(([k]) => typeof p.metrics[k] === "number")).map((p) => ({ ...p, ...p.metrics }));
       const prs = [];
@@ -13434,7 +14274,7 @@
             number ? el("div", { className: "ev-outline-num" }, number) : null,
             el("div", { className: "ev-side-name" }, p.name),
             el("div", { className: "ev-side-sub" }, sub),
-            el("div", { className: "ev-side-metrics" }, r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-side-metric" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`))) : noMetrics),
+            el("div", { className: "ev-side-metrics" }, r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-side-metric" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", {}, m.label), metricSpark(m), el("strong", {}, `${m.value} ${m.unit}`))) : noMetrics),
             logo("ev-side-logo"),
             el("div", { className: "ev-season" }, `Season ${season}`),
           ),
@@ -13505,7 +14345,7 @@
               svgEl("path", { d: "M135 224 h60 v14 l-30 20 l-30 -20z", style: "fill: var(--ev-red)" }),
               svgEl("text", { x: "165", y: "238", class: "ev-node-label white" }, `GAME IQ ${node(/iq|game|mental/i)}`),
             ),
-            el("div", {}, heading("Measurables"), r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-dmetric" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", { className: "ev-dmetric-label" }, m.label), el("strong", {}, String(m.value), el("small", {}, ` ${m.unit}`)))) : noMetrics),
+            el("div", {}, heading("Measurables"), r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-dmetric" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", { className: "ev-dmetric-label" }, m.label), el("strong", {}, String(m.value), el("small", {}, ` ${m.unit}`)), metricSpark(m))) : noMetrics),
           ),
           rated.length ? el("div", { className: "ev-groups" }, columns.filter(([, list]) => list.length).map(([title, list]) => el("div", {}, heading(title, "ruled"), list.map((s) => el("div", { className: "ev-skill-row" }, el("span", {}, s.name), segments(s, true)))))) : noSkills,
           el("div", { className: "ev-statbar" }, el("div", { className: "ev-statbar-title" }, "Season", el("br"), "stats"), [...hitLine, ...fieldLine].map(([k, v]) => el("div", { className: "ev-stat" }, el("strong", {}, String(v)), el("span", {}, k)))),
@@ -13536,7 +14376,7 @@
             el(
               "div",
               {},
-              el("div", { className: "ev-measure" }, heading("Measurables", "orange"), r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-measure-row" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`))) : noMetrics),
+              el("div", { className: "ev-measure" }, heading("Measurables", "orange"), r.metrics.length ? r.metrics.slice(0, 6).map((m) => el("div", { className: "ev-measure-row" + (m.pr_delta !== null && m.pr_delta !== undefined ? " pr" : "") }, el("span", {}, m.label), metricSpark(m), el("strong", {}, `${m.value} ${m.unit}`))) : noMetrics),
               el("div", { className: "ev-fielding" }, heading("Fielding"), el("div", { className: "ev-field-grid" }, fieldLine.map(([k, v]) => el("div", {}, el("strong", {}, String(v)), el("span", {}, k))))),
             ),
           ),
@@ -13668,7 +14508,7 @@
             "div",
             { className: "rep-card-section" },
             el("h3", {}, "Measurables"),
-            el("div", { className: "rep-card-stats" }, r.metrics.map((m) => el("span", { className: m.pr_delta !== null && m.pr_delta !== undefined ? "pr" : "" }, el("small", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`), m.pr_delta !== null && m.pr_delta !== undefined ? el("em", {}, "New best") : null))),
+            el("div", { className: "rep-card-stats" }, r.metrics.map((m) => el("span", { className: m.pr_delta !== null && m.pr_delta !== undefined ? "pr" : "" }, el("small", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`), metricSpark(m), m.pr_delta !== null && m.pr_delta !== undefined ? el("em", {}, "New best") : null))),
           )
         : null,
       r.drills.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "Drills to practice"), el("ul", { className: "rep-card-list" }, r.drills.map((dr) => el("li", {}, dr.name, dr.frequency ? el("span", { className: "meta" }, ` · ${dr.frequency}`) : null)))) : null,
@@ -19925,6 +20765,9 @@
     shell.month = null;
     shell.events = [];
     shell.eventsLoaded = false;
+    measureUi.loadedFor = "";
+    measureUi.data = null;
+    trendCache.id = "";
     showView(shell.view);
     loadTeams().catch((error) => showError(error.message));
     loadEvents().catch((error) => showError(error.message));
