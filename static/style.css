@@ -16571,3 +16571,318 @@ body {
 .plan-pick-program input {
   margin-top: 0.2rem;
 }
+
+/* ---------- Tryouts ---------- */
+
+.tryout-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.tryout-list .card + .card {
+  margin-top: 0;
+}
+
+.tryout-card {
+  display: grid;
+  gap: 0.3rem;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tryout-card:hover {
+  border-color: var(--orange);
+}
+
+.tryout-card h2,
+.tryout-card p {
+  margin: 0;
+}
+
+.tryout-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.tryout-card-stats strong {
+  color: var(--ink);
+}
+
+.tryout-sub {
+  margin: -0.4rem 0 0.75rem;
+}
+
+.tryout-body {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.tryout-body .card + .card {
+  margin-top: 0;
+}
+
+.tryout-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.tryout-link-row input {
+  flex: 1 1 320px;
+  font-size: 0.85rem;
+}
+
+.tryout-link-row a.btn {
+  text-decoration: none;
+}
+
+.tryout-search {
+  margin-bottom: 0.6rem;
+}
+
+.tryout-search input {
+  width: min(360px, 100%);
+}
+
+.tryout-table td {
+  vertical-align: middle;
+}
+
+.tryout-table tr.is-here td {
+  background: color-mix(in srgb, var(--good) 6%, transparent);
+}
+
+.tryout-bib {
+  display: inline-block;
+  min-width: 2.2rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  background: var(--orange);
+  color: var(--on-accent);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tryout-overall {
+  font-weight: 700;
+}
+
+.tryout-table select {
+  min-width: 7.5rem;
+}
+
+.tryout-detail-row td {
+  background: var(--panel-2);
+}
+
+.tryout-evals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tryout-evals li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.tryout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.tryout-bar .meta {
+  margin-right: auto;
+}
+
+.tryout-hint {
+  margin: 0;
+}
+
+.bib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr));
+  gap: 0.4rem;
+}
+
+.bib-btn {
+  height: 3rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.bib-btn.is-done {
+  border-color: color-mix(in srgb, var(--good) 60%, transparent);
+  color: var(--good);
+}
+
+.bib-btn.is-on {
+  border-color: var(--orange);
+  background: var(--orange);
+  color: var(--on-accent);
+}
+
+.tryout-score-card {
+  max-width: 640px;
+}
+
+.tryout-score-name {
+  margin: 0.1rem 0;
+  font-size: 1.4rem;
+}
+
+.tryout-items {
+  display: grid;
+  margin-bottom: 0.75rem;
+}
+
+.tryout-items .checkin-line {
+  border-bottom: 1px solid var(--line-soft);
+  padding: 0.5rem 0;
+}
+
+.tryout-measure input {
+  width: 7rem;
+  text-align: right;
+}
+
+.rubric-edit {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+}
+
+.rubric-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) 9.5rem minmax(12rem, 15rem) auto;
+  gap: 0.4rem;
+  width: 100%;
+  align-items: center;
+}
+
+.rubric-measure {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.rubric-measure input {
+  width: 4.5rem;
+}
+
+.rubric-move {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.tryout-pick-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .rubric-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tryout-score-card .checkin-line {
+    flex-wrap: wrap;
+  }
+}
+
+/* Public tryout sign-up page */
+.signup-page {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.signup-wrap {
+  width: min(520px, 92vw);
+  margin: 0 auto;
+  padding: 2rem 0 3rem;
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+}
+
+.signup-logo {
+  max-width: 200px;
+  max-height: 80px;
+  object-fit: contain;
+}
+
+.signup-card {
+  width: 100%;
+}
+
+.signup-card h1 {
+  margin: 0.1rem 0 0.25rem;
+  font-size: 1.5rem;
+}
+
+.signup-card .form {
+  margin-top: 1rem;
+}
+
+.signup-card .form input {
+  width: 100%;
+}
+
+.signup-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.tryout-card-name {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.tryout-split {
+  margin-left: 0.4rem;
+}
+
+.tryout-warn {
+  color: var(--orange);
+}
+
+.rubric-edit {
+  max-width: 860px;
+}
+
+.rubric-weight {
+  align-items: center;
+  white-space: nowrap;
+}
+
+.signup-notes {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
