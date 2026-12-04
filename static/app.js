@@ -2137,7 +2137,706 @@
       progress,
     );
 
-    main.replaceChildren(hero, dash, renderTrendsCard(player));
+    main.replaceChildren(hero, dash, renderTrendsCard(player), renderGoalsCard(player));
+  }
+
+  // ----- Goals and self-ratings (player page) -----
+  const CHECKIN_LABELS = { effort: "Effort", confidence: "Confidence", practice: "How practice went" };
+  const goals = { pid: "", data: null, loading: false };
+  const goalModal = document.getElementById("goal-modal");
+  const goalForm = document.getElementById("goal-form");
+
+  // A signed-in parent does everything the player can (the server labels it).
+  function goalRole() {
+    if (isPlayerView()) return "player";
+    return canContent() ? "coach" : "staff";
+  }
+
+  function loadGoals(pid) {
+    goals.pid = pid;
+    goals.loading = true;
+    return request(`/api/players/${encodeURIComponent(pid)}/goals`)
+      .then((data) => {
+        if (goals.pid !== pid) return;
+        goals.data = data;
+      })
+      .catch((error) => {
+        if (goals.pid === pid) goals.data = { goals: [], error: error.message };
+      })
+      .finally(() => {
+        goals.loading = false;
+        const card = document.getElementById("goals-card");
+        if (card && state.detail && state.detail.id === pid) card.replaceWith(renderGoalsCard(state.detail));
+      });
+  }
+
+  function goalWrite(method, url, body) {
+    const pid = goals.pid;
+    return request(url, { method, body: body ? JSON.stringify(body) : undefined }).then((result) => loadGoals(pid).then(() => result));
+  }
+
+  function openGoalDialog(title, fields, submitLabel, onSubmit) {
+    const error = el("p", { className: "form-error hidden", role: "alert" });
+    const submit = el("button", { type: "submit", className: "btn btn-primary" }, submitLabel);
+    fill(
+      goalForm,
+      el("h3", { className: "modal-title", id: "goal-modal-title" }, title),
+      fields,
+      error,
+      el("div", { className: "row modal-actions" }, submit, el("button", { type: "button", className: "btn", onClick: () => hideDialog(goalModal) }, "Cancel")),
+    );
+    goalForm.onsubmit = (event) => {
+      event.preventDefault();
+      error.classList.add("hidden");
+      submit.disabled = true;
+      Promise.resolve()
+        .then(() => onSubmit())
+        .then(() => hideDialog(goalModal))
+        .catch((err) => {
+          error.textContent = err.message;
+          error.classList.remove("hidden");
+        })
+        .finally(() => {
+          submit.disabled = false;
+        });
+    };
+    showDialog(goalModal);
+    const first = goalForm.querySelector("input, select, textarea");
+    if (first) first.focus();
+  }
+
+  function goalField(text, control, hint) {
+    return el("label", {}, text, hint ? el("span", { className: "meta" }, ` ${hint}`) : null, control);
+  }
+
+  function fmtGoalNumber(value) {
+    if (typeof value !== "number") return "—";
+    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  }
+
+  function goalProgressText(goal) {
+    if (goal.kind === "free") {
+      const steps = goal.steps || [];
+      if (!steps.length) return "";
+      return `${steps.filter((s) => s.done).length} of ${steps.length} steps`;
+    }
+    const unit = goal.kind === "metric" ? ` ${goal.unit || ""}`.trimEnd() : " / 5";
+    return `Now ${fmtGoalNumber(goal.current)}${goal.current == null ? "" : unit} · goal ${fmtGoalNumber(goal.target)}${unit}`;
+  }
+
+  // Coach adds or edits a goal; a player suggests one (it waits for the coach).
+  // opts (team goals): { data, extra, title, submit(body) }.
+  function openGoalEditor(goal, opts = {}) {
+    const data = opts.data || goals.data || {};
+    const role = goalRole();
+    const kind = el(
+      "select",
+      { "aria-label": "Goal type", disabled: Boolean(goal) },
+      [
+        ["metric", "Hit a measurement (e.g. exit velo)"],
+        ["skill", "Reach a skill rating"],
+        ["free", "Something else, with steps"],
+      ].map(([id, label]) => el("option", { value: id, selected: (goal ? goal.kind : "metric") === id }, label)),
+    );
+    const metrics = Object.entries(data.metrics || {});
+    const metric = el(
+      "select",
+      { "aria-label": "Measurement" },
+      metrics.map(([key, m]) => el("option", { value: key, selected: goal && goal.metric_key === key }, `${m.label}${typeof m.current === "number" ? ` (now ${fmtGoalNumber(m.current)} ${m.unit})` : ""}`)),
+    );
+    const skill = el(
+      "select",
+      { "aria-label": "Skill" },
+      (data.skills || []).map((s) => el("option", { value: s.id, selected: goal && goal.skill_id === s.id }, `${s.name}${s.current ? ` (now ${fmtGoalNumber(s.current)})` : ""}`)),
+    );
+    const target = el("input", { type: "number", step: "any", min: "0", value: goal && goal.kind !== "free" ? String(goal.target ?? "") : "" });
+    const titleInput = el("input", { type: "text", maxlength: "120", placeholder: "Leave blank to name it from the target", value: goal ? goal.title || "" : "" });
+    const due = el("input", { type: "date", value: goal ? goal.due || "" : "" });
+    const notes = el("textarea", { rows: "2", maxlength: "600", placeholder: "Why this matters, or how to get there" });
+    notes.value = goal ? goal.notes || "" : "";
+    const stepsBox = el("div", { className: "goal-steps-edit" });
+    const steps = (goal && goal.steps ? goal.steps : []).map((s) => ({ id: s.id, text: s.text, done: s.done }));
+    const drawSteps = () => {
+      fill(
+        stepsBox,
+        steps.map((s, i) =>
+          el(
+            "div",
+            { className: "goal-step-row" },
+            el("input", { type: "text", maxlength: "160", value: s.text || "", "aria-label": `Step ${i + 1}`, placeholder: `Step ${i + 1}`, onInput: (e) => (s.text = e.target.value) }),
+            el("button", { type: "button", className: "icon-btn", "aria-label": `Remove step ${i + 1}`, title: "Remove step", onClick: () => { steps.splice(i, 1); drawSteps(); } }, menuIcon("clear")),
+          ),
+        ),
+        steps.length < 12 ? el("button", { type: "button", className: "link-btn", onClick: () => { steps.push({ text: "" }); drawSteps(); const inputs = stepsBox.querySelectorAll("input"); if (inputs.length) inputs[inputs.length - 1].focus(); } }, "+ Add a step") : null,
+      );
+    };
+    if (!steps.length && !goal) steps.push({ text: "" });
+    drawSteps();
+    const metricRow = goalField("Measurement", metric);
+    const skillRow = goalField("Skill", skill);
+    const targetRow = goalField("Target", target);
+    const stepsRow = el("div", { className: "goal-steps-field" }, el("span", { className: "field-label" }, "Steps"), stepsBox);
+    const titleRow = goalField("Goal", titleInput);
+    const sync = () => {
+      const k = kind.value;
+      metricRow.classList.toggle("hidden", k !== "metric");
+      skillRow.classList.toggle("hidden", k !== "skill");
+      targetRow.classList.toggle("hidden", k === "free");
+      stepsRow.classList.toggle("hidden", k !== "free");
+      titleInput.required = k === "free";
+      titleInput.placeholder = k === "free" ? "e.g. Learn a changeup" : "Leave blank to name it from the target";
+      target.max = k === "skill" ? "5" : "";
+      target.step = k === "skill" ? "0.5" : "any";
+    };
+    kind.addEventListener("change", sync);
+    sync();
+    const heading = opts.title || (goal ? "Edit goal" : role === "player" ? "Suggest a goal" : "Add a goal");
+    const intro = role === "player" && !goal ? el("p", { className: "meta" }, "Your coach sees your idea and can add it to your goals.") : null;
+    openGoalDialog(
+      heading,
+      [intro, opts.extra || null, goalField("Type", kind), metricRow, skillRow, targetRow, titleRow, stepsRow, goalField("Due", due, "(optional)"), goalField("Notes", notes, "(optional)")],
+      goal ? "Save" : role === "player" ? "Send to coach" : "Add goal",
+      () => {
+        const body = { title: titleInput.value.trim(), due: due.value, notes: notes.value.trim() };
+        if (!goal) body.kind = kind.value;
+        if (kind.value === "metric") Object.assign(body, { metric_key: metric.value, target: target.value });
+        if (kind.value === "skill") Object.assign(body, { skill_id: skill.value, target: target.value });
+        if (kind.value === "free") body.steps = steps.filter((s) => (s.text || "").trim()).map((s) => ({ id: s.id, text: s.text.trim(), done: Boolean(s.done) }));
+        if (opts.submit) return opts.submit(body);
+        const base = `/api/players/${encodeURIComponent(goals.pid)}/goals`;
+        return goal ? goalWrite("PUT", `${base}/${goal.id}`, body) : goalWrite("POST", base, body);
+      },
+    );
+  }
+
+  function openDeclineGoal(goal) {
+    const note = el("textarea", { rows: "3", maxlength: "300", placeholder: "Optional: a word on why, or what to try instead" });
+    openGoalDialog(`Decline “${goal.title}”?`, [goalField("Note to the player", note)], "Decline", () =>
+      goalWrite("PUT", `/api/players/${encodeURIComponent(goals.pid)}/goals/${goal.id}`, { approval: "declined", decline_note: note.value.trim() }),
+    );
+  }
+
+  function openGoalMenu(goal, anchor, x, y) {
+    const base = `/api/players/${encodeURIComponent(goals.pid)}/goals/${goal.id}`;
+    const items = [{ label: "Edit", icon: "edit", action: () => openGoalEditor(goal) }];
+    if (goal.approval === "approved") {
+      if (goal.status !== "done") items.push({ label: "Mark done", icon: "check", action: () => goalWrite("PUT", base, { status: "done" }).catch((e) => showError(e.message)) });
+      if (goal.status !== "active") items.push({ label: "Back to active", icon: "history", action: () => goalWrite("PUT", base, { status: "active" }).catch((e) => showError(e.message)) });
+      if (goal.status === "active") items.push({ label: "Drop goal", icon: "clear", action: () => goalWrite("PUT", base, { status: "dropped" }).catch((e) => showError(e.message)) });
+    }
+    showContextMenu({
+      title: goal.title,
+      sub: goal.kind === "free" ? "Goal with steps" : goal.label || "",
+      groups: [
+        { label: "Goal", items },
+        {
+          label: "",
+          items: [
+            {
+              label: "Delete",
+              icon: "delete",
+              danger: true,
+              action: () => {
+                if (!window.confirm(`Delete “${goal.title}”?`)) return;
+                goalWrite("DELETE", base).catch((e) => showError(e.message));
+              },
+            },
+          ],
+        },
+      ],
+      row: anchor,
+      x,
+      y,
+    });
+  }
+
+  function renderGoalRow(goal, role) {
+    const base = `/api/players/${encodeURIComponent(goals.pid)}/goals/${goal.id}`;
+    const suggested = goal.approval === "suggested";
+    const declined = goal.approval === "declined";
+    const canToggle = goal.approval === "approved" && goal.status === "active" && (role === "coach" || role === "player");
+    const status = suggested ? "Suggested" : declined ? "Not this time" : goal.status === "done" ? "Done" : goal.status === "dropped" ? "Dropped" : goal.reached ? "Reached" : "";
+    const actions = [];
+    if (suggested && role === "coach") {
+      actions.push(
+        el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => goalWrite("PUT", base, { approval: "approved" }).catch((e) => showError(e.message)) }, "Approve"),
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => openDeclineGoal(goal) }, "Decline"),
+      );
+    }
+    if (suggested && role === "player") {
+      actions.push(
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => openGoalEditor(goal) }, "Edit"),
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => { if (window.confirm("Withdraw this suggestion?")) goalWrite("DELETE", base).catch((e) => showError(e.message)); } }, "Withdraw"),
+      );
+    }
+    if (role === "coach") {
+      actions.push(
+        el(
+          "button",
+          {
+            type: "button",
+            className: "icon-btn",
+            "aria-label": `Options for ${goal.title}`,
+            "aria-haspopup": "menu",
+            onClick: (event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              openGoalMenu(goal, event.currentTarget, box.left, box.bottom + 4);
+            },
+          },
+          menuIcon("more"),
+        ),
+      );
+    }
+    const pct = typeof goal.pct === "number" ? goal.pct : null;
+    const bar = pct === null ? null : el("div", { className: "goal-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": `${goal.title} progress` }, (() => {
+      const fillEl = el("span", { className: "goal-bar-fill" });
+      fillEl.style.width = `${pct}%`;
+      return fillEl;
+    })());
+    const steps = goal.kind === "free" && (goal.steps || []).length
+      ? el(
+          "ul",
+          { className: "goal-steps" },
+          goal.steps.map((step) =>
+            el(
+              "li",
+              {},
+              el(
+                "label",
+                { className: "check-row" },
+                el("input", {
+                  type: "checkbox",
+                  checked: Boolean(step.done),
+                  disabled: !canToggle,
+                  onChange: (e) => goalWrite("PUT", base, { steps: [{ id: step.id, done: e.target.checked }] }).catch((err) => showError(err.message)),
+                }),
+                el("span", { className: step.done ? "goal-step-done" : "" }, step.text),
+              ),
+            ),
+          ),
+        )
+      : null;
+    const meta = [goalProgressText(goal), goal.due ? `due ${goal.due}` : "", goal.team_goal ? "team goal" : "", suggested || goal.origin === "player" ? `idea from ${goal.created_by || "the player"}${goal.by_parent ? " (parent)" : ""}` : ""].filter(Boolean).join(" · ");
+    return el(
+      "li",
+      { className: `goal-row goal-${goal.approval} goal-status-${goal.status}${goal.reached ? " goal-reached" : ""}` },
+      el(
+        "div",
+        { className: "goal-top" },
+        el("div", { className: "goal-title" }, el("strong", {}, goal.title), status ? el("span", { className: `chip goal-chip goal-chip-${suggested ? "suggested" : declined ? "declined" : goal.status === "done" || goal.reached ? "done" : "muted"}` }, status) : null),
+        actions.length ? el("div", { className: "goal-actions" }, actions) : null,
+      ),
+      bar,
+      meta ? el("div", { className: "meta" }, meta) : null,
+      goal.notes ? el("p", { className: "goal-notes" }, goal.notes) : null,
+      declined && goal.decline_note ? el("p", { className: "goal-notes" }, `Coach: ${goal.decline_note}`) : null,
+      steps,
+    );
+  }
+
+  function ratingButtons(name, value, onPick) {
+    return el(
+      "div",
+      { className: "rate-row", role: "radiogroup", "aria-label": name },
+      [1, 2, 3, 4, 5].map((n) =>
+        el(
+          "button",
+          {
+            type: "button",
+            className: `rate-btn${value === n ? " is-on" : ""}`,
+            role: "radio",
+            "aria-checked": value === n ? "true" : "false",
+            "aria-label": `${name}: ${n} of 5`,
+            onClick: (e) => {
+              onPick(n);
+              e.currentTarget.parentElement.querySelectorAll(".rate-btn").forEach((b, i) => {
+                b.classList.toggle("is-on", i + 1 === n);
+                b.setAttribute("aria-checked", i + 1 === n ? "true" : "false");
+              });
+            },
+          },
+          String(n),
+        ),
+      ),
+    );
+  }
+
+  // Player check-in: rate your own skills and/or answer three quick questions.
+  function openCheckin() {
+    const data = goals.data || {};
+    const req = data.request;
+    const kind = req ? req.kind : "both";
+    const picks = {};
+    const answers = {};
+    const note = el("textarea", { rows: "3", maxlength: "600", placeholder: "Anything you want your coach to know (optional)" });
+    const skillsBlock = kind === "checkin" ? null : el(
+      "fieldset",
+      { className: "checkin-group" },
+      el("legend", {}, "Rate your skills"),
+      el("p", { className: "meta" }, "1 = still learning, 5 = one of my best. Skip any you're not sure about."),
+      (data.skills || []).map((s) => el("div", { className: "checkin-line" }, el("span", {}, s.name), ratingButtons(s.name, null, (n) => (picks[s.id] = n)))),
+    );
+    const questionsBlock = kind === "skills" ? null : el(
+      "fieldset",
+      { className: "checkin-group" },
+      el("legend", {}, "How's it going?"),
+      Object.entries(CHECKIN_LABELS).map(([key, label]) => el("div", { className: "checkin-line" }, el("span", {}, label), ratingButtons(label, null, (n) => (answers[key] = n)))),
+      goalField("Note", note),
+    );
+    openGoalDialog(
+      "Check in",
+      [req && req.message ? el("p", { className: "store-note" }, req.message) : null, skillsBlock, questionsBlock],
+      "Send check-in",
+      () => {
+        const body = {};
+        if (Object.keys(picks).length) body.skills = picks;
+        if (Object.keys(answers).length || note.value.trim()) body.checkin = { ...answers, note: note.value.trim() };
+        if (!body.skills && !body.checkin) return Promise.reject(new Error("Pick at least one rating."));
+        if (req) body.request_id = req.id;
+        return goalWrite("POST", `/api/players/${encodeURIComponent(goals.pid)}/self-ratings`, body);
+      },
+    );
+  }
+
+  function notifyFamilyBox() {
+    const box = el("input", { type: "checkbox" });
+    return { box, row: el("label", { className: "check-row" }, box, el("span", {}, "Also email or text the family (they always get the in-app reminder)")) };
+  }
+
+  function openAskCheckin(player) {
+    const kind = el("select", { "aria-label": "What to ask" }, [["both", "Skill ratings and quick check-in"], ["skills", "Skill ratings only"], ["checkin", "Quick check-in only"]].map(([id, label]) => el("option", { value: id }, label)));
+    const message = el("input", { type: "text", maxlength: "200", placeholder: "Optional, e.g. How did the tournament feel?" });
+    const notify = notifyFamilyBox();
+    openGoalDialog(`Ask ${firstName(player.name)} to check in`, [goalField("Ask for", kind), goalField("Message", message), notify.row], "Send", () =>
+      goalWrite("POST", "/api/goals/checkins", { player_ids: [player.id], kind: kind.value, message: message.value.trim(), notify: notify.box.checked }),
+    );
+  }
+
+  function renderSelfRatings(data) {
+    const entries = data.self_ratings || [];
+    const latestSelf = {};
+    entries.forEach((entry) => {
+      Object.entries(entry.skills || {}).forEach(([sid, score]) => {
+        if (!(sid in latestSelf)) latestSelf[sid] = score;
+      });
+    });
+    const rows = (data.skills || []).filter((s) => s.current || s.id in latestSelf);
+    const table = rows.length
+      ? el(
+          "table",
+          { className: "selfrate-table" },
+          el("thead", {}, el("tr", {}, el("th", {}, "Skill"), el("th", { className: "num" }, "Coach"), el("th", { className: "num" }, "Self"), el("th", { className: "num" }, "Gap"))),
+          el(
+            "tbody",
+            {},
+            rows.map((s) => {
+              const self = latestSelf[s.id];
+              const gap = typeof self === "number" && typeof s.current === "number" ? Math.round((self - s.current) * 10) / 10 : null;
+              return el(
+                "tr",
+                {},
+                el("td", {}, s.name),
+                el("td", { className: "num" }, fmtGoalNumber(s.current)),
+                el("td", { className: "num" }, fmtGoalNumber(self)),
+                el("td", { className: `num ${gap === null ? "" : gap >= 1 ? "gap-high" : gap <= -1 ? "gap-low" : ""}` }, gap === null ? "—" : `${gap > 0 ? "+" : ""}${fmtGoalNumber(gap)}`),
+              );
+            }),
+          ),
+        )
+      : el("p", { className: "meta" }, "No skill ratings yet from the coach or the player.");
+    const checks = entries.filter((e) => e.checkin).slice(0, 5);
+    const history = checks.length
+      ? el(
+          "ul",
+          { className: "checkin-history" },
+          checks.map((entry) =>
+            el(
+              "li",
+              {},
+              el("span", { className: "meta" }, formatStamp(entry.at).slice(0, 10)),
+              el("span", { className: "checkin-scores" }, Object.entries(CHECKIN_LABELS).filter(([k]) => entry.checkin[k]).map(([k, label]) => el("span", { className: "chip" }, `${label.split(" ")[0] === "How" ? "Practice" : label} ${entry.checkin[k]}/5`))),
+              entry.by_parent ? el("span", { className: "meta" }, `entered by ${entry.by_parent}`) : null,
+              entry.checkin.note ? el("span", { className: "checkin-note" }, `“${entry.checkin.note}”`) : null,
+            ),
+          ),
+        )
+      : el("p", { className: "meta" }, "No check-ins yet.");
+    return el(
+      "div",
+      { className: "goals-self" },
+      el("h3", {}, "Self-rating vs coach"),
+      el("p", { className: "meta" }, entries.length ? `Last check-in ${formatStamp(entries[0].at).slice(0, 10)}. A gap of +1 or more means the player rates themself higher than the coach.` : "The player hasn't rated themself yet."),
+      table,
+      el("h3", {}, "Recent check-ins"),
+      history,
+    );
+  }
+
+  function renderGoalsCard(player) {
+    if (goals.pid !== player.id) {
+      goals.data = null;
+      loadGoals(player.id);
+    }
+    const data = goals.data;
+    const role = goalRole();
+    const actions = [];
+    if (data && !data.error) {
+      if (role === "coach") {
+        actions.push(
+          el("button", { type: "button", className: "btn btn-sm", onClick: () => openAskCheckin(player) }, "Ask to check in"),
+          el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => openGoalEditor(null) }, "Add goal"),
+        );
+      } else if (role === "player") {
+        actions.push(
+          el("button", { type: "button", className: "btn btn-sm", onClick: () => openGoalEditor(null) }, "Suggest a goal"),
+          el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: openCheckin }, "Check in"),
+        );
+      }
+    }
+    let body;
+    if (!data) body = el("p", { className: "meta" }, "Loading goals…");
+    else if (data.error) body = el("p", { className: "form-error" }, data.error);
+    else {
+      const list = data.goals || [];
+      const banner = role === "player" && data.request
+        ? el("div", { className: "goal-banner" }, el("span", {}, `${data.request.created_by || "Your coach"} asked you to check in${data.request.event_title ? ` after ${data.request.event_title}` : ""}.`), el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: openCheckin }, "Check in now"))
+        : role === "coach" && data.request
+          ? el("p", { className: "store-note" }, "Check-in requested; waiting for the player.")
+          : null;
+      const empty = role === "player" ? "No goals yet. Suggest one and your coach will take a look." : "No goals yet. Add one, like an exit velo target or a skill to reach 4.";
+      body = el(
+        "div",
+        { className: "goals-body" },
+        el("div", { className: "goals-main" }, banner, list.length ? el("ul", { className: "goal-list" }, list.map((g) => renderGoalRow(g, role))) : el("p", { className: "meta" }, empty)),
+        renderSelfRatings(data),
+      );
+    }
+    return el(
+      "section",
+      { className: "card goals-card", id: "goals-card" },
+      el("div", { className: "card-head" }, el("h2", {}, role === "player" ? "My goals" : "Goals"), actions.length ? el("div", { className: "goals-head-actions" }, actions) : null),
+      body,
+    );
+  }
+
+  // ----- Goals & check-ins page (staff) -----
+  const goalsPage = { data: null, loading: false, status: "" };
+
+  function goalsBadge() {
+    const data = goalsPage.data;
+    if (!data) return 0;
+    return (data.suggestions || []).length + (data.reached || []).filter((g) => g.new).length;
+  }
+
+  function loadGoalsPage() {
+    goalsPage.loading = true;
+    return request("/api/goals")
+      .then((data) => {
+        goalsPage.data = data;
+      })
+      .catch((error) => {
+        if (!goalsPage.data) goalsPage.data = { rows: [], suggestions: [], reached: [], schedules: [] };
+        if (shell.view === "goals") showError(error.message);
+      })
+      .finally(() => {
+        goalsPage.loading = false;
+        if (shell.view === "goals") {
+          renderGoalsPage();
+          if (goalsPage.data && (goalsPage.data.reached || []).some((g) => g.new)) {
+            request("/api/goals/seen", { method: "POST", body: "{}" }).catch(() => {});
+          }
+        }
+        renderSide();
+      });
+  }
+
+  function openTeamGoal() {
+    const data = goalsPage.data || {};
+    const team = el("select", { "aria-label": "Team" }, (data.schedules || []).map((t) => el("option", { value: t.team_id }, t.team_name)));
+    openGoalEditor(null, {
+      data,
+      title: "Add a team goal",
+      extra: [goalField("Team", team), el("p", { className: "meta" }, "Every player on the team gets their own copy, measured from where they are now.")],
+      submit: (body) =>
+        request("/api/goals/team", { method: "POST", body: JSON.stringify({ ...body, team_id: team.value }) }).then((result) => {
+          goalsPage.status = `Added to ${result.created} player${result.created === 1 ? "" : "s"} on ${result.team_name}${result.skipped.length ? ` (skipped ${result.skipped.join(", ")})` : ""}.`;
+          return loadGoalsPage();
+        }),
+    });
+  }
+
+  function openTeamCheckin(teamId) {
+    const teams = (goalsPage.data && goalsPage.data.schedules) || [];
+    const team = el("select", { "aria-label": "Team" }, teams.map((t) => el("option", { value: t.team_id, selected: t.team_id === teamId }, t.team_name)));
+    const kind = el("select", { "aria-label": "What to ask" }, [["both", "Skill ratings and quick check-in"], ["skills", "Skill ratings only"], ["checkin", "Quick check-in only"]].map(([id, label]) => el("option", { value: id }, label)));
+    const message = el("input", { type: "text", maxlength: "200", placeholder: "Optional, e.g. How did the tournament feel?" });
+    const notify = notifyFamilyBox();
+    openGoalDialog("Ask a team to check in", [goalField("Team", team), goalField("Ask for", kind), goalField("Message", message), notify.row], "Send", () =>
+      request("/api/goals/checkins", { method: "POST", body: JSON.stringify({ team_id: team.value, kind: kind.value, message: message.value.trim(), notify: notify.box.checked }) }).then((result) => {
+        goalsPage.status = `Asked ${result.sent} player${result.sent === 1 ? "" : "s"} to check in.`;
+        return loadGoalsPage();
+      }),
+    );
+  }
+
+  function saveCheckinSchedule(teamId, every, kind, notify) {
+    request(`/api/teams/${encodeURIComponent(teamId)}/checkins`, { method: "PUT", body: JSON.stringify({ every, kind, notify }) })
+      .then(() => {
+        goalsPage.status = "Check-in schedule saved.";
+        return loadGoalsPage();
+      })
+      .catch((error) => showError(error.message));
+  }
+
+  function renderGoalsPage() {
+    if (!goalsPage.data && !goalsPage.loading) loadGoalsPage();
+    const data = goalsPage.data;
+    const content = canContent();
+    const top = pageTop(
+      "Goals & check-ins",
+      content
+        ? [
+            el("button", { type: "button", className: "btn", onClick: openTeamGoal }, "Add a team goal"),
+            el("button", { type: "button", className: "btn btn-primary", onClick: () => openTeamCheckin("") }, "Ask a team to check in"),
+          ]
+        : [],
+    );
+    if (!data) {
+      fill(pageView, top, el("p", { className: "meta" }, "Loading…"));
+      return;
+    }
+    const sel = shell.teamSel;
+    const inTeams = (teamId) => !sel.size || sel.has(teamId);
+    const openPlayer = (pid) => {
+      go("dev");
+      selectPlayer(pid);
+    };
+    const suggestions = data.suggestions.filter((g) => {
+      const p = (state.players || []).find((x) => x.id === g.player_id);
+      return !p || inTeams(p.team_id);
+    });
+    const review = el(
+      "section",
+      { className: "card" },
+      el("div", { className: "card-head" }, el("h2", {}, "Goal ideas to review"), el("span", { className: "chip-count" }, String(suggestions.length))),
+      suggestions.length
+        ? el(
+            "ul",
+            { className: "goal-review" },
+            suggestions.map((g) =>
+              el(
+                "li",
+                {},
+                el("div", {}, el("strong", {}, g.title), el("div", { className: "meta" }, `${g.player_name} · ${goalProgressText(g) || "goal with steps"}`)),
+                content
+                  ? el(
+                      "div",
+                      { className: "goal-actions" },
+                      el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => request(`/api/players/${encodeURIComponent(g.player_id)}/goals/${g.id}`, { method: "PUT", body: JSON.stringify({ approval: "approved" }) }).then(loadGoalsPage).catch((e) => showError(e.message)) }, "Approve"),
+                      el("button", { type: "button", className: "btn btn-sm", onClick: () => openPlayer(g.player_id) }, "Open player"),
+                    )
+                  : null,
+              ),
+            ),
+          )
+        : el("p", { className: "meta" }, "Nothing waiting. Players' goal ideas show up here."),
+    );
+    const reachedList = (data.reached || []).filter((g) => {
+      const p = (state.players || []).find((x) => x.id === g.player_id);
+      return !p || inTeams(p.team_id);
+    });
+    const reached = el(
+      "section",
+      { className: "card" },
+      el("div", { className: "card-head" }, el("h2", {}, "Goals reached"), el("span", { className: "chip-count" }, String(reachedList.length))),
+      reachedList.length
+        ? el(
+            "ul",
+            { className: "goal-review" },
+            reachedList.slice(0, 12).map((g) =>
+              el(
+                "li",
+                { className: g.new ? "goal-new" : "" },
+                el("div", {}, el("strong", {}, g.title), g.new ? el("span", { className: "chip goal-chip goal-chip-done" }, "New") : null, el("div", { className: "meta" }, `${g.player_name} · reached ${formatStamp(g.reached_at).slice(0, 10)}`)),
+                content
+                  ? el(
+                      "div",
+                      { className: "goal-actions" },
+                      el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => request(`/api/players/${encodeURIComponent(g.player_id)}/goals/${g.id}`, { method: "PUT", body: JSON.stringify({ status: "done" }) }).then(loadGoalsPage).catch((e) => showError(e.message)) }, "Mark done"),
+                      el("button", { type: "button", className: "btn btn-sm", onClick: () => openPlayer(g.player_id) }, "Open player"),
+                    )
+                  : null,
+              ),
+            ),
+          )
+        : el("p", { className: "meta" }, "When a player hits a goal it shows up here, and on the Goals & check-ins badge."),
+    );
+    const everyLabels = [["off", "Off"], ["week", "Every week"], ["2weeks", "Every 2 weeks"], ["game", "After each game"]];
+    const kindLabels = [["both", "Skills + check-in"], ["skills", "Skills only"], ["checkin", "Check-in only"]];
+    const schedules = el(
+      "section",
+      { className: "card" },
+      el("div", { className: "card-head" }, el("h2", {}, "Automatic check-ins")),
+      el("p", { className: "meta" }, "Players always get a reminder in the app; tick Email/text to also reach the family. Players can check in any time on their own."),
+      el(
+        "table",
+        { className: "goals-table" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Team"), el("th", {}, "Ask"), el("th", {}, "What"), el("th", {}, "Email/text"))),
+        el(
+          "tbody",
+          {},
+          data.schedules.filter((s) => inTeams(s.team_id)).map((s) => {
+            const every = el("select", { "aria-label": `Check-in schedule for ${s.team_name}`, disabled: !content }, everyLabels.map(([id, label]) => el("option", { value: id, selected: s.every === id }, label)));
+            const kind = el("select", { "aria-label": `Check-in type for ${s.team_name}`, disabled: !content }, kindLabels.map(([id, label]) => el("option", { value: id, selected: s.kind === id }, label)));
+            const notify = el("input", { type: "checkbox", checked: s.notify, disabled: !content, "aria-label": `Also email or text families for ${s.team_name}` });
+            const save = () => saveCheckinSchedule(s.team_id, every.value, kind.value, notify.checked);
+            every.addEventListener("change", save);
+            kind.addEventListener("change", save);
+            notify.addEventListener("change", save);
+            return el("tr", {}, el("td", {}, s.team_name), el("td", {}, every), el("td", {}, kind), el("td", {}, notify));
+          }),
+        ),
+      ),
+    );
+    const rows = data.rows.filter((r) => inTeams(r.team_id));
+    const players = el(
+      "section",
+      { className: "card goals-wide" },
+      el("div", { className: "card-head" }, el("h2", {}, "Players")),
+      el(
+        "div",
+        { className: "table-scroll" },
+        el(
+          "table",
+          { className: "goals-table" },
+          el(
+            "thead",
+            {},
+            el("tr", {}, el("th", {}, "Player"), el("th", { className: "num" }, "Goals"), el("th", { className: "num" }, "Reached"), el("th", {}, "Last check-in"), el("th", {}, "Effort · Confidence · Practice"), el("th", { className: "num" }, "Self vs coach"), el("th", {}, "")),
+          ),
+          el(
+            "tbody",
+            {},
+            rows.map((r) => {
+              const c = r.checkin || {};
+              const gap = typeof r.self_gap === "number" ? r.self_gap : null;
+              return el(
+                "tr",
+                {},
+                el("td", {}, el("button", { type: "button", className: "link-btn", onClick: () => openPlayer(r.player_id) }, r.number ? `#${r.number} ${r.name}` : r.name)),
+                el("td", { className: "num" }, String(r.goals_active)),
+                el("td", { className: "num" }, String(r.goals_reached)),
+                el("td", {}, r.last_at ? formatStamp(r.last_at).slice(0, 10) : el("span", { className: "meta" }, "Never")),
+                el("td", {}, r.checkin_at ? ["effort", "confidence", "practice"].map((k) => (c[k] ? String(c[k]) : "–")).join(" · ") : "—"),
+                el("td", { className: `num ${gap === null ? "" : gap >= 1 ? "gap-high" : gap <= -1 ? "gap-low" : ""}` }, gap === null ? "—" : `${gap > 0 ? "+" : ""}${fmtGoalNumber(gap)}`),
+                el("td", {}, r.open_request ? el("span", { className: "chip" }, "Waiting") : null),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+    fill(pageView, top, goalsPage.status ? el("p", { className: "store-note", role: "status" }, goalsPage.status) : null, el("div", { className: "goals-page" }, review, reached, schedules, players));
   }
 
   function expandIcon() {
@@ -5953,9 +6652,13 @@
     showCommIcons();
     loadAlarms().catch(() => {});
     loadMessages().catch(() => {});
+    if (state.role !== "player") loadGoalsPage();
     if (state.role !== "player" && !alarmPoll) {
       alarmPoll = window.setInterval(() => {
-        if (state.role && state.role !== "player" && !document.hidden) loadAlarms().catch(() => {});
+        if (state.role && state.role !== "player" && !document.hidden) {
+          loadAlarms().catch(() => {});
+          if (shell.view !== "goals") loadGoalsPage();
+        }
       }, 60000);
     }
     startShell();
@@ -6972,6 +7675,7 @@
     home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+    target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
     gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
@@ -7052,13 +7756,13 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
+  const VIEWS = ["home", "schedule", "dev", "goals", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
   const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
     if (ADMIN_VIEWS.includes(name)) return canAdmin();
-    if (name === "social") return !isPlayerView();
+    if (name === "social" || name === "goals") return !isPlayerView();
     if (name === "family") return isPlayerView();
     if (name === "fees") return feeAccess() !== "none";
     if (name === "contacts") return !isPlayerView();
@@ -7305,6 +8009,7 @@
         { id: "schedule", label: "Schedule", icon: "calendar" },
         { id: "dev", label: "Player Development", icon: "trend" },
         { id: "measure", label: "Measurements", icon: "gauge" },
+        { id: "goals", label: "Goals & check-ins", icon: "target", badge: goalsBadge() },
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
@@ -7547,11 +8252,12 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["goals", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
       dev: isPlayerView() ? "My development" : "Player development",
+      goals: "Goals & check-ins",
       reports: isPlayerView() ? "My report" : "Reports",
       drills: "Drills & plans",
       resources: "Resources",
@@ -7570,6 +8276,7 @@
       "site-admin": "Site Admin",
       help: "Help",
     };
+    if (view === "goals") goalsPage.data = null;
     pageHeading.textContent = headings[view];
     // Home, Schedule and the info pages carry their own large title.
     pageHeading.classList.toggle("hidden", view !== "dev");
@@ -7603,6 +8310,7 @@
     else if (shell.view === "roster") renderRosterPage();
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
+    else if (shell.view === "goals") renderGoalsPage();
     else if (shell.view === "site-admin") {
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
       if (siteAdmin.tab === "support") loadSupport();
@@ -14253,6 +14961,7 @@
           { className: "ev-lines" + (useSummary ? " tight" : "") },
           useSummary ? el("p", {}, (r.ai_summary && r.ai_summary.text) || r.summary) : null,
           r.notes.slice(0, 3).map((n) => el("p", {}, n.text, el("span", { className: "ev-when" }, ` · ${isoDay(n.created_at)}`))),
+          (r.goals || []).length ? el("p", {}, el("b", {}, "Goals: "), r.goals.map((g) => `${g.title} (${reportGoalStatus(g)})`).join(" · ")) : null,
           r.drills.length ? el("p", {}, el("b", {}, "Drills: "), r.drills.map((d) => d.name + (d.frequency ? ` (${d.frequency})` : "")).join(" · ")) : null,
         ),
       );
@@ -14518,10 +15227,25 @@
             el("div", { className: "rep-card-stats" }, r.metrics.map((m) => el("span", { className: m.pr_delta !== null && m.pr_delta !== undefined ? "pr" : "" }, el("small", {}, m.label), el("strong", {}, `${m.value} ${m.unit}`), metricSpark(m), m.pr_delta !== null && m.pr_delta !== undefined ? el("em", {}, "New best") : null))),
           )
         : null,
+      (r.goals || []).length
+        ? el(
+            "div",
+            { className: "rep-card-section" },
+            el("h3", {}, "Goals"),
+            el("ul", { className: "rep-card-list" }, r.goals.map((g) => el("li", {}, g.title, el("span", { className: "meta" }, ` · ${reportGoalStatus(g)}`)))),
+          )
+        : null,
       r.drills.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "Drills to practice"), el("ul", { className: "rep-card-list" }, r.drills.map((dr) => el("li", {}, dr.name, dr.frequency ? el("span", { className: "meta" }, ` · ${dr.frequency}`) : null)))) : null,
       r.notes.length ? el("div", { className: "rep-card-section" }, el("h3", {}, "From the coach"), el("ul", { className: "rep-card-list notes" }, r.notes.map((n) => el("li", {}, n.text, el("span", { className: "meta" }, ` · ${isoDay(n.created_at)}`))))) : null,
       r.upcoming.length && !opts.print ? el("div", { className: "rep-card-section" }, el("h3", {}, "Coming up"), el("ul", { className: "rep-card-list" }, r.upcoming.map((e) => el("li", {}, el("strong", {}, e.title), ` · ${shortDate(e.date)}${e.all_day || !e.start_time ? "" : ` ${fmtTime(e.start_time)}`}${e.location ? ` · ${e.location}` : ""}`)))) : null,
     );
+  }
+
+  function reportGoalStatus(goal) {
+    if (goal.status === "done") return "done";
+    if (goal.reached) return "reached";
+    if (typeof goal.pct === "number") return `${goal.pct}% there`;
+    return "in progress";
   }
 
   function renderMyReport() {
