@@ -7607,6 +7607,8 @@ class Store:
         settings.setdefault("card_fee", {"mode": "absorb", "percent": 2.9, "fixed": 30})
         settings.setdefault("links", [])
         settings.setdefault("receipts", True)
+        if not isinstance(settings.get("family_visible"), bool):
+            settings["family_visible"] = True
         if settings.get("staff_view") not in FEE_STAFF_VIEWS:
             settings["staff_view"] = "status"
         return settings
@@ -7623,6 +7625,7 @@ class Store:
         }
         if org:
             view["receipts"] = bool(s.get("receipts", True))
+            view["family_visible"] = s["family_visible"]
             view["staff_view"] = s["staff_view"]
             view["remind_before_days"] = s.get("remind_before_days", 3)
             view["overdue_every_days"] = s.get("overdue_every_days", 7)
@@ -7688,6 +7691,10 @@ class Store:
                 if payload["staff_view"] not in FEE_STAFF_VIEWS:
                     raise ValueError("Choose what view-only staff can see")
                 s["staff_view"] = payload["staff_view"]
+            if "family_visible" in payload:
+                if not isinstance(payload["family_visible"], bool):
+                    raise ValueError("Showing fees to families must be on or off")
+                s["family_visible"] = payload["family_visible"]
             if "receipts" in payload:
                 if not isinstance(payload["receipts"], bool):
                     raise ValueError("Receipts must be on or off")
@@ -8203,7 +8210,8 @@ class Store:
 
     def _fee_receipt_unlocked(self, pay: dict) -> list:
         """Email and text jobs thanking the family for a confirmed payment."""
-        if not self._fee_settings_unlocked().get("receipts", True):
+        settings = self._fee_settings_unlocked()
+        if not settings.get("receipts", True) or not settings["family_visible"]:
             return []
         fee = next((f for f in self._fees_unlocked() if f.get("id") == pay.get("fee_id")), None)
         if fee is None:
@@ -8250,7 +8258,8 @@ class Store:
         if role == "coach":
             return "manage"
         if role == "player":
-            return "family"
+            with self.lock:
+                return "family" if self._fee_settings_unlocked()["family_visible"] else "none"
         if role == "staff":
             with self.lock:
                 member = next((m for m in self.data["staff"] if m.get("id") == session.get("staff_id")), None)
@@ -8323,6 +8332,8 @@ class Store:
         today = datetime.now().date().isoformat()
         sends = []
         with self.lock:
+            if not self._fee_settings_unlocked()["family_visible"]:
+                raise ValueError("Fees are hidden from families. Turn them on in Site Admin, Payments & fees, to send reminders.")
             fee = self._fee_unlocked(fee_id)
             for line in self._fee_lines_unlocked(fee, today):
                 if line["balance"] <= 0 or (player_ids and line["player_id"] not in player_ids):
@@ -8343,7 +8354,7 @@ class Store:
             settings = self._fee_settings_unlocked()
             before = int(settings.get("remind_before_days") or 0)
             every = int(settings.get("overdue_every_days") or 0)
-            if not before and not every:
+            if (not before and not every) or not settings["family_visible"]:
                 return 0
             changed = False
             for fee in self._fees_unlocked():
@@ -15142,8 +15153,11 @@ class IdevHandler(BaseHTTPRequestHandler):
         return f"{proto}://{host}"
 
     def _handle_fees_write(self, method: str, path: str, payload: dict, session: dict) -> None:
-        org = self.store.fee_access(session) == "manage"
+        access = self.store.fee_access(session)
+        org = access == "manage"
         by = self._actor(session)
+        if method == "POST" and path in ("/api/fees/report", "/api/fees/card") and session.get("role") == "player" and access != "family":
+            raise PermissionError("Fees aren't shown to families right now")
         if method == "POST" and path == "/api/fees/report":
             name = session.get("parent_name") or ""
             if not name and session.get("player_id"):
