@@ -78,7 +78,12 @@ MAX_FEE_AMOUNT = 10_000_000  # cents
 MAX_FEE_RECENT = 200
 MAX_FEE_REPORTS = 5
 FEE_APP_METHODS = ("venmo", "zelle", "paypal", "cashapp")
-FEE_METHODS = ("cash", "check", *FEE_APP_METHODS, "card", "other")
+FEE_METHODS = ("cash", "check", *FEE_APP_METHODS, "card", "online", "other")
+FEE_ACCESS_LEVELS = ("none", "view", "manage")
+FEE_SIBLING_ORDERS = ("oldest", "youngest", "alpha")
+MAX_FEE_LINKS = 6
+FEE_METHOD_NAMES = {"cash": "Cash", "check": "Check", "venmo": "Venmo", "zelle": "Zelle", "paypal": "PayPal", "cashapp": "Cash App", "card": "Card", "online": "Online", "other": "Other"}
+FEE_STATUS_NAMES = {"paid": "Paid", "partial": "Part paid", "due": "Due", "overdue": "Overdue", "waived": "Waived"}
 CARD_SESSION_SECONDS = 60 * 60  # Stripe allows 30 minutes to 24 hours
 STRIPE_API = "https://api.stripe.com/v1"
 MAX_MESSAGE_LEN = 2000
@@ -1608,8 +1613,55 @@ def parse_money(value: object, field: str) -> int:
     return cents
 
 
+def parse_sibling_discount(value: object, with_order: bool = False) -> dict:
+    """{kind, value, value3?, order?}: the discount for the second child, and
+    optionally a different one for the third and later."""
+    if not isinstance(value, dict) or value.get("kind") not in ("percent", "amount"):
+        raise ValueError("Choose a percent or dollar sibling discount")
+
+    def amount(raw: object, label: str) -> int | float:
+        if value["kind"] == "percent":
+            if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not 0 <= raw <= 100:
+                raise ValueError(f"The {label} discount must be 0 to 100 percent")
+            return round(float(raw), 2)
+        return parse_money(raw, f"The {label} discount")
+
+    out: dict = {"kind": value["kind"], "value": amount(value.get("value"), "sibling")}
+    if value.get("value3") not in (None, ""):
+        out["value3"] = amount(value.get("value3"), "third-child")
+    if with_order:
+        order = value.get("order", "oldest")
+        if order not in FEE_SIBLING_ORDERS:
+            raise ValueError("Choose who pays full price")
+        out["order"] = order
+    return out
+
+
+def card_surcharge(amount: int, card_fee: dict) -> int:
+    """What to add so the organization still nets ``amount`` after the
+    processor's percent-plus-fixed fee."""
+    if not card_fee or card_fee.get("mode") != "add":
+        return 0
+    rate = float(card_fee.get("percent") or 0) / 100
+    fixed = int(card_fee.get("fixed") or 0)
+    if rate >= 1:
+        return 0
+    return max(0, math.ceil((amount + fixed) / (1 - rate)) - amount)
+
+
+def csv_cell(value: object) -> str:
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def money_text(cents: int) -> str:
     return f"${cents / 100:,.2f}"
+
+
+def parse_fee_provider(payload: dict, method: str) -> str:
+    if method != "online":
+        return ""
+    return clean_text(payload.get("provider") or "Online", "Payment provider", 40)
 
 
 def parse_fee_date(value: object) -> str:
@@ -1657,6 +1709,13 @@ class StripeClient:
         }
         if info.get("description"):
             form["line_items[0][price_data][product_data][description]"] = info["description"]
+        if info.get("surcharge"):
+            form.update({
+                "line_items[1][quantity]": "1",
+                "line_items[1][price_data][currency]": "usd",
+                "line_items[1][price_data][unit_amount]": str(info["surcharge"]),
+                "line_items[1][price_data][product_data][name]": "Card processing fee",
+            })
         for k, v in (info.get("metadata") or {}).items():
             form[f"metadata[{k}]"] = v
         data = self._call(key, "POST", "/checkout/sessions", form)
@@ -3379,8 +3438,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/ai":
             return PERM_CONTENT
-        if path == "/api/fees":
-            return PERM_AUTHED  # the organization's ledger, or a family's own (do_GET)
+        if path in ("/api/fees", "/api/fees/export"):
+            return PERM_AUTHED  # fee_access() decides what each login sees (do_GET)
         if path == "/api/reports/schedules":
             return PERM_CONTENT
         if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars", "/api/phone") or path == "/api/backups" or path.startswith("/api/backups/"):
@@ -7038,7 +7097,13 @@ class Store:
         settings.setdefault("methods", {})
         settings.setdefault("remind_before_days", 3)
         settings.setdefault("overdue_every_days", 7)
-        settings.setdefault("sibling", {"kind": "percent", "value": 10})
+        sibling = settings.get("sibling")
+        if not isinstance(sibling, dict):
+            sibling = settings["sibling"] = {"kind": "percent", "value": 10}
+        sibling.setdefault("order", "oldest")
+        settings.setdefault("card_fee", {"mode": "absorb", "percent": 2.9, "fixed": 30})
+        settings.setdefault("links", [])
+        settings.setdefault("receipts", True)
         return settings
 
     def _fee_settings_view_unlocked(self, org: bool) -> dict:
@@ -7047,9 +7112,12 @@ class Store:
             "methods": {k: v for k, v in (s.get("methods") or {}).items() if k in FEE_APP_METHODS and v},
             "instructions": s.get("instructions", ""),
             "card_ready": bool(s.get("stripe_key")),
+            "card_fee": dict(s.get("card_fee") or {}),
+            "links": [dict(link) for link in s.get("links") or []],
             "sibling": dict(s.get("sibling") or {}),
         }
         if org:
+            view["receipts"] = bool(s.get("receipts", True))
             view["remind_before_days"] = s.get("remind_before_days", 3)
             view["overdue_every_days"] = s.get("overdue_every_days", 7)
             key = str(s.get("stripe_key") or "")
@@ -7084,16 +7152,36 @@ class Store:
                         raise ValueError("Reminder days must be between 0 and 60")
                     s[key] = value
             if "sibling" in payload:
-                sib = payload.get("sibling")
-                if not isinstance(sib, dict) or sib.get("kind") not in ("percent", "amount"):
-                    raise ValueError("Choose a percent or dollar sibling discount")
-                if sib["kind"] == "percent":
-                    value = sib.get("value")
-                    if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 100:
-                        raise ValueError("The sibling discount must be 0 to 100 percent")
-                    s["sibling"] = {"kind": "percent", "value": round(float(value), 2)}
-                else:
-                    s["sibling"] = {"kind": "amount", "value": parse_money(sib.get("value"), "Sibling discount")}
+                s["sibling"] = parse_sibling_discount(payload.get("sibling"), with_order=True)
+            if "card_fee" in payload:
+                card = payload.get("card_fee")
+                if not isinstance(card, dict) or card.get("mode") not in ("absorb", "add"):
+                    raise ValueError("Choose whether the organization or the family pays the card fee")
+                percent = card.get("percent", 2.9)
+                if not isinstance(percent, (int, float)) or isinstance(percent, bool) or not 0 <= percent <= 10:
+                    raise ValueError("The card fee percent must be 0 to 10")
+                fixed = parse_money(card.get("fixed", "0.30"), "Card fee per payment")
+                if fixed > 500:
+                    raise ValueError("The card fee per payment must be $5.00 or less")
+                s["card_fee"] = {"mode": card["mode"], "percent": round(float(percent), 2), "fixed": fixed}
+            if "links" in payload:
+                links = payload.get("links")
+                if not isinstance(links, list) or len(links) > MAX_FEE_LINKS:
+                    raise ValueError(f"Add up to {MAX_FEE_LINKS} payment links")
+                clean_links = []
+                for link in links:
+                    if not isinstance(link, dict):
+                        raise ValueError("Each payment link needs a name and web address")
+                    label = clean_text(link.get("label"), "Payment link name", 40)
+                    url = str(link.get("url") or "").strip()
+                    if len(url) > 500 or not re.fullmatch(r"https://[^\s<>\"']+", url):
+                        raise ValueError(f"{label}: use a web address that starts with https://")
+                    clean_links.append({"id": str(link.get("id") or "") if re.fullmatch(ID_RE, str(link.get("id") or "")) else new_id("link"), "label": label, "url": url})
+                s["links"] = clean_links
+            if "receipts" in payload:
+                if not isinstance(payload["receipts"], bool):
+                    raise ValueError("Receipts must be on or off")
+                s["receipts"] = payload["receipts"]
             if "stripe_key" in payload:
                 key = str(payload.get("stripe_key") or "").strip()
                 if key and not re.fullmatch(r"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{8,200}", key):
@@ -7122,7 +7210,7 @@ class Store:
             player_ids = list(dict.fromkeys(wanted))
         else:
             raise ValueError("Charge a team or chosen players")
-        amount = parse_money(payload.get("amount", (current or {}).get("amount")), "Amount")
+        amount = parse_money(payload["amount"], "Amount") if "amount" in payload or not current else int(current["amount"])
         if amount <= 0:
             raise ValueError("Enter an amount above $0")
         raw = payload.get("installments")
@@ -7152,6 +7240,9 @@ class Store:
         family = payload.get("family_discount", (current or {}).get("family_discount", False))
         if not isinstance(family, bool):
             raise ValueError("Family discount must be on or off")
+        sibling = payload.get("sibling", (current or {}).get("sibling"))
+        if sibling is not None:
+            sibling = parse_sibling_discount(sibling)
         return {
             "title": title,
             "kind": kind,
@@ -7161,6 +7252,7 @@ class Store:
             "amount": amount,
             "installments": installments,
             "family_discount": family,
+            "sibling": sibling,
             "notes": parse_optional_notes(payload.get("notes", (current or {}).get("notes"))),
         }
 
@@ -7196,12 +7288,36 @@ class Store:
                 parent[find(pid)] = find(ids[0])
         return {pid: find(pid) for pid in list(parent)}
 
+    def _sibling_ranks_unlocked(self, order: str) -> dict[str, int]:
+        """Player id -> place among their brothers and sisters (0 pays full).
+        Ranked across the whole family, so a younger sibling on another team
+        still gets the discount."""
+        families = self._families_unlocked()
+        groups: dict[str, list[dict]] = {}
+        for player in self.data["players"]:
+            fam = families.get(player.get("id"))
+            if fam:
+                groups.setdefault(fam, []).append(player)
+
+        def key(p: dict) -> tuple:
+            name = str(p.get("name") or "").casefold()
+            year = str(p.get("grad_year") or "")
+            if order == "alpha" or not year.isdigit():
+                return (1 if order != "alpha" else 0, 0, name)
+            return (0, int(year) if order == "oldest" else -int(year), name)
+
+        ranks: dict[str, int] = {}
+        for members in groups.values():
+            for place, player in enumerate(sorted(members, key=key)):
+                ranks[player.get("id")] = place
+        return ranks
+
     def _fee_lines_unlocked(self, fee: dict, today: str) -> list[dict]:
         players = self._fee_players_unlocked(fee)
-        families = self._families_unlocked()
-        sibling = self._fee_settings_unlocked().get("sibling") or {}
+        org_sibling = self._fee_settings_unlocked().get("sibling") or {}
+        sibling = fee.get("sibling") or org_sibling
+        ranks = self._sibling_ranks_unlocked(org_sibling.get("order", "oldest")) if fee.get("family_discount") else {}
         adjust = fee.get("adjustments") or {}
-        seen_family: set[str] = set()
         paid_by: dict[str, int] = {}
         reported_by: dict[str, int] = {}
         stale = datetime.now(timezone.utc) - timedelta(seconds=CARD_SESSION_SECONDS + 300)
@@ -7220,14 +7336,15 @@ class Store:
             base = fee["amount"]
             adj = adjust.get(pid) or {}
             sibling_off = 0
-            fam = families.get(pid)
-            if fee.get("family_discount") and fam:
-                if fam in seen_family:
-                    if sibling.get("kind") == "amount":
-                        sibling_off = min(base, int(sibling.get("value") or 0))
-                    else:
-                        sibling_off = round(base * float(sibling.get("value") or 0) / 100)
-                seen_family.add(fam)
+            place = ranks.get(pid, 0)
+            if place:
+                value = sibling.get("value") or 0
+                if place >= 2 and sibling.get("value3") is not None:
+                    value = sibling.get("value3") or 0
+                if sibling.get("kind") == "amount":
+                    sibling_off = min(base, int(value))
+                else:
+                    sibling_off = min(base, round(base * float(value) / 100))
             other_off = min(base - sibling_off, int(adj.get("discount") or 0))
             due_total = 0 if adj.get("waived") else max(0, base - sibling_off - other_off)
             paid = paid_by.get(pid, 0)
@@ -7264,6 +7381,7 @@ class Store:
                 "team_id": player.get("team_id"),
                 "base": base,
                 "sibling_discount": sibling_off,
+                "sibling_place": place + 1 if ranks.get(pid) is not None and fee.get("family_discount") else 0,
                 "discount": other_off,
                 "discount_note": adj.get("note", ""),
                 "waived": bool(adj.get("waived")),
@@ -7284,7 +7402,7 @@ class Store:
         fee = next((f for f in self._fees_unlocked() if f.get("id") == pay.get("fee_id")), {})
         player = next((p for p in self.data["players"] if p.get("id") == pay.get("player_id")), {})
         return {
-            **{k: pay.get(k) for k in ("id", "fee_id", "player_id", "amount", "method", "date", "note", "status", "by", "at", "reported_by", "confirmed_by")},
+            **{k: pay.get(k) for k in ("id", "fee_id", "player_id", "amount", "method", "provider", "surcharge", "date", "note", "status", "by", "at", "reported_by", "confirmed_by", "delivery")},
             "fee_title": fee.get("title", ""),
             "player_name": player.get("name", ""),
         }
@@ -7293,7 +7411,7 @@ class Store:
         lines = self._fee_lines_unlocked(fee, today) if lines is None else lines
         team = next((t for t in self.data["teams"] if t.get("id") == fee.get("team_id")), {})
         return {
-            **{k: fee.get(k) for k in ("id", "title", "kind", "target", "team_id", "player_ids", "amount", "installments", "family_discount", "notes", "archived", "created_at", "by")},
+            **{k: fee.get(k) for k in ("id", "title", "kind", "target", "team_id", "player_ids", "amount", "installments", "family_discount", "sibling", "notes", "archived", "created_at", "by")},
             "team_name": team.get("name", ""),
             "lines": lines,
             "expected": sum(l["due_total"] for l in lines),
@@ -7303,14 +7421,33 @@ class Store:
             "counts": {s: sum(1 for l in lines if l["status"] == s) for s in ("paid", "partial", "due", "overdue", "waived")},
         }
 
-    def org_fees(self, today: str | None = None) -> dict:
+    def org_fees(self, today: str | None = None, manage: bool = True, scope: set | None = None) -> dict:
+        """The fee ledger. Managers see everything; view-only staff see the
+        fees of the players on their teams."""
         today = today or datetime.now().date().isoformat()
         with self.lock:
-            fees = [self._fee_view_unlocked(f, today) for f in self._fees_unlocked()]
+            fees = []
+            for fee in self._fees_unlocked():
+                lines = self._fee_scope_unlocked(fee, self._fee_lines_unlocked(fee, today), scope)
+                if scope is not None and not lines:
+                    continue
+                fees.append(self._fee_view_unlocked(fee, today, lines))
             fees.sort(key=lambda f: (bool(f.get("archived")), -(f.get("overdue") or 0), str(f.get("created_at") or "")), reverse=False)
-            payments = sorted((self._payment_view_unlocked(p) for p in self._payments_unlocked()), key=lambda p: (p.get("date") or "", p.get("at") or ""), reverse=True)
+            visible = None if scope is None else {p.get("id") for p in self.data["players"] if p.get("team_id") in scope}
+            payments = sorted(
+                (self._payment_view_unlocked(p) for p in self._payments_unlocked() if visible is None or p.get("player_id") in visible),
+                key=lambda p: (p.get("date") or "", p.get("at") or ""), reverse=True,
+            )
             active = [f for f in fees if not f.get("archived")]
+            extra = {}
+            if manage:
+                extra["staff"] = [
+                    {"id": m["id"], "name": m.get("name", ""), "role": m.get("role", ""), "fees_access": m.get("fees_access", "view") if m.get("fees_access") in FEE_ACCESS_LEVELS else "view"}
+                    for m in sorted(self.data["staff"], key=lambda m: str(m.get("name") or "").casefold())
+                ]
             return {
+                **extra,
+                "access": "manage" if manage else "view",
                 "fees": fees,
                 "to_confirm": [p for p in payments if p["status"] == "reported"],
                 "payments": payments[:MAX_FEE_RECENT],
@@ -7321,7 +7458,7 @@ class Store:
                     "overdue": sum(f["overdue"] for f in active),
                     "overdue_players": len({l["player_id"] for f in active for l in f["lines"] if l["status"] == "overdue"}),
                 },
-                "settings": self._fee_settings_view_unlocked(True),
+                "settings": self._fee_settings_view_unlocked(manage),
             }
 
     def family_fees(self, player_ids: list[str], today: str | None = None) -> dict:
@@ -7433,6 +7570,7 @@ class Store:
                 "player_id": payload["player_id"],
                 "amount": amount,
                 "method": method,
+                "provider": parse_fee_provider(payload, method),
                 "date": day,
                 "note": parse_optional_notes(payload.get("note")),
                 "status": "confirmed",
@@ -7441,8 +7579,11 @@ class Store:
                 "at": utc_now(),
             }
             self._payments_unlocked().append(pay)
+            jobs = self._fee_receipt_unlocked(pay)
             self._save()
-            return self._payment_view_unlocked(pay)
+            view = self._payment_view_unlocked(pay)
+        self._run_deliveries(pay["id"], jobs, "payments")
+        return view
 
     def report_payment(self, player_ids: list[str], payload: object, by: str) -> dict:
         """A family says they've sent money through a payment app; the
@@ -7450,7 +7591,7 @@ class Store:
         if not isinstance(payload, dict):
             raise ValueError("Send the payment in the request body")
         method = payload.get("method")
-        if method not in FEE_APP_METHODS and method not in ("cash", "check", "other"):
+        if method not in FEE_APP_METHODS and method not in ("cash", "check", "online", "other"):
             raise ValueError("Choose how you paid")
         amount = parse_money(payload.get("amount"), "Amount")
         if amount <= 0:
@@ -7469,6 +7610,7 @@ class Store:
                 "player_id": pid,
                 "amount": amount,
                 "method": method,
+                "provider": parse_fee_provider(payload, method),
                 "date": datetime.now().date().isoformat(),
                 "note": parse_optional_notes(payload.get("note")),
                 "status": "reported",
@@ -7484,6 +7626,7 @@ class Store:
         if not isinstance(payload, dict):
             raise ValueError("Send the change in the request body")
         action = payload.get("action")
+        jobs: list = []
         with self.lock:
             pay = next((p for p in self._payments_unlocked() if p.get("id") == payment_id), None)
             if pay is None:
@@ -7499,6 +7642,7 @@ class Store:
                 pay["status"] = "confirmed"
                 pay["confirmed_by"] = by
                 pay["confirmed_at"] = utc_now()
+                jobs = self._fee_receipt_unlocked(pay)
             elif action == "reject":
                 if pay.get("status") != "reported":
                     raise ValueError("Only reported payments can be marked not received")
@@ -7508,7 +7652,10 @@ class Store:
             else:
                 raise ValueError("Confirm or reject the payment")
             self._save()
-            return self._payment_view_unlocked(pay)
+            view = self._payment_view_unlocked(pay)
+        if action == "confirm":
+            self._run_deliveries(pay["id"], jobs, "payments")
+        return view
 
     def delete_payment(self, payment_id: str) -> None:
         with self.lock:
@@ -7517,6 +7664,105 @@ class Store:
                 raise KeyError("Payment not found")
             self._payments_unlocked().remove(pay)
             self._save()
+
+    def _fee_receipt_unlocked(self, pay: dict) -> list:
+        """Email and text jobs thanking the family for a confirmed payment."""
+        if not self._fee_settings_unlocked().get("receipts", True):
+            return []
+        fee = next((f for f in self._fees_unlocked() if f.get("id") == pay.get("fee_id")), None)
+        if fee is None:
+            return []
+        line = next((l for l in self._fee_lines_unlocked(fee, datetime.now().date().isoformat()) if l["player_id"] == pay.get("player_id")), None)
+        if line is None:
+            return []
+        club = self._branding_name_unlocked()
+        how = pay.get("provider") or {"cash": "cash", "check": "check", "venmo": "Venmo", "zelle": "Zelle", "paypal": "PayPal", "cashapp": "Cash App", "card": "card"}.get(pay.get("method"), "")
+        day = datetime.strptime(pay.get("date") or datetime.now().date().isoformat(), "%Y-%m-%d")
+        left = f"{money_text(line['balance'])} left to pay" if line["balance"] else "paid in full"
+        if line["balance"] and line["next_due"]:
+            nd = datetime.strptime(line["next_due"], "%Y-%m-%d")
+            left += f", next {money_text(line['next_amount'])} due {nd:%b} {nd.day}"
+        body = (
+            f"Payment received: {money_text(pay['amount'])} for {fee['title']} ({line['player_name']})"
+            f"{f' by {how}' if how else ''} on {day:%b} {day.day}, {day.year}.\n"
+            f"Balance: {left}.\n\nReceipt #{pay['id'][-8:].upper()} from {club}. Thank you!"
+        )
+        text = f"{club}: received {money_text(pay['amount'])} for {fee['title']} ({line['player_name']}). {left[0].upper() + left[1:]}."
+        subject = f"Payment received: {fee['title']}"
+        jobs: list = []
+        seen: set[str] = set()
+        for contact in self.data["contacts"]:
+            if self._contact_kind(contact) != "family" or pay.get("player_id") not in (contact.get("player_ids") or []):
+                continue
+            email = str(contact.get("email") or "")
+            if contact.get("notify_email") and email and self.notifier.email_ready and EMAIL_RE.match(email) and "e:" + email.casefold() not in seen:
+                seen.add("e:" + email.casefold())
+                jobs.append(("email", email, subject, body))
+            number = sms_number(contact.get("phone"))
+            if contact.get("notify_text") and number and self.notifier.text_ready and "t:" + number not in seen:
+                seen.add("t:" + number)
+                jobs.append(("text", number, "", text[:MAX_TEXT_LEN]))
+        pay["delivery"] = {"email": sum(1 for j in jobs if j[0] == "email"), "text": sum(1 for j in jobs if j[0] == "text"), "sent": 0, "failed": 0, "done": not jobs}
+        return jobs
+
+    def fee_access(self, session: dict | None) -> str:
+        """manage | view | family | none. The organization login manages;
+        staff see fees read-only unless the organization gives them more."""
+        if not session:
+            return "none"
+        role = session.get("role")
+        if role == "coach":
+            return "manage"
+        if role == "player":
+            return "family"
+        if role == "staff":
+            with self.lock:
+                member = next((m for m in self.data["staff"] if m.get("id") == session.get("staff_id")), None)
+                level = (member or {}).get("fees_access", "view")
+            return level if level in FEE_ACCESS_LEVELS else "view"
+        return "none"
+
+    def set_staff_fee_access(self, staff_id: str, payload: object) -> dict:
+        level = payload.get("fees_access") if isinstance(payload, dict) else None
+        if level not in FEE_ACCESS_LEVELS:
+            raise ValueError("Choose no access, view only, or manage")
+        with self.lock:
+            member = self._staff_unlocked(staff_id)
+            member["fees_access"] = level
+            self._save()
+            return {"id": member["id"], "name": member.get("name", ""), "role": member.get("role", ""), "fees_access": level}
+
+    def _fee_scope_unlocked(self, fee: dict, lines: list[dict], scope: set | None) -> list[dict]:
+        if scope is None:
+            return lines
+        return [l for l in lines if l.get("team_id") in scope]
+
+    def fee_export_csv(self, kind: str, scope: set | None = None) -> str:
+        today = datetime.now().date().isoformat()
+        out = io.StringIO()
+        writer = csv.writer(out)
+        with self.lock:
+            teams = {t.get("id"): t.get("name", "") for t in self.data["teams"]}
+            if kind == "payments":
+                writer.writerow(["Date", "Player", "Team", "Fee", "Amount", "Method", "Status", "Recorded by", "Note"])
+                players = {p.get("id"): p for p in self.data["players"]}
+                fees = {f.get("id"): f for f in self._fees_unlocked()}
+                for pay in sorted(self._payments_unlocked(), key=lambda p: (p.get("date") or "", p.get("at") or "")):
+                    if pay.get("status") == "card_pending":
+                        continue
+                    player = players.get(pay.get("player_id"), {})
+                    if scope is not None and player.get("team_id") not in scope:
+                        continue
+                    method = pay.get("provider") or FEE_METHOD_NAMES.get(pay.get("method"), pay.get("method"))
+                    writer.writerow([csv_cell(v) for v in (pay.get("date"), player.get("name", ""), teams.get(player.get("team_id"), ""), fees.get(pay.get("fee_id"), {}).get("title", ""), f"{pay['amount'] / 100:.2f}", method, {"reported": "Waiting to confirm", "rejected": "Not received"}.get(pay.get("status"), "Confirmed"), pay.get("confirmed_by") or pay.get("by") or "", pay.get("note") or "")])
+            else:
+                writer.writerow(["Fee", "Player", "Team", "Charged", "Sibling discount", "Other discount", "Owes", "Paid", "Balance", "Overdue", "Next due", "Status"])
+                for fee in self._fees_unlocked():
+                    if fee.get("archived"):
+                        continue
+                    for l in self._fee_scope_unlocked(fee, self._fee_lines_unlocked(fee, today), scope):
+                        writer.writerow([csv_cell(v) for v in (fee.get("title"), l["player_name"], teams.get(l.get("team_id"), ""), f"{l['base'] / 100:.2f}", f"{l['sibling_discount'] / 100:.2f}", f"{l['discount'] / 100:.2f}", f"{l['due_total'] / 100:.2f}", f"{l['paid'] / 100:.2f}", f"{l['balance'] / 100:.2f}", f"{l['overdue_amount'] / 100:.2f}", l["next_due"], FEE_STATUS_NAMES.get(l["status"], l["status"]))])
+        return out.getvalue()
 
     def _fee_reminder_text(self, fee: dict, line: dict, kind: str, inst: dict) -> str:
         who = line["player_name"]
@@ -7605,8 +7851,10 @@ class Store:
                 raise ValueError(f"Pay between $0.01 and {money_text(max(0, outstanding))}")
             title = f"{fee['title']} — {line['player_name']}"
             team = next((t for t in self.data["teams"] if t.get("id") == line.get("team_id")), {})
+            surcharge = card_surcharge(amount, self._fee_settings_unlocked().get("card_fee") or {})
         session = self.stripe.create_session(key, {
             "amount": amount,
+            "surcharge": surcharge,
             "name": title[:120],
             "description": team.get("name", ""),
             "success_url": f"{base_url}/#fees?card={{CHECKOUT_SESSION_ID}}",
@@ -7622,6 +7870,7 @@ class Store:
                 "method": "card",
                 "date": today,
                 "note": "",
+                "surcharge": surcharge,
                 "status": "card_pending",
                 "stripe_session": session["id"],
                 "by": "Card",
@@ -7629,7 +7878,7 @@ class Store:
             }
             self._payments_unlocked().append(pay)
             self._save()
-        return {"url": session["url"], "payment_id": pay["id"]}
+        return {"url": session["url"], "payment_id": pay["id"], "surcharge": surcharge}
 
     def confirm_card_payment(self, session_id: str, player_ids: list[str] | None) -> dict:
         with self.lock:
@@ -7642,17 +7891,23 @@ class Store:
         if not key:
             raise ValueError("Card payments aren't set up yet")
         session = self.stripe.get_session(key, session_id)
+        jobs: list = []
         with self.lock:
             if session.get("payment_status") == "paid" and pay.get("status") != "confirmed":
                 pay["status"] = "confirmed"
-                pay["amount"] = int(session.get("amount_total") or pay["amount"])
+                total = int(session.get("amount_total") or 0)
+                if total:
+                    pay["amount"] = max(0, total - int(pay.get("surcharge") or 0))
                 pay["confirmed_by"] = "Card"
                 pay["confirmed_at"] = utc_now()
+                jobs = self._fee_receipt_unlocked(pay)
                 self._save()
             elif session.get("status") == "expired" and pay.get("status") == "card_pending":
                 pay["status"] = "rejected"
                 self._save()
-            return self._payment_view_unlocked(pay)
+            view = self._payment_view_unlocked(pay)
+        self._run_deliveries(pay["id"], jobs, "payments")
+        return view
 
     def deliver_due_alarms(self, now: datetime | None = None) -> int:
         """Send scheduled reminders that came due, queue the next repeat, and
@@ -12198,6 +12453,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         payload["can"] = {
             "admin": session_is_admin(session),
             "content": session_is_content(session),
+            "fees": self.store.fee_access(session),
             "view_all": session_can_view_all(session),
             "family_view": session_can_view_family(session),
             "family_edit": session_is_admin(session),
@@ -12539,11 +12795,32 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, {"team": self.store.get_team()})
                 return
             if path == "/api/fees":
-                if session.get("role") == "coach":
-                    self.store.deliver_fee_reminders()
-                    send_json(self, 200, self.store.org_fees())
-                else:
+                access = self.store.fee_access(session)
+                if access == "family":
                     send_json(self, 200, self.store.family_fees(self._fee_family_ids(session)))
+                elif access in ("manage", "view"):
+                    if access == "manage":
+                        self.store.deliver_fee_reminders()
+                    scope = None if access == "manage" else self.store.team_scope(session)
+                    send_json(self, 200, self.store.org_fees(manage=access == "manage", scope=scope))
+                else:
+                    raise PermissionError("You don't have access to fees")
+                return
+            if path == "/api/fees/export":
+                access = self.store.fee_access(session)
+                if access not in ("manage", "view"):
+                    raise PermissionError("You don't have access to fees")
+                kind = "payments" if parse_qs(parsed.query).get("kind", [""])[0] == "payments" else "balances"
+                scope = None if access == "manage" else self.store.team_scope(session)
+                body = ("\ufeff" + self.store.fee_export_csv(kind, scope)).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Disposition", f'attachment; filename="fees-{kind}-{datetime.now():%Y-%m-%d}.csv"')
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
                 return
             if path == "/api/alarms":
                 self.store.deliver_due_store_notices()
@@ -12732,7 +13009,7 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     def _fee_family_ids(self, session: dict) -> list[str]:
         if session.get("role") != "player":
-            raise PermissionError("Fees are managed by the organization account")
+            raise PermissionError("Only families pay fees from this page")
         if session.get("parent_contact_id"):
             return [p["id"] for p in self.store.parent_players(session["parent_contact_id"])]
         return [session.get("player_id", "")]
@@ -12745,7 +13022,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         return f"{proto}://{host}"
 
     def _handle_fees_write(self, method: str, path: str, payload: dict, session: dict) -> None:
-        org = session.get("role") == "coach"
+        org = self.store.fee_access(session) == "manage"
         by = self._actor(session)
         if method == "POST" and path == "/api/fees/report":
             name = session.get("parent_name") or ""
@@ -12761,7 +13038,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 200, self.store.confirm_card_payment(str(payload.get("session_id") or ""), ids))
             return
         if not org:
-            raise PermissionError("Only the organization account manages fees")
+            raise PermissionError("Only the organization and people it gives fee access can change fees")
+        access_match = re.fullmatch(rf"/api/fees/access/({ID_RE})", path)
+        if access_match and method == "PUT":
+            send_json(self, 200, self.store.set_staff_fee_access(access_match.group(1), payload))
+            return
         if method == "POST" and path == "/api/fees":
             send_json(self, 201, self.store.add_fee(payload, by))
             return
