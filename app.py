@@ -70,6 +70,17 @@ ALARM_REPEATS = ("day", "week")
 ALARM_FOLLOW_UP_DAYS = (0, 1, 2, 3, 7)
 ALARM_MAX_AHEAD_DAYS = 366
 ALARM_MAX_PICKED = 200
+# Fees and payments.
+MAX_FEES = 500
+MAX_FEE_TITLE_LEN = 120
+MAX_FEE_INSTALLMENTS = 12
+MAX_FEE_AMOUNT = 10_000_000  # cents
+MAX_FEE_RECENT = 200
+MAX_FEE_REPORTS = 5
+FEE_APP_METHODS = ("venmo", "zelle", "paypal", "cashapp")
+FEE_METHODS = ("cash", "check", *FEE_APP_METHODS, "card", "other")
+CARD_SESSION_SECONDS = 60 * 60  # Stripe allows 30 minutes to 24 hours
+STRIPE_API = "https://api.stripe.com/v1"
 MAX_MESSAGE_LEN = 2000
 MAX_BROADCASTS = 500
 # Reports compare each player's ratings now with where they stood at the start
@@ -1584,6 +1595,79 @@ def parse_event_date(value: object, field: str) -> str:
         raise ValueError(f"{field} must be a date like 2026-11-21") from None
 
 
+def parse_money(value: object, field: str) -> int:
+    """Dollars like "125", "125.5" or "$1,250.00" (or a number) as whole cents."""
+    if isinstance(value, bool) or value is None:
+        raise ValueError(f"{field} must be a dollar amount")
+    text = str(value).strip().replace("$", "").replace(",", "")
+    if not re.fullmatch(r"\d{1,7}(?:\.\d{0,2})?|\.\d{1,2}", text):
+        raise ValueError(f"{field} must be a dollar amount like 125.00")
+    cents = round(float(text) * 100)
+    if cents > MAX_FEE_AMOUNT:
+        raise ValueError(f"{field} is too large")
+    return cents
+
+
+def money_text(cents: int) -> str:
+    return f"${cents / 100:,.2f}"
+
+
+def parse_fee_date(value: object) -> str:
+    today = datetime.now().date().isoformat()
+    if value in (None, ""):
+        return today
+    day = parse_event_date(value, "Date")
+    if day > today:
+        raise ValueError("Payments can't be dated in the future")
+    return day
+
+
+class StripeClient:
+    """Stripe Checkout through its REST API: a hosted card page for one
+    payment, then a status check when the family comes back."""
+
+    def _call(self, key: str, method: str, path: str, form: dict | None = None) -> dict:
+        body = urlencode(form or {}).encode("utf-8") if form is not None else None
+        req = urllib.request.Request(f"{STRIPE_API}{path}", data=body, method=method, headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/x-www-form-urlencoded",
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                message = json.loads(exc.read().decode("utf-8")).get("error", {}).get("message")
+            except Exception:
+                message = None
+            raise ValueError(f"Stripe: {message or exc.reason}") from None
+        except (urllib.error.URLError, OSError) as exc:
+            raise ValueError(f"Couldn't reach Stripe: {exc}") from None
+
+    def create_session(self, key: str, info: dict) -> dict:
+        form = {
+            "mode": "payment",
+            "line_items[0][quantity]": "1",
+            "line_items[0][price_data][currency]": "usd",
+            "line_items[0][price_data][unit_amount]": str(info["amount"]),
+            "line_items[0][price_data][product_data][name]": info["name"],
+            "success_url": info["success_url"],
+            "cancel_url": info["cancel_url"],
+            "expires_at": str(int(time.time()) + CARD_SESSION_SECONDS),
+        }
+        if info.get("description"):
+            form["line_items[0][price_data][product_data][description]"] = info["description"]
+        for k, v in (info.get("metadata") or {}).items():
+            form[f"metadata[{k}]"] = v
+        data = self._call(key, "POST", "/checkout/sessions", form)
+        return {"id": data["id"], "url": data["url"]}
+
+    def get_session(self, key: str, session_id: str) -> dict:
+        if not re.fullmatch(r"cs_[A-Za-z0-9_]{8,200}", session_id or ""):
+            raise KeyError("Payment not found")
+        return self._call(key, "GET", f"/checkout/sessions/{session_id}")
+
+
 def parse_event_time(value: object, field: str) -> str:
     """24-hour HH:MM, or blank."""
     if value is None:
@@ -3004,6 +3088,9 @@ SUPPORT_ACTIONS = (
     ("DELETE", r"/api/calendars/[^/]+", "Removed a GameChanger calendar"),
     ("PUT", r"/api/calendar-sync", "Changed how often calendars sync"),
     ("POST", r"/api/teams/[^/]+/promote", "Moved a team to a new season"),
+    ("POST", r"/api/fees", "Added a fee"),
+    ("POST", r"/api/fees/payments", "Recorded a payment"),
+    ("DELETE", r"/api/fees/[^/]+", "Deleted a fee"),
     (None, r"/api/players/[^/]+/login", "Changed a player login"),
     (None, r"/api/contacts/[^/]+/login", "Changed a parent login"),
     (None, r"/api/staff/[^/]+/password", "Changed a staff password"),
@@ -3292,6 +3379,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if path == "/api/ai":
             return PERM_CONTENT
+        if path == "/api/fees":
+            return PERM_AUTHED  # the organization's ledger, or a family's own (do_GET)
         if path == "/api/reports/schedules":
             return PERM_CONTENT
         if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars", "/api/phone") or path == "/api/backups" or path.startswith("/api/backups/"):
@@ -3303,6 +3392,10 @@ def required_permission(method: str, path: str):
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset"):
         return PERM_PUBLIC
+    if method in ("POST", "PUT", "DELETE") and (path == "/api/fees" or path.startswith("/api/fees/")):
+        # The organization account manages fees and families pay their own;
+        # each handler checks which (staff are refused either way).
+        return PERM_AUTHED
     if method == "POST" and path == "/api/reports/send":
         return PERM_CONTENT
     if method == "POST" and path in ("/api/reports/saved", "/api/reports/schedules"):
@@ -3431,6 +3524,7 @@ class Store:
         self.social_publisher = SocialPublisher()
         self.ai_writer = AiWriter()
         self.canva = CanvaClient()
+        self.stripe = StripeClient()
         self._canva_pending: dict | None = None
         self.notify_async = True
         self.resets = PasswordResets()
@@ -3474,6 +3568,9 @@ class Store:
             "calendar_sync": {},
             "saved_reports": [],
             "report_schedules": [],
+            "fees": [],
+            "payments": [],
+            "fee_settings": {},
             "auth": {},
         }
 
@@ -3503,6 +3600,8 @@ class Store:
             "calendars",
             "saved_reports",
             "report_schedules",
+            "fees",
+            "payments",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
@@ -3535,6 +3634,9 @@ class Store:
         branding = raw.get("branding")
         if isinstance(branding, dict):
             data["branding"] = branding
+        fee_settings = raw.get("fee_settings")
+        if isinstance(fee_settings, dict):
+            data["fee_settings"] = fee_settings
         backup = raw.get("backup")
         if isinstance(backup, dict):
             data["backup"] = backup
@@ -6912,6 +7014,645 @@ class Store:
         if jobs:
             self._run_deliveries(alarm_id, jobs, "alarms")
         return view
+
+    # -- fees and payments --------------------------------------------------
+    # Only the organization account (the coach login) manages fees; families
+    # see and pay their own. Amounts are whole cents. A fee's installments
+    # add up to its per-player amount; a player's discounts scale them down.
+    def _fees_unlocked(self) -> list[dict]:
+        fees = self.data.get("fees")
+        if not isinstance(fees, list):
+            fees = self.data["fees"] = []
+        return fees
+
+    def _payments_unlocked(self) -> list[dict]:
+        payments = self.data.get("payments")
+        if not isinstance(payments, list):
+            payments = self.data["payments"] = []
+        return payments
+
+    def _fee_settings_unlocked(self) -> dict:
+        settings = self.data.get("fee_settings")
+        if not isinstance(settings, dict):
+            settings = self.data["fee_settings"] = {}
+        settings.setdefault("methods", {})
+        settings.setdefault("remind_before_days", 3)
+        settings.setdefault("overdue_every_days", 7)
+        settings.setdefault("sibling", {"kind": "percent", "value": 10})
+        return settings
+
+    def _fee_settings_view_unlocked(self, org: bool) -> dict:
+        s = self._fee_settings_unlocked()
+        view = {
+            "methods": {k: v for k, v in (s.get("methods") or {}).items() if k in FEE_APP_METHODS and v},
+            "instructions": s.get("instructions", ""),
+            "card_ready": bool(s.get("stripe_key")),
+            "sibling": dict(s.get("sibling") or {}),
+        }
+        if org:
+            view["remind_before_days"] = s.get("remind_before_days", 3)
+            view["overdue_every_days"] = s.get("overdue_every_days", 7)
+            key = str(s.get("stripe_key") or "")
+            view["stripe_key_hint"] = f"…{key[-4:]}" if key else ""
+        return view
+
+    def update_fee_settings(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the settings in the request body")
+        with self.lock:
+            s = self._fee_settings_unlocked()
+            if "methods" in payload:
+                methods = payload.get("methods")
+                if not isinstance(methods, dict):
+                    raise ValueError("Payment apps must be a list of handles")
+                clean = {}
+                for key, value in methods.items():
+                    if key not in FEE_APP_METHODS:
+                        raise ValueError("Unknown payment app")
+                    text = str(value or "").strip()
+                    if len(text) > 120:
+                        raise ValueError("Payment handles must be 120 characters or fewer")
+                    if text:
+                        clean[key] = text
+                s["methods"] = clean
+            if "instructions" in payload:
+                s["instructions"] = parse_optional_notes(payload.get("instructions"))
+            for key in ("remind_before_days", "overdue_every_days"):
+                if key in payload:
+                    value = payload.get(key)
+                    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 60:
+                        raise ValueError("Reminder days must be between 0 and 60")
+                    s[key] = value
+            if "sibling" in payload:
+                sib = payload.get("sibling")
+                if not isinstance(sib, dict) or sib.get("kind") not in ("percent", "amount"):
+                    raise ValueError("Choose a percent or dollar sibling discount")
+                if sib["kind"] == "percent":
+                    value = sib.get("value")
+                    if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 100:
+                        raise ValueError("The sibling discount must be 0 to 100 percent")
+                    s["sibling"] = {"kind": "percent", "value": round(float(value), 2)}
+                else:
+                    s["sibling"] = {"kind": "amount", "value": parse_money(sib.get("value"), "Sibling discount")}
+            if "stripe_key" in payload:
+                key = str(payload.get("stripe_key") or "").strip()
+                if key and not re.fullmatch(r"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{8,200}", key):
+                    raise ValueError("Paste the Stripe secret key that starts with sk_live_ or sk_test_")
+                s["stripe_key"] = key
+            self._save()
+            return self._fee_settings_view_unlocked(True)
+
+    def _fee_fields_unlocked(self, payload: dict, current: dict | None = None) -> dict:
+        title = clean_text(payload.get("title", (current or {}).get("title")), "Fee name", MAX_FEE_TITLE_LEN)
+        kind = payload.get("kind", (current or {}).get("kind", "dues"))
+        if kind not in ("dues", "one_off"):
+            raise ValueError("Choose dues or a one-off fee")
+        target = payload.get("target", (current or {}).get("target", "team"))
+        team_id = ""
+        player_ids: list[str] = []
+        if target == "team":
+            team_id = str(payload.get("team_id", (current or {}).get("team_id")) or "")
+            if not any(t.get("id") == team_id for t in self.data["teams"]):
+                raise ValueError("Choose a team")
+        elif target == "players":
+            wanted = payload.get("player_ids", (current or {}).get("player_ids"))
+            known = {p.get("id") for p in self.data["players"]}
+            if not isinstance(wanted, list) or not wanted or any(pid not in known for pid in wanted):
+                raise ValueError("Choose at least one player")
+            player_ids = list(dict.fromkeys(wanted))
+        else:
+            raise ValueError("Charge a team or chosen players")
+        amount = parse_money(payload.get("amount", (current or {}).get("amount")), "Amount")
+        if amount <= 0:
+            raise ValueError("Enter an amount above $0")
+        raw = payload.get("installments")
+        if raw is None and current:
+            raw = [{"due": i["due"], "amount": f"{i['amount'] / 100:.2f}"} for i in current["installments"]] if amount == current.get("amount") else None
+        if raw is None:
+            raw = [{"due": payload.get("due"), "amount": f"{amount / 100:.2f}"}]
+        if not isinstance(raw, list) or not raw or len(raw) > MAX_FEE_INSTALLMENTS:
+            raise ValueError(f"Use 1 to {MAX_FEE_INSTALLMENTS} installments")
+        if kind == "one_off" and len(raw) > 1:
+            raise ValueError("One-off fees have a single due date")
+        old = {i["due"]: i["id"] for i in (current or {}).get("installments") or []}
+        installments = []
+        for item in raw:
+            if not isinstance(item, dict):
+                raise ValueError("Each installment needs a due date and amount")
+            due = parse_event_date(item.get("due"), "Due date")
+            part = parse_money(item.get("amount"), "Installment amount")
+            if part <= 0:
+                raise ValueError("Each installment needs an amount above $0")
+            installments.append({"id": old.get(due) or new_id("inst"), "due": due, "amount": part})
+        installments.sort(key=lambda i: i["due"])
+        if len({i["due"] for i in installments}) != len(installments):
+            raise ValueError("Give each installment its own due date")
+        if sum(i["amount"] for i in installments) != amount:
+            raise ValueError(f"The installments add up to {money_text(sum(i['amount'] for i in installments))}, not {money_text(amount)}")
+        family = payload.get("family_discount", (current or {}).get("family_discount", False))
+        if not isinstance(family, bool):
+            raise ValueError("Family discount must be on or off")
+        return {
+            "title": title,
+            "kind": kind,
+            "target": target,
+            "team_id": team_id,
+            "player_ids": player_ids,
+            "amount": amount,
+            "installments": installments,
+            "family_discount": family,
+            "notes": parse_optional_notes(payload.get("notes", (current or {}).get("notes"))),
+        }
+
+    def _fee_unlocked(self, fee_id: str) -> dict:
+        fee = next((f for f in self._fees_unlocked() if f.get("id") == fee_id), None)
+        if fee is None:
+            raise KeyError("Fee not found")
+        return fee
+
+    def _fee_players_unlocked(self, fee: dict) -> list[dict]:
+        if fee.get("target") == "team":
+            players = [p for p in self.data["players"] if p.get("team_id") == fee.get("team_id")]
+        else:
+            wanted = set(fee.get("player_ids") or [])
+            players = [p for p in self.data["players"] if p.get("id") in wanted]
+        return sorted(players, key=lambda p: str(p.get("name") or "").casefold())
+
+    def _families_unlocked(self) -> dict[str, str]:
+        """Player id -> family key; players sharing a family contact share a key."""
+        parent: dict[str, str] = {}
+
+        def find(x: str) -> str:
+            while parent.setdefault(x, x) != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for contact in self.data["contacts"]:
+            if self._contact_kind(contact) != "family":
+                continue
+            ids = [pid for pid in contact.get("player_ids") or [] if pid]
+            for pid in ids[1:]:
+                parent[find(pid)] = find(ids[0])
+        return {pid: find(pid) for pid in list(parent)}
+
+    def _fee_lines_unlocked(self, fee: dict, today: str) -> list[dict]:
+        players = self._fee_players_unlocked(fee)
+        families = self._families_unlocked()
+        sibling = self._fee_settings_unlocked().get("sibling") or {}
+        adjust = fee.get("adjustments") or {}
+        seen_family: set[str] = set()
+        paid_by: dict[str, int] = {}
+        reported_by: dict[str, int] = {}
+        stale = datetime.now(timezone.utc) - timedelta(seconds=CARD_SESSION_SECONDS + 300)
+        for pay in self._payments_unlocked():
+            if pay.get("fee_id") != fee.get("id"):
+                continue
+            if pay.get("status") == "card_pending" and (parse_utc(pay.get("at")) or stale) <= stale:
+                continue
+            if pay.get("status") == "confirmed":
+                paid_by[pay["player_id"]] = paid_by.get(pay["player_id"], 0) + pay["amount"]
+            elif pay.get("status") in ("reported", "card_pending"):
+                reported_by[pay["player_id"]] = reported_by.get(pay["player_id"], 0) + pay["amount"]
+        lines = []
+        for player in players:
+            pid = player.get("id")
+            base = fee["amount"]
+            adj = adjust.get(pid) or {}
+            sibling_off = 0
+            fam = families.get(pid)
+            if fee.get("family_discount") and fam:
+                if fam in seen_family:
+                    if sibling.get("kind") == "amount":
+                        sibling_off = min(base, int(sibling.get("value") or 0))
+                    else:
+                        sibling_off = round(base * float(sibling.get("value") or 0) / 100)
+                seen_family.add(fam)
+            other_off = min(base - sibling_off, int(adj.get("discount") or 0))
+            due_total = 0 if adj.get("waived") else max(0, base - sibling_off - other_off)
+            paid = paid_by.get(pid, 0)
+            left = paid
+            parts = []
+            running = 0
+            for i, inst in enumerate(fee["installments"]):
+                if i == len(fee["installments"]) - 1:
+                    share = due_total - running
+                else:
+                    share = round(inst["amount"] * due_total / base) if base else 0
+                running += share
+                covered = min(left, share)
+                left -= covered
+                remaining = share - covered
+                status = "paid" if remaining <= 0 else "overdue" if inst["due"] < today else "due"
+                parts.append({"id": inst["id"], "due": inst["due"], "amount": share, "paid": covered, "remaining": remaining, "status": status})
+            balance = max(0, due_total - paid)
+            if adj.get("waived"):
+                status = "waived"
+            elif balance <= 0:
+                status = "paid"
+            elif any(p["status"] == "overdue" for p in parts):
+                status = "overdue"
+            elif paid:
+                status = "partial"
+            else:
+                status = "due"
+            next_due = next((p for p in parts if p["remaining"] > 0), None)
+            lines.append({
+                "player_id": pid,
+                "player_name": player.get("name", ""),
+                "number": player.get("number"),
+                "team_id": player.get("team_id"),
+                "base": base,
+                "sibling_discount": sibling_off,
+                "discount": other_off,
+                "discount_note": adj.get("note", ""),
+                "waived": bool(adj.get("waived")),
+                "due_total": due_total,
+                "paid": paid,
+                "credit": max(0, paid - due_total),
+                "awaiting": reported_by.get(pid, 0),
+                "balance": balance,
+                "status": status,
+                "next_due": next_due["due"] if next_due else "",
+                "next_amount": next_due["remaining"] if next_due else 0,
+                "overdue_amount": sum(p["remaining"] for p in parts if p["status"] == "overdue"),
+                "installments": parts,
+            })
+        return lines
+
+    def _payment_view_unlocked(self, pay: dict) -> dict:
+        fee = next((f for f in self._fees_unlocked() if f.get("id") == pay.get("fee_id")), {})
+        player = next((p for p in self.data["players"] if p.get("id") == pay.get("player_id")), {})
+        return {
+            **{k: pay.get(k) for k in ("id", "fee_id", "player_id", "amount", "method", "date", "note", "status", "by", "at", "reported_by", "confirmed_by")},
+            "fee_title": fee.get("title", ""),
+            "player_name": player.get("name", ""),
+        }
+
+    def _fee_view_unlocked(self, fee: dict, today: str, lines: list[dict] | None = None) -> dict:
+        lines = self._fee_lines_unlocked(fee, today) if lines is None else lines
+        team = next((t for t in self.data["teams"] if t.get("id") == fee.get("team_id")), {})
+        return {
+            **{k: fee.get(k) for k in ("id", "title", "kind", "target", "team_id", "player_ids", "amount", "installments", "family_discount", "notes", "archived", "created_at", "by")},
+            "team_name": team.get("name", ""),
+            "lines": lines,
+            "expected": sum(l["due_total"] for l in lines),
+            "collected": sum(min(l["paid"], l["due_total"]) for l in lines),
+            "outstanding": sum(l["balance"] for l in lines),
+            "overdue": sum(l["overdue_amount"] for l in lines),
+            "counts": {s: sum(1 for l in lines if l["status"] == s) for s in ("paid", "partial", "due", "overdue", "waived")},
+        }
+
+    def org_fees(self, today: str | None = None) -> dict:
+        today = today or datetime.now().date().isoformat()
+        with self.lock:
+            fees = [self._fee_view_unlocked(f, today) for f in self._fees_unlocked()]
+            fees.sort(key=lambda f: (bool(f.get("archived")), -(f.get("overdue") or 0), str(f.get("created_at") or "")), reverse=False)
+            payments = sorted((self._payment_view_unlocked(p) for p in self._payments_unlocked()), key=lambda p: (p.get("date") or "", p.get("at") or ""), reverse=True)
+            active = [f for f in fees if not f.get("archived")]
+            return {
+                "fees": fees,
+                "to_confirm": [p for p in payments if p["status"] == "reported"],
+                "payments": payments[:MAX_FEE_RECENT],
+                "totals": {
+                    "expected": sum(f["expected"] for f in active),
+                    "collected": sum(f["collected"] for f in active),
+                    "outstanding": sum(f["outstanding"] for f in active),
+                    "overdue": sum(f["overdue"] for f in active),
+                    "overdue_players": len({l["player_id"] for f in active for l in f["lines"] if l["status"] == "overdue"}),
+                },
+                "settings": self._fee_settings_view_unlocked(True),
+            }
+
+    def family_fees(self, player_ids: list[str], today: str | None = None) -> dict:
+        today = today or datetime.now().date().isoformat()
+        wanted = set(player_ids)
+        with self.lock:
+            items = []
+            for fee in self._fees_unlocked():
+                if fee.get("archived"):
+                    continue
+                for line in self._fee_lines_unlocked(fee, today):
+                    if line["player_id"] in wanted:
+                        items.append({
+                            "fee_id": fee["id"],
+                            "title": fee.get("title", ""),
+                            "kind": fee.get("kind"),
+                            "notes": fee.get("notes", ""),
+                            **line,
+                        })
+            items.sort(key=lambda i: (i["balance"] <= 0, i["next_due"] or "9999", i["title"]))
+            payments = sorted(
+                (self._payment_view_unlocked(p) for p in self._payments_unlocked() if p.get("player_id") in wanted),
+                key=lambda p: (p.get("date") or "", p.get("at") or ""), reverse=True,
+            )
+            return {
+                "items": items,
+                "payments": payments,
+                "balance": sum(i["balance"] for i in items),
+                "overdue": sum(i["overdue_amount"] for i in items),
+                "settings": self._fee_settings_view_unlocked(False),
+            }
+
+    def add_fee(self, payload: object, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the fee in the request body")
+        with self.lock:
+            if len(self._fees_unlocked()) >= MAX_FEES:
+                raise ValueError("Archive or delete old fees first")
+            fee = {"id": new_id("fee"), **self._fee_fields_unlocked(payload), "adjustments": {}, "reminders": {}, "archived": False, "by": by, "created_at": utc_now()}
+            self._fees_unlocked().append(fee)
+            self._save()
+            return self._fee_view_unlocked(fee, datetime.now().date().isoformat())
+
+    def update_fee(self, fee_id: str, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the fee in the request body")
+        with self.lock:
+            fee = self._fee_unlocked(fee_id)
+            if set(payload) - {"archived"}:
+                fee.update(self._fee_fields_unlocked(payload, fee))
+            if "archived" in payload:
+                if not isinstance(payload["archived"], bool):
+                    raise ValueError("Archived must be true or false")
+                fee["archived"] = payload["archived"]
+            self._save()
+            return self._fee_view_unlocked(fee, datetime.now().date().isoformat())
+
+    def delete_fee(self, fee_id: str) -> None:
+        with self.lock:
+            fee = self._fee_unlocked(fee_id)
+            if any(p.get("fee_id") == fee_id and p.get("status") == "confirmed" for p in self._payments_unlocked()):
+                raise ValueError("This fee has payments; archive it instead")
+            self._fees_unlocked().remove(fee)
+            self.data["payments"] = [p for p in self._payments_unlocked() if p.get("fee_id") != fee_id]
+            self._save()
+
+    def adjust_fee_player(self, fee_id: str, player_id: str, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the change in the request body")
+        with self.lock:
+            fee = self._fee_unlocked(fee_id)
+            if not any(p.get("id") == player_id for p in self._fee_players_unlocked(fee)):
+                raise KeyError("That player isn't charged this fee")
+            adj = fee.setdefault("adjustments", {}).setdefault(player_id, {})
+            if "waived" in payload:
+                if not isinstance(payload["waived"], bool):
+                    raise ValueError("Waived must be true or false")
+                adj["waived"] = payload["waived"]
+            if "discount" in payload:
+                adj["discount"] = parse_money(payload.get("discount") or 0, "Discount")
+            if "note" in payload:
+                adj["note"] = clean_text(payload.get("note"), "Note", 200) if str(payload.get("note") or "").strip() else ""
+            if not any(adj.values()):
+                fee["adjustments"].pop(player_id, None)
+            self._save()
+            return self._fee_view_unlocked(fee, datetime.now().date().isoformat())
+
+    def _check_fee_player_unlocked(self, fee_id: str, player_id: str) -> dict:
+        fee = self._fee_unlocked(fee_id)
+        if not any(p.get("id") == player_id for p in self._fee_players_unlocked(fee)):
+            raise ValueError("That player isn't charged this fee")
+        return fee
+
+    def record_payment(self, payload: object, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the payment in the request body")
+        method = payload.get("method")
+        if method not in FEE_METHODS:
+            raise ValueError("Choose how they paid")
+        amount = parse_money(payload.get("amount"), "Amount")
+        if amount <= 0:
+            raise ValueError("Enter an amount above $0")
+        day = parse_fee_date(payload.get("date"))
+        with self.lock:
+            self._check_fee_player_unlocked(str(payload.get("fee_id") or ""), str(payload.get("player_id") or ""))
+            pay = {
+                "id": new_id("pay"),
+                "fee_id": payload["fee_id"],
+                "player_id": payload["player_id"],
+                "amount": amount,
+                "method": method,
+                "date": day,
+                "note": parse_optional_notes(payload.get("note")),
+                "status": "confirmed",
+                "by": by,
+                "confirmed_by": by,
+                "at": utc_now(),
+            }
+            self._payments_unlocked().append(pay)
+            self._save()
+            return self._payment_view_unlocked(pay)
+
+    def report_payment(self, player_ids: list[str], payload: object, by: str) -> dict:
+        """A family says they've sent money through a payment app; the
+        organization confirms it once it arrives."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the payment in the request body")
+        method = payload.get("method")
+        if method not in FEE_APP_METHODS and method not in ("cash", "check", "other"):
+            raise ValueError("Choose how you paid")
+        amount = parse_money(payload.get("amount"), "Amount")
+        if amount <= 0:
+            raise ValueError("Enter an amount above $0")
+        pid = str(payload.get("player_id") or "")
+        if pid not in player_ids:
+            raise PermissionError("You can only report payments for your own player")
+        with self.lock:
+            self._check_fee_player_unlocked(str(payload.get("fee_id") or ""), pid)
+            pending = sum(1 for p in self._payments_unlocked() if p.get("player_id") == pid and p.get("status") == "reported")
+            if pending >= MAX_FEE_REPORTS:
+                raise ValueError("You have several payments waiting to be confirmed; check with the team first")
+            pay = {
+                "id": new_id("pay"),
+                "fee_id": payload["fee_id"],
+                "player_id": pid,
+                "amount": amount,
+                "method": method,
+                "date": datetime.now().date().isoformat(),
+                "note": parse_optional_notes(payload.get("note")),
+                "status": "reported",
+                "reported_by": by,
+                "by": by,
+                "at": utc_now(),
+            }
+            self._payments_unlocked().append(pay)
+            self._save()
+            return self._payment_view_unlocked(pay)
+
+    def review_payment(self, payment_id: str, payload: object, by: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the change in the request body")
+        action = payload.get("action")
+        with self.lock:
+            pay = next((p for p in self._payments_unlocked() if p.get("id") == payment_id), None)
+            if pay is None:
+                raise KeyError("Payment not found")
+            if action == "confirm":
+                if pay.get("status") != "reported":
+                    raise ValueError("Only reported payments need confirming")
+                if "amount" in payload:
+                    amount = parse_money(payload.get("amount"), "Amount")
+                    if amount <= 0:
+                        raise ValueError("Enter an amount above $0")
+                    pay["amount"] = amount
+                pay["status"] = "confirmed"
+                pay["confirmed_by"] = by
+                pay["confirmed_at"] = utc_now()
+            elif action == "reject":
+                if pay.get("status") != "reported":
+                    raise ValueError("Only reported payments can be marked not received")
+                pay["status"] = "rejected"
+                pay["confirmed_by"] = by
+                pay["confirmed_at"] = utc_now()
+            else:
+                raise ValueError("Confirm or reject the payment")
+            self._save()
+            return self._payment_view_unlocked(pay)
+
+    def delete_payment(self, payment_id: str) -> None:
+        with self.lock:
+            pay = next((p for p in self._payments_unlocked() if p.get("id") == payment_id), None)
+            if pay is None:
+                raise KeyError("Payment not found")
+            self._payments_unlocked().remove(pay)
+            self._save()
+
+    def _fee_reminder_text(self, fee: dict, line: dict, kind: str, inst: dict) -> str:
+        who = line["player_name"]
+        day = datetime.strptime(inst["due"], "%Y-%m-%d")
+        due = f"{day:%b} {day.day}"
+        if kind == "before":
+            return f"{fee['title']} for {who}: {money_text(inst['remaining'])} is due {due}. Pay or see the details under Fees."
+        return f"{fee['title']} for {who}: {money_text(line['overdue_amount'])} was due {due} and is overdue. Pay under Fees, or reply if you've already paid."
+
+    def remind_fee(self, fee_id: str, player_ids: list | None, by: str) -> int:
+        today = datetime.now().date().isoformat()
+        sends = []
+        with self.lock:
+            fee = self._fee_unlocked(fee_id)
+            for line in self._fee_lines_unlocked(fee, today):
+                if line["balance"] <= 0 or (player_ids and line["player_id"] not in player_ids):
+                    continue
+                inst = next((p for p in line["installments"] if p["remaining"] > 0), None)
+                if inst:
+                    kind = "overdue" if line["overdue_amount"] else "before"
+                    sends.append((line["player_id"], self._fee_reminder_text(fee, line, kind, inst)))
+        for pid, text in sends:
+            self.add_alarm({"text": text, "target": "players", "target_ids": [pid], "notify": True}, None, by or "Fees")
+        return len(sends)
+
+    def deliver_fee_reminders(self, now: datetime | None = None) -> int:
+        today_d = (now or datetime.now()).date()
+        today = today_d.isoformat()
+        sends = []
+        with self.lock:
+            settings = self._fee_settings_unlocked()
+            before = int(settings.get("remind_before_days") or 0)
+            every = int(settings.get("overdue_every_days") or 0)
+            if not before and not every:
+                return 0
+            changed = False
+            for fee in self._fees_unlocked():
+                if fee.get("archived"):
+                    continue
+                sent = fee.setdefault("reminders", {})
+                for line in self._fee_lines_unlocked(fee, today):
+                    if line["balance"] <= 0 or line["status"] == "waived":
+                        continue
+                    log = sent.setdefault(line["player_id"], {})
+                    for inst in line["installments"]:
+                        if inst["remaining"] <= 0:
+                            continue
+                        due = datetime.strptime(inst["due"], "%Y-%m-%d").date()
+                        if before and due - timedelta(days=before) <= today_d <= due and not log.get(f"b:{inst['id']}"):
+                            log[f"b:{inst['id']}"] = today
+                            sends.append((line["player_id"], self._fee_reminder_text(fee, line, "before", inst)))
+                            changed = True
+                            break
+                        if every and today_d > due:
+                            last = log.get(f"o:{inst['id']}")
+                            if not last or today_d >= datetime.strptime(last, "%Y-%m-%d").date() + timedelta(days=every):
+                                log[f"o:{inst['id']}"] = today
+                                sends.append((line["player_id"], self._fee_reminder_text(fee, line, "overdue", inst)))
+                                changed = True
+                            break
+            if changed:
+                self._save()
+        for pid, text in sends:
+            try:
+                self.add_alarm({"text": text, "target": "players", "target_ids": [pid], "notify": True}, None, "Fees")
+            except ValueError:
+                pass
+        return len(sends)
+
+    def start_card_payment(self, player_ids: list[str], payload: object, base_url: str) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the payment in the request body")
+        pid = str(payload.get("player_id") or "")
+        if pid not in player_ids:
+            raise PermissionError("You can only pay for your own player")
+        today = datetime.now().date().isoformat()
+        with self.lock:
+            key = self._fee_settings_unlocked().get("stripe_key")
+            if not key:
+                raise ValueError("Card payments aren't set up yet")
+            fee = self._check_fee_player_unlocked(str(payload.get("fee_id") or ""), pid)
+            line = next(l for l in self._fee_lines_unlocked(fee, today) if l["player_id"] == pid)
+            outstanding = line["balance"] - line["awaiting"]
+            amount = parse_money(payload.get("amount"), "Amount") if payload.get("amount") not in (None, "") else outstanding
+            if amount <= 0 or amount > outstanding:
+                raise ValueError(f"Pay between $0.01 and {money_text(max(0, outstanding))}")
+            title = f"{fee['title']} — {line['player_name']}"
+            team = next((t for t in self.data["teams"] if t.get("id") == line.get("team_id")), {})
+        session = self.stripe.create_session(key, {
+            "amount": amount,
+            "name": title[:120],
+            "description": team.get("name", ""),
+            "success_url": f"{base_url}/#fees?card={{CHECKOUT_SESSION_ID}}",
+            "cancel_url": f"{base_url}/#fees",
+            "metadata": {"fee_id": fee["id"], "player_id": pid},
+        })
+        with self.lock:
+            pay = {
+                "id": new_id("pay"),
+                "fee_id": fee["id"],
+                "player_id": pid,
+                "amount": amount,
+                "method": "card",
+                "date": today,
+                "note": "",
+                "status": "card_pending",
+                "stripe_session": session["id"],
+                "by": "Card",
+                "at": utc_now(),
+            }
+            self._payments_unlocked().append(pay)
+            self._save()
+        return {"url": session["url"], "payment_id": pay["id"]}
+
+    def confirm_card_payment(self, session_id: str, player_ids: list[str] | None) -> dict:
+        with self.lock:
+            key = self._fee_settings_unlocked().get("stripe_key")
+            pay = next((p for p in self._payments_unlocked() if p.get("stripe_session") == session_id), None)
+            if pay is None or (player_ids is not None and pay.get("player_id") not in player_ids):
+                raise KeyError("Payment not found")
+            if pay.get("status") == "confirmed":
+                return self._payment_view_unlocked(pay)
+        if not key:
+            raise ValueError("Card payments aren't set up yet")
+        session = self.stripe.get_session(key, session_id)
+        with self.lock:
+            if session.get("payment_status") == "paid" and pay.get("status") != "confirmed":
+                pay["status"] = "confirmed"
+                pay["amount"] = int(session.get("amount_total") or pay["amount"])
+                pay["confirmed_by"] = "Card"
+                pay["confirmed_at"] = utc_now()
+                self._save()
+            elif session.get("status") == "expired" and pay.get("status") == "card_pending":
+                pay["status"] = "rejected"
+                self._save()
+            return self._payment_view_unlocked(pay)
 
     def deliver_due_alarms(self, now: datetime | None = None) -> int:
         """Send scheduled reminders that came due, queue the next repeat, and
@@ -11797,6 +12538,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/team":
                 send_json(self, 200, {"team": self.store.get_team()})
                 return
+            if path == "/api/fees":
+                if session.get("role") == "coach":
+                    self.store.deliver_fee_reminders()
+                    send_json(self, 200, self.store.org_fees())
+                else:
+                    send_json(self, 200, self.store.family_fees(self._fee_family_ids(session)))
+                return
             if path == "/api/alarms":
                 self.store.deliver_due_store_notices()
                 self.store.deliver_due_alarms()
@@ -11981,6 +12729,74 @@ class IdevHandler(BaseHTTPRequestHandler):
         match = re.match(rf"/api/players/({ID_RE})(?:/|$)", path)
         subject = self.store.support_player_name(match.group(1)) if match else ""
         self.store.support.activity(*self._support_who(session), action, subject)
+
+    def _fee_family_ids(self, session: dict) -> list[str]:
+        if session.get("role") != "player":
+            raise PermissionError("Fees are managed by the organization account")
+        if session.get("parent_contact_id"):
+            return [p["id"] for p in self.store.parent_players(session["parent_contact_id"])]
+        return [session.get("player_id", "")]
+
+    def _site_origin(self) -> str:
+        host = str(self.headers.get("Host") or "")
+        if not re.fullmatch(r"[A-Za-z0-9.\-]+(?::\d{1,5})?|\[[0-9a-fA-F:]+\](?::\d{1,5})?", host):
+            host = f"127.0.0.1:{self.server.server_address[1]}"
+        proto = "https" if str(self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else "http"
+        return f"{proto}://{host}"
+
+    def _handle_fees_write(self, method: str, path: str, payload: dict, session: dict) -> None:
+        org = session.get("role") == "coach"
+        by = self._actor(session)
+        if method == "POST" and path == "/api/fees/report":
+            name = session.get("parent_name") or ""
+            send_json(self, 201, self.store.report_payment(self._fee_family_ids(session), payload, name or "Family"))
+            return
+        if method == "POST" and path == "/api/fees/card":
+            send_json(self, 200, self.store.start_card_payment(self._fee_family_ids(session), payload, self._site_origin()))
+            return
+        if method == "POST" and path == "/api/fees/card/confirm":
+            ids = None if org else self._fee_family_ids(session)
+            send_json(self, 200, self.store.confirm_card_payment(str(payload.get("session_id") or ""), ids))
+            return
+        if not org:
+            raise PermissionError("Only the organization account manages fees")
+        if method == "POST" and path == "/api/fees":
+            send_json(self, 201, self.store.add_fee(payload, by))
+            return
+        if method == "PUT" and path == "/api/fees/settings":
+            send_json(self, 200, self.store.update_fee_settings(payload))
+            return
+        if method == "POST" and path == "/api/fees/payments":
+            send_json(self, 201, self.store.record_payment(payload, by))
+            return
+        pay_match = re.fullmatch(rf"/api/fees/payments/({ID_RE})", path)
+        if pay_match and method == "PUT":
+            send_json(self, 200, self.store.review_payment(pay_match.group(1), payload, by))
+            return
+        if pay_match and method == "DELETE":
+            self.store.delete_payment(pay_match.group(1))
+            send_json(self, 200, {"ok": True})
+            return
+        remind = re.fullmatch(rf"/api/fees/({ID_RE})/remind", path)
+        if remind and method == "POST":
+            ids = payload.get("player_ids")
+            if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)):
+                raise ValueError("Players must be a list")
+            send_json(self, 200, {"sent": self.store.remind_fee(remind.group(1), ids, by)})
+            return
+        adjust = re.fullmatch(rf"/api/fees/({ID_RE})/players/({ID_RE})", path)
+        if adjust and method == "PUT":
+            send_json(self, 200, self.store.adjust_fee_player(adjust.group(1), adjust.group(2), payload))
+            return
+        fee_match = re.fullmatch(rf"/api/fees/({ID_RE})", path)
+        if fee_match and method == "PUT":
+            send_json(self, 200, self.store.update_fee(fee_match.group(1), payload))
+            return
+        if fee_match and method == "DELETE":
+            self.store.delete_fee(fee_match.group(1))
+            send_json(self, 200, {"ok": True})
+            return
+        raise KeyError("Not found")
 
     def _actor(self, session: dict | None) -> str:
         if session and session.get("role") == "staff" and session.get("staff_name"):
@@ -12384,6 +13200,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self._handle_card_send(session, send_card.group(1))
                 return
             payload = json_body(self)
+            if path == "/api/fees" or path.startswith("/api/fees/"):
+                self._handle_fees_write("POST", path, payload, session)
+                return
             if path == "/api/cards/canva/connect":
                 port = self.server.server_address[1]
                 redirect = f"http://127.0.0.1:{port}/api/cards/canva/callback"
@@ -12710,6 +13529,9 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             payload = json_body(self)
+            if path == "/api/fees" or path.startswith("/api/fees/"):
+                self._handle_fees_write("PUT", path, payload, session)
+                return
             if path == "/api/branding":
                 send_json(self, 200, self.store.update_branding(payload, self._actor(session)))
                 return
@@ -12886,6 +13708,9 @@ class IdevHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         try:
+            if path == "/api/fees" or path.startswith("/api/fees/"):
+                self._handle_fees_write("DELETE", path, {}, session)
+                return
             if path == "/api/branding":
                 send_json(self, 200, self.store.reset_branding(self._actor(session)))
                 return
@@ -13220,6 +14045,10 @@ def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS
                 store.deliver_due_alarms()
             except Exception as exc:
                 store.support.error("Reminders", f"Scheduled reminders: {exc}", traceback.format_exc())
+            try:
+                store.deliver_fee_reminders()
+            except Exception as exc:
+                store.support.error("Fees", f"Fee reminders: {exc}", traceback.format_exc())
             time.sleep(seconds)
 
     thread = threading.Thread(target=loop, name="store-scheduler", daemon=True)
