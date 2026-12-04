@@ -17029,3 +17029,36 @@ body {
     text-align: left;
   }
 }
+
+/* Site Admin: Payments & fees */
+.fee-admin-card {
+  max-width: 760px;
+}
+
+.fee-admin-card .row {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.fee-admin-toggle {
+  align-items: flex-start;
+  padding: 0.4rem 0;
+}
+
+.fee-admin-toggle input {
+  margin-top: 0.2rem;
+}
+
+.fee-admin-toggle .meta {
+  display: block;
+  margin-top: 0.15rem;
+}
+
+.fee-hidden-note {
+  margin: 0 0 0.9rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--orange) 10%, transparent);
+  font-size: 0.88rem;
+}

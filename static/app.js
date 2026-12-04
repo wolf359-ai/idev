@@ -8624,9 +8624,9 @@
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
           { id: "store", label: "Team store", icon: "bag", badge: unseenStore("item") },
           { id: "fundraising", label: "Fundraising", icon: "dollar", badge: unseenStore("fundraiser") },
-          { id: "fees", label: "Fees", icon: "receipt", badge: feesBadge() },
+          feeAccess() !== "none" ? { id: "fees", label: "Fees", icon: "receipt", badge: feesBadge() } : null,
           { id: "family", label: "My family", icon: "contact" },
-        ],
+        ].filter(Boolean),
         [
           { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge },
           { id: "alarms", label: "Reminders", icon: "bell", badge: alarmsBadge },
@@ -10725,7 +10725,7 @@
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["delivery", "Email & texting"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["phone", "Use on your phone"], ["branding", "Branding"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["fees", "Payments & fees"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["phone", "Use on your phone"], ["branding", "Branding"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -10741,6 +10741,7 @@
               if (id === "backups") loadBackups();
               if (id === "calendars") loadCalendars();
               if (id === "phone") loadPhone();
+              if (id === "fees" && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderBranding());
               renderBranding();
             },
           },
@@ -12053,6 +12054,73 @@
     );
   }
 
+  async function setFamilyFeesVisible(on) {
+    siteAdmin.feeBusy = true;
+    siteAdmin.feeNote = "";
+    renderBranding();
+    try {
+      await request("/api/fees/settings", { method: "PUT", body: JSON.stringify({ family_visible: on }) });
+      await loadFees();
+      siteAdmin.feeNote = on ? "Players and families can see Fees again." : "Fees are now hidden from players and families.";
+    } catch (err) {
+      showError(err.message);
+    }
+    siteAdmin.feeBusy = false;
+    renderBranding();
+  }
+
+  function renderFeesAdminTab() {
+    const s = (fees.data && fees.data.settings) || null;
+    const manage = canManageFees();
+    let body;
+    if (!s) {
+      body = el("section", { className: "card" }, el("p", { className: "meta" }, fees.error || "Loading payment settings…"));
+    } else {
+      const visible = s.family_visible !== false;
+      const box = el("input", { type: "checkbox", checked: visible, disabled: !manage || siteAdmin.feeBusy, onChange: (e) => setFamilyFeesVisible(e.target.checked) });
+      const apps = Object.keys(s.methods || {}).length + (s.links || []).length;
+      const summary = [
+        apps ? `${apps} payment ${apps === 1 ? "app or link" : "apps and links"}` : "No payment apps or links yet",
+        s.card_ready ? "card payments on" : "card payments off",
+        s.remind_before_days || s.overdue_every_days ? "automatic reminders on" : "automatic reminders off",
+        s.receipts !== false ? "receipts on" : "receipts off",
+      ].join(" · ");
+      body = [
+        el(
+          "section",
+          { className: "card fee-admin-card" },
+          el("div", { className: "card-head" }, el("h2", {}, "Players and families")),
+          el("label", { className: "check-row fee-admin-toggle" }, box, el("span", {}, el("strong", {}, "Show Fees to players and families"), el("span", { className: "meta" }, " They see what they owe, pay with your payment apps or by card, and tell you when they've paid."))),
+          el(
+            "p",
+            { className: "meta" },
+            visible
+              ? "Turn this off to keep fees for the organization and staff only."
+              : "Hidden: the Fees page is gone from player and parent logins, and automatic reminders and receipts are paused. Your fees and payments stay; you can still record payments.",
+          ),
+          siteAdmin.feeNote ? el("p", { className: "store-note", role: "status" }, siteAdmin.feeNote) : null,
+          manage ? null : el("p", { className: "meta" }, "Only people who manage fees can change this."),
+        ),
+        el(
+          "section",
+          { className: "card fee-admin-card" },
+          el("div", { className: "card-head" }, el("h2", {}, "Payment settings")),
+          el("p", { className: "meta" }, summary),
+          el("p", { className: "meta" }, "Payment apps, card payments, reminders, receipts and the sibling discount."),
+          el(
+            "div",
+            { className: "row" },
+            manage ? el("button", { type: "button", className: "btn btn-primary", onClick: openFeeSettings }, "Open payment settings") : null,
+            el("button", { type: "button", className: "btn", onClick: () => go("fees") }, "Go to Fees"),
+          ),
+        ),
+      ];
+    }
+    const head = el("div", { className: "site-admin-head" }, siteAdminTabs(), el("p", { className: "meta" }, "Choose whether players and families see fees, and set how they pay."));
+    if (!s && !fees.data && !fees.loading && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderBranding());
+    fill(pageView, pageTop("Site Admin", []), head, body);
+  }
+
   function renderBranding() {
     if (shell.view !== "site-admin") return;
     if (siteAdmin.tab === "support") {
@@ -12073,6 +12141,10 @@
     }
     if (siteAdmin.tab === "phone") {
       renderPhoneTab();
+      return;
+    }
+    if (siteAdmin.tab === "fees") {
+      renderFeesAdminTab();
       return;
     }
     const d = brandDraft();
@@ -22244,7 +22316,7 @@
   // manage (the organization and anyone it trusts with money), view
   // (read-only staff), family, or none.
   function feeAccess() {
-    if (isPlayerView()) return "family";
+    if (isPlayerView()) return state.can && state.can.fees === "family" ? "family" : "none";
     return (state.can && state.can.fees) || "none";
   }
 
@@ -22292,6 +22364,7 @@
         fees.loading = null;
         renderSide();
         if (shell.view === "fees") renderFeesPage();
+        if (shell.view === "site-admin" && siteAdmin.tab === "fees") renderBranding();
       });
     return fees.loading;
   }
@@ -22843,6 +22916,9 @@
           : [],
       ),
       manage ? null : el("p", { className: "meta fee-view-note" }, { status: "View only: who's paid, due or overdue on your teams. The organization manages fees and payments.", totals: "View only: totals for your teams. The organization manages fees and payments.", amounts: "View only. The organization manages fees and payments; ask them if you need to record a payment." }[feeDetail()]),
+      manage && data.settings && data.settings.family_visible === false
+        ? el("p", { className: "fee-hidden-note" }, "Hidden from players and families. Reminders and receipts are paused. ", el("button", { type: "button", className: "link-btn", onClick: () => { siteAdmin.nextTab = "fees"; go("site-admin"); } }, "Change in Site Admin"))
+        : null,
       fees.status ? el("p", { className: "meta store-note", role: "status" }, fees.status) : null,
       feeDetail() === "status"
         ? el("div", { className: "fee-stats" }, feeStat("Players overdue", String(t.overdue_players || 0), t.overdue_players ? "bad" : ""), feeStat("Fees", String(active.length)))
