@@ -13374,6 +13374,17 @@ input::-webkit-calendar-picker-indicator:hover {
   background: transparent;
 }
 
+.app-body > .top::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cyan), color-mix(in srgb, var(--cyan) 45%, transparent) 55%, transparent);
+  pointer-events: none;
+}
+
 /* The nav scrolls, which clips overflow, so widen it to the sidebar edges for the
    active bar and pad it back in. */
 .side-nav {
