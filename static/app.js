@@ -4679,10 +4679,8 @@
     if (player.grad_year) {
       tags.push(el("span", { className: "tag" }, `Class of ${player.grad_year}`));
     }
-    if (player.has_login) {
-      tags.push(el("span", { className: "tag on" }, "Login set"));
-    } else {
-      tags.push(el("span", { className: "tag" }, "No login"));
+    if (!isPlayerView()) {
+      tags.push(player.has_login ? el("span", { className: "tag on" }, "Login set") : el("span", { className: "tag" }, "No login"));
     }
     const idPanel = el(
       "section",
