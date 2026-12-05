@@ -107,6 +107,25 @@ class TryoutTests(unittest.TestCase):
         status, _ = self.call("GET", f"/api/tryouts/{tid}")
         self.assertEqual(status, 403)
 
+    def test_reports_include_tryout_analysis_without_notes(self) -> None:
+        tryout = self.make_tryout()
+        tid = tryout["id"]
+        hitting = tryout["rubric"][0]["id"]
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Rae Lopez", "positions": "SS, P"})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Dee Fox"})
+        entries = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"]
+        rae = next(e for e in entries if e["name"] == "Rae Lopez")
+        self.call("PUT", f"/api/tryouts/{tid}/entries/{rae['id']}", {"checked_in": True, "offer_status": "accepted"})
+        self.call("PUT", f"/api/tryouts/{tid}/entries/{rae['id']}/score", {"scores": {hitting: 4}, "note": "Private note"})
+        status, data = self.call("GET", "/api/reports?days=30")
+        self.assertEqual(status, 200)
+        found = next(t for t in data["tryouts"] if t["id"] == tid)
+        row = next(e for e in found["entries"] if e["name"] == "Rae Lopez")
+        self.assertEqual((row["overall"], row["checked_in"], row["offer"], row["evaluators"]), (4.0, True, "accepted", 1))
+        self.assertEqual(len(found["entries"]), 2)
+        self.assertNotIn("Private note", str(data))
+        self.assertNotIn("evaluations", row)
+
     def test_rubric_is_custom(self) -> None:
         tryout = self.make_tryout()
         status, saved = self.call("PUT", f"/api/tryouts/{tryout['id']}", {"rubric": [{"name": "Pitch command", "kind": "score", "weight": 2}, {"name": "Pitch speed", "kind": "number", "unit": "mph"}]})

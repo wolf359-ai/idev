@@ -12405,7 +12405,7 @@
             ["Team switcher", "The box under the logo picks which team you're looking at. The roster, Home numbers and schedule follow it. Choose All teams to see everything."],
             ["Schedule", "Add practices, games, tournaments, training and scrimmages for a team. Click a day to add an event there. Players only see their own team's events and can answer whether they'll be there."],
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
-            ["Reports", "Ready-made reports for management, coaching and staff, each with team and period filters, printing and CSV download. Player progress reports can be previewed, printed or sent to families."],
+            ["Reports", "Ready-made reports for management, coaching, staff, families and tryouts, each with team and period filters, printing and CSV download. Use the pills at the top to show one kind. Tryout analysis ranks every player at a tryout and compares scores skill by skill. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app before you save. On a light background, a color that would be hard to read is shown a little darker."],
             ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
@@ -12449,6 +12449,7 @@
     ["Coaching", "Skills, improvement, stats and who needs a closer look."],
     ["Staff", "Who's been rated and noted, and families waiting on a reply."],
     ["Families", "Progress reports to print or send home, and player cards for each player."],
+    ["Tryouts", "How each tryout went: rankings, scores by skill, new and returning players, and offers."],
   ];
   const REPORTS = [
     { id: "overview", group: "Management", icon: "chart", title: "Program overview", desc: "Each team at a glance: players, average rating, who's been rated, sign-ins and attendance." },
@@ -12467,6 +12468,7 @@
     { id: "activity", group: "Staff", icon: "clipboard", title: "Coaching activity", desc: "Ratings and notes logged for each player this period, and who's been missed." },
     { id: "messages", group: "Staff", icon: "mail", title: "Messages & replies", desc: "Messages sent, how many were read, and family replies still waiting for an answer." },
     { id: "progress", group: "Families", icon: "printer", title: "Player progress reports", desc: "A one-page report card for each player: ratings, strengths, stats and attendance. Preview, print or send home." },
+    { id: "tryouts", group: "Tryouts", icon: "star", title: "Tryout analysis", desc: "Rank every player at a tryout, compare scores skill by skill, see how new and returning players did, and track offers.", noPeriod: true },
     { id: "cards", group: "Families", icon: "star", title: "Player Cards", desc: "Make a trading card for each player with their photo and stats. Pick a template or bring your own from Canva, then download, print or make it in Canva.", content: true },
   ];
   const REPORT_DESIGNS = [
@@ -12478,7 +12480,7 @@
     ["diamond", "Diamond", "Full-page evaluation: skills on a ball diamond with offense, defense and mound"],
   ];
   const reportDesign = (id) => (REPORT_DESIGNS.some(([d]) => d === id) ? id : "classic");
-  const rep = { days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, saving: null, savedId: "", summary: readStored("idev.reportSummary", "") === "1", design: reportDesign(readStored("idev.reportDesign", "")) };
+  const rep = { group: readStored("idev.reportGroup", ""), tryout: "", days: 30, data: null, loading: null, error: "", open: "", sort: {}, picked: new Set(), note: "", notify: false, status: "", preview: null, mine: null, cache: {}, saving: null, savedId: "", summary: readStored("idev.reportSummary", "") === "1", design: reportDesign(readStored("idev.reportDesign", "")) };
 
   async function loadReports() {
     const days = rep.days;
@@ -12556,12 +12558,222 @@
     return a && a.events ? a.yes / a.events : null;
   }
 
+  function buildTryoutReport(d) {
+    const all = (d.tryouts || []).filter((t) => !(t.team_ids || []).length || t.team_ids.some((id) => teamSelected(id)));
+    const t = all.find((x) => x.id === rep.tryout) || all[0];
+    const score = (v) => (v === null || v === undefined ? "—" : Number(v).toFixed(2));
+    const offerText = { offered: "Offered", accepted: "Accepted", declined: "Declined" };
+    const summary = all.map((x) => {
+      const list = x.entries || [];
+      return {
+        id: x.id,
+        name: x.name,
+        date: x.date || "",
+        players: list.length,
+        checked: list.filter((e) => e.checked_in).length,
+        scored: list.filter((e) => e.evaluators).length,
+        avg: mean(list.map((e) => e.overall)),
+        offered: list.filter((e) => e.offer).length,
+        accepted: list.filter((e) => e.offer === "accepted").length,
+      };
+    });
+    const summarySection = {
+      key: "tryout-list",
+      title: "All tryouts",
+      columns: [
+        { key: "name", label: "Tryout", fmt: (v) => el("strong", {}, v) },
+        { key: "date", label: "Date", fmt: (v) => (v ? shortDate(v) : "—") },
+        { key: "players", label: "Players", num: true },
+        { key: "checked", label: "Checked in", num: true, fmt: (v, r) => `${v} (${pct(v, r.players)})` },
+        { key: "scored", label: "Scored", num: true },
+        { key: "avg", label: "Avg overall", num: true, fmt: score },
+        { key: "offered", label: "Offers", num: true },
+        { key: "accepted", label: "Accepted", num: true },
+      ],
+      rows: summary,
+      sort: { key: "date", dir: -1 },
+      empty: "No tryouts yet.",
+    };
+    if (!t) {
+      return { tiles: [], sections: [{ ...summarySection, empty: "No tryouts yet. Set one up on the Tryouts page." }] };
+    }
+    const rubric = t.rubric || [];
+    const scoreItems = rubric.filter((i) => i.kind === "score");
+    const numberItems = rubric.filter((i) => i.kind !== "score");
+    const entries = t.entries || [];
+    const ranked = entries
+      .filter((e) => e.overall !== null && e.overall !== undefined)
+      .sort((a, b) => b.overall - a.overall);
+    const rankOf = new Map(ranked.map((e, i) => [e.id, i + 1]));
+    const abbr = (x) => {
+      const hit = Object.keys(POSITION_ABBR).find((k) => k.toLowerCase() === x.toLowerCase());
+      return hit ? POSITION_ABBR[hit] : x.toUpperCase();
+    };
+    const posList = (e) => String(e.positions || "").split(/[,/]/).map((x) => x.trim()).filter(Boolean).map(abbr);
+    const rows = entries.map((e) => ({
+      ...e,
+      rank: rankOf.get(e.id) || null,
+      type: e.source === "returning" ? "Returning" : "New",
+      positions: posList(e).join(", "),
+      offerText: offerText[e.offer] || "",
+      ...Object.fromEntries(rubric.map((i) => [`item_${i.id}`, (e.averages || {})[i.id] ?? null])),
+    }));
+    const offered = entries.filter((e) => e.offer).length;
+    const accepted = entries.filter((e) => e.offer === "accepted").length;
+    const checked = entries.filter((e) => e.checked_in).length;
+    const scored = entries.filter((e) => e.evaluators).length;
+
+    const itemRows = [
+      ...scoreItems.map((i) => {
+        const vals = entries.map((e) => ({ e, v: (e.averages || {})[i.id] })).filter((x) => typeof x.v === "number");
+        const top = vals.slice().sort((a, b) => b.v - a.v)[0];
+        return {
+          name: i.name,
+          kind: `Score 1–5${i.weight && i.weight !== 1 ? ` · weight ${i.weight}` : ""}`,
+          count: vals.length,
+          avg: mean(vals.map((x) => x.v)),
+          high: vals.length ? Math.max(...vals.map((x) => x.v)) : null,
+          low: vals.length ? Math.min(...vals.map((x) => x.v)) : null,
+          top: top ? top.e.name : "",
+          unit: "",
+        };
+      }),
+      ...numberItems.map((i) => {
+        const vals = entries.map((e) => ({ e, v: (e.averages || {})[i.id] })).filter((x) => typeof x.v === "number");
+        const better = i.higher_better !== false;
+        const top = vals.slice().sort((a, b) => (better ? b.v - a.v : a.v - b.v))[0];
+        return {
+          name: i.name,
+          kind: `Measured${i.unit ? ` (${i.unit})` : ""} · ${better ? "higher" : "lower"} is better`,
+          count: vals.length,
+          avg: mean(vals.map((x) => x.v)),
+          high: vals.length ? Math.max(...vals.map((x) => x.v)) : null,
+          low: vals.length ? Math.min(...vals.map((x) => x.v)) : null,
+          top: top ? top.e.name : "",
+          unit: i.unit || "",
+        };
+      }),
+    ];
+
+    const groupRow = (name, list) => ({
+      name,
+      players: list.length,
+      checked: list.filter((e) => e.checked_in).length,
+      avg: mean(list.map((e) => e.overall)),
+      offered: list.filter((e) => e.offer).length,
+      accepted: list.filter((e) => e.offer === "accepted").length,
+      declined: list.filter((e) => e.offer === "declined").length,
+    });
+    const groups = [groupRow("Returning", entries.filter((e) => e.source === "returning")), groupRow("New", entries.filter((e) => e.source !== "returning"))].filter((g) => g.players);
+
+    const byPos = new Map();
+    entries.forEach((e) => {
+      const list = posList(e);
+      (list.length ? list : ["Not listed"]).forEach((pos) => {
+        if (!byPos.has(pos)) byPos.set(pos, []);
+        byPos.get(pos).push(e);
+      });
+    });
+    const posRows = [...byPos.entries()].map(([pos, list]) => {
+      const best = list.filter((e) => typeof e.overall === "number").sort((a, b) => b.overall - a.overall)[0];
+      return { name: pos, players: list.length, avg: mean(list.map((e) => e.overall)), best: best ? best.name : "" };
+    });
+
+    const groupCols = [
+      { key: "name", label: "Players", fmt: (v) => el("strong", {}, v) },
+      { key: "players", label: "Count", num: true },
+      { key: "checked", label: "Checked in", num: true },
+      { key: "avg", label: "Avg overall", num: true, fmt: score },
+      { key: "offered", label: "Offers", num: true },
+      { key: "accepted", label: "Accepted", num: true },
+      { key: "declined", label: "Declined", num: true },
+    ];
+
+    return {
+      filters: all.length > 1
+        ? el("div", { className: "chips rep-tryout-pick", role: "tablist", "aria-label": "Tryout" },
+            all.map((x) =>
+              el("button", { type: "button", role: "tab", className: "chip" + (x.id === t.id ? " on" : ""), "aria-selected": String(x.id === t.id), onClick: () => { rep.tryout = x.id; renderReports(); } },
+                x.name, x.date ? el("span", { className: "meta" }, ` · ${shortDate(x.date)}`) : null)))
+        : null,
+      tiles: [
+        { label: "Players", value: String(entries.length), accent: "cyan", foot: `${t.name}${t.date ? ` · ${shortDate(t.date)}` : ""}` },
+        { label: "Checked in", value: String(checked), accent: "green", foot: entries.length ? `${pct(checked, entries.length)} showed up` : "Nobody signed up yet" },
+        { label: "Scored", value: String(scored), accent: "yellow", foot: `${entries.length - scored} still to score` },
+        { label: "Avg overall", value: score(mean(entries.map((e) => e.overall))), accent: "purple", foot: ranked.length ? `Top: ${ranked[0].name} (${score(ranked[0].overall)})` : "No scores yet" },
+        { label: "Offers accepted", value: String(accepted), accent: "orange", foot: offered ? `${accepted} of ${offered} offered` : "No offers sent" },
+      ],
+      sections: [
+        {
+          key: "tryout-rank",
+          title: `Rankings · ${t.name}`,
+          note: "Overall is the weighted average of every evaluator's 1–5 scores. Split marks skills where evaluators were 2 or more points apart.",
+          columns: [
+            { key: "rank", label: "Rank", num: true, fmt: (v) => (v ? String(v) : "—") },
+            { key: "bib", label: "#", num: true, fmt: (v) => (v ? String(v) : "—") },
+            { key: "name", label: "Player", fmt: (v) => el("strong", {}, v) },
+            { key: "positions", label: "Positions", fmt: (v) => v || "—" },
+            { key: "type", label: "Type" },
+            { key: "overall", label: "Overall", num: true, fmt: score },
+            ...scoreItems.map((i) => ({ key: `item_${i.id}`, label: i.name, num: true, fmt: (v) => (v === null ? "—" : Number(v).toFixed(1)) })),
+            ...numberItems.map((i) => ({ key: `item_${i.id}`, label: `${i.name}${i.unit ? ` (${i.unit})` : ""}`, num: true, fmt: (v) => (v === null ? "—" : String(v)) })),
+            { key: "evaluators", label: "Evaluators", num: true },
+            { key: "disagree", label: "Split", num: true, fmt: (v) => (v ? plural(v, "skill") : "—") },
+            { key: "offerText", label: "Offer", fmt: (v, r) => (v ? `${v}${r.offer_team ? ` · ${r.offer_team}` : ""}` : "—") },
+          ],
+          rows,
+          sort: { key: "rank", dir: 1 },
+          empty: "No players at this tryout yet.",
+        },
+        {
+          key: "tryout-items",
+          title: "Scores by skill",
+          note: "How the whole group did on each thing you scored or measured.",
+          columns: [
+            { key: "name", label: "Skill", fmt: (v) => el("strong", {}, v) },
+            { key: "kind", label: "Type" },
+            { key: "count", label: "Players", num: true },
+            { key: "avg", label: "Average", num: true, fmt: (v) => (v === null ? "—" : Number(v).toFixed(2)) },
+            { key: "high", label: "Highest", num: true, fmt: (v) => (v === null ? "—" : String(v)) },
+            { key: "low", label: "Lowest", num: true, fmt: (v) => (v === null ? "—" : String(v)) },
+            { key: "top", label: "Best", fmt: (v) => v || "—" },
+          ],
+          rows: itemRows,
+          empty: "This tryout has no rubric.",
+        },
+        {
+          key: "tryout-groups",
+          title: "New and returning players",
+          columns: groupCols,
+          rows: groups,
+          empty: "No players yet.",
+        },
+        {
+          key: "tryout-positions",
+          title: "By position",
+          note: "Players who list more than one position count in each.",
+          columns: [
+            { key: "name", label: "Position", fmt: (v) => el("strong", {}, v) },
+            { key: "players", label: "Players", num: true },
+            { key: "avg", label: "Avg overall", num: true, fmt: score },
+            { key: "best", label: "Top scorer", fmt: (v) => v || "—" },
+          ],
+          rows: posRows,
+          sort: { key: "players", dir: -1 },
+          empty: "No players yet.",
+        },
+        summarySection,
+      ],
+    };
+  }
+
   function buildReport(id) {
     const d = rep.data;
     const players = reportPlayers();
     const teams = reportTeams();
     const period = periodLabel(d.days);
     if (id === "trends") return buildTrendsReport(d);
+    if (id === "tryouts") return buildTryoutReport(d);
     if (id === "season") return buildSeasonReport(d);
     if (id === "overview") {
       const rows = teams.map((t) => {
@@ -13488,6 +13700,7 @@
       el("p", { className: "meta rep-desc" }, def.desc),
       savedTag(def),
       reportFilters(def),
+      built.filters || null,
       saveViewBar(def, built),
       reportStatus(),
       built.tiles.length ? el("div", { className: "kpis rep-kpis" }, built.tiles.map(kpiCard)) : null,
@@ -13513,12 +13726,32 @@
   function renderReportCatalog() {
     const famView = rep.data && rep.data.family_view;
     const visible = REPORTS.filter((r) => (!r.family || famView) && (!r.content || canContent()));
+    const groups = REPORT_GROUPS.filter(([group]) => visible.some((r) => r.group === group));
+    if (rep.group && !groups.some(([group]) => group === rep.group)) rep.group = "";
+    const pickGroup = (group) => {
+      rep.group = group;
+      writeStored("idev.reportGroup", group);
+      renderReportCatalog();
+    };
+    const pills = el(
+      "div",
+      { className: "chips rep-group-pills", role: "tablist", "aria-label": "Report type" },
+      [["", "All"], ...groups.map(([group]) => [group, group])].map(([group, label]) =>
+        el(
+          "button",
+          { type: "button", role: "tab", className: "chip" + (rep.group === group ? " on" : ""), "aria-selected": String(rep.group === group), onClick: () => pickGroup(group) },
+          label,
+          el("span", { className: "chip-count" }, String(group ? visible.filter((r) => r.group === group).length : visible.length)),
+        ),
+      ),
+    );
     fill(
       pageView,
       pageTop("Reports", []),
       el("p", { className: "meta rep-desc" }, "Pick a report. Each one follows the team switcher, can cover the last week up to a year, and prints or downloads as a spreadsheet (CSV)."),
-      savedReportsSection(visible),
-      REPORT_GROUPS.map(([group, blurb]) => {
+      pills,
+      rep.group ? null : savedReportsSection(visible),
+      groups.filter(([group]) => !rep.group || group === rep.group).map(([group, blurb]) => {
         const list = visible.filter((r) => r.group === group);
         if (!list.length) return null;
         return el(
