@@ -3270,6 +3270,7 @@ SUPPORT_ACTIONS = (
     ("DELETE", r"/api/calendars/[^/]+", "Removed a GameChanger calendar"),
     ("PUT", r"/api/calendar-sync", "Changed how often calendars sync"),
     ("POST", r"/api/teams/[^/]+/promote", "Moved a team to a new season"),
+    ("POST", r"/api/teams/[^/]+/undo-promote", "Undid a team's move to a new season"),
     ("POST", r"/api/teams/[^/]+/testing-day", "Recorded a testing day"),
     ("POST", r"/api/measurement-types", "Added a custom measurement"),
     ("DELETE", r"/api/measurement-types/[^/]+", "Removed a custom measurement"),
@@ -4248,6 +4249,59 @@ class Store:
                         ids.append(team["id"])
             self._save()
             return self._team_public_unlocked(team, moved)
+
+    def undo_promote_team(self, team_id: str) -> dict:
+        """Put a past season back: its players, their saved stats, staff access,
+        schedule and calendars return from the team it moved up to, and that
+        team is removed."""
+        with self.lock:
+            self._ensure_teams_unlocked()
+            source = self._team_unlocked(team_id)
+            new_id_ = source.get("promoted_to")
+            if not source.get("archived") or not new_id_:
+                raise ValueError("This team hasn't moved to a new season")
+            target = next((t for t in self.data["teams"] if t.get("id") == new_id_), None)
+            if target is None:
+                raise ValueError("The new season's team was deleted, so this can't be undone")
+            if target.get("promoted_to"):
+                raise ValueError(f"Undo {target.get('name', 'the newer season')} first")
+            moved_at = source.get("promoted_at")
+            moved = 0
+            for player in self.data["players"]:
+                if player.get("team_id") != new_id_:
+                    continue
+                history = player.get("stats_history")
+                if isinstance(history, list):
+                    saved = next(
+                        (h for h in reversed(history) if isinstance(h, dict) and h.get("team_id") == team_id and h.get("archived_at") == moved_at),
+                        None,
+                    )
+                    if saved is not None:
+                        current = normalize_stat_counts(player.get("stats"))
+                        old = normalize_stat_counts(saved.get("stats"))
+                        player["stats"] = {key: old[key] + current.get(key, 0) for key in old}
+                        history.remove(saved)
+                        if not history:
+                            player.pop("stats_history", None)
+                player["team_id"] = team_id
+                moved += 1
+            for event in self.data["events"]:
+                if event.get("team_id") == new_id_:
+                    event["team_id"] = team_id
+            for feed in self._calendars_unlocked():
+                if feed.get("team_id") == new_id_:
+                    feed["team_id"] = team_id
+            for member in self.data["staff"]:
+                ids = member.get("team_ids")
+                if isinstance(ids, list) and new_id_ in ids:
+                    member["team_ids"] = [t for t in ids if t != new_id_]
+                    if team_id not in member["team_ids"]:
+                        member["team_ids"].append(team_id)
+            self.data["teams"] = [t for t in self.data["teams"] if t.get("id") != new_id_]
+            for key in ("archived", "promoted_to", "promoted_at", "roster_snapshot"):
+                source.pop(key, None)
+            self._save()
+            return self._team_public_unlocked(source, moved)
 
     def delete_team(self, team_id: str) -> None:
         with self.lock:
@@ -15888,6 +15942,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             add_measure = re.fullmatch(rf"/api/players/({ID_RE})/measurements", path)
             if add_measure:
                 send_json(self, 201, self.store.add_measurements(add_measure.group(1), payload, self.store.team_scope(session), self._actor(session)))
+                return
+            undo_promote = re.fullmatch(rf"/api/teams/({ID_RE})/undo-promote", path)
+            if undo_promote:
+                send_json(self, 200, self.store.undo_promote_team(undo_promote.group(1)))
                 return
             promote_match = re.fullmatch(rf"/api/teams/({ID_RE})/promote", path)
             if promote_match:

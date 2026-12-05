@@ -1546,6 +1546,9 @@
             !team.archived && team.player_count
               ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openPromoteModal(team) }, "New season")
               : null,
+            team.archived && next && !next.promoted_to
+              ? el("button", { type: "button", className: "btn btn-sm", onClick: () => undoPromote(team, next) }, "Undo new season")
+              : null,
             el("button", { type: "button", className: "btn btn-sm", onClick: () => openTeamModal(team) }, "Edit"),
             shell.teams.length > 1
               ? el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => removeTeam(team) }, "Delete")
@@ -1554,6 +1557,22 @@
         );
       }),
     );
+  }
+
+  async function undoPromote(team, next) {
+    const ok = window.confirm(
+      `Move ${team.name} back to ${[team.season, team.year].filter(Boolean).join(" ") || "its season"}?\n\nIts players, staff, schedule and saved stats come back from ${next.name}, and ${next.name} is removed.`,
+    );
+    if (!ok) return;
+    try {
+      const back = await request(`/api/teams/${encodeURIComponent(team.id)}/undo-promote`, { method: "POST", body: "{}" });
+      await loadTeams();
+      await Promise.all([loadTeam(), loadPlayers(), loadStaff()]);
+      setTeamSel([back.id]);
+      loadEvents().catch(() => {});
+    } catch (error) {
+      showError(error.message);
+    }
   }
 
   function formatDay(iso) {
@@ -1678,7 +1697,7 @@
       });
       hideDialog(promoteModal);
       await loadTeams();
-      await loadTeam();
+      await Promise.all([loadTeam(), loadPlayers(), loadStaff()]);
       setTeamSel([team.id]);
       window.alert(`${team.name} is ready with ${plural(team.player_count || 0, "player")}.`);
     } catch (error) {
@@ -22235,7 +22254,7 @@
         select,
         ordered.map((t) => el("option", { value: t.id }, `${t.name} (${t.sport}${t.archived ? ", past season" : ""})`)),
       );
-      if (current && teamById(current)) select.value = current;
+      if (current && teamById(current) && !teamById(current).archived) select.value = current;
       const label = select.closest("label");
       if (label) label.classList.toggle("hidden", shell.teams.length < 2);
     });
