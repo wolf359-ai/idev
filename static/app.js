@@ -7025,6 +7025,22 @@
     return (teamById(player.team_id) || {}).sport || "";
   }
 
+  // A past season keeps the roster it had when it moved up, even though those
+  // players now belong to the new season's team.
+  // When that saved roster is missing or none of its players still exist, the
+  // team it moved up to stands in for it.
+  function pastRosterIds(team) {
+    if (!team || !team.archived) return null;
+    const saved = new Set((Array.isArray(team.roster_snapshot) ? team.roster_snapshot : []).map((r) => r.player_id));
+    if (state.players.some((p) => saved.has(p.id))) return saved;
+    return new Set(state.players.filter((p) => team.promoted_to && p.team_id === team.promoted_to).map((p) => p.id));
+  }
+
+  function onManageTeam(player, team) {
+    const past = pastRosterIds(team);
+    return past ? past.has(player.id) : player.team_id === team.id;
+  }
+
   function filterChip(label, on, onClick, count) {
     return el(
       "button",
@@ -7038,15 +7054,16 @@
     if (!manageFilters) return;
     const sports = [...new Set(shell.teams.map((t) => t.sport).filter(Boolean))].sort();
     if (!sports.includes(manageFilter.sport)) manageFilter.sport = "";
-    const teams = shell.teams.filter((t) => !manageFilter.sport || t.sport === manageFilter.sport);
+    const teams = shell.teams.filter((t) => !manageFilter.sport || t.sport === manageFilter.sport).sort((a, b) => Boolean(a.archived) - Boolean(b.archived));
     if (!teams.some((t) => t.id === manageFilter.team)) manageFilter.team = "";
     const pick = (key, value) => () => {
       manageFilter[key] = manageFilter[key] === value ? "" : value;
       renderManagePlayers();
     };
     const sportCount = (sport) => state.players.filter((p) => playerSport(p) === sport).length;
-    const teamCount = (id) => state.players.filter((p) => p.team_id === id).length;
+    const teamCount = (team) => state.players.filter((p) => onManageTeam(p, team)).length;
     const rows = [];
+    const pastTeam = teams.find((t) => t.id === manageFilter.team && t.archived);
     if (sports.length > 1) {
       rows.push(
         el(
@@ -7065,7 +7082,31 @@
           { className: "chips", role: "group", "aria-label": "Filter by team" },
           el("span", { className: "filter-label" }, "Team"),
           filterChip("All teams", !manageFilter.team, pick("team", ""), undefined),
-          teams.map((team) => filterChip(team.name, manageFilter.team === team.id, pick("team", team.id), teamCount(team.id))),
+          teams.map((team) => {
+            const chip = filterChip(team.name, manageFilter.team === team.id, pick("team", team.id), teamCount(team));
+            if (team.archived) {
+              chip.classList.add("chip-past");
+              chip.title = `${team.name} · past season`;
+              chip.insertBefore(el("span", { className: "chip-past-tag" }, "Past"), chip.lastChild);
+            }
+            return chip;
+          }),
+        ),
+      );
+    }
+    if (pastTeam) {
+      const next = teamById(pastTeam.promoted_to);
+      const shown = teamCount(pastTeam);
+      const snapshot = Array.isArray(pastTeam.roster_snapshot) ? pastTeam.roster_snapshot : [];
+      const fromSnapshot = state.players.some((p) => snapshot.some((r) => r.player_id === p.id));
+      const saved = fromSnapshot ? snapshot.length : shown;
+      const gone = fromSnapshot ? saved - shown : 0;
+      rows.push(
+        el(
+          "p",
+          { className: "meta past-roster-note" },
+          `${pastTeam.name} is a past season. These are the ${plural(saved, "player")} on its roster when it moved up${next ? ` to ${next.name}` : ""}; the Team column shows where each one is now. Their ratings, notes, measurements and last season's stats stay with them.`,
+          gone > 0 ? ` ${plural(gone, "player")} from that roster ${gone === 1 ? "has" : "have"} since been deleted.` : "",
         ),
       );
     }
@@ -7075,7 +7116,11 @@
 
   function filteredManagePlayers() {
     return state.players.filter(
-      (p) => (!manageFilter.sport || playerSport(p) === manageFilter.sport) && (!manageFilter.team || p.team_id === manageFilter.team),
+      (p) => {
+        const team = manageFilter.team ? teamById(manageFilter.team) : null;
+        const past = team && team.archived;
+        return (past || !manageFilter.sport || playerSport(p) === manageFilter.sport) && (!team || onManageTeam(p, team));
+      },
     );
   }
 

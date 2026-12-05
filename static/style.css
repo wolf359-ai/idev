@@ -17183,3 +17183,20 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Past-season team chips in Roster & Logins → Manage players. */
+.chip-past-tag {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 0.35rem;
+}
+
+.past-roster-note {
+  margin: 0.25rem 0 0;
+  max-width: 70rem;
+}
