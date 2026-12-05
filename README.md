@@ -316,6 +316,13 @@ go back to what they were, and players it added are removed unless they have
 ratings, notes, a login or a photo by then. Undo is refused if a player's stats
 were edited by hand or a new season started after the import.
 
+Every import first saves each player's stats as they were, so nothing is
+overwritten for good. The history follows the team filter. Each entry has a
+**File** button to download the CSV that was imported (the last 10 files are
+kept), and **Go back to this file** to put every player back to the numbers
+that earlier import gave them. Going back is logged as its own entry, so it can
+be undone too.
+
 Rows are matched to players on the chosen team by name (`First`/`Last`,
 `Name`, or `Last, First`) **and** jersey number, since teammates can share a
 number. A roster player with no jersey number is matched by name alone. If the
