@@ -763,6 +763,7 @@ DEFENSE_KEYS = {key for key, _abbr, _label in DEFENSE_COUNT_FIELDS}
 DECIMAL_COUNT_KEYS = {"inn"}
 MAX_STAT = 9999
 MAX_STATS_IMPORTS = 25
+MAX_STATS_IMPORT_FILES = 10
 
 POSITION_ALIASES = {
     "p": "Pitcher",
@@ -3253,6 +3254,7 @@ SUPPORT_ACTIONS = (
     ("DELETE", r"/api/reports/schedules/[^/]+", "Deleted a progress report schedule"),
     ("POST", r"/api/stats/import", "Imported GameChanger stats"),
     ("POST", r"/api/stats/imports/[^/]+/undo", "Undid a GameChanger stats import"),
+    ("POST", r"/api/stats/imports/[^/]+/restore", "Restored an earlier GameChanger stats import"),
     ("POST", r"/api/players/import", "Imported players"),
     ("POST", r"/api/messages", "Sent a message"),
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
@@ -6382,12 +6384,16 @@ class Store:
                     "team_id": team["id"] if team else "",
                     "team_name": team.get("name", "") if team else "",
                     "file_name": file_name,
+                    "kind": "import",
+                    "text": payload.get("text"),
                     "changes": changes,
                     "added": added,
                     "undone_at": "",
                 }
                 log.append(entry)
                 del log[:-MAX_STATS_IMPORTS]
+                for old in log[:-MAX_STATS_IMPORT_FILES]:
+                    old.pop("text", None)
                 self._save()
             summary = self._stats_import_summary(entry, True) if entry else None
 
@@ -6417,7 +6423,11 @@ class Store:
             "updated": len(entry.get("changes") or []),
             "added": len(entry.get("added") or []),
             "undone_at": entry.get("undone_at", ""),
+            "kind": entry.get("kind", "import"),
+            "restored_from_at": entry.get("restored_from_at", ""),
+            "has_file": bool(entry.get("text")),
             "can_undo": latest and not entry.get("undone_at"),
+            "can_restore": bool(entry.get("changes")) and not (latest and not entry.get("undone_at")),
         }
 
     def stats_imports(self) -> list[dict]:
@@ -6426,6 +6436,55 @@ class Store:
             live = [e for e in log if not e.get("undone_at")]
             latest = live[-1]["id"] if live else None
             return [self._stats_import_summary(e, e.get("id") == latest) for e in reversed(log)]
+
+    def stats_import_file(self, import_id: str) -> tuple[str, str]:
+        with self.lock:
+            entry = next((e for e in self.data.get("stats_imports") or [] if e.get("id") == import_id), None)
+            if entry is None or not entry.get("text"):
+                raise KeyError("That file is no longer kept")
+            name = entry.get("file_name") or f"gamechanger-stats-{str(entry.get('at', ''))[:10]}.csv"
+            return name, entry["text"]
+
+    def restore_stats_import(self, import_id: str, by: str = "Coach") -> dict:
+        """Put every player in an earlier import back to the stats that import
+        gave them. The restore is logged like an import, so it can be undone."""
+        with self.lock:
+            log = self.data.setdefault("stats_imports", [])
+            source = next((e for e in log if e.get("id") == import_id), None)
+            if source is None:
+                raise KeyError("Import not found")
+            players = {p.get("id"): p for p in self.data["players"]}
+            changes = []
+            missing = 0
+            for change in source.get("changes") or []:
+                player = players.get(change.get("player_id"))
+                if player is None:
+                    missing += 1
+                    continue
+                before = normalize_stat_counts(player.get("stats"))
+                after = normalize_stat_counts(change.get("after"))
+                player["stats"] = dict(after)
+                changes.append({"player_id": player["id"], "before": before, "after": after})
+            if not changes:
+                raise ValueError("None of the players in that import are on the roster any more")
+            entry = {
+                "id": new_id("statsimport"),
+                "at": utc_now(),
+                "by": by,
+                "team_id": source.get("team_id", ""),
+                "team_name": source.get("team_name", ""),
+                "file_name": source.get("file_name", ""),
+                "kind": "restore",
+                "restored_from": source.get("id"),
+                "restored_from_at": source.get("at", ""),
+                "changes": changes,
+                "added": [],
+                "undone_at": "",
+            }
+            log.append(entry)
+            del log[:-MAX_STATS_IMPORTS]
+            self._save()
+            return {"restored": len(changes), "missing": missing, "import": self._stats_import_summary(entry, True)}
 
     def undo_stats_import(self, import_id: str) -> dict:
         removable = []
@@ -15222,6 +15281,20 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/stats/imports":
                 send_json(self, 200, {"imports": self.store.stats_imports()})
                 return
+            import_file = re.fullmatch(rf"/api/stats/imports/({ID_RE})/file", path)
+            if import_file:
+                name, text = self.store.stats_import_file(import_file.group(1))
+                body = text.encode("utf-8")
+                safe_name = re.sub(r'[^A-Za-z0-9._ -]', "_", name) or "gamechanger-stats.csv"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"')
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == "/api/practice-plans":
                 if session and session.get("role") == "player":
                     send_json(self, 200, {"plans": self.store.list_practice_plans(None, session.get("player_id", ""))})
@@ -16090,6 +16163,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             undo_import = re.fullmatch(rf"/api/stats/imports/({ID_RE})/undo", path)
             if undo_import:
                 send_json(self, 200, self.store.undo_stats_import(undo_import.group(1)))
+                return
+            restore_import = re.fullmatch(rf"/api/stats/imports/({ID_RE})/restore", path)
+            if restore_import:
+                send_json(self, 200, self.store.restore_stats_import(restore_import.group(1), self._actor(session)))
                 return
             if path == "/api/players":
                 send_json(self, 201, self.store.add_player(payload))

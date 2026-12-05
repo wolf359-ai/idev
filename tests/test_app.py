@@ -1271,6 +1271,33 @@ class StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Alex Rivera"):
             self.store.undo_stats_import(third["import"]["id"])
 
+    def test_stats_import_restore_earlier_file_and_download(self) -> None:
+        team = self.store.add_team({"name": "Home 14U", "sport": "Softball"})
+        alex = self.store.add_player({"name": "Alex Rivera", "position": "Shortstop", "number": 7, "team_id": team["id"]})
+        first_text = "#,Player,AB,H\n7,Alex Rivera,20,8\n"
+        first = self.store.import_stats({"text": first_text, "preview": False, "team_id": team["id"], "file_name": "week1.csv"})
+        self.store.import_stats({"text": "#,Player,AB,H\n7,Alex Rivera,30,9\n", "preview": False, "team_id": team["id"], "file_name": "week2.csv"})
+        log = self.store.stats_imports()
+        self.assertEqual([e["file_name"] for e in log], ["week2.csv", "week1.csv"])
+        self.assertEqual([e["can_restore"] for e in log], [False, True])
+        self.assertTrue(log[1]["has_file"])
+        self.assertNotIn("text", log[1])
+        self.assertEqual(self.store.stats_import_file(first["import"]["id"]), ("week1.csv", first_text))
+
+        result = self.store.restore_stats_import(first["import"]["id"], "Morgan")
+        self.assertEqual((result["restored"], result["missing"]), (1, 0))
+        self.assertEqual(self.store.get_player(alex["id"])["stats"]["counts"]["ab"], 20)
+        latest = self.store.stats_imports()[0]
+        self.assertEqual((latest["kind"], latest["by"], latest["file_name"], latest["can_undo"]), ("restore", "Morgan", "week1.csv", True))
+        self.assertEqual(latest["restored_from_at"], first["import"]["at"])
+        self.store.undo_stats_import(latest["id"])
+        self.assertEqual(self.store.get_player(alex["id"])["stats"]["counts"]["ab"], 30)
+        with self.assertRaises(KeyError):
+            self.store.restore_stats_import("statsimport-missing")
+        self.store.delete_player(alex["id"])
+        with self.assertRaises(ValueError):
+            self.store.restore_stats_import(first["import"]["id"])
+
     def test_import_rejects_empty_and_invalid_rosters(self) -> None:
         with self.assertRaises(ValueError):
             self.store.import_roster({"text": "", "preview": True})
@@ -1857,6 +1884,10 @@ class HttpTests(unittest.TestCase):
         import_id = listing["imports"][0]["id"]
         self.assertEqual(listing["imports"][0]["updated"], 1)
         self.assertNotIn("changes", listing["imports"][0])
+        self.assertTrue(listing["imports"][0]["has_file"])
+        status, csv_text = self.call("GET", f"/api/stats/imports/{import_id}/file")
+        self.assertEqual(status, 200)
+        self.assertEqual(csv_text, text)
 
         self.make_staff("Morgan", "Manager", "manager-pass")
         self.sign_out()
@@ -1864,6 +1895,8 @@ class HttpTests(unittest.TestCase):
         status, _ = self.call("POST", "/api/stats/import", {"text": text, "preview": True})
         self.assertEqual(status, 403)
         status, _ = self.call("POST", f"/api/stats/imports/{import_id}/undo", {})
+        self.assertEqual(status, 403)
+        status, _ = self.call("POST", f"/api/stats/imports/{import_id}/restore", {})
         self.assertEqual(status, 403)
 
     def test_xss_is_stored_as_text(self) -> None:

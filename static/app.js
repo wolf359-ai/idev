@@ -5918,7 +5918,7 @@
   }
 
   function statsHistoryCard(admin) {
-    const list = gstats.imports;
+    const list = gstats.imports && gstats.imports.filter((item) => !item.team_id || teamSelected(item.team_id));
     const body = list === null
       ? el("p", { className: "meta" }, "Loading imports…")
       : !list.length
@@ -5933,7 +5933,7 @@
                 el(
                   "div",
                   {},
-                  el("strong", {}, fmtWhen(item.at)),
+                  el("strong", {}, fmtWhen(item.at), item.kind === "restore" ? el("span", { className: "meta" }, ` · went back to the ${fmtWhen(item.restored_from_at)} file`) : null),
                   el(
                     "div",
                     { className: "meta" },
@@ -5947,11 +5947,30 @@
                     ].filter(Boolean).join(" · "),
                   ),
                 ),
-                admin && item.can_undo ? el("button", { type: "button", className: "btn btn-sm", onClick: () => undoStatsImport(item) }, menuIcon("history"), "Undo") : null,
+                el(
+                  "div",
+                  { className: "gstats-history-actions" },
+                  item.has_file ? el("a", { className: "btn btn-sm", href: `/api/stats/imports/${encodeURIComponent(item.id)}/file`, download: "" }, menuIcon("download"), "File") : null,
+                  admin && item.can_restore ? el("button", { type: "button", className: "btn btn-sm", onClick: () => restoreStatsImport(item) }, menuIcon("resetLogin"), "Go back to this file") : null,
+                  admin && item.can_undo ? el("button", { type: "button", className: "btn btn-sm", onClick: () => undoStatsImport(item) }, menuIcon("history"), "Undo") : null,
+                ),
               ),
             ),
           );
-    return el("section", { className: "card gstats-card" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Import history"), el("p", { className: "meta" }, "The latest import can be undone, which puts every player's stats back the way they were."))), body);
+    return el("section", { className: "card gstats-card" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Import history"), el("p", { className: "meta" }, "Every import saves each player's stats from before it, so nothing is lost. Undo the latest import, go back to the stats from any earlier file, or download the file that was imported. Follows the team filter above."))), body);
+  }
+
+  async function restoreStatsImport(item) {
+    if (!window.confirm(`Go back to the stats from the ${fmtWhen(item.at)} import${item.file_name ? ` (${item.file_name})` : ""}? ${plural(item.updated, "player")} get the numbers that file gave them. You can undo this afterwards.`)) return;
+    try {
+      const result = await request(`/api/stats/imports/${encodeURIComponent(item.id)}/restore`, { method: "POST", body: "{}" });
+      gstats.note = `Went back to the ${fmtWhen(item.at)} file: ${plural(result.restored, "player")} restored${result.missing ? `, ${result.missing} no longer on the roster` : ""}.`;
+      gstats.imports = null;
+      await loadPlayers(state.selectedId);
+      renderGameStatsPage();
+    } catch (error) {
+      showError(error.message);
+    }
   }
 
   async function undoStatsImport(item) {
@@ -6076,7 +6095,7 @@
     const source = el(
       "div",
       { className: "gstats-source" },
-      el("p", { className: "meta" }, "In GameChanger, open your team's Stats and choose Export Stats. Pick the team the file is for; only that team's players are matched, by name and jersey number."),
+      el("p", { className: "meta" }, "In GameChanger, open your team's Stats and choose Export Stats. Pick the team the file is for; only that team's players are matched, by name and jersey number. Each player's current stats are saved before anything changes, so you can undo the import or go back to an earlier file in Import history."),
       el("div", { className: "gstats-source-row" }, el("label", {}, "Team", teamSel), el("label", {}, "GameChanger stats CSV", file)),
       imp.fileName ? el("p", { className: "meta" }, `File: ${imp.fileName}`) : el("label", {}, "Or paste stats", paste),
     );

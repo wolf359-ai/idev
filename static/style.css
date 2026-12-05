@@ -17200,3 +17200,14 @@ body {
   margin: 0.25rem 0 0;
   max-width: 70rem;
 }
+
+.gstats-history-actions a.btn {
+  text-decoration: none;
+}
+
+.gstats-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
