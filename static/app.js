@@ -8984,8 +8984,8 @@
     const manage = [];
     if (canAdmin()) {
       manage.push(
-        { id: "roster", label: "Roster & Logins", icon: "users" },
         { id: "teams", label: "Team & Staff", icon: "shield" },
+        { id: "roster", label: "Roster & Logins", icon: "users" },
       );
     }
     manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
