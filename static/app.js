@@ -20170,7 +20170,7 @@
   const OUTSIDE_CATEGORIES = ["League official", "Umpire", "Field / venue", "Opposing coach", "Tournament director", "Trainer / medical", "Vendor / sponsor", "Other"];
   const CONTACT_RELATIONSHIPS = ["Mom", "Dad", "Stepmom", "Stepdad", "Guardian", "Grandparent", "Aunt", "Uncle", "Sibling", "Other"];
   const PREFERRED_LABELS = { call: "Prefers a call", text: "Prefers a text", email: "Prefers email" };
-  const fam = { contacts: [], mine: [], loaded: false, loading: null, search: "", missing: false, note: "", tab: "all", category: "", editing: null, mode: "staff", playerId: null, familyFor: null };
+  const fam = { sort: { key: "name", dir: 1 }, contacts: [], mine: [], loaded: false, loading: null, search: "", missing: false, note: "", tab: "all", category: "", editing: null, mode: "staff", playerId: null, familyFor: null };
   const contactModal = document.getElementById("contact-modal");
   const contactForm = document.getElementById("contact-form");
   const familyModal = document.getElementById("family-modal");
@@ -20271,7 +20271,41 @@
         const hay = [p.name, p.number, ...contacts.flatMap((c) => [c.name, c.phone, c.email, c.relationship])].join(" ").toLowerCase();
         return hay.includes(q);
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => {
+        const byName = a.name.localeCompare(b.name);
+        if (fam.sort.key !== "number") return byName * fam.sort.dir;
+        const num = (p) => {
+          const n = parseInt(String(p.number ?? "").trim(), 10);
+          return Number.isNaN(n) ? null : n;
+        };
+        const x = num(a);
+        const y = num(b);
+        if (x === null && y === null) return byName;
+        if (x === null) return 1;
+        if (y === null) return -1;
+        return (x - y) * fam.sort.dir || byName;
+      });
+  }
+
+  function familySortHeader(key, label) {
+    const active = fam.sort.key === key;
+    return el(
+      "th",
+      { "aria-sort": active ? (fam.sort.dir > 0 ? "ascending" : "descending") : "none" },
+      el(
+        "button",
+        {
+          type: "button",
+          className: "th-sort",
+          onClick: () => {
+            fam.sort = { key, dir: active ? -fam.sort.dir : 1 };
+            renderFamily();
+          },
+        },
+        label,
+        el("span", { className: "sort-mark", "aria-hidden": "true" }, active ? (fam.sort.dir > 0 ? "▲" : "▼") : ""),
+      ),
+    );
   }
 
   function renderFamily() {
@@ -20709,8 +20743,8 @@
           el(
             "tr",
             {},
-            el("th", {}, "#"),
-            el("th", {}, "Player"),
+            familySortHeader("number", "#"),
+            familySortHeader("name", "Player"),
             el("th", {}, "Contact"),
             el("th", {}, "Phone"),
             el("th", {}, "Email"),
