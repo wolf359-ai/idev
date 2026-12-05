@@ -762,6 +762,7 @@ COUNT_FIELDS = OFFENSE_COUNT_FIELDS + DEFENSE_COUNT_FIELDS
 DEFENSE_KEYS = {key for key, _abbr, _label in DEFENSE_COUNT_FIELDS}
 DECIMAL_COUNT_KEYS = {"inn"}
 MAX_STAT = 9999
+MAX_STATS_IMPORTS = 25
 
 POSITION_ALIASES = {
     "p": "Pitcher",
@@ -3251,6 +3252,7 @@ SUPPORT_ACTIONS = (
     ("PUT", r"/api/reports/schedules/[^/]+", "Changed a progress report schedule"),
     ("DELETE", r"/api/reports/schedules/[^/]+", "Deleted a progress report schedule"),
     ("POST", r"/api/stats/import", "Imported GameChanger stats"),
+    ("POST", r"/api/stats/imports/[^/]+/undo", "Undid a GameChanger stats import"),
     ("POST", r"/api/players/import", "Imported players"),
     ("POST", r"/api/messages", "Sent a message"),
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
@@ -6241,14 +6243,28 @@ class Store:
             "skipped": skipped,
         }
 
-    def import_stats(self, payload: dict) -> dict:
+    def import_stats(self, payload: dict, by: str = "Coach") -> dict:
         rows, columns, skipped = parse_stats_text(payload.get("text"))
         preview = payload.get("preview", True)
         if not isinstance(preview, bool):
             raise ValueError("Preview must be true or false")
+        add_lines = payload.get("add", [])
+        if not isinstance(add_lines, list) or len(add_lines) > MAX_ROSTER_PLAYERS or not all(
+            isinstance(line, int) and not isinstance(line, bool) for line in add_lines
+        ):
+            raise ValueError("Choose players to add from the preview")
+        file_name = payload.get("file_name") or ""
+        file_name = clean_text(file_name, "File name", 120) if file_name else ""
+        raw_team = payload.get("team_id")
+        scoped = isinstance(raw_team, str) and bool(raw_team.strip())
 
         with self.lock:
-            roster = [p for p in self.data["players"] if isinstance(p.get("name"), str)]
+            team = self._team_unlocked(self._team_id_for_unlocked(raw_team)) if scoped or add_lines else None
+            roster = [
+                p
+                for p in self.data["players"]
+                if isinstance(p.get("name"), str) and (not scoped or p.get("team_id") == team["id"])
+            ]
             by_name: dict[str, list[dict]] = {}
             for player in roster:
                 by_name.setdefault(name_key(player["name"]), []).append(player)
@@ -6288,6 +6304,8 @@ class Store:
                                 "name": row["name"],
                                 "number": row["number"],
                                 "reason": reason,
+                                "can_add": not named,
+                                "stats": row["stats"],
                             }
                         )
                     continue
@@ -6313,33 +6331,150 @@ class Store:
                     "player_id": player["id"],
                     "player_name": player["name"],
                     "number": player.get("number"),
+                    "team_id": player.get("team_id", ""),
                     "csv_name": row["name"],
                     "csv_number": row["number"],
                     "rows": 1,
                     "stats": row["stats"],
+                    "before": normalize_stat_counts(player.get("stats")),
                     "_player": player,
                 }
                 claimed[player["id"]] = match
                 matches.append(match)
 
-            if not preview and matches:
+            addable = {u["line"]: u for u in unmatched if u["can_add"]}
+            if any(line not in addable for line in add_lines):
+                raise ValueError("Only players who aren't on the roster can be added")
+            added = []
+            entry = None
+            if not preview and (matches or add_lines):
+                now = utc_now()
+                changes = []
                 for match in matches:
                     player = match["_player"]
                     counts = normalize_stat_counts(player.get("stats"))
                     counts.update(match["stats"])
                     player["stats"] = counts
+                    changes.append({"player_id": player["id"], "before": match["before"], "after": dict(counts)})
+                for line in dict.fromkeys(add_lines):
+                    row = addable[line]
+                    counts = empty_stat_counts()
+                    counts.update(row["stats"])
+                    player = {
+                        "id": new_id("player"),
+                        "team_id": team["id"],
+                        "name": row["name"],
+                        "position": "Utility",
+                        "secondary_position": "",
+                        "team_year": "",
+                        "number": row["number"],
+                        "created_at": now,
+                        "stats": counts,
+                        "drills": [],
+                    }
+                    self.data["players"].append(player)
+                    added.append(player["id"])
+                log = self.data.setdefault("stats_imports", [])
+                entry = {
+                    "id": new_id("statsimport"),
+                    "at": now,
+                    "by": by,
+                    "team_id": team["id"] if team else "",
+                    "team_name": team.get("name", "") if team else "",
+                    "file_name": file_name,
+                    "changes": changes,
+                    "added": added,
+                    "undone_at": "",
+                }
+                log.append(entry)
+                del log[:-MAX_STATS_IMPORTS]
                 self._save()
+            summary = self._stats_import_summary(entry, True) if entry else None
 
         for match in matches:
             del match["_player"]
+        for row in unmatched:
+            del row["stats"]
         return {
             "preview": preview,
             "columns": columns,
             "matches": matches,
             "updated": [] if preview else [m["player_id"] for m in matches],
+            "added": added,
             "unmatched": unmatched,
             "skipped": skipped,
+            "import": summary,
         }
+
+    def _stats_import_summary(self, entry: dict, latest: bool) -> dict:
+        return {
+            "id": entry.get("id", ""),
+            "at": entry.get("at", ""),
+            "by": entry.get("by", ""),
+            "team_id": entry.get("team_id", ""),
+            "team_name": entry.get("team_name", ""),
+            "file_name": entry.get("file_name", ""),
+            "updated": len(entry.get("changes") or []),
+            "added": len(entry.get("added") or []),
+            "undone_at": entry.get("undone_at", ""),
+            "can_undo": latest and not entry.get("undone_at"),
+        }
+
+    def stats_imports(self) -> list[dict]:
+        with self.lock:
+            log = self.data.get("stats_imports") or []
+            live = [e for e in log if not e.get("undone_at")]
+            latest = live[-1]["id"] if live else None
+            return [self._stats_import_summary(e, e.get("id") == latest) for e in reversed(log)]
+
+    def undo_stats_import(self, import_id: str) -> dict:
+        removable = []
+        kept = []
+        with self.lock:
+            log = self.data.get("stats_imports") or []
+            entry = next((e for e in log if e.get("id") == import_id), None)
+            if entry is None:
+                raise KeyError("Import not found")
+            if entry.get("undone_at"):
+                raise ValueError("This import was already undone")
+            live = [e for e in log if not e.get("undone_at")]
+            if live[-1] is not entry:
+                raise ValueError("Undo the newer import first")
+            players = {p.get("id"): p for p in self.data["players"]}
+            changed = [
+                players[c["player_id"]].get("name", "A player")
+                for c in entry.get("changes") or []
+                if c.get("player_id") in players
+                and normalize_stat_counts(players[c["player_id"]].get("stats")) != normalize_stat_counts(c.get("after"))
+            ]
+            if changed:
+                names = ", ".join(changed[:3]) + ("…" if len(changed) > 3 else "")
+                raise ValueError(
+                    f"Stats changed after this import for {names} (edited by hand or a new season started), so it can't be undone"
+                )
+            restored = 0
+            for change in entry.get("changes") or []:
+                player = players.get(change.get("player_id"))
+                if player is not None:
+                    player["stats"] = normalize_stat_counts(change.get("before"))
+                    restored += 1
+            rated = {r.get("player_id") for r in self.data["ratings"]} | {n.get("player_id") for n in self.data["notes"]}
+            for player_id in entry.get("added") or []:
+                player = players.get(player_id)
+                if player is None:
+                    continue
+                if player_id in rated or player.get("username") or player.get("photo"):
+                    kept.append(player.get("name", ""))
+                else:
+                    removable.append(player_id)
+            entry["undone_at"] = utc_now()
+            self._save()
+        for player_id in removable:
+            try:
+                self.delete_player(player_id)
+            except KeyError:
+                pass
+        return {"restored": restored, "removed": len(removable), "kept": kept}
 
     def update_player(self, player_id: str, payload: dict, by: str = "Coach") -> dict:
         with self.lock:
@@ -15084,6 +15219,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/programs":
                 send_json(self, 200, {"programs": self.store.list_programs(session)})
                 return
+            if path == "/api/stats/imports":
+                send_json(self, 200, {"imports": self.store.stats_imports()})
+                return
             if path == "/api/practice-plans":
                 if session and session.get("role") == "player":
                     send_json(self, 200, {"plans": self.store.list_practice_plans(None, session.get("player_id", ""))})
@@ -15947,7 +16085,11 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200 if result["preview"] else 201, result)
                 return
             if path == "/api/stats/import":
-                send_json(self, 200, self.store.import_stats(payload))
+                send_json(self, 200, self.store.import_stats(payload, self._actor(session)))
+                return
+            undo_import = re.fullmatch(rf"/api/stats/imports/({ID_RE})/undo", path)
+            if undo_import:
+                send_json(self, 200, self.store.undo_stats_import(undo_import.group(1)))
                 return
             if path == "/api/players":
                 send_json(self, 201, self.store.add_player(payload))
