@@ -2801,21 +2801,6 @@
     fill(pageView, top, goalsPage.status ? el("p", { className: "store-note", role: "status" }, goalsPage.status) : null, el("div", { className: "goals-page" }, review, reached, players, playerCard));
   }
 
-  function openPlayerGoals(player) {
-    goalsPage.pid = player.id;
-    go("goals");
-  }
-
-  function openPlayerMeasures(player) {
-    measureUi.mode = "trends";
-    measureUi.focus = player.id;
-    if (measureUi.team !== player.team_id) {
-      measureUi.team = player.team_id;
-      measureUi.loadedFor = "";
-    }
-    go("measure");
-  }
-
   function pickGoalsPlayer(pid) {
     goalsPage.pid = pid;
     renderGoalsPage();
@@ -4697,14 +4682,6 @@
             "Family contacts",
           )
         : null,
-      isPlayerView()
-        ? null
-        : el(
-            "div",
-            { className: "hero-jumps" },
-            el("button", { type: "button", className: "link-btn", onClick: () => openPlayerMeasures(player) }, "Measurements", shellIcon("chevR", "ico ico-sm")),
-            el("button", { type: "button", className: "link-btn", onClick: () => openPlayerGoals(player) }, "Goals", shellIcon("chevR", "ico ico-sm")),
-          ),
     );
 
     const tiles = el(
