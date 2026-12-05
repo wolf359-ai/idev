@@ -4777,6 +4777,7 @@ class Store:
             skills = [{"id": s.get("id"), "name": s.get("name", "")} for s in self.data["skills"]]
             trends = self._report_trends_unlocked(teams, ratings_by, days, now)
             seasons = self._report_seasons_unlocked(teams, ratings_by, now)
+        tryouts = self._tryout_analysis(scope)
         return {
             "generated_at": now.isoformat(),
             "trends": trends,
@@ -4790,6 +4791,7 @@ class Store:
             "fundraisers": fundraisers,
             "paperwork": paperwork,
             "messages": {"sent": sent, "recipients": recipients_total, "reads": reads_total, "waiting": waiting},
+            "tryouts": tryouts,
             "family_view": family_view,
         }
 
@@ -9226,6 +9228,30 @@ class Store:
             "checked_in": sum(1 for e in entries if e.get("checked_in_at")),
             "offers": sum(1 for e in entries if (e.get("offer") or {}).get("status")),
         }
+
+    def _tryout_analysis(self, scope: set | None) -> list[dict]:
+        """Every tryout's board for the Reports page: averaged scores, check-in
+        and offers per player. Evaluator notes stay on the Tryouts page."""
+        with self.lock:
+            tryouts = [t for t in self._tryouts_unlocked() if self._tryout_in_scope(t, scope)]
+        out = []
+        for tryout in tryouts:
+            detail = self.tryout_detail(tryout["id"], scope, "")
+            out.append({
+                **{k: detail.get(k) for k in ("id", "name", "date", "location", "team_ids", "rubric")},
+                "entries": [
+                    {k: e.get(k) for k in ("id", "name", "birth_year", "positions", "bib", "source", "player_id", "averages", "overall", "evaluators")}
+                    | {
+                        "checked_in": bool(e.get("checked_in_at")),
+                        "disagree": len(e.get("disagree") or []),
+                        "offer": (e.get("offer") or {}).get("status", "") if isinstance(e.get("offer"), dict) else "",
+                        "offer_team": (e.get("offer") or {}).get("team_name", "") if isinstance(e.get("offer"), dict) else "",
+                    }
+                    for e in detail.get("entries", [])
+                ],
+            })
+        out.sort(key=lambda t: (t.get("date") or "", t.get("name") or ""), reverse=True)
+        return out
 
     def list_tryouts(self, scope: set | None) -> dict:
         with self.lock:

@@ -9046,6 +9046,11 @@ input::-webkit-calendar-picker-indicator:hover {
   max-width: 72ch;
 }
 
+.rep-group-pills,
+.rep-tryout-pick {
+  margin: 0 0 1rem;
+}
+
 .rep-filters {
   display: flex;
   flex-wrap: wrap;
