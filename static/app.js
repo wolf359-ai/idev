@@ -2055,7 +2055,7 @@
       progress,
     );
 
-    // Staff find these on the Measurements and Goals & check-ins tabs.
+    // Staff find these on the Measurements and Goals & Check-ins tabs.
     if (isPlayerView()) main.replaceChildren(hero, dash, renderTrendsCard(player), renderGoalsCard(player));
     else main.replaceChildren(...[snapshotBanner(player), hero, dash].filter(Boolean));
   }
@@ -2568,7 +2568,7 @@
     );
   }
 
-  // ----- Goals & check-ins page (staff) -----
+  // ----- Goals & Check-ins page (staff) -----
   const goalsPage = { data: null, loading: false, status: "", pid: "" };
 
   function goalsBadge() {
@@ -2678,7 +2678,7 @@
     const data = goalsPage.data;
     const content = canContent();
     const top = pageTop(
-      "Goals & check-ins",
+      "Goals & Check-ins",
       content
         ? [
             el("button", { type: "button", className: "btn", onClick: openTeamGoal }, "Add a team goal"),
@@ -2754,7 +2754,7 @@
               ),
             ),
           )
-        : el("p", { className: "meta" }, "When a player hits a goal it shows up here, and on the Goals & check-ins badge."),
+        : el("p", { className: "meta" }, "When a player hits a goal it shows up here, and on the Goals & Check-ins badge."),
     );
     const rows = data.rows.filter((r) => inTeams(r.team_id));
     const players = el(
@@ -8630,7 +8630,7 @@
   const DEV_TABS = [
     ["dev", "Players"],
     ["measure", "Measurements"],
-    ["goals", "Goals & check-ins"],
+    ["goals", "Goals & Check-ins"],
     ["gamestats", "Game stats"],
   ];
 
@@ -9282,7 +9282,7 @@
       home: "Home",
       schedule: "Schedule",
       dev: isPlayerView() ? "My development" : "Player development",
-      goals: "Goals & check-ins",
+      goals: "Goals & Check-ins",
       gamestats: "Game stats",
       tryouts: "Tryouts",
       reports: isPlayerView() ? "My report" : "Reports",
