@@ -124,7 +124,7 @@
 
   // Anyone who cannot edit content (players and view-only staff) is read-only.
   function isReadOnly() {
-    return !canContent();
+    return !canContent() || isSnapshot();
   }
 
   function showError(message) {
@@ -2022,7 +2022,7 @@
     const readOnly = isReadOnly();
     // Editing metrics and stats is an admin action (coach or "Full" staff).
     // Managers still rate, add notes/drills.
-    const canEditProfile = canAdmin();
+    const canEditProfile = canAdmin() && !isSnapshot();
     emptyState.classList.add("hidden");
 
     const rated = (player.progress || []).filter((item) => item.current);
@@ -2057,7 +2057,29 @@
 
     // Staff find these on the Measurements and Goals & check-ins tabs.
     if (isPlayerView()) main.replaceChildren(hero, dash, renderTrendsCard(player), renderGoalsCard(player));
-    else main.replaceChildren(hero, dash);
+    else main.replaceChildren(...[snapshotBanner(player), hero, dash].filter(Boolean));
+  }
+
+  function snapshotBanner(player) {
+    const snap = player.snapshot;
+    if (!snap) return null;
+    const day = new Date(snap.as_of).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    return el(
+      "div",
+      { className: "snapshot-banner", role: "note" },
+      shellIcon("clock", "ico"),
+      el(
+        "div",
+        {},
+        el("strong", {}, `${snap.team_name} · past season snapshot`),
+        el(
+          "p",
+          { className: "meta" },
+          `Ratings, notes, measurements and GameChanger stats as they stood when the team moved up on ${day}. Read-only.`,
+          snap.now_team_name ? ` ${player.name} is now on ${snap.now_team_name}; pick that team to see and update the current profile.` : "",
+        ),
+      ),
+    );
   }
 
   // ----- Goals and self-ratings (player page) -----
@@ -3914,7 +3936,7 @@
     const number = jersey(player);
     statsModalTitle.textContent = `GameChanger stats — ${number ? `${number} ` : ""}${player.name}`;
     const stats = player.stats || { offense: [], defense: [] };
-    if (!canAdmin()) {
+    if (!canAdmin() || isSnapshot()) {
       statsModalBody.replaceChildren(
         statsReadOnly("Offense", stats.offense || []),
         statsReadOnly("Defense", stats.defense || []),
@@ -5183,7 +5205,8 @@
   }
 
   async function loadDetail(playerId) {
-    state.detail = await request(`/api/players/${encodeURIComponent(playerId)}`);
+    const season = snapshotSeasonFor(state.players.find((player) => player.id === playerId));
+    state.detail = await request(`/api/players/${encodeURIComponent(playerId)}${season ? `?season=${encodeURIComponent(season)}` : ""}`);
     state.selectedId = playerId;
     const listed = state.players.find((player) => player.id === playerId);
     if (listed) {
@@ -6548,7 +6571,7 @@
   // measurements beside each skill, and the panel's other tools.
   function openProfileMenu(player, item, row, x, y) {
     const readOnly = isReadOnly();
-    const canEdit = canAdmin();
+    const canEdit = canAdmin() && !isSnapshot();
     const groups = [];
     const spec = item ? SKILL_METRICS[item.skill_name || ""] : null;
     if (item && !readOnly) {
@@ -8853,7 +8876,21 @@
   // Roster rail, Home numbers and the calendar all follow the team switcher.
   function teamPlayers() {
     if (shell.teams.length < 2 || !shell.teamSel.size) return state.players;
-    return state.players.filter((p) => shell.teamSel.has(p.team_id));
+    return state.players.filter((p) => shell.teamSel.has(p.team_id) || snapshotSeasonFor(p));
+  }
+
+  // A past-season team in the switcher shows the players who were on it; a
+  // player who has since moved up opens as a read-only snapshot of that season.
+  function snapshotSeasonFor(player) {
+    if (!player || isPlayerView() || !shell.teamSel.size || shell.teamSel.has(player.team_id)) return "";
+    const team = shell.teams.find(
+      (t) => shell.teamSel.has(t.id) && t.archived && Array.isArray(t.roster_snapshot) && t.roster_snapshot.some((r) => r.player_id === player.id),
+    );
+    return team ? team.id : "";
+  }
+
+  function isSnapshot() {
+    return Boolean(state.detail && state.detail.snapshot);
   }
 
   function saveTeamSel() {
@@ -8874,6 +8911,8 @@
     const pool = teamPlayers();
     if (!isPlayerView() && pool.length && !pool.some((p) => p.id === state.selectedId)) {
       selectPlayer(pool[0].id);
+    } else if (state.detail && snapshotSeasonFor(state.players.find((p) => p.id === state.selectedId)) !== ((state.detail.snapshot || {}).team_id || "")) {
+      selectPlayer(state.selectedId);
     }
     renderShell();
   }
