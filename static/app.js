@@ -7027,9 +7027,13 @@
 
   // A past season keeps the roster it had when it moved up, even though those
   // players now belong to the new season's team.
+  // When that saved roster is missing or none of its players still exist, the
+  // team it moved up to stands in for it.
   function pastRosterIds(team) {
-    if (!team || !team.archived || !Array.isArray(team.roster_snapshot)) return null;
-    return new Set(team.roster_snapshot.map((r) => r.player_id));
+    if (!team || !team.archived) return null;
+    const saved = new Set((Array.isArray(team.roster_snapshot) ? team.roster_snapshot : []).map((r) => r.player_id));
+    if (state.players.some((p) => saved.has(p.id))) return saved;
+    return new Set(state.players.filter((p) => team.promoted_to && p.team_id === team.promoted_to).map((p) => p.id));
   }
 
   function onManageTeam(player, team) {
@@ -7092,8 +7096,11 @@
     }
     if (pastTeam) {
       const next = teamById(pastTeam.promoted_to);
-      const saved = Array.isArray(pastTeam.roster_snapshot) ? pastTeam.roster_snapshot.length : 0;
-      const gone = saved - teamCount(pastTeam);
+      const shown = teamCount(pastTeam);
+      const snapshot = Array.isArray(pastTeam.roster_snapshot) ? pastTeam.roster_snapshot : [];
+      const fromSnapshot = state.players.some((p) => snapshot.some((r) => r.player_id === p.id));
+      const saved = fromSnapshot ? snapshot.length : shown;
+      const gone = fromSnapshot ? saved - shown : 0;
       rows.push(
         el(
           "p",
