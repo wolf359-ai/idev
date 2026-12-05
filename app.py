@@ -6100,11 +6100,50 @@ class Store:
                 return player
         raise KeyError("Player not found")
 
-    def get_player(self, player_id: str) -> dict:
+    def get_player(self, player_id: str, season: str = "") -> dict:
+        """One player's profile. With `season` (a past-season team id) it is
+        a read-only snapshot as of the day that team moved up: only ratings,
+        notes and records from before then, that season's saved stats, and
+        the measurements as they stood."""
         with self.lock:
             record = self._player_unlocked(player_id)
             raw_stats = record.get("stats")
             player = public_player(record)
+            snapshot = None
+            if season:
+                team = self._team_unlocked(season)
+                entry = next(
+                    (r for r in team.get("roster_snapshot") or [] if r.get("player_id") == player_id),
+                    None,
+                )
+                if not team.get("archived") or not team.get("promoted_at") or entry is None:
+                    raise ValueError("This player wasn't on that past season's roster")
+                cutoff = str(team["promoted_at"])
+                saved = next(
+                    (h for h in reversed(record.get("stats_history") or []) if isinstance(h, dict) and h.get("team_id") == season),
+                    None,
+                )
+                if saved is not None:
+                    raw_stats = saved.get("stats")
+                elif record.get("team_id") != season:
+                    raw_stats = empty_stat_counts()
+                day = cutoff[:10]
+                for key in PR_METRICS:
+                    past = [
+                        h for h in self._metric_history_unlocked(record)
+                        if h.get("metric") == key and str(h.get("date") or "") <= day
+                    ]
+                    player[key] = max(past, key=self._measure_sort)["value"] if past else ""
+                for key in ("number", "position"):
+                    if entry.get(key) not in (None, ""):
+                        player[key] = entry[key]
+                now_team = next((t for t in self.data["teams"] if t.get("id") == record.get("team_id")), {})
+                snapshot = {
+                    "team_id": season,
+                    "team_name": team.get("name", ""),
+                    "as_of": cutoff,
+                    "now_team_name": now_team.get("name", "") if now_team.get("id") != season else "",
+                }
             ratings = [
                 dict(item)
                 for item in self.data["ratings"]
@@ -6134,6 +6173,13 @@ class Store:
             ]
             hidden = set(record.get("hidden_skill_ids") or [])
             skills = [skill for skill in self.data["skills"] if skill.get("id") not in hidden]
+        if snapshot is not None:
+            before = lambda item: str(item.get("created_at") or "") <= snapshot["as_of"]
+            ratings = [item for item in ratings if before(item)]
+            notes = [item for item in notes if before(item)]
+            activity = [item for item in activity if before(item)]
+            drills = [item for item in drills if before(item)]
+            records = [item for item in records if before(item)]
         ratings.sort(key=lambda item: item.get("created_at", ""))
         notes.sort(key=lambda item: item.get("created_at", ""), reverse=True)
         activity.sort(key=lambda item: item.get("created_at", ""), reverse=True)
@@ -6144,7 +6190,11 @@ class Store:
         player["records"] = records[:MAX_RECORDS]
         player["progress"] = build_progress(skills, ratings)
         player["stats"] = build_stats_view(raw_stats)
-        player["week_change"], player["week_prior_avg"] = week_rating_change(ratings)
+        if snapshot is not None:
+            player["week_change"], player["week_prior_avg"] = week_rating_change(ratings, _parse_timestamp(snapshot["as_of"]))
+            player["snapshot"] = snapshot
+        else:
+            player["week_change"], player["week_prior_avg"] = week_rating_change(ratings)
         return player
 
     def add_player(self, payload: dict) -> dict:
@@ -15210,7 +15260,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             player_match = re.fullmatch(r"/api/players/([a-zA-Z0-9_-]{8,64})", path)
             if player_match:
-                send_json(self, 200, self.store.get_player(player_match.group(1)))
+                season = parse_qs(parsed.query).get("season", [""])[0]
+                if season and not SAFE_ID.match(season):
+                    raise ValueError("Choose a team from the list")
+                send_json(self, 200, self.store.get_player(player_match.group(1), season))
                 return
             if path == "/api/resources":
                 library = parse_library(parse_qs(parsed.query).get("library", [""])[0])

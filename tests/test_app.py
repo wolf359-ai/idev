@@ -504,6 +504,48 @@ class StoreTests(unittest.TestCase):
         again = self.store.promote_team(fall["id"], {"name": "Caps Spring 2027", "season": "Spring", "year": "2027"})
         self.assertEqual(again["player_count"], 2)
 
+    def test_past_season_player_snapshot(self) -> None:
+        fall = self.store.add_team({"name": "Caps Fall 2026"})
+        ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "number": 4, "team_id": fall["id"]})
+        bea = self.store.add_player({"name": "Bea", "position": "Catcher", "team_id": fall["id"]})
+        self.store.add_skill("Hitting")
+        skill = self.store.list_skills()[0]["id"]
+        early = self.store.add_rating(ava["id"], {"skill_id": skill, "score": 2})
+        self.store.add_note(ava["id"], {"text": "Fall note", "category": "top"})
+        self.store.update_stats(ava["id"], {"ab": 10, "h": 4})
+        self.store.add_measurements(ava["id"], {"date": "2020-10-01", "values": {"exit_velo": 50}}, None, "Coach")
+        spring = self.store.promote_team(fall["id"], {"name": "Caps Spring 2027", "player_ids": [ava["id"]]})
+        with self.store.lock:
+            self.store._team_unlocked(fall["id"])["promoted_at"] = "2020-11-01T00:00:00+00:00"
+            for item in self.store.data["ratings"] + self.store.data["notes"]:
+                item["created_at"] = "2020-10-15T00:00:00+00:00"
+        late = self.store.add_rating(ava["id"], {"skill_id": skill, "score": 5})
+        self.store.add_note(ava["id"], {"text": "Spring note", "category": "top"})
+        self.store.add_measurements(ava["id"], {"date": "2021-03-01", "values": {"exit_velo": 58}}, None, "Coach")
+        self.store.update_stats(ava["id"], {"ab": 3, "h": 1})
+        self.store.update_player(ava["id"], {"number": 9})
+
+        now = self.store.get_player(ava["id"])
+        self.assertEqual(len(now["ratings"]), 2)
+        self.assertNotIn("snapshot", now)
+        past = self.store.get_player(ava["id"], fall["id"])
+        self.assertEqual([r["id"] for r in past["ratings"]], [early["id"]])
+        self.assertEqual([n["text"] for n in past["notes"]], ["Fall note"])
+        self.assertEqual(past["stats"]["counts"]["ab"], 10)
+        self.assertEqual((past["exit_velo"], past["number"]), (50, 4))
+        self.assertEqual(past["progress"][0]["current"], 2)
+        self.assertEqual(
+            past["snapshot"],
+            {"team_id": fall["id"], "team_name": "Caps Fall 2026", "as_of": "2020-11-01T00:00:00+00:00", "now_team_name": "Caps Spring 2027"},
+        )
+        self.assertNotEqual(late["id"], early["id"])
+        stayed = self.store.get_player(bea["id"], fall["id"])
+        self.assertEqual(stayed["snapshot"]["now_team_name"], "")
+        with self.assertRaises(ValueError):
+            self.store.get_player(ava["id"], spring["id"])
+        with self.assertRaises(KeyError):
+            self.store.get_player(ava["id"], "team-missing00")
+
     def test_promote_team_options_and_validation(self) -> None:
         fall = self.store.add_team({"name": "Fall Team"})
         ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "team_id": fall["id"]})
