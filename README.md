@@ -323,6 +323,10 @@ kept), and **Go back to this file** to put every player back to the numbers
 that earlier import gave them. Going back is logged as its own entry, so it can
 be undone too.
 
+If the file's players are on a different team than the one picked, the preview
+says which team they're on, with a button to switch, and marks each of those
+rows so they aren't added a second time.
+
 Rows are matched to players on the chosen team by name (`First`/`Last`,
 `Name`, or `Last, First`) **and** jersey number, since teammates can share a
 number. A roster player with no jersey number is matched by name alone. If the
