@@ -1217,6 +1217,60 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(result["matches"], [])
         self.assertIn("whole number", result["skipped"][0]["reason"])
 
+    def test_stats_import_team_scope_add_players_history_and_undo(self) -> None:
+        home = self.store.add_team({"name": "Home 14U", "sport": "Softball"})
+        other = self.store.add_team({"name": "Other 16U", "sport": "Softball"})
+        alex = self.store.add_player({"name": "Alex Rivera", "position": "Shortstop", "number": 7, "team_id": home["id"]})
+        twin = self.store.add_player({"name": "Alex Rivera", "position": "Pitcher", "number": 7, "team_id": other["id"]})
+        self.store.update_stats(alex["id"], {"ab": 10, "h": 3})
+        text = "#,Player,AB,H\n7,Alex Rivera,20,8\n9,New Kid,5,2\n"
+
+        preview = self.store.import_stats({"text": text, "preview": True, "team_id": home["id"]})
+        self.assertEqual([m["player_id"] for m in preview["matches"]], [alex["id"]])
+        self.assertEqual((preview["matches"][0]["before"]["ab"], preview["matches"][0]["stats"]["ab"]), (10, 20))
+        self.assertEqual(preview["unmatched"][0]["name"], "New Kid")
+        self.assertTrue(preview["unmatched"][0]["can_add"])
+        self.assertNotIn("stats", preview["unmatched"][0])
+        self.assertIsNone(preview["import"])
+        with self.assertRaises(ValueError):
+            self.store.import_stats({"text": text, "preview": True, "team_id": home["id"], "add": [99]})
+
+        result = self.store.import_stats(
+            {"text": text, "preview": False, "team_id": home["id"], "add": [3], "file_name": "export.csv"},
+            "Morgan",
+        )
+        self.assertEqual(result["updated"], [alex["id"]])
+        self.assertEqual(len(result["added"]), 1)
+        kid = self.store.get_player(result["added"][0])
+        self.assertEqual((kid["name"], kid["number"], kid["team_id"]), ("New Kid", 9, home["id"]))
+        self.assertEqual(kid["stats"]["counts"]["h"], 2)
+        self.assertEqual(self.store.get_player(twin["id"])["stats"]["counts"]["ab"], 0)
+        log = self.store.stats_imports()
+        self.assertEqual(
+            {k: log[0][k] for k in ("by", "team_name", "file_name", "updated", "added", "can_undo")},
+            {"by": "Morgan", "team_name": "Home 14U", "file_name": "export.csv", "updated": 1, "added": 1, "can_undo": True},
+        )
+
+        second = self.store.import_stats({"text": "#,Player,AB\n7,Alex Rivera,25\n", "preview": False, "team_id": home["id"]})
+        with self.assertRaises(ValueError):
+            self.store.undo_stats_import(log[0]["id"])
+        self.assertEqual(self.store.undo_stats_import(second["import"]["id"])["restored"], 1)
+        self.assertEqual(self.store.get_player(alex["id"])["stats"]["counts"]["ab"], 20)
+
+        undone = self.store.undo_stats_import(log[0]["id"])
+        self.assertEqual((undone["restored"], undone["removed"]), (1, 1))
+        self.assertEqual(self.store.get_player(alex["id"])["stats"]["counts"]["ab"], 10)
+        with self.assertRaises(KeyError):
+            self.store.get_player(kid["id"])
+        self.assertFalse(any(e["can_undo"] for e in self.store.stats_imports()))
+        with self.assertRaises(ValueError):
+            self.store.undo_stats_import(log[0]["id"])
+
+        third = self.store.import_stats({"text": "#,Player,AB\n7,Alex Rivera,30\n", "preview": False, "team_id": home["id"]})
+        self.store.update_stats(alex["id"], {"ab": 31})
+        with self.assertRaisesRegex(ValueError, "Alex Rivera"):
+            self.store.undo_stats_import(third["import"]["id"])
+
     def test_import_rejects_empty_and_invalid_rosters(self) -> None:
         with self.assertRaises(ValueError):
             self.store.import_roster({"text": "", "preview": True})
@@ -1675,7 +1729,7 @@ class HttpTests(unittest.TestCase):
         self.assertIn("Export Stats", html)
         self.assertNotIn('id="admin-btn"', html)
         self.assertNotIn('id="admin-modal"', html)
-        self.assertIn('id="roster-tab-stats"', html)
+        self.assertNotIn('id="roster-tab-stats"', html)
         self.assertIn('id="delivery-form"', html)
         self.assertIn('id="player-login-list"', html)
         self.assertNotIn('id="admin-tools"', html)
@@ -1798,11 +1852,18 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(detail["stats"]["computed"]["avg"], 0.4)
         status, payload = self.call("POST", "/api/stats/import", {"text": "", "preview": True})
         self.assertEqual(status, 400)
+        status, listing = self.call("GET", "/api/stats/imports")
+        self.assertEqual(status, 200)
+        import_id = listing["imports"][0]["id"]
+        self.assertEqual(listing["imports"][0]["updated"], 1)
+        self.assertNotIn("changes", listing["imports"][0])
 
         self.make_staff("Morgan", "Manager", "manager-pass")
         self.sign_out()
         self.login_staff("Morgan", "manager-pass")
         status, _ = self.call("POST", "/api/stats/import", {"text": text, "preview": True})
+        self.assertEqual(status, 403)
+        status, _ = self.call("POST", f"/api/stats/imports/{import_id}/undo", {})
         self.assertEqual(status, 403)
 
     def test_xss_is_stored_as_text(self) -> None:
