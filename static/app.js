@@ -6103,10 +6103,23 @@
       const addable = (result.unmatched || []).filter((u) => u.can_add);
       const mismatched = (result.unmatched || []).filter((u) => !u.can_add);
       const changed = matches.filter((m) => GSTAT_COLUMNS.some(([k, , rate]) => !rate && k in m.stats && statNum(m.stats[k]) !== statNum(m.before[k])));
+      const suggested = result.suggested_team;
+      const switchTeam = () => {
+        imp.team = suggested.id;
+        previewStatsImport();
+      };
       nodes.push(
         el(
           "div",
           { className: "gstats-preview" },
+          suggested
+            ? el(
+                "div",
+                { className: "import-warning gstats-suggest" },
+                el("div", {}, el("strong", {}, `${plural(suggested.players, "player")} in this file ${suggested.players === 1 ? "is" : "are"} on ${suggested.name}`), el("p", { className: "meta" }, `Not on ${teamById(imp.team)?.name || "this team"}. Import to ${suggested.name} so their stats go to the players you already have.`)),
+                el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: imp.busy, onClick: switchTeam }, `Use ${suggested.name}`),
+              )
+            : null,
           el("h4", {}, `${plural(matches.length, "player")} matched`, el("span", { className: "meta" }, ` · ${changed.length} with changes`)),
           result.columns && result.columns.length ? el("p", { className: "meta" }, `Columns: ${result.columns.join(", ")}`) : null,
           matches.length
@@ -6130,7 +6143,7 @@
                 "div",
                 { className: "gstats-add" },
                 el("h4", {}, `Not on the roster (${addable.length})`),
-                el("p", { className: "meta" }, "Check anyone to add to the team with their stats. They start as Utility; set the position later in Roster & Logins."),
+                el("p", { className: "meta" }, addable.some((u) => u.elsewhere) ? "Players already on another team would be added a second time; switch teams above instead." : "Check anyone to add to the team with their stats. They start as Utility; set the position later in Roster & Logins."),
                 addable.map((u) => {
                   const box = el("input", { type: "checkbox", checked: imp.add.has(u.line), disabled: imp.busy });
                   box.addEventListener("change", () => {
@@ -6138,7 +6151,7 @@
                     else imp.add.delete(u.line);
                     renderStatsImport();
                   });
-                  return el("label", { className: "check gstats-add-row" }, box, [jersey(u), u.name].filter(Boolean).join(" "));
+                  return el("label", { className: "check gstats-add-row" }, box, [jersey(u), u.name].filter(Boolean).join(" "), u.elsewhere ? el("span", { className: "meta" }, ` · on ${u.elsewhere}`) : null);
                 }),
               )
             : null,

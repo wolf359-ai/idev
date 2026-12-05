@@ -17221,3 +17221,15 @@ body {
   justify-content: flex-end;
   gap: 0.4rem;
 }
+
+.gstats-suggest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.9rem;
+}
+
+.gstats-suggest p {
+  margin: 0.15rem 0 0;
+}

@@ -4114,6 +4114,9 @@ class Store:
                 return team
         raise KeyError("Team not found")
 
+    def _team_or_none_unlocked(self, team_id: str) -> dict | None:
+        return next((t for t in self.data["teams"] if t.get("id") == team_id), None)
+
     def _team_id_for_unlocked(self, value: object) -> str:
         """Resolve a requested team id; blank means the first team."""
         self._ensure_teams_unlocked()
@@ -6394,6 +6397,29 @@ class Store:
                 claimed[player["id"]] = match
                 matches.append(match)
 
+            suggested = None
+            if scoped and unmatched:
+                # The usual reason nothing matches is the wrong team in the
+                # picker, so point at the team those players are actually on.
+                elsewhere: dict[str, list[dict]] = {}
+                for p in self.data["players"]:
+                    if isinstance(p.get("name"), str) and p.get("team_id") != team["id"]:
+                        elsewhere.setdefault(name_key(p["name"]), []).append(p)
+                tally: dict[str, int] = {}
+                for row in unmatched:
+                    if not row["can_add"]:
+                        continue
+                    others = elsewhere.get(name_key(row["name"]), [])
+                    if others:
+                        other_team = self._team_or_none_unlocked(others[0].get("team_id", ""))
+                        row["elsewhere"] = other_team.get("name", "") if other_team else "another team"
+                        for tid in {o.get("team_id", "") for o in others}:
+                            tally[tid] = tally.get(tid, 0) + 1
+                best = max(tally.items(), key=lambda kv: kv[1], default=None)
+                best_team = self._team_or_none_unlocked(best[0]) if best else None
+                if best_team and best[1] > len(matches):
+                    suggested = {"id": best_team["id"], "name": best_team.get("name", ""), "players": best[1]}
+
             addable = {u["line"]: u for u in unmatched if u["can_add"]}
             if any(line not in addable for line in add_lines):
                 raise ValueError("Only players who aren't on the roster can be added")
@@ -6459,6 +6485,7 @@ class Store:
             "added": added,
             "unmatched": unmatched,
             "skipped": skipped,
+            "suggested_team": suggested,
             "import": summary,
         }
 

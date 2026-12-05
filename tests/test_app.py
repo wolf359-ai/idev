@@ -1313,6 +1313,19 @@ class StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Alex Rivera"):
             self.store.undo_stats_import(third["import"]["id"])
 
+    def test_stats_import_points_to_team_the_players_are_on(self) -> None:
+        fall = self.store.add_team({"name": "Alpha-2033-Harrop-Fall", "sport": "Softball"})
+        spring = self.store.add_team({"name": "Alpha-2033 Harrop", "sport": "Softball"})
+        for number, name in ((7, "Allison Harrop"), (27, "Audrey Krystofiak")):
+            self.store.add_player({"name": name, "position": "Shortstop", "number": number, "team_id": spring["id"]})
+        text = "Number,Last,First,GP,AB,H\n7,Harrop,Allison,29,39,12\n27,Krystofiak,Audrey,28,36,10\n99,Walls,Libby,27,42,11\n"
+        result = self.store.import_stats({"text": text, "preview": True, "team_id": fall["id"]})
+        self.assertEqual(result["matches"], [])
+        self.assertEqual(result["suggested_team"], {"id": spring["id"], "name": "Alpha-2033 Harrop", "players": 2})
+        self.assertEqual([u.get("elsewhere") for u in result["unmatched"]], ["Alpha-2033 Harrop", "Alpha-2033 Harrop", None])
+        right = self.store.import_stats({"text": text, "preview": True, "team_id": spring["id"]})
+        self.assertEqual((len(right["matches"]), right["suggested_team"]), (2, None))
+
     def test_stats_import_restore_earlier_file_and_download(self) -> None:
         team = self.store.add_team({"name": "Home 14U", "sport": "Softball"})
         alex = self.store.add_player({"name": "Alex Rivera", "position": "Shortstop", "number": 7, "team_id": team["id"]})
