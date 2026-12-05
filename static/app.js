@@ -12405,6 +12405,12 @@
           { className: "card help-list" },
           topics.map(([title, text]) => el("div", {}, el("h3", {}, title), el("p", {}, text))),
         ),
+        el(
+          "section",
+          { className: "card help-maker" },
+          el("img", { src: "/static/four-seam-logo.png", alt: "Four Seam", width: 180, height: 104 }),
+          el("p", {}, "This dashboard is designed and built by Four Seam."),
+        ),
       );
       return;
     }

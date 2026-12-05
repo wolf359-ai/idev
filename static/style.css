@@ -5936,6 +5936,68 @@ html {
   line-height: 1.5;
 }
 
+.help-maker {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  max-width: 46rem;
+  margin-top: 1rem;
+}
+
+.help-maker img {
+  width: 180px;
+  height: auto;
+  flex: none;
+}
+
+.help-maker p {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+/* The logo's wordmark is white, so it needs a dark backing on light themes. */
+:root[data-mode="light"] .help-maker img,
+:root[data-mode="light"] .maker-badge {
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  background: #0b0f16;
+}
+
+.maker-badge {
+  display: none;
+}
+
+@media (min-width: 761px) {
+  .maker-badge {
+    display: block;
+    position: fixed;
+    right: 18px;
+    bottom: 14px;
+    z-index: 2;
+    width: 88px;
+    height: auto;
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  .app-body > .view {
+    padding-bottom: 5.5rem;
+  }
+}
+
+@media print {
+  .maker-badge {
+    display: none !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .help-maker {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 760px) {
   .view {
     padding: 0.9rem 0.8rem 2rem;
