@@ -8259,6 +8259,19 @@ input::-webkit-calendar-picker-indicator:hover {
   align-self: flex-start;
 }
 
+.hero-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-top: 0.6rem;
+}
+
+.hero-jumps .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
 .family-search {
   flex: 1 1 220px;
   min-width: 180px;
@@ -15406,7 +15419,8 @@ body {
 }
 
 .measure-table tbody tr:hover,
-.measure-table tbody tr.focus {
+.measure-table tbody tr.focus,
+.goals-table tbody tr.focus {
   background: color-mix(in srgb, var(--cyan) 9%, transparent);
 }
 

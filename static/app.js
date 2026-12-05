@@ -2156,12 +2156,14 @@
       progress,
     );
 
-    main.replaceChildren(hero, dash, renderTrendsCard(player), renderGoalsCard(player));
+    // Staff find these on the Measurements and Goals & check-ins tabs.
+    if (isPlayerView()) main.replaceChildren(hero, dash, renderTrendsCard(player), renderGoalsCard(player));
+    else main.replaceChildren(hero, dash);
   }
 
   // ----- Goals and self-ratings (player page) -----
   const CHECKIN_LABELS = { effort: "Effort", confidence: "Confidence", practice: "How practice went" };
-  const goals = { pid: "", data: null, loading: false };
+  const goals = { pid: "", player: null, title: "", data: null, loading: false };
   const goalModal = document.getElementById("goal-modal");
   const goalForm = document.getElementById("goal-form");
 
@@ -2185,13 +2187,18 @@
       .finally(() => {
         goals.loading = false;
         const card = document.getElementById("goals-card");
-        if (card && state.detail && state.detail.id === pid) card.replaceWith(renderGoalsCard(state.detail));
+        if (card && goals.player && goals.player.id === pid) card.replaceWith(renderGoalsCard(goals.player, goals.title));
       });
   }
 
   function goalWrite(method, url, body) {
     const pid = goals.pid;
-    return request(url, { method, body: body ? JSON.stringify(body) : undefined }).then((result) => loadGoals(pid).then(() => result));
+    return request(url, { method, body: body ? JSON.stringify(body) : undefined }).then((result) =>
+      loadGoals(pid).then(() => {
+        if (shell.view === "goals") loadGoalsPage();
+        return result;
+      }),
+    );
   }
 
   function openGoalDialog(title, fields, submitLabel, onSubmit) {
@@ -2591,7 +2598,9 @@
     );
   }
 
-  function renderGoalsCard(player) {
+  function renderGoalsCard(player, title) {
+    goals.player = player;
+    goals.title = title;
     if (goals.pid !== player.id) {
       goals.data = null;
       loadGoals(player.id);
@@ -2632,14 +2641,14 @@
     }
     return el(
       "section",
-      { className: "card goals-card", id: "goals-card" },
-      el("div", { className: "card-head" }, el("h2", {}, role === "player" ? "My goals" : "Goals"), actions.length ? el("div", { className: "goals-head-actions" }, actions) : null),
+      { className: `card goals-card${title ? " goals-wide" : ""}`, id: "goals-card" },
+      el("div", { className: "card-head" }, el("h2", {}, title || (role === "player" ? "My goals" : "Goals")), actions.length ? el("div", { className: "goals-head-actions" }, actions) : null),
       body,
     );
   }
 
   // ----- Goals & check-ins page (staff) -----
-  const goalsPage = { data: null, loading: false, status: "" };
+  const goalsPage = { data: null, loading: false, status: "", pid: "" };
 
   function goalsBadge() {
     const data = goalsPage.data;
@@ -2850,8 +2859,8 @@
               const gap = typeof r.self_gap === "number" ? r.self_gap : null;
               return el(
                 "tr",
-                {},
-                el("td", {}, el("button", { type: "button", className: "link-btn", onClick: () => openPlayer(r.player_id) }, r.number ? `#${r.number} ${r.name}` : r.name)),
+                { className: goalsPage.pid === r.player_id ? "focus" : "" },
+                el("td", {}, el("button", { type: "button", className: "link-btn", onClick: () => pickGoalsPlayer(r.player_id) }, r.number ? `#${r.number} ${r.name}` : r.name)),
                 el("td", { className: "num" }, String(r.goals_active)),
                 el("td", { className: "num" }, String(r.goals_reached)),
                 el("td", {}, r.last_at ? formatStamp(r.last_at).slice(0, 10) : el("span", { className: "meta" }, "Never")),
@@ -2864,7 +2873,33 @@
         ),
       ),
     );
-    fill(pageView, top, goalsPage.status ? el("p", { className: "store-note", role: "status" }, goalsPage.status) : null, el("div", { className: "goals-page" }, review, reached, players));
+    const picked = rows.find((r) => r.player_id === goalsPage.pid);
+    const playerCard = picked
+      ? renderGoalsCard({ id: picked.player_id, name: picked.name }, `Goals · ${picked.name}`)
+      : el("section", { className: "card goals-wide" }, el("p", { className: "meta" }, "Pick a player above to see their goals, ask them to check in, or add a goal."));
+    fill(pageView, top, goalsPage.status ? el("p", { className: "store-note", role: "status" }, goalsPage.status) : null, el("div", { className: "goals-page" }, review, reached, players, playerCard));
+  }
+
+  function openPlayerGoals(player) {
+    goalsPage.pid = player.id;
+    go("goals");
+  }
+
+  function openPlayerMeasures(player) {
+    measureUi.mode = "trends";
+    measureUi.focus = player.id;
+    if (measureUi.team !== player.team_id) {
+      measureUi.team = player.team_id;
+      measureUi.loadedFor = "";
+    }
+    go("measure");
+  }
+
+  function pickGoalsPlayer(pid) {
+    goalsPage.pid = pid;
+    renderGoalsPage();
+    const card = document.getElementById("goals-card");
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // ----- Tryouts and evaluations (staff) -----
@@ -4743,6 +4778,14 @@
             "Family contacts",
           )
         : null,
+      isPlayerView()
+        ? null
+        : el(
+            "div",
+            { className: "hero-jumps" },
+            el("button", { type: "button", className: "link-btn", onClick: () => openPlayerMeasures(player) }, "Measurements", shellIcon("chevR", "ico ico-sm")),
+            el("button", { type: "button", className: "link-btn", onClick: () => openPlayerGoals(player) }, "Goals", shellIcon("chevR", "ico ico-sm")),
+          ),
     );
 
     const tiles = el(
@@ -5472,7 +5515,7 @@
     return (history || []).filter((h) => h.metric === key).map((h) => [h.date, h.value]);
   }
 
-  function renderTrendsCard(player) {
+  function renderTrendsCard(player, title) {
     const body = el("div", { className: "trend-tiles" }, el("p", { className: "meta" }, "Loading measurements…"));
     const card = el(
       "section",
@@ -5480,7 +5523,7 @@
       el(
         "div",
         { className: "profile-head" },
-        el("h2", {}, "Measurement trends"),
+        el("h2", {}, title || "Measurement trends"),
         el("span", { className: "trend-head-range" }),
         canAdmin() && !isPlayerView()
           ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openTrendModal(player, (trendCache.data && firstMeasured(trendCache.data.history)) || MEASURES[0].key, true) }, shellIcon("plus", "ico ico-sm"), "Add measurement")
@@ -5570,7 +5613,10 @@
       // The dialog still shows the saved history from the write.
     }
     drawTrendModal();
-    if (state.selectedId === trendModalUi.player.id) loadDetail(state.selectedId).catch(() => {});
+    if (shell.view === "measure") {
+      measureUi.loadedFor = "";
+      renderMeasurePage();
+    } else if (state.selectedId === trendModalUi.player.id) loadDetail(state.selectedId).catch(() => {});
   }
 
   function drawTrendModal() {
@@ -5900,6 +5946,12 @@
               el("span", {}, "Players and families see the team average on their charts", el("span", { className: "meta" }, " — they always see their own trends, never other players'.")))
           : null,
       ),
+      (() => {
+        const focused = data.players.find((p) => p.id === measureUi.focus);
+        return focused
+          ? renderTrendsCard(focused, `All measurements · ${focused.name}`)
+          : el("section", { className: "card trends-card" }, el("p", { className: "meta" }, "Click a player in the chart or the table below to see all of their measurements."));
+      })(),
       el(
         "section",
         { className: "card measure-table-card" },
