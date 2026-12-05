@@ -6315,11 +6315,23 @@ class Store:
 
         with self.lock:
             team = self._team_unlocked(self._team_id_for_unlocked(raw_team)) if scoped or add_lines else None
-            roster = [
-                p
-                for p in self.data["players"]
-                if isinstance(p.get("name"), str) and (not scoped or p.get("team_id") == team["id"])
-            ]
+            # A past season's players have moved on, so match its saved roster
+            # and write that season's saved stats instead of the current ones.
+            past = team if team and team.get("archived") else None
+            if past:
+                records = {p.get("id"): p for p in self.data["players"]}
+                roster = []
+                for entry in past.get("roster_snapshot") or []:
+                    record = records.get(entry.get("player_id"))
+                    if record is None:
+                        continue
+                    roster.append({**record, "name": entry.get("name") or record.get("name", ""), "number": entry.get("number"), "_record": record})
+            else:
+                roster = [
+                    p
+                    for p in self.data["players"]
+                    if isinstance(p.get("name"), str) and (not scoped or p.get("team_id") == team["id"])
+                ]
             by_name: dict[str, list[dict]] = {}
             for player in roster:
                 by_name.setdefault(name_key(player["name"]), []).append(player)
@@ -6358,8 +6370,8 @@ class Store:
                                 "line": row["line"],
                                 "name": row["name"],
                                 "number": row["number"],
-                                "reason": reason,
-                                "can_add": not named,
+                                "reason": "Not on this past season's roster" if past and not named else reason,
+                                "can_add": not named and not past,
                                 "stats": row["stats"],
                             }
                         )
@@ -6391,8 +6403,8 @@ class Store:
                     "csv_number": row["number"],
                     "rows": 1,
                     "stats": row["stats"],
-                    "before": normalize_stat_counts(player.get("stats")),
-                    "_player": player,
+                    "before": self._season_stats_unlocked(player.get("_record", player), past),
+                    "_player": player.get("_record", player),
                 }
                 claimed[player["id"]] = match
                 matches.append(match)
@@ -6430,10 +6442,13 @@ class Store:
                 changes = []
                 for match in matches:
                     player = match["_player"]
-                    counts = normalize_stat_counts(player.get("stats"))
+                    counts = dict(match["before"])
                     counts.update(match["stats"])
-                    player["stats"] = counts
-                    changes.append({"player_id": player["id"], "before": match["before"], "after": dict(counts)})
+                    self._set_season_stats_unlocked(player, past, counts)
+                    change = {"player_id": player["id"], "before": match["before"], "after": dict(counts)}
+                    if past:
+                        change["season"] = past["id"]
+                    changes.append(change)
                 for line in dict.fromkeys(add_lines):
                     row = addable[line]
                     counts = empty_stat_counts()
@@ -6486,8 +6501,45 @@ class Store:
             "unmatched": unmatched,
             "skipped": skipped,
             "suggested_team": suggested,
+            "past_season": bool(past),
             "import": summary,
         }
+
+    def _season_stats_unlocked(self, player: dict, past: dict | None) -> dict:
+        """A player's stats for a past season (as saved when the team moved
+        up), or their current stats when `past` is None."""
+        if past is None:
+            return normalize_stat_counts(player.get("stats"))
+        saved = next(
+            (h for h in reversed(player.get("stats_history") or []) if isinstance(h, dict) and h.get("team_id") == past.get("id")),
+            None,
+        )
+        return normalize_stat_counts(saved.get("stats")) if saved else empty_stat_counts()
+
+    def _set_season_stats_unlocked(self, player: dict, past: dict | None, counts: dict) -> None:
+        if past is None:
+            player["stats"] = dict(counts)
+            return
+        history = player.setdefault("stats_history", [])
+        saved = next((h for h in reversed(history) if isinstance(h, dict) and h.get("team_id") == past.get("id")), None)
+        if saved is None:
+            # archived_at matches promoted_at so undoing the season move
+            # brings these stats back with the player.
+            saved = {
+                "team_id": past.get("id"),
+                "team_name": past.get("name", ""),
+                "season": past.get("season", ""),
+                "year": past.get("year", ""),
+                "archived_at": past.get("promoted_at", ""),
+            }
+            history.append(saved)
+        saved["stats"] = dict(counts)
+
+    def _change_season_unlocked(self, change: dict) -> dict | None:
+        season = change.get("season")
+        if not season:
+            return None
+        return next((t for t in self.data["teams"] if t.get("id") == season), None) or {"id": season}
 
     def _stats_import_summary(self, entry: dict, latest: bool) -> dict:
         return {
@@ -6538,10 +6590,14 @@ class Store:
                 if player is None:
                     missing += 1
                     continue
-                before = normalize_stat_counts(player.get("stats"))
+                season = self._change_season_unlocked(change)
+                before = self._season_stats_unlocked(player, season)
                 after = normalize_stat_counts(change.get("after"))
-                player["stats"] = dict(after)
-                changes.append({"player_id": player["id"], "before": before, "after": after})
+                self._set_season_stats_unlocked(player, season, after)
+                record = {"player_id": player["id"], "before": before, "after": after}
+                if season:
+                    record["season"] = season["id"]
+                changes.append(record)
             if not changes:
                 raise ValueError("None of the players in that import are on the roster any more")
             entry = {
@@ -6581,7 +6637,7 @@ class Store:
                 players[c["player_id"]].get("name", "A player")
                 for c in entry.get("changes") or []
                 if c.get("player_id") in players
-                and normalize_stat_counts(players[c["player_id"]].get("stats")) != normalize_stat_counts(c.get("after"))
+                and self._season_stats_unlocked(players[c["player_id"]], self._change_season_unlocked(c)) != normalize_stat_counts(c.get("after"))
             ]
             if changed:
                 names = ", ".join(changed[:3]) + ("…" if len(changed) > 3 else "")
@@ -6592,7 +6648,7 @@ class Store:
             for change in entry.get("changes") or []:
                 player = players.get(change.get("player_id"))
                 if player is not None:
-                    player["stats"] = normalize_stat_counts(change.get("before"))
+                    self._set_season_stats_unlocked(player, self._change_season_unlocked(change), normalize_stat_counts(change.get("before")))
                     restored += 1
             rated = {r.get("player_id") for r in self.data["ratings"]} | {n.get("player_id") for n in self.data["notes"]}
             for player_id in entry.get("added") or []:

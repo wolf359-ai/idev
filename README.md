@@ -327,6 +327,12 @@ If the file's players are on a different team than the one picked, the preview
 says which team they're on, with a button to switch, and marks each of those
 rows so they aren't added a second time.
 
+A past-season team (one that moved up to a new season) can be picked too. Its
+rows are matched to the roster saved when it moved up, and the stats go into
+each player's record for that season; their current-season stats don't change.
+Game stats shows those saved numbers when the past team is selected, and the
+import can be undone or gone back to like any other.
+
 Rows are matched to players on the chosen team by name (`First`/`Last`,
 `Name`, or `Last, First`) **and** jersey number, since teammates can share a
 number. A roster player with no jersey number is matched by name alone. If the
