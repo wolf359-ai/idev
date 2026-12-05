@@ -4658,8 +4658,10 @@
 
   function renderHero(player, m) {
     const tags = [el("span", { className: "tag on" }, `Overall ${m.overall}%`)];
-    if (player.team_year) {
-      tags.push(el("span", { className: "tag" }, `${player.team_year} team year`));
+    const heroTeam = teamById(isSnapshot() ? state.detail.snapshot.team_id : player.team_id);
+    const teamYear = (heroTeam && heroTeam.year) || player.team_year;
+    if (teamYear) {
+      tags.push(el("span", { className: "tag" }, `${teamYear} team year`));
     }
     if (player.grad_year) {
       tags.push(el("span", { className: "tag" }, `Class of ${player.grad_year}`));
