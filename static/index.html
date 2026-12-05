@@ -197,7 +197,6 @@
       <div class="admin-tabs roster-tabs" role="tablist" aria-label="Roster sections">
         <button type="button" class="admin-tab" role="tab" id="roster-tab-players" data-tab="players" aria-controls="admin-panel-players" aria-selected="true">Players</button>
         <button type="button" class="admin-tab" role="tab" id="roster-tab-logins" data-tab="logins" aria-controls="admin-panel-logins" aria-selected="false" tabindex="-1">Logins</button>
-        <button type="button" class="admin-tab" role="tab" id="roster-tab-stats" data-tab="stats" aria-controls="admin-panel-stats" aria-selected="false" tabindex="-1">GameChanger stats</button>
       </div>
       <section class="admin-panel" id="admin-panel-players" role="tabpanel" aria-labelledby="roster-tab-players">
         <div class="admin-section">
@@ -268,36 +267,6 @@
             </p>
           </div>
           <ul id="player-login-list" class="login-list"></ul>
-        </div>
-      </section>
-      <section class="admin-panel hidden" id="admin-panel-stats" role="tabpanel" aria-labelledby="roster-tab-stats">
-        <div class="admin-section">
-          <h4>Import GameChanger stats</h4>
-          <form id="import-stats-form" class="form" autocomplete="off">
-        <p class="meta">
-          In GameChanger, open Stats and choose Export Stats. Select that CSV here to
-          update each player's season batting and fielding totals. Players are matched
-          to the roster by name and jersey number.
-        </p>
-        <label>
-          GameChanger stats CSV
-          <input id="stats-file" type="file" accept=".csv,text/csv">
-        </label>
-        <label>
-          Or paste stats
-          <textarea
-            id="stats-text"
-            name="text"
-            maxlength="204800"
-            placeholder="Number,Last,First,GP,PA,AB,H&#10;7,Rivera,Alex,12,40,35,14"
-          ></textarea>
-        </label>
-        <div id="stats-preview" class="import-preview hidden" aria-live="polite"></div>
-        <div class="row">
-          <button type="submit" id="preview-stats" class="btn btn-primary">Preview stats</button>
-          <button type="button" id="cancel-import-stats" class="btn">Clear</button>
-        </div>
-      </form>
         </div>
       </section>
 
@@ -384,6 +353,14 @@
         <button type="button" id="close-stats" class="btn">Close</button>
       </div>
       <div class="stats-modal-body" id="stats-modal-body"></div>
+    </dialog>
+
+    <dialog id="stats-import-modal" class="modal modal-stats" aria-labelledby="stats-import-title">
+      <div class="admin-modal-head">
+        <h3 class="modal-title" id="stats-import-title">Import GameChanger stats</h3>
+        <button type="button" id="close-stats-import" class="btn">Close</button>
+      </div>
+      <div class="stats-modal-body" id="stats-import-body"></div>
     </dialog>
 
     <dialog id="radar-modal" class="modal modal-radar" aria-labelledby="radar-modal-title">

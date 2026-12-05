@@ -38,12 +38,6 @@
   const rosterText = document.getElementById("roster-text");
   const rosterPreview = document.getElementById("roster-preview");
   const previewRosterButton = document.getElementById("preview-roster");
-  const statsImportForm = document.getElementById("import-stats-form");
-  const cancelStatsImport = document.getElementById("cancel-import-stats");
-  const statsFile = document.getElementById("stats-file");
-  const statsText = document.getElementById("stats-text");
-  const statsPreview = document.getElementById("stats-preview");
-  const previewStatsButton = document.getElementById("preview-stats");
   const staffForm = document.getElementById("add-staff-form");
   const staffList = document.getElementById("staff-list");
   const staffModal = document.getElementById("staff-modal");
@@ -101,7 +95,6 @@
     selectedId: null,
     detail: null,
     importReady: false,
-    statsImportReady: false,
     role: null,
     player: null,
     csrf: null,
@@ -294,100 +287,6 @@
 
   function peopleCount(count) {
     return count === 1 ? "1 person" : `${count} people`;
-  }
-
-  function resetStatsImportPreview() {
-    state.statsImportReady = false;
-    statsPreview.classList.add("hidden");
-    statsPreview.replaceChildren();
-    previewStatsButton.textContent = "Preview stats";
-  }
-
-  function statsSummary(stats) {
-    const parts = [];
-    if ("gp" in stats) parts.push(`${stats.gp} GP`);
-    if ("ab" in stats && "h" in stats) {
-      const avg = stats.ab ? (stats.h / stats.ab).toFixed(3).replace(/^0/, "") : "—";
-      parts.push(`${stats.h}-for-${stats.ab} (${avg})`);
-    }
-    if ("hr" in stats) parts.push(`${stats.hr} HR`);
-    if ("rbi" in stats) parts.push(`${stats.rbi} RBI`);
-    if ("e" in stats) parts.push(`${stats.e} E`);
-    return parts.join(" · ");
-  }
-
-  function renderStatsImportPreview(result) {
-    const matches = result.matches || [];
-    const unmatched = result.unmatched || [];
-    const notOnRoster = unmatched.filter((row) => row.reason === "Not on the roster");
-    const mismatched = unmatched.filter((row) => row.reason !== "Not on the roster");
-    const skipped = result.skipped || [];
-    const columns = result.columns || [];
-    statsPreview.replaceChildren(...[
-      el("strong", {}, `${plural(matches.length, "player")} matched`),
-      columns.length ? el("p", { className: "meta" }, `Columns: ${columns.join(", ")}`) : null,
-      matches.length
-        ? el(
-            "ul",
-            { className: "import-list" },
-            matches.map((match) =>
-              el(
-                "li",
-                {},
-                el("span", {}, [jersey(match), match.player_name].filter(Boolean).join(" ")),
-                match.rows > 1
-                  ? el("span", { className: "meta" }, ` (${match.rows} rows combined)`)
-                  : null,
-                el("div", { className: "meta" }, statsSummary(match.stats)),
-              ),
-            ),
-          )
-        : el("p", { className: "empty" }, "No rows match players on the roster."),
-      notOnRoster.length
-        ? el(
-            "p",
-            { className: "meta" },
-            `Not on roster (import them with Import roster first): ${notOnRoster
-              .slice(0, 5)
-              .map((row) => row.name)
-              .join(", ")}${notOnRoster.length > 5 ? "…" : ""}`,
-          )
-        : null,
-      mismatched.length
-        ? el(
-            "div",
-            { className: "import-warning" },
-            el("strong", {}, `${plural(mismatched.length, "row")} not matched — check the jersey number`),
-            el(
-              "ul",
-              { className: "import-list" },
-              mismatched.map((row) =>
-                el(
-                  "li",
-                  {},
-                  [jersey(row), row.name].filter(Boolean).join(" "),
-                  el("div", { className: "meta" }, row.reason),
-                ),
-              ),
-            ),
-          )
-        : null,
-      skipped.length
-        ? el(
-            "p",
-            { className: "meta" },
-            `${plural(skipped.length, "row")} skipped: ${skipped
-              .slice(0, 3)
-              .map((item) => item.reason)
-              .join("; ")}${skipped.length > 3 ? "…" : ""}`,
-          )
-        : null,
-    ].filter(Boolean));
-    statsPreview.classList.remove("hidden");
-    state.statsImportReady = matches.length > 0;
-    previewStatsButton.textContent = state.statsImportReady
-      ? `Update ${plural(matches.length, "player")}`
-      : "Preview stats";
   }
 
   // Rating colors shared with the skill dots: red (weak) to green (strong).
@@ -5870,6 +5769,395 @@
     fill(pageView, pageTop("Measurements", actions), statusEl, measureTrendsView(measureUi.data, teamPick));
   }
 
+  // Game stats: season totals from GameChanger for every player on the
+  // selected teams, the CSV import and the import history.
+  const GSTAT_COLUMNS = [
+    ["gp", "GP"], ["pa", "PA"], ["ab", "AB"], ["h", "H"], ["doubles", "2B"], ["triples", "3B"], ["hr", "HR"],
+    ["r", "R"], ["rbi", "RBI"], ["bb", "BB"], ["so", "SO"], ["sb", "SB"],
+    ["avg", "AVG", true], ["obp", "OBP", true], ["slg", "SLG", true], ["ops", "OPS", true],
+    ["po", "PO"], ["a", "A"], ["e", "E"], ["fpct", "FLD%", true],
+  ];
+  const gstats = { sort: { key: "ops", dir: -1 }, imports: null, loading: false, note: "", imp: null };
+
+  function gameRates(c) {
+    const ab = statNum(c.ab);
+    const h = statNum(c.h);
+    const chances = ab + statNum(c.bb) + statNum(c.hbp) + statNum(c.sf);
+    const avg = ab ? h / ab : null;
+    const obp = chances ? (h + statNum(c.bb) + statNum(c.hbp)) / chances : null;
+    const slg = ab ? totalBases(c) / ab : null;
+    const tc = statNum(c.po) + statNum(c.a) + statNum(c.e);
+    return { avg, obp, slg, ops: obp !== null && slg !== null ? obp + slg : null, fpct: tc ? (statNum(c.po) + statNum(c.a)) / tc : null };
+  }
+
+  function gameStatRow(p) {
+    const c = p.stats || {};
+    const row = { player: p, rates: gameRates(c) };
+    GSTAT_COLUMNS.forEach(([key, , rate]) => {
+      row[key] = rate ? row.rates[key] : statNum(c[key]);
+    });
+    return row;
+  }
+
+  async function loadStatsImports() {
+    if (gstats.loading) return;
+    gstats.loading = true;
+    try {
+      gstats.imports = (await request("/api/stats/imports")).imports || [];
+    } catch (error) {
+      gstats.imports = [];
+      showError(error.message);
+    } finally {
+      gstats.loading = false;
+    }
+    if (shell.view === "gamestats") renderGameStatsPage();
+  }
+
+  function renderGameStatsPage() {
+    if (shell.view !== "gamestats") return;
+    renderSide();
+    if (gstats.imports === null) loadStatsImports();
+    const admin = canAdmin();
+    const actions = admin ? [el("button", { type: "button", className: "btn btn-primary", onClick: () => openStatsImport() }, menuIcon("upload"), "Import CSV")] : [];
+    const players = (state.players || []).filter((p) => teamSelected(p.team_id));
+    const multi = new Set(players.map((p) => p.team_id)).size > 1;
+    const rows = players.map(gameStatRow);
+    const { key, dir } = gstats.sort;
+    const value = (r) => (key === "number" ? (Number.isInteger(r.player.number) ? r.player.number : null) : key === "name" ? r.player.name : r[key]);
+    rows.sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      if (key === "name") return x.localeCompare(y) * dir;
+      if (x === null && y === null) return a.player.name.localeCompare(b.player.name);
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return (x - y) * dir || a.player.name.localeCompare(b.player.name);
+    });
+    const withStats = rows.filter((r) => r.gp || r.pa || r.po || r.a || r.e).length;
+    const head = (k, label, num) => {
+      const active = key === k;
+      return el(
+        "th",
+        { scope: "col", className: num ? "num" : "", "aria-sort": active ? (dir > 0 ? "ascending" : "descending") : "none" },
+        el(
+          "button",
+          {
+            type: "button",
+            className: "th-sort",
+            onClick: () => {
+              gstats.sort = { key: k, dir: active ? -dir : k === "name" || k === "number" ? 1 : -1 };
+              renderGameStatsPage();
+            },
+          },
+          label,
+          el("span", { className: "sort-mark", "aria-hidden": "true" }, active ? (dir > 0 ? "▲" : "▼") : ""),
+        ),
+      );
+    };
+    const table = rows.length
+      ? el(
+          "div",
+          { className: "table-wrap gstats-wrap" },
+          el(
+            "table",
+            { className: "data-table gstats-table" },
+            el(
+              "thead",
+              {},
+              el("tr", {}, head("number", "#", true), head("name", "Player"), multi ? el("th", { scope: "col" }, "Team") : null, GSTAT_COLUMNS.map(([k, label]) => head(k, label, true))),
+            ),
+            el(
+              "tbody",
+              {},
+              rows.map((r) =>
+                el(
+                  "tr",
+                  {},
+                  el("td", { className: "num gstats-num" }, jersey(r.player) || "—"),
+                  el("td", {}, el("button", { type: "button", className: "link-btn", title: "All game stats", onClick: () => openPlayerStats(r.player.id) }, r.player.name)),
+                  multi ? el("td", { className: "meta" }, (teamById(r.player.team_id) || {}).name || "") : null,
+                  GSTAT_COLUMNS.map(([k, , rate]) => el("td", { className: "num" + (rate ? " gstats-rate" : "") }, rate ? formatRate(r[k]) : String(r[k]))),
+                ),
+              ),
+            ),
+          ),
+        )
+      : el("p", { className: "empty" }, "No players on the selected teams.");
+    const note = gstats.note ? el("p", { className: "meta store-note", role: "status" }, gstats.note) : null;
+    fill(
+      pageView,
+      pageTop("Game stats", actions),
+      note,
+      el(
+        "section",
+        { className: "card gstats-card" },
+        el(
+          "div",
+          { className: "card-head" },
+          el(
+            "div",
+            {},
+            el("h2", {}, "Season totals"),
+            el("p", { className: "meta" }, `${withStats} of ${plural(players.length, "player")} have stats. Click a name to see or edit every stat.`),
+          ),
+        ),
+        teamChips(renderGameStatsPage) ? el("div", { className: "filters" }, teamChips(renderGameStatsPage)) : null,
+        table,
+      ),
+      statsHistoryCard(admin),
+    );
+  }
+
+  async function openPlayerStats(playerId) {
+    try {
+      await loadDetail(playerId);
+      openStatsModal();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function statsHistoryCard(admin) {
+    const list = gstats.imports;
+    const body = list === null
+      ? el("p", { className: "meta" }, "Loading imports…")
+      : !list.length
+        ? el("p", { className: "empty" }, admin ? "No imports yet. Use Import CSV with the file from GameChanger's Export Stats." : "No imports yet.")
+        : el(
+            "ul",
+            { className: "gstats-history" },
+            list.map((item) =>
+              el(
+                "li",
+                { className: item.undone_at ? "undone" : "" },
+                el(
+                  "div",
+                  {},
+                  el("strong", {}, fmtWhen(item.at)),
+                  el(
+                    "div",
+                    { className: "meta" },
+                    [
+                      item.by,
+                      item.team_name || "All teams",
+                      item.file_name,
+                      plural(item.updated, "player") + " updated",
+                      item.added ? `${item.added} added` : "",
+                      item.undone_at ? `Undone ${fmtWhen(item.undone_at)}` : "",
+                    ].filter(Boolean).join(" · "),
+                  ),
+                ),
+                admin && item.can_undo ? el("button", { type: "button", className: "btn btn-sm", onClick: () => undoStatsImport(item) }, menuIcon("history"), "Undo") : null,
+              ),
+            ),
+          );
+    return el("section", { className: "card gstats-card" }, el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Import history"), el("p", { className: "meta" }, "The latest import can be undone, which puts every player's stats back the way they were."))), body);
+  }
+
+  async function undoStatsImport(item) {
+    const what = [plural(item.updated, "player") + "'s stats go back to before the import", item.added ? `${plural(item.added, "added player")} removed` : ""].filter(Boolean).join(" and ");
+    if (!window.confirm(`Undo the import from ${fmtWhen(item.at)}? ${what}.`)) return;
+    try {
+      const result = await request(`/api/stats/imports/${encodeURIComponent(item.id)}/undo`, { method: "POST", body: "{}" });
+      gstats.note = [
+        `Undid the import: ${plural(result.restored, "player")} restored`,
+        result.removed ? `${plural(result.removed, "added player")} removed` : "",
+        result.kept.length ? `kept ${result.kept.join(", ")} because they have ratings, notes, a login or a photo now` : "",
+      ].filter(Boolean).join(", ") + ".";
+      gstats.imports = null;
+      await loadPlayers(state.selectedId);
+      renderGameStatsPage();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  const statsImportModal = document.getElementById("stats-import-modal");
+  const statsImportBody = document.getElementById("stats-import-body");
+  document.getElementById("close-stats-import").addEventListener("click", () => hideDialog(statsImportModal));
+  statsImportModal.addEventListener("click", (event) => {
+    if (event.target === statsImportModal) hideDialog(statsImportModal);
+  });
+
+  function openStatsImport() {
+    gstats.note = "";
+    const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
+    gstats.imp = { team: (picked.length === 1 ? picked[0] : shell.teams[0] || {}).id || "", text: "", fileName: "", result: null, add: new Set(), busy: false };
+    renderStatsImport();
+    showDialog(statsImportModal);
+  }
+
+  async function previewStatsImport() {
+    const imp = gstats.imp;
+    imp.busy = true;
+    renderStatsImport();
+    try {
+      imp.result = await request("/api/stats/import", { method: "POST", body: JSON.stringify({ text: imp.text, preview: true, team_id: imp.team }) });
+      imp.add = new Set();
+    } catch (error) {
+      imp.result = null;
+      showError(error.message);
+    }
+    imp.busy = false;
+    renderStatsImport();
+  }
+
+  async function applyStatsImport() {
+    const imp = gstats.imp;
+    imp.busy = true;
+    renderStatsImport();
+    try {
+      const result = await request("/api/stats/import", {
+        method: "POST",
+        body: JSON.stringify({ text: imp.text, preview: false, team_id: imp.team, add: [...imp.add], file_name: imp.fileName }),
+      });
+      hideDialog(statsImportModal);
+      gstats.note = [`Updated GameChanger stats for ${plural(result.updated.length, "player")}`, result.added.length ? `added ${plural(result.added.length, "new player")} to the roster` : ""].filter(Boolean).join(" and ") + ".";
+      gstats.imports = null;
+      await loadPlayers(state.selectedId);
+      renderGameStatsPage();
+    } catch (error) {
+      imp.busy = false;
+      renderStatsImport();
+      showError(error.message);
+    }
+  }
+
+  function statsDiffCells(before, after) {
+    const b = { ...before };
+    const a = { ...before, ...after };
+    const cell = (from, to, fmt = String) => {
+      const changed = fmt(from) !== fmt(to);
+      return el("td", { className: "num" + (changed ? " gstats-changed" : "") }, changed ? el("span", {}, el("span", { className: "gstats-old" }, fmt(from)), " → ", fmt(to)) : fmt(to));
+    };
+    return [
+      cell(statNum(b.gp), statNum(a.gp)),
+      cell(statNum(b.ab), statNum(a.ab)),
+      cell(statNum(b.h), statNum(a.h)),
+      cell(statNum(b.hr), statNum(a.hr)),
+      cell(statNum(b.rbi), statNum(a.rbi)),
+      cell(gameRates(b).avg, gameRates(a).avg, formatRate),
+      cell(gameRates(b).ops, gameRates(a).ops, formatRate),
+      cell(statNum(b.e), statNum(a.e)),
+    ];
+  }
+
+  function renderStatsImport() {
+    const imp = gstats.imp;
+    if (!imp) return;
+    const result = imp.result;
+    const teamSel = el("select", { "aria-label": "Team", disabled: imp.busy }, shell.teams.map((t) => el("option", { value: t.id }, t.name)));
+    teamSel.value = imp.team;
+    teamSel.addEventListener("change", () => {
+      imp.team = teamSel.value;
+      if (imp.result) previewStatsImport();
+    });
+    const file = el("input", { type: "file", accept: ".csv,text/csv", disabled: imp.busy });
+    file.addEventListener("change", async () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      if (!f.name.toLowerCase().endsWith(".csv")) return showError("Choose a .csv file");
+      if (f.size > 200 * 1024) return showError("Stats file must be 200 KB or smaller");
+      try {
+        imp.text = await f.text();
+        imp.fileName = f.name;
+        previewStatsImport();
+      } catch (_error) {
+        showError("Could not read that file");
+      }
+    });
+    const paste = el("textarea", { maxLength: 204800, rows: 4, placeholder: "Number,Last,First,GP,PA,AB,H\n7,Rivera,Alex,12,40,35,14", "aria-label": "Or paste stats" });
+    paste.value = imp.fileName ? "" : imp.text;
+    paste.addEventListener("input", () => {
+      imp.text = paste.value;
+      imp.fileName = "";
+      imp.result = null;
+    });
+    const source = el(
+      "div",
+      { className: "gstats-source" },
+      el("p", { className: "meta" }, "In GameChanger, open your team's Stats and choose Export Stats. Pick the team the file is for; only that team's players are matched, by name and jersey number."),
+      el("div", { className: "gstats-source-row" }, el("label", {}, "Team", teamSel), el("label", {}, "GameChanger stats CSV", file)),
+      imp.fileName ? el("p", { className: "meta" }, `File: ${imp.fileName}`) : el("label", {}, "Or paste stats", paste),
+    );
+    const nodes = [source];
+    if (result) {
+      const matches = result.matches || [];
+      const addable = (result.unmatched || []).filter((u) => u.can_add);
+      const mismatched = (result.unmatched || []).filter((u) => !u.can_add);
+      const changed = matches.filter((m) => GSTAT_COLUMNS.some(([k, , rate]) => !rate && k in m.stats && statNum(m.stats[k]) !== statNum(m.before[k])));
+      nodes.push(
+        el(
+          "div",
+          { className: "gstats-preview" },
+          el("h4", {}, `${plural(matches.length, "player")} matched`, el("span", { className: "meta" }, ` · ${changed.length} with changes`)),
+          result.columns && result.columns.length ? el("p", { className: "meta" }, `Columns: ${result.columns.join(", ")}`) : null,
+          matches.length
+            ? el(
+                "div",
+                { className: "table-wrap" },
+                el(
+                  "table",
+                  { className: "data-table gstats-diff" },
+                  el("thead", {}, el("tr", {}, el("th", {}, "Player"), ["GP", "AB", "H", "HR", "RBI", "AVG", "OPS", "E"].map((h) => el("th", { className: "num" }, h)))),
+                  el(
+                    "tbody",
+                    {},
+                    matches.map((m) => el("tr", {}, el("td", {}, [jersey(m), m.player_name].filter(Boolean).join(" "), m.rows > 1 ? el("span", { className: "meta" }, ` (${m.rows} rows combined)`) : null), ...statsDiffCells(m.before, m.stats))),
+                  ),
+                ),
+              )
+            : el("p", { className: "empty" }, "No rows match players on this team."),
+          addable.length
+            ? el(
+                "div",
+                { className: "gstats-add" },
+                el("h4", {}, `Not on the roster (${addable.length})`),
+                el("p", { className: "meta" }, "Check anyone to add to the team with their stats. They start as Utility; set the position later in Roster & Logins."),
+                addable.map((u) => {
+                  const box = el("input", { type: "checkbox", checked: imp.add.has(u.line), disabled: imp.busy });
+                  box.addEventListener("change", () => {
+                    if (box.checked) imp.add.add(u.line);
+                    else imp.add.delete(u.line);
+                    renderStatsImport();
+                  });
+                  return el("label", { className: "check gstats-add-row" }, box, [jersey(u), u.name].filter(Boolean).join(" "));
+                }),
+              )
+            : null,
+          mismatched.length
+            ? el(
+                "div",
+                { className: "import-warning" },
+                el("strong", {}, `${plural(mismatched.length, "row")} not matched; check the jersey number`),
+                el("ul", { className: "import-list" }, mismatched.map((u) => el("li", {}, [jersey(u), u.name].filter(Boolean).join(" "), el("div", { className: "meta" }, u.reason)))),
+              )
+            : null,
+          result.skipped && result.skipped.length
+            ? el("p", { className: "meta" }, `${plural(result.skipped.length, "row")} skipped: ${result.skipped.slice(0, 3).map((s) => s.reason).join("; ")}${result.skipped.length > 3 ? "…" : ""}`)
+            : null,
+        ),
+      );
+    }
+    const total = result ? (result.matches || []).length + imp.add.size : 0;
+    const label = !result
+      ? "Preview"
+      : [result.matches.length ? `Update ${plural(result.matches.length, "player")}` : "", imp.add.size ? `add ${imp.add.size}` : ""].filter(Boolean).join(" and ") || "Nothing to import";
+    nodes.push(
+      el(
+        "div",
+        { className: "stats-actions" },
+        el(
+          "button",
+          { type: "button", className: "btn btn-primary", disabled: imp.busy || (result ? !total : !imp.text.trim()), onClick: () => (result ? applyStatsImport() : previewStatsImport()) },
+          imp.busy ? "Working…" : label.charAt(0).toUpperCase() + label.slice(1),
+        ),
+        el("button", { type: "button", className: "btn", onClick: () => hideDialog(statsImportModal) }, "Cancel"),
+      ),
+    );
+    statsImportBody.replaceChildren(...nodes);
+  }
+
   function measureTrendsView(data, teamPick) {
     const meta = measureMeta(measureUi.metric);
     const admin = canAdmin();
@@ -7797,6 +8085,9 @@
   kpiModal.addEventListener("click", (event) => {
     if (event.target === kpiModal) hideDialog(kpiModal);
   });
+  statsModal.addEventListener("close", () => {
+    if (shell.view === "gamestats") loadPlayers(state.selectedId).then(renderGameStatsPage).catch(() => {});
+  });
   statsModal.addEventListener("click", (event) => {
     if (event.target === statsModal) {
       closeStatsModal();
@@ -8229,65 +8520,6 @@
     }
   });
 
-  cancelStatsImport.addEventListener("click", () => {
-    statsImportForm.reset();
-    resetStatsImportPreview();
-  });
-
-  statsText.addEventListener("input", resetStatsImportPreview);
-
-  statsFile.addEventListener("change", async () => {
-    resetStatsImportPreview();
-    const file = statsFile.files && statsFile.files[0];
-    if (!file) {
-      return;
-    }
-    if (!file.name.toLowerCase().endsWith(".csv")) {
-      statsFile.value = "";
-      showError("Choose a .csv file");
-      return;
-    }
-    if (file.size > 200 * 1024) {
-      statsFile.value = "";
-      showError("Stats file must be 200 KB or smaller");
-      return;
-    }
-    try {
-      statsText.value = await file.text();
-    } catch (_error) {
-      statsFile.value = "";
-      showError("Could not read that file");
-    }
-  });
-
-  statsImportForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const text = statsText.value;
-    try {
-      if (!state.statsImportReady) {
-        const result = await request("/api/stats/import", {
-          method: "POST",
-          body: JSON.stringify({ text, preview: true }),
-        });
-        renderStatsImportPreview(result);
-        return;
-      }
-      const result = await request("/api/stats/import", {
-        method: "POST",
-        body: JSON.stringify({ text, preview: false }),
-      });
-      const updated = result.updated || [];
-      statsImportForm.reset();
-      resetStatsImportPreview();
-      statsPreview.textContent = `Updated GameChanger stats for ${updated.length} player${updated.length === 1 ? "" : "s"}.`;
-      statsPreview.classList.remove("hidden");
-      await loadPlayers(updated.includes(state.selectedId) ? state.selectedId : updated[0]);
-    } catch (error) {
-      resetStatsImportPreview();
-      showError(error.message);
-    }
-  });
-
   addForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(addForm);
@@ -8339,6 +8571,7 @@
     ["dev", "Players"],
     ["measure", "Measurements"],
     ["goals", "Goals & check-ins"],
+    ["gamestats", "Game stats"],
   ];
 
   function renderDevTabs() {
@@ -8472,7 +8705,7 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "goals", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
+  const VIEWS = ["home", "schedule", "dev", "goals", "gamestats", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
   const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
@@ -8482,7 +8715,7 @@
     if (name === "family") return isPlayerView();
     if (name === "fees") return feeAccess() !== "none";
     if (name === "contacts") return !isPlayerView();
-    if (name === "measure") return !isPlayerView();
+    if (name === "measure" || name === "gamestats") return !isPlayerView();
     return true;
   }
 
@@ -8723,7 +8956,7 @@
       [
         { id: "home", label: "Home", icon: "home" },
         { id: "schedule", label: "Schedule", icon: "calendar" },
-        { id: "dev", label: "Player Development", icon: "trend", badge: goalsBadge(), also: ["measure", "goals"] },
+        { id: "dev", label: "Player Development", icon: "trend", badge: goalsBadge(), also: ["measure", "goals", "gamestats"] },
         { id: "tryouts", label: "Tryouts", icon: "star" },
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
@@ -8968,12 +9201,13 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["goals", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["goals", "gamestats", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
       dev: isPlayerView() ? "My development" : "Player development",
       goals: "Goals & check-ins",
+      gamestats: "Game stats",
       tryouts: "Tryouts",
       reports: isPlayerView() ? "My report" : "Reports",
       drills: "Drills & plans",
@@ -8994,14 +9228,18 @@
       help: "Help",
     };
     if (view === "goals") goalsPage.data = null;
+    if (view === "gamestats") {
+      gstats.imports = null;
+      gstats.note = "";
+    }
     if (view === "tryouts") {
       tryoutUi.list = null;
       if (tryoutUi.id) loadTryout(tryoutUi.id);
     }
     pageHeading.textContent = headings[view];
     // Home, Schedule and the info pages carry their own large title.
-    if (!isPlayerView() && ["measure", "goals"].includes(view)) pageHeading.textContent = headings.dev;
-    pageHeading.classList.toggle("hidden", view !== "dev" && (isPlayerView() || !["measure", "goals"].includes(view)));
+    if (!isPlayerView() && ["measure", "goals", "gamestats"].includes(view)) pageHeading.textContent = headings.dev;
+    pageHeading.classList.toggle("hidden", view !== "dev" && (isPlayerView() || !["measure", "goals", "gamestats"].includes(view)));
     renderShell();
     if (view === "alarms") markAlarmsSeen();
     if (view === "plan" && !planUi.plan && !planUi.newFor && planUi.id) openPlan(planUi.id, planUi.mode);
@@ -9033,6 +9271,7 @@
     else if (shell.view === "teams") renderTeamsPage();
     else if (shell.view === "reports") renderReports();
     else if (shell.view === "goals") renderGoalsPage();
+    else if (shell.view === "gamestats") renderGameStatsPage();
     else if (shell.view === "tryouts") renderTryoutsPage();
     else if (shell.view === "site-admin") {
       if (!brandEdit.suggestions.length) refreshLogoSuggestions();
@@ -13120,7 +13359,7 @@
           { label: "Stolen bases", value: sbL.value, accent: "purple", foot: sbL.foot },
         ],
         sections: [
-          { key: "hitting", title: "Hitting", note: qualified.length && qualified.length < hitters.length ? "Leader tiles count players with 10 or more plate appearances." : "Season totals from the GameChanger import or the player's stats.", columns: [playerCol, teamCol, n("gp", "GP"), n("pa", "PA"), r3("avg", "AVG"), r3("obp", "OBP"), r3("slg", "SLG"), r3("ops", "OPS"), n("h", "H"), n("doubles", "2B"), n("hr", "HR"), n("rbi", "RBI"), n("r", "R"), n("sb", "SB"), n("bb", "BB"), n("so", "SO")], rows: hitters, sort: { key: "ops", dir: -1 }, empty: "No hitting stats yet. Import them in Roster & Logins → GameChanger stats." },
+          { key: "hitting", title: "Hitting", note: qualified.length && qualified.length < hitters.length ? "Leader tiles count players with 10 or more plate appearances." : "Season totals from the GameChanger import or the player's stats.", columns: [playerCol, teamCol, n("gp", "GP"), n("pa", "PA"), r3("avg", "AVG"), r3("obp", "OBP"), r3("slg", "SLG"), r3("ops", "OPS"), n("h", "H"), n("doubles", "2B"), n("hr", "HR"), n("rbi", "RBI"), n("r", "R"), n("sb", "SB"), n("bb", "BB"), n("so", "SO")], rows: hitters, sort: { key: "ops", dir: -1 }, empty: "No hitting stats yet. Import them in Player Development → Game stats." },
           { key: "fielding", title: "Fielding", columns: [playerCol, teamCol, n("po", "PO"), n("a", "A"), n("e", "E"), r3("fpct", "FLD%")], rows: fielders, sort: { key: "fpct", dir: -1 }, empty: "No fielding stats yet." },
         ],
       };

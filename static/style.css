@@ -17048,3 +17048,138 @@ body {
   font-size: 0.88rem;
   max-width: 760px;
 }
+
+/* ---------- Game stats ---------- */
+.gstats-card + .gstats-card {
+  margin-top: 1rem;
+}
+
+.gstats-wrap {
+  overflow-x: auto;
+}
+
+.gstats-table {
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.gstats-table th,
+.gstats-table td {
+  padding: 0.45rem 0.45rem;
+}
+
+.gstats-table thead th {
+  font-size: 0.66rem;
+}
+
+.gstats-table td.num,
+.gstats-table th.num {
+  text-align: right;
+}
+
+.gstats-table th.num .th-sort {
+  justify-content: flex-end;
+}
+
+.gstats-num {
+  color: var(--orange);
+  font-weight: 700;
+}
+
+.gstats-rate {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gstats-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gstats-history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gstats-history li:last-child {
+  border-bottom: 0;
+}
+
+.gstats-history li.undone strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.gstats-source-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 0.75rem;
+}
+
+.gstats-source label,
+.gstats-source-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.gstats-preview {
+  margin-top: 1rem;
+}
+
+.gstats-preview h4 {
+  margin: 0 0 0.4rem;
+}
+
+.gstats-diff {
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.gstats-changed {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.gstats-old {
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.gstats-add {
+  margin-top: 1rem;
+}
+
+.gstats-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  color: var(--ink);
+}
+
+.gstats-add-row input {
+  width: auto;
+  margin: 0;
+}
+
+.gstats-history .btn svg {
+  margin-right: 0.35rem;
+}
+
+.gstats-source > .meta {
+  margin: 0 0 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .gstats-source-row {
+    grid-template-columns: 1fr;
+  }
+}

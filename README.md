@@ -217,8 +217,7 @@ Coaches and Full-access staff see three extra pages in the side menu:
 - **Roster & Logins** — the **Players** tab adds players, imports a roster, and
   manages everyone in a sortable table: right-click a player (or click **⋯**)
   to edit them, open them in Player Development, set or remove their login, or
-  delete them. The **Logins** tab sets, resets, or removes player logins. The
-  **GameChanger stats** tab imports season stats from a GameChanger export.
+  delete them. The **Logins** tab sets, resets, or removes player logins.
 - **Team & Staff** — the **Teams** tab adds and edits teams, starts a new
   season, and links a GameChanger schedule. The **Staff** tab adds staff and
   manages their access.
@@ -303,17 +302,25 @@ Use the same GameChanger **Export Stats** CSV to fill in each player's season
 totals instead of typing them in:
 
 1. In GameChanger, open your team, go to **Stats**, and choose **Export Stats**.
-2. In idev, open **Roster & Logins → GameChanger stats**, select the CSV (or paste it), and
-   click **Preview stats**.
-3. Check the matched players, then click **Update N players**.
+2. In idev, open **Player Development → Game stats** and click **Import CSV**.
+3. Pick the team the file is for, then select the CSV (or paste it). The preview
+   shows each matched player's old and new GP, AB, H, HR, RBI, AVG, OPS and E.
+4. Check any players in the file who aren't on the roster yet to add them to
+   the team with their stats (they start as Utility), then click **Update N players**.
 
-Rows are matched to players already on the roster by name (`First`/`Last`,
+The **Game stats** tab lists every player's season totals in a table you can
+sort by any column; click a name to see or edit every stat. Only coaches and
+staff see it. **Import history** below the table shows who imported which file,
+when, and for which team. The latest import can be undone: every player's stats
+go back to what they were, and players it added are removed unless they have
+ratings, notes, a login or a photo by then. Undo is refused if a player's stats
+were edited by hand or a new season started after the import.
+
+Rows are matched to players on the chosen team by name (`First`/`Last`,
 `Name`, or `Last, First`) **and** jersey number, since teammates can share a
 number. A roster player with no jersey number is matched by name alone. If the
 name matches but the number doesn't, the preview lists that row with both
-numbers so you can fix the roster (or the file) and import again. Players who
-aren't on the roster are listed so you can add them with **Import roster**
-first. Batting stats come only from GameChanger's Batting
+numbers so you can fix the roster (or the file) and import again. Batting stats come only from GameChanger's Batting
 columns and PO/A/E/DP from its Fielding columns, so pitching totals never
 overwrite a hitter's line. Innings played comes from the Fielding group's
 `Total` column (GameChanger's `INN` there is innings caught). If GameChanger
