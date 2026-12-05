@@ -2055,8 +2055,9 @@
       progress,
     );
 
-    // Staff find these on the Measurements and Goals & Check-ins tabs.
-    if (isPlayerView()) main.replaceChildren(hero, dash, renderTrendsCard(player), renderGoalsCard(player));
+    // Staff find these on the Measurements and Goals & Check-ins tabs; players
+    // have their own Goals & Check-ins tab.
+    if (isPlayerView()) main.replaceChildren(hero, dash, renderTrendsCard(player));
     else main.replaceChildren(...[snapshotBanner(player), hero, dash].filter(Boolean));
   }
 
@@ -2085,6 +2086,10 @@
   // ----- Goals and self-ratings (player page) -----
   const CHECKIN_LABELS = { effort: "Effort", confidence: "Confidence", practice: "How practice went" };
   const goals = { pid: "", player: null, title: "", data: null, loading: false };
+
+  function firstName(name) {
+    return String(name || "").trim().split(/\s+/)[0];
+  }
   const goalModal = document.getElementById("goal-modal");
   const goalForm = document.getElementById("goal-form");
 
@@ -2107,6 +2112,8 @@
       })
       .finally(() => {
         goals.loading = false;
+        if (isPlayerView()) renderSide();
+        if (isPlayerView() && shell.view === "goals") return renderGoalsPage();
         const card = document.getElementById("goals-card");
         if (card && goals.player && goals.player.id === pid) card.replaceWith(renderGoalsCard(goals.player, goals.title));
       });
@@ -2116,7 +2123,7 @@
     const pid = goals.pid;
     return request(url, { method, body: body ? JSON.stringify(body) : undefined }).then((result) =>
       loadGoals(pid).then(() => {
-        if (shell.view === "goals") loadGoalsPage();
+        if (shell.view === "goals" && !isPlayerView()) loadGoalsPage();
         return result;
       }),
     );
@@ -2511,8 +2518,14 @@
     return el(
       "div",
       { className: "goals-self" },
-      el("h3", {}, "Self-rating vs coach"),
-      el("p", { className: "meta" }, entries.length ? `Last check-in ${formatStamp(entries[0].at).slice(0, 10)}. A gap of +1 or more means the player rates themself higher than the coach.` : "The player hasn't rated themself yet."),
+      el("h3", {}, isPlayerView() ? "My ratings vs coach" : "Self-rating vs coach"),
+      el(
+        "p",
+        { className: "meta" },
+        isPlayerView()
+          ? entries.length ? `Last check-in ${formatStamp(entries[0].at).slice(0, 10)}. A gap of +1 or more means you rate yourself higher than your coach does.` : "No self-ratings yet. Check in to rate your own skills."
+          : entries.length ? `Last check-in ${formatStamp(entries[0].at).slice(0, 10)}. A gap of +1 or more means the player rates themself higher than the coach.` : "The player hasn't rated themself yet.",
+      ),
       table,
       el("h3", {}, "Recent check-ins"),
       history,
@@ -2673,7 +2686,77 @@
     );
   }
 
+  function myGoalsBadge() {
+    return goals.data && state.player && goals.pid === state.player.id && goals.data.request ? 1 : 0;
+  }
+
+  function renderMyGoalsPage() {
+    const player = state.player;
+    if (!player) {
+      fill(pageView, pageTop("Goals & Check-ins", []), el("p", { className: "empty" }, "No player is linked to this login yet."));
+      return;
+    }
+    goals.player = player;
+    goals.title = "";
+    if (goals.pid !== player.id) {
+      goals.data = null;
+      loadGoals(player.id);
+    }
+    const data = goals.data;
+    const ready = data && !data.error;
+    const top = pageTop(
+      "Goals & Check-ins",
+      ready
+        ? [
+            el("button", { type: "button", className: "btn", onClick: () => openGoalEditor(null) }, "Suggest a goal"),
+            el("button", { type: "button", className: "btn btn-primary", onClick: openCheckin }, "Check in"),
+          ]
+        : [],
+    );
+    const picker = state.parent ? el("p", { className: "meta my-goals-for" }, `For ${player.name}. You can suggest goals and check in on ${firstName(player.name)}'s behalf.`) : null;
+    if (!data) {
+      fill(pageView, top, picker, el("p", { className: "meta" }, "Loading goals…"));
+      return;
+    }
+    if (data.error) {
+      fill(pageView, top, picker, el("p", { className: "form-error" }, data.error));
+      return;
+    }
+    const list = data.goals || [];
+    const isReached = (g) => g.approval === "approved" && (g.reached || g.status === "done");
+    const working = list.filter((g) => !isReached(g) && g.status !== "dropped");
+    const reachedList = list.filter(isReached);
+    const ideas = list.filter((g) => g.approval === "suggested").length;
+    const lastCheck = (data.self_ratings || [])[0];
+    const stat = (label, value, sub) => el("div", { className: "card my-goals-stat" }, el("span", { className: "eyebrow" }, label), el("strong", {}, value), sub ? el("span", { className: "meta" }, sub) : null);
+    const stats = el(
+      "div",
+      { className: "my-goals-stats goals-wide" },
+      stat("Working on", String(working.filter((g) => g.approval === "approved").length), ideas ? `${plural(ideas, "idea")} waiting for the coach` : "active goals"),
+      stat("Reached", String(reachedList.length), "goals hit"),
+      stat("Last check-in", lastCheck ? new Date(lastCheck.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "Never", data.request ? "Coach is waiting" : ""),
+    );
+    const banner = data.request
+      ? el("div", { className: "goal-banner goals-wide" }, el("span", {}, `${data.request.created_by || "Your coach"} asked for a check-in from ${firstName(player.name)}${data.request.event_title ? ` after ${data.request.event_title}` : ""}.`, data.request.message ? el("span", { className: "meta" }, ` “${data.request.message}”`) : null), el("button", { type: "button", className: "btn btn-sm btn-primary", onClick: openCheckin }, "Check in now"))
+      : null;
+    const goalsCard = el(
+      "section",
+      { className: "card goals-card", id: "goals-card" },
+      el("div", { className: "card-head" }, el("h2", {}, "My goals"), el("span", { className: "chip-count" }, String(working.length))),
+      working.length ? el("ul", { className: "goal-list" }, working.map((g) => renderGoalRow(g, "player"))) : el("p", { className: "meta" }, "No goals yet. Suggest one and your coach will take a look."),
+    );
+    const reachedCard = el(
+      "section",
+      { className: "card goals-card" },
+      el("div", { className: "card-head" }, el("h2", {}, "Goals reached"), el("span", { className: "chip-count" }, String(reachedList.length))),
+      reachedList.length ? el("ul", { className: "goal-list" }, reachedList.map((g) => renderGoalRow(g, "player"))) : el("p", { className: "meta" }, "When a goal is hit it shows up here."),
+    );
+    const checkCard = el("section", { className: "card goals-card goals-wide" }, renderSelfRatings(data));
+    fill(pageView, top, picker, el("div", { className: "goals-page" }, banner, stats, goalsCard, reachedCard, checkCard));
+  }
+
   function renderGoalsPage() {
+    if (isPlayerView()) return renderMyGoalsPage();
     if (!goalsPage.data && !goalsPage.loading) loadGoalsPage();
     const data = goalsPage.data;
     const content = canContent();
@@ -7666,6 +7749,8 @@
       state.selectedId = state.player ? state.player.id : null;
       if (state.selectedId) {
         loadDetail(state.selectedId).catch((error) => showError(error.message));
+        goals.player = state.player;
+        loadGoals(state.selectedId);
       }
     } else {
       appView.classList.remove("role-player");
@@ -8634,14 +8719,20 @@
     ["gamestats", "Game stats"],
   ];
 
+  const MY_DEV_TABS = [
+    ["dev", "My Development"],
+    ["goals", "Goals & Check-ins"],
+  ];
+
   function renderDevTabs() {
-    const on = !isPlayerView() && DEV_TABS.some(([id]) => id === shell.view);
+    const tabs = isPlayerView() ? MY_DEV_TABS : DEV_TABS;
+    const on = Boolean(state.role) && tabs.some(([id]) => id === shell.view);
     devTabs.classList.toggle("hidden", !on);
     if (!on) return devTabs.replaceChildren();
-    const waiting = goalsBadge();
+    const waiting = isPlayerView() ? myGoalsBadge() : goalsBadge();
     fill(
       devTabs,
-      DEV_TABS.map(([id, label]) =>
+      tabs.map(([id, label]) =>
         el(
           "button",
           {
@@ -8652,7 +8743,7 @@
             onClick: () => shell.view !== id && go(id),
           },
           label,
-          id === "goals" && waiting ? el("span", { className: "nav-badge dev-tab-badge", "aria-label": `${waiting} waiting for review` }, waiting > 99 ? "99+" : String(waiting)) : null,
+          id === "goals" && waiting ? el("span", { className: "nav-badge dev-tab-badge", "aria-label": isPlayerView() ? "Check-in requested" : `${waiting} waiting for review` }, waiting > 99 ? "99+" : String(waiting)) : null,
         ),
       ),
     );
@@ -8771,7 +8862,7 @@
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
     if (ADMIN_VIEWS.includes(name)) return canAdmin();
-    if (name === "social" || name === "goals" || name === "tryouts") return !isPlayerView();
+    if (name === "social" || name === "tryouts") return !isPlayerView();
     if (name === "family") return isPlayerView();
     if (name === "fees") return feeAccess() !== "none";
     if (name === "contacts") return !isPlayerView();
@@ -8998,7 +9089,7 @@
         [
           { id: "home", label: "Home", icon: "home" },
           { id: "schedule", label: "Schedule", icon: "calendar" },
-          { id: "dev", label: "My Development", icon: "trend" },
+          { id: "dev", label: "My Development", icon: "trend", badge: myGoalsBadge(), also: ["goals"] },
           { id: "reports", label: "My report", icon: "chart" },
           { id: "drills", label: "Drills & Plans", icon: "clipboard", badge: unseenResources("drills") },
           { id: "resources", label: "Resources", icon: "book", badge: unseenResources() },
@@ -9314,8 +9405,9 @@
     }
     pageHeading.textContent = headings[view];
     // Home, Schedule and the info pages carry their own large title.
-    if (!isPlayerView() && ["measure", "goals", "gamestats"].includes(view)) pageHeading.textContent = headings.dev;
-    pageHeading.classList.toggle("hidden", view !== "dev" && (isPlayerView() || !["measure", "goals", "gamestats"].includes(view)));
+    const devTabViews = isPlayerView() ? ["goals"] : ["measure", "goals", "gamestats"];
+    if (devTabViews.includes(view)) pageHeading.textContent = headings.dev;
+    pageHeading.classList.toggle("hidden", view !== "dev" && !devTabViews.includes(view));
     renderShell();
     if (view === "alarms") markAlarmsSeen();
     if (view === "plan" && !planUi.plan && !planUi.newFor && planUi.id) openPlan(planUi.id, planUi.mode);
@@ -12763,6 +12855,7 @@
             ["Home", "Your next events, your overall rating, and what changed since your coach last rated you."],
             ["Schedule", "Every practice, game, tournament, training session and scrimmage for your team. Tap an event to say whether you'll be there."],
             ["My Development", "Your skill ratings, performance profile, progress table and notes from your coaches."],
+            ["Goals & Check-ins", "A tab under My Development: the goals you're working on and ones you've reached, a Check in button to rate your own skills and say how it's going, and Suggest a goal for your coach to approve. A number appears when your coach asks you to check in."],
             ["My report", "A one-page progress report: your overall rating, strengths, what you're working on, stats, records and attendance. Pick a period and print it."],
             ["Messages and reminders", "Messages and reminders from your coaches show a number in the menu until you open them."],
             ["Resources", "Rule books, forms, waivers and training videos your coaches shared with you. New ones are marked until you open them."],
