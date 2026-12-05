@@ -5788,6 +5788,13 @@
     return { avg, obp, slg, ops: obp !== null && slg !== null ? obp + slg : null, fpct: tc ? (statNum(c.po) + statNum(c.a)) / tc : null };
   }
 
+  function seasonStats(p) {
+    const season = snapshotSeasonFor(p);
+    if (!season) return p.stats || {};
+    const saved = (p.stats_history || []).filter((h) => h && h.team_id === season).pop();
+    return (saved && saved.stats) || {};
+  }
+
   function gameStatRow(p) {
     const c = p.stats || {};
     const row = { player: p, rates: gameRates(c) };
@@ -5817,7 +5824,12 @@
     if (gstats.imports === null) loadStatsImports();
     const admin = canAdmin();
     const actions = admin ? [el("button", { type: "button", className: "btn btn-primary", onClick: () => openStatsImport() }, menuIcon("upload"), "Import CSV")] : [];
-    const players = (state.players || []).filter((p) => teamSelected(p.team_id));
+    const players = (state.players || []).filter((p) => teamSelected(p.team_id) || snapshotSeasonFor(p)).map((p) => {
+      const season = snapshotSeasonFor(p);
+      if (!season) return p;
+      const entry = ((teamById(season) || {}).roster_snapshot || []).find((r) => r.player_id === p.id) || {};
+      return { ...p, team_id: season, number: entry.number ?? p.number, stats: seasonStats(p) };
+    });
     const multi = new Set(players.map((p) => p.team_id)).size > 1;
     const rows = players.map(gameStatRow);
     const { key, dir } = gstats.sort;
@@ -6063,7 +6075,7 @@
     const imp = gstats.imp;
     if (!imp) return;
     const result = imp.result;
-    const teamSel = el("select", { "aria-label": "Team", disabled: imp.busy }, shell.teams.map((t) => el("option", { value: t.id }, t.name)));
+    const teamSel = el("select", { "aria-label": "Team", disabled: imp.busy }, shell.teams.map((t) => el("option", { value: t.id }, t.archived ? `${t.name} (past season)` : t.name)));
     teamSel.value = imp.team;
     teamSel.addEventListener("change", () => {
       imp.team = teamSel.value;
@@ -6119,6 +6131,9 @@
                 el("div", {}, el("strong", {}, `${plural(suggested.players, "player")} in this file ${suggested.players === 1 ? "is" : "are"} on ${suggested.name}`), el("p", { className: "meta" }, `Not on ${teamById(imp.team)?.name || "this team"}. Import to ${suggested.name} so their stats go to the players you already have.`)),
                 el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: imp.busy, onClick: switchTeam }, `Use ${suggested.name}`),
               )
+            : null,
+          result.past_season
+            ? el("p", { className: "store-note gstats-past-note" }, `${teamById(imp.team)?.name || "This team"} is a past season. Players are matched to its saved roster, and the stats go into that season's record. Their current-season stats don't change.`)
             : null,
           el("h4", {}, `${plural(matches.length, "player")} matched`, el("span", { className: "meta" }, ` · ${changed.length} with changes`)),
           result.columns && result.columns.length ? el("p", { className: "meta" }, `Columns: ${result.columns.join(", ")}`) : null,

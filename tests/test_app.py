@@ -1326,6 +1326,43 @@ class StoreTests(unittest.TestCase):
         right = self.store.import_stats({"text": text, "preview": True, "team_id": spring["id"]})
         self.assertEqual((len(right["matches"]), right["suggested_team"]), (2, None))
 
+    def test_stats_import_into_past_season_updates_saved_stats(self) -> None:
+        spring = self.store.add_team({"name": "Alpha-2033 Harrop", "sport": "Softball"})
+        alex = self.store.add_player({"name": "Alex Rivera", "position": "Shortstop", "number": 7, "team_id": spring["id"]})
+        sam = self.store.add_player({"name": "Sam Lee", "position": "Catcher", "number": 9, "team_id": spring["id"]})
+        self.store.update_stats(alex["id"], {"gp": 5, "ab": 10, "h": 3})
+        fall = self.store.promote_team(spring["id"], {"name": "Alpha-2033 Harrop Fall", "sport": "Softball"})
+        self.store.update_stats(alex["id"], {"gp": 2, "ab": 4, "h": 1})
+        self.store.update_player(alex["id"], {"number": 12})
+
+        text = "Number,Last,First,GP,AB,H\n7,Rivera,Alex,20,60,21\n9,Lee,Sam,18,50,12\n4,Shaw,Sawyer,10,20,5\n"
+        preview = self.store.import_stats({"text": text, "preview": True, "team_id": spring["id"]})
+        self.assertTrue(preview["past_season"])
+        self.assertEqual([m["player_name"] for m in preview["matches"]], ["Alex Rivera", "Sam Lee"])
+        self.assertEqual(preview["matches"][0]["before"]["ab"], 10)
+        self.assertEqual([(u["name"], u["can_add"]) for u in preview["unmatched"]], [("Sawyer Shaw", False)])
+        with self.assertRaises(ValueError):
+            self.store.import_stats({"text": text, "preview": False, "team_id": spring["id"], "add": [4]})
+
+        self.store.import_stats({"text": text, "preview": False, "team_id": spring["id"]})
+        self.assertEqual(self.store.get_player(alex["id"])["stats"]["counts"]["ab"], 4)
+        self.assertEqual(self.store.get_player(alex["id"], spring["id"])["stats"]["counts"]["ab"], 60)
+        self.assertEqual(self.store.get_player(sam["id"], spring["id"])["stats"]["counts"]["ab"], 50)
+        self.assertEqual(len(self.store.get_player(sam["id"])["stats_history"]), 1)
+
+        latest = self.store.stats_imports()[0]
+        self.store.undo_stats_import(latest["id"])
+        self.assertEqual(self.store.get_player(alex["id"], spring["id"])["stats"]["counts"]["ab"], 10)
+        self.assertEqual(self.store.get_player(sam["id"], spring["id"])["stats"]["counts"]["ab"], 0)
+        self.assertEqual(self.store.get_player(alex["id"])["stats"]["counts"]["ab"], 4)
+        self.store.restore_stats_import(latest["id"])
+        self.assertEqual(self.store.get_player(alex["id"], spring["id"])["stats"]["counts"]["ab"], 60)
+
+        self.store.undo_promote_team(spring["id"])
+        self.assertEqual(self.store.get_player(alex["id"])["stats"]["counts"]["ab"], 64)
+        self.assertEqual(self.store.get_player(sam["id"])["stats"]["counts"]["ab"], 50)
+        self.assertNotEqual(fall["id"], spring["id"])
+
     def test_stats_import_restore_earlier_file_and_download(self) -> None:
         team = self.store.add_team({"name": "Home 14U", "sport": "Softball"})
         alex = self.store.add_player({"name": "Alex Rivera", "position": "Shortstop", "number": 7, "team_id": team["id"]})
