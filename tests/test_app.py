@@ -473,6 +473,37 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(staff[coach["id"]]["team_ids"], [fall["id"], spring["id"]])
         self.assertEqual(staff[everyone["id"]]["team_ids"], [])
 
+    def test_undo_promote_puts_the_season_back(self) -> None:
+        fall = self.store.add_team({"name": "Caps Fall 2026", "season": "Fall", "year": "2026"})
+        ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "team_id": fall["id"]})
+        bea = self.store.add_player({"name": "Bea", "position": "Catcher", "team_id": fall["id"]})
+        self.store.update_stats(ava["id"], {"ab": 10, "h": 4})
+        jo = self.store.add_staff({"name": "Jo", "role": "Head Coach", "access_level": "Manager", "team_ids": [fall["id"]]})
+        with self.assertRaises(ValueError):
+            self.store.undo_promote_team(fall["id"])
+
+        spring = self.store.promote_team(fall["id"], {"name": "Caps Spring 2027", "season": "Spring", "year": "2027"})
+        summer = self.store.promote_team(spring["id"], {"name": "Caps Summer 2027", "season": "Summer", "year": "2027"})
+        with self.assertRaises(ValueError):
+            self.store.undo_promote_team(fall["id"])
+        self.store.undo_promote_team(spring["id"])
+        self.assertNotIn(summer["id"], {t["id"] for t in self.store.list_teams()})
+
+        back = self.store.undo_promote_team(fall["id"])
+        self.assertEqual(back["player_count"], 2)
+        teams = {t["id"]: t for t in self.store.list_teams()}
+        self.assertNotIn(spring["id"], teams)
+        self.assertFalse(teams[fall["id"]].get("archived"))
+        self.assertNotIn("roster_snapshot", teams[fall["id"]])
+        restored = self.store.get_player(ava["id"])
+        self.assertEqual((restored["team_id"], restored["stats"]["counts"]["h"]), (fall["id"], 4))
+        self.assertNotIn("stats_history", restored)
+        self.assertEqual(self.store.get_player(bea["id"])["team_id"], fall["id"])
+        self.assertEqual({m["id"]: m for m in self.store.list_staff()}[jo["id"]]["team_ids"], [fall["id"]])
+
+        again = self.store.promote_team(fall["id"], {"name": "Caps Spring 2027", "season": "Spring", "year": "2027"})
+        self.assertEqual(again["player_count"], 2)
+
     def test_promote_team_options_and_validation(self) -> None:
         fall = self.store.add_team({"name": "Fall Team"})
         ava = self.store.add_player({"name": "Ava", "position": "Pitcher", "team_id": fall["id"]})
@@ -1949,6 +1980,8 @@ class HttpTests(unittest.TestCase):
         status, _payload = self.call(
             "POST", f"/api/teams/{spring['id']}/promote", {"name": "Summer Caps"}
         )
+        self.assertEqual(status, 403)
+        status, _payload = self.call("POST", f"/api/teams/{team['id']}/undo-promote", {})
         self.assertEqual(status, 403)
 
     def test_team_information_is_coach_only(self) -> None:
