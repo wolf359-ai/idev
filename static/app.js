@@ -7087,10 +7087,8 @@
     renderManageFilters();
     const shownPlayers = filteredManagePlayers();
     if (managePlayerCount) {
-      const count = state.players.length;
-      const word = count === 1 ? "player" : "players";
-      managePlayerCount.textContent = shownPlayers.length === count ? `${count} ${word}` : `${shownPlayers.length} of ${count} ${word}`;
-      managePlayerCount.closest(".manage-toolbar").hidden = !count;
+      managePlayerCount.textContent = plural(shownPlayers.length, "player");
+      managePlayerCount.closest(".manage-toolbar").hidden = !state.players.length;
     }
     if (!state.players.length) {
       managePlayerList.replaceChildren(el("p", { className: "meta manage-empty" }, "No players yet."));
