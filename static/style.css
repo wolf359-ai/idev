@@ -8259,19 +8259,6 @@ input::-webkit-calendar-picker-indicator:hover {
   align-self: flex-start;
 }
 
-.hero-jumps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1rem;
-  margin-top: 0.6rem;
-}
-
-.hero-jumps .link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-}
-
 .family-search {
   flex: 1 1 220px;
   min-width: 180px;
