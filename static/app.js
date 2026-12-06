@@ -10861,8 +10861,6 @@
     }
     const lpNew = document.getElementById("lp-new");
     if (lpNew) lpNew.textContent = `New to ${brand.club_name}?`;
-    const lpCopy = document.getElementById("lp-copy");
-    if (lpCopy) lpCopy.textContent = `\u00A9 ${new Date().getFullYear()} ${brand.club_name}`;
     // The watermark is the Alpha bolt; a club with its own logo doesn't get it.
     const watermark = document.getElementById("watermark");
     if (watermark) watermark.classList.toggle("hidden", custom);
