@@ -412,7 +412,7 @@
         },
         el("td", { className: "staff-name" }, el("strong", {}, member.name)),
         el("td", {}, member.role || "—"),
-        el("td", { className: "staff-contact" }, member.email || member.phone ? [member.email ? el("div", {}, member.email) : null, member.phone ? el("div", {}, member.phone) : null] : "—"),
+        el("td", { className: "staff-contact" }, member.email || member.phone ? [member.email ? el("div", {}, member.email) : null, member.phone ? el("div", {}, fmtPhone(member.phone)) : null] : "—"),
         el("td", { className: member.username || member.has_password ? "" : "meta" }, staffLoginText(member)),
         el("td", {}, member.access_level ? el("span", { className: "staff-access" }, member.access_level) : "—"),
         el(
