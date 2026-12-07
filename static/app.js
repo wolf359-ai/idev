@@ -21675,6 +21675,7 @@
     };
     const [h, sub] = headings[fam.tab] || headings.all;
     const typeClass = (e) => "contact-type " + e.group;
+    const showTeams = shell.teams.length > 1 && shell.teamSel.size !== 1;
     const rows = entries.map((e) => {
       const digits = phoneDigits(e.phone);
       return el(
@@ -21683,11 +21684,10 @@
         el(
           "td",
           { className: "dir-name" },
-          el("strong", {}, e.name),
-          el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type),
+          el("div", { className: "dir-name-line" }, el("strong", {}, e.name), el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type)),
         ),
         el("td", {}, e.role, e.org ? el("div", { className: "meta" }, e.org) : null),
-        el("td", { className: "meta" }, teamNames(e.teamIds)),
+        showTeams ? el("td", { className: "meta" }, teamNames(e.teamIds)) : null,
         el(
           "td",
           {},
@@ -21715,8 +21715,8 @@
               { className: "table-wrap" },
               el(
                 "table",
-                { className: "dir-table" },
-                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "Teams"), el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+                { className: "dir-table dir-compact" },
+                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), showTeams ? el("th", {}, "Teams") : null, el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
                 el("tbody", {}, rows),
               ),
             )

@@ -8708,6 +8708,45 @@ input::-webkit-calendar-picker-indicator:hover {
   display: block;
 }
 
+.dir-name-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.dir-name-line .contact-type {
+  margin-top: 0;
+}
+
+.dir-compact td {
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+  vertical-align: middle;
+}
+
+.dir-compact th {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+
+.dir-compact .dir-actions .btn-sm {
+  min-height: 0;
+  padding: 0.05rem 0.5rem;
+  line-height: 1.35;
+}
+
+.dir-compact td.dir-actions {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+@media screen and (min-width: 761px) {
+  .dir-compact .contact-link {
+    min-height: 0;
+  }
+}
+
 .contact-type {
   display: inline-block;
   margin-top: 0.2rem;
