@@ -17714,3 +17714,40 @@ button.offer-ico:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+.modal.modal-letter-preview {
+  width: min(760px, 96vw);
+  max-height: 94vh;
+  padding: 1rem 1.1rem 1.1rem;
+}
+
+.modal-letter-preview[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.letter-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.letter-preview-head .modal-title {
+  margin: 0;
+}
+
+.letter-preview-subject {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+}
+
+.letter-preview-head .meta {
+  margin: 0.15rem 0 0;
+}
+
+.letter-frame-modal {
+  flex: 1 1 auto;
+  height: min(1000px, 78vh);
+}

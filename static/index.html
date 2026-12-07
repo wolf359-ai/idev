@@ -1241,6 +1241,18 @@
         </div>
       </form>
     </dialog>
+    <dialog id="letter-preview-modal" class="modal modal-letter-preview" aria-labelledby="letter-preview-title">
+      <div class="letter-preview-head">
+        <div>
+          <h3 class="modal-title" id="letter-preview-title">Email preview</h3>
+          <p class="letter-preview-subject" id="letter-preview-subject"></p>
+          <p class="meta" id="letter-preview-note"></p>
+        </div>
+        <button type="button" id="close-letter-preview" class="btn">Close preview</button>
+      </div>
+      <iframe class="letter-frame letter-frame-modal" title="Email preview" sandbox=""></iframe>
+    </dialog>
+
     <dialog id="import-roster-modal" class="modal modal-import-roster" aria-labelledby="import-roster-title">
       <form id="import-roster-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="import-roster-title">Import roster</h3>
