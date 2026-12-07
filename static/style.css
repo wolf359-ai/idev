@@ -17612,3 +17612,15 @@ button.offer-ico:focus-visible {
   display: grid;
   gap: 0.2rem;
 }
+
+.login-pill-btn {
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.login-pill-btn:hover,
+.login-pill-btn:focus-visible {
+  border-color: var(--orange);
+  color: var(--ink);
+}

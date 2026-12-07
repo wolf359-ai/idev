@@ -197,11 +197,7 @@
     </section>
     <section id="roster-view" class="view roster-page hidden" aria-label="Roster &amp; Logins">
       <div id="roster-top"></div>
-      <div class="admin-tabs roster-tabs" role="tablist" aria-label="Roster sections">
-        <button type="button" class="admin-tab" role="tab" id="roster-tab-players" data-tab="players" aria-controls="admin-panel-players" aria-selected="true">Players</button>
-        <button type="button" class="admin-tab" role="tab" id="roster-tab-logins" data-tab="logins" aria-controls="admin-panel-logins" aria-selected="false" tabindex="-1">Logins</button>
-      </div>
-      <section class="admin-panel" id="admin-panel-players" role="tabpanel" aria-labelledby="roster-tab-players">
+      <section class="admin-panel" id="admin-panel-players">
         <div class="admin-section">
           <div class="admin-section-head">
             <div>
@@ -215,7 +211,8 @@
           <div>
             <h4>Manage players</h4>
             <p class="meta">
-              Right-click a player (or click ⋯) to edit them, set their login, or delete them.
+              Click a player's Login to give them a username and password, or reset it.
+              Right-click a player (or click ⋯) to edit them, remove their login, or delete them.
               Click a column heading to sort.
             </p>
           </div>
@@ -260,18 +257,6 @@
         </div>
       </section>
 
-      <section class="admin-panel hidden" id="admin-panel-logins" role="tabpanel" aria-labelledby="roster-tab-logins">
-        <div class="admin-section">
-          <div>
-            <h4>Player logins</h4>
-            <p class="meta">
-              Give a player a username and password so they can sign in and see only their
-              own development. Resetting replaces the old login; removing turns off access.
-            </p>
-          </div>
-          <ul id="player-login-list" class="login-list"></ul>
-        </div>
-      </section>
 
     </section>
 
