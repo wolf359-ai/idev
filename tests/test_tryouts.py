@@ -251,7 +251,8 @@ class TryoutTests(unittest.TestCase):
     def test_preview_uses_a_sample_family(self) -> None:
         status, letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "cut", "template_id": "tpl-not-selected"})
         self.assertEqual(status, 200, letter)
-        self.assertIn("Dear Will, Jillian and Mya,", letter["text"])
+        self.assertIn("Dear Alex, Sam and Jordan,", letter["text"])
+        self.assertNotIn("Mya", letter["text"])
         self.assertIn("did not make the final roster", letter["html"])
 
     def upload_letter(self, name: str, data: bytes) -> tuple[int, dict]:
