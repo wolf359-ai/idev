@@ -3572,7 +3572,7 @@
     goalModal.classList.add("goal-modal-wide");
   }
 
-  const tplUi = { data: null, edit: "", draft: null, notes: [], status: "" };
+  const tplUi = { data: null, loading: false, edit: "", draft: null, notes: [], status: "" };
 
   function openEmailTemplates(editId) {
     libraries.resources.templates = true;
@@ -17613,6 +17613,7 @@
       renderEmailTemplatesPage();
       return;
     }
+    ensureEmailTemplates();
     const scoped = res.items.filter(resourceInScope);
     const counts = { all: scoped.length };
     const cats = lib().cats;
@@ -17655,7 +17656,9 @@
     });
 
     const shownCats = cats.filter((c) => res.library !== "drills" || counts[c.id] || res.cats.has(c.id));
-    const pickedCats = shownCats.filter((c) => res.cats.has(c.id));
+    const tplCount = emailTemplateCount();
+    if (tplCount) counts.all += tplCount;
+    const pickedCats = shownCats.filter((c) => res.cats.has(c.id)).concat(tplCount && res.cats.has("templates") ? [{ id: "templates", label: "Email templates" }] : []);
     const catMenu = el(
       "div",
       { className: "cat-filter" },
@@ -17687,7 +17690,22 @@
             else res.cats.add(c.id);
             renderResources();
           },
-        })),
+        })).concat(
+          tplCount
+            ? [{
+                key: "templates",
+                label: "Email templates",
+                sub: tplCount,
+                lead: el("span", { className: "type-dot c-email" }),
+                checked: res.cats.has("templates"),
+                onPick: () => {
+                  if (res.cats.has("templates")) res.cats.delete("templates");
+                  else res.cats.add("templates");
+                  renderResources();
+                },
+              }]
+            : [],
+        ),
       }),
     );
 
@@ -17735,8 +17753,9 @@
     const summary = el("p", { className: "meta res-summary", role: "status" });
     const listHost = el("div", { className: "res-groups" }, resourceList(shown, content, player));
     function updateSummary() {
-      const n = scoped.filter(resourceMatches).length;
-      const parts = [`Showing ${plural(n, lib().noun)}${n !== scoped.length ? ` of ${scoped.length}` : ""}`];
+      const n = scoped.filter(resourceMatches).length + visibleEmailTemplates().length;
+      const total = scoped.length + tplCount;
+      const parts = [`Showing ${plural(n, lib().noun)}${n !== total ? ` of ${total}` : ""}`];
       if (!player && statusCounts.review) parts.push(`${statusCounts.review} flagged for review`);
       if (player && unseenResources(res.library)) parts.push(`${unseenResources(res.library)} new`);
       fill(summary, parts.join(" · "), resourceNote());
@@ -17802,6 +17821,7 @@
           : null,
       );
     }
+    if (!items.length && visibleEmailTemplates().length) return emailTemplateGroup();
     if (!items.length) {
       return el(
         "p",
@@ -17860,7 +17880,93 @@
         ),
         open ? el("ul", { className: "res-list", id: listId }, g.items.map(resourceRow)) : null,
       );
-    });
+    }).concat(emailTemplateGroup() || []);
+  }
+
+  function emailTemplateCount() {
+    if (res.library !== "resources" || !canContent() || isPlayerView() || !tplUi.data) return 0;
+    return tplUi.data.templates.length;
+  }
+
+  function visibleEmailTemplates() {
+    if (res.library !== "resources" || !canContent() || isPlayerView() || !tplUi.data) return [];
+    if ((res.cats.size && !res.cats.has("templates")) || res.status) return [];
+    const q = res.query.trim().toLowerCase();
+    return tplUi.data.templates.filter((x) => !q || [x.name, x.subject, kindLabel(x.kind)].join(" ").toLowerCase().includes(q));
+  }
+
+  function ensureEmailTemplates() {
+    if (res.library !== "resources" || !canContent() || isPlayerView() || tplUi.data || tplUi.loading) return;
+    tplUi.loading = true;
+    loadTryoutTemplates()
+      .then(() => renderResources())
+      .catch(() => {})
+      .finally(() => { tplUi.loading = false; });
+  }
+
+  function previewEmailTemplate(x) {
+    tryoutApi("POST", "/api/tryout-templates/preview", { kind: x.kind, template_id: x.id })
+      .then((letter) => {
+        const frame = letterFrame();
+        openGoalDialog(x.name, [el("p", { className: "meta" }, `Subject: ${letter.subject}. Sample names are filled in.`), frame], "Edit template", () => openEmailTemplates(x.id));
+        goalModal.classList.add("goal-modal-wide");
+        showLetter(frame, letter);
+      })
+      .catch((e) => showError(e.message));
+  }
+
+  function emailTemplateRow(x) {
+    const when = x.updated_at ? `Edited ${formatDay(x.updated_at)}${x.updated_by ? ` by ${x.updated_by}` : ""}` : x.created_at ? `Added ${formatDay(x.created_at)}${x.created_by ? ` by ${x.created_by}` : ""}` : "";
+    return el(
+      "li",
+      { className: "res-row res-row-template" },
+      el("span", { className: "res-badge c-email", "aria-hidden": "true" }, "EMAIL"),
+      el(
+        "div",
+        { className: "res-main" },
+        el("button", { type: "button", className: "res-title", title: "Preview", onClick: () => previewEmailTemplate(x) }, x.name),
+        el("p", { className: "res-meta" }, [kindLabel(x.kind), x.builtin ? "Built in" : "", when].filter(Boolean).join(" · ")),
+        x.subject ? el("p", { className: "res-notes", title: x.subject }, `Subject: ${x.subject}`) : null,
+      ),
+      el("span", { className: "res-share off" }, "Staff only"),
+      el(
+        "div",
+        { className: "res-actions" },
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => previewEmailTemplate(x) }, "Preview"),
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => openEmailTemplates(x.id) }, menuIcon("edit"), "Edit"),
+      ),
+    );
+  }
+
+  function emailTemplateGroup() {
+    const list = visibleEmailTemplates();
+    if (!list.length) return null;
+    const open = Boolean(res.query.trim()) || !collapsedGroups().has("templates");
+    const listId = "res-group-resources-templates";
+    return el(
+      "section",
+      { className: "res-group" + (open ? "" : " collapsed") },
+      el(
+        "h2",
+        { className: "res-group-title" },
+        el(
+          "button",
+          {
+            type: "button",
+            className: "res-group-toggle",
+            "aria-expanded": String(open),
+            "aria-controls": listId,
+            title: open ? "Collapse Email templates" : "Expand Email templates",
+            onClick: () => toggleGroup("templates"),
+          },
+          shellIcon(open ? "chevD" : "chevR", "ico ico-sm res-group-chev"),
+          el("span", { className: "type-dot c-email" }),
+          "Email templates",
+          el("span", { className: "chip-count" }, String(list.length)),
+        ),
+      ),
+      open ? el("ul", { className: "res-list", id: listId }, list.map(emailTemplateRow)) : null,
+    );
   }
 
   function resourceGroupKeys(items) {
@@ -17868,6 +17974,7 @@
     lib().cats.forEach((c) => {
       if (items.some((r) => !r.pinned && r.category === c.id)) keys.push(c.id);
     });
+    if (visibleEmailTemplates().length) keys.push("templates");
     return keys;
   }
 
@@ -17971,7 +18078,7 @@
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
       teamSelect.value = picked.length === 1 ? picked[0].id : teamSelect.options[0] ? teamSelect.options[0].value : "";
       document.getElementById("resource-category").value =
-        res.cats.size === 1 ? [...res.cats][0] : kind === "link" && !drills ? "link" : lib().fallback;
+        res.cats.size === 1 && lib().cats.some((c) => res.cats.has(c.id)) ? [...res.cats][0] : kind === "link" && !drills ? "link" : lib().fallback;
       setResourceKind(kind || "file");
     }
     showDialog(resourceModal);
