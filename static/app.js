@@ -21490,7 +21490,7 @@
   const OUTSIDE_CATEGORIES = ["League official", "Umpire", "Field / venue", "Opposing coach", "Tournament director", "Trainer / medical", "Vendor / sponsor", "Other"];
   const CONTACT_RELATIONSHIPS = ["Mom", "Dad", "Stepmom", "Stepdad", "Guardian", "Grandparent", "Aunt", "Uncle", "Sibling", "Other"];
   const PREFERRED_LABELS = { call: "Prefers a call", text: "Prefers a text", email: "Prefers email" };
-  const fam = { sort: { key: "name", dir: 1 }, contacts: [], mine: [], loaded: false, loading: null, search: "", missing: false, note: "", tab: "all", category: "", editing: null, mode: "staff", playerId: null, familyFor: null };
+  const fam = { sort: { key: "name", dir: 1 }, dirSort: { name: 1, type: 0 }, contacts: [], mine: [], loaded: false, loading: null, search: "", missing: false, note: "", tab: "all", category: "", editing: null, mode: "staff", playerId: null, familyFor: null };
   const contactModal = document.getElementById("contact-modal");
   const contactForm = document.getElementById("contact-form");
   const familyModal = document.getElementById("family-modal");
@@ -21616,25 +21616,35 @@
       });
   }
 
-  function familySortHeader(key, label) {
-    const active = fam.sort.key === key;
+  function sortHeaderCell(dir, label, className, onClick, title) {
     return el(
       "th",
-      { "aria-sort": active ? (fam.sort.dir > 0 ? "ascending" : "descending") : "none" },
-      el(
-        "button",
-        {
-          type: "button",
-          className: "th-sort",
-          onClick: () => {
-            fam.sort = { key, dir: active ? -fam.sort.dir : 1 };
-            renderFamily();
-          },
-        },
-        label,
-        el("span", { className: "sort-mark", "aria-hidden": "true" }, active ? (fam.sort.dir > 0 ? "▲" : "▼") : ""),
-      ),
+      { className, "aria-sort": dir ? (dir > 0 ? "ascending" : "descending") : "none" },
+      el("button", { type: "button", className: "th-sort", title, onClick }, label, el("span", { className: "sort-mark", "aria-hidden": "true" }, dir ? (dir > 0 ? "▲" : "▼") : "")),
     );
+  }
+
+  function familySortHeader(key, label) {
+    const active = fam.sort.key === key;
+    return sortHeaderCell(active ? fam.sort.dir : 0, label, "", () => {
+      fam.sort = { key, dir: active ? -fam.sort.dir : 1 };
+      renderFamily();
+    });
+  }
+
+  // Name and Type sort together: Type groups the rows (or is off), Name orders each group.
+  function directorySortHeaders() {
+    const sort = fam.dirSort;
+    return [
+      sortHeaderCell(sort.name, "Name", "", () => {
+        sort.name = -sort.name;
+        renderFamily();
+      }, "Sort names A–Z or Z–A"),
+      sortHeaderCell(sort.type, "Type", "dir-type", () => {
+        sort.type = sort.type === 0 ? 1 : sort.type === 1 ? -1 : 0;
+        renderFamily();
+      }, "Group by Player, Family, Staff and Outside; click again to reverse, and again to stop grouping"),
+    ];
   }
 
   function renderFamily() {
@@ -21793,6 +21803,8 @@
     return ids.map((id) => (teamById(id) || {}).name).filter(Boolean).join(", ") || "All teams";
   }
 
+  const DIRECTORY_TYPE_ORDER = ["players", "families", "staff", "outside"];
+
   function directoryEntries() {
     const out = [];
     (state.players || []).forEach((p) => {
@@ -21872,7 +21884,10 @@
       .filter((e) => !e.teamIds.length || e.teamIds.some((id) => teamSelected(id)))
       .filter((e) => (fam.category ? e.group === "outside" && e.type === fam.category : true))
       .filter((e) => !q || [e.name, e.role, e.org, e.phone, fmtPhone(e.phone), e.email, e.notes].join(" ").toLowerCase().includes(q))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => {
+        const byType = (DIRECTORY_TYPE_ORDER.indexOf(a.group) - DIRECTORY_TYPE_ORDER.indexOf(b.group)) * fam.dirSort.type;
+        return byType || a.name.localeCompare(b.name) * fam.dirSort.name;
+      });
   }
 
   function directoryTab(search) {
@@ -21955,7 +21970,7 @@
               el(
                 "table",
                 { className: "dir-table dir-compact" },
-                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", { className: "dir-type" }, el("span", { className: "sr-only" }, "Type")), el("th", {}, "Role"), showTeams ? el("th", {}, "Teams") : null, el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+                el("thead", {}, el("tr", {}, ...directorySortHeaders(), el("th", {}, "Role"), showTeams ? el("th", {}, "Teams") : null, el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
                 el("tbody", {}, rows),
               ),
             )
