@@ -2952,8 +2952,12 @@
     return [...r.emails, ...r.phones.map(fmtPhone)].join(" · ");
   }
 
+  function tryoutReachLines(list, format) {
+    return list.length ? list.map((x) => el("div", {}, format(x))) : "—";
+  }
+
   function tryoutFamilyNote(e) {
-    return tryoutReach(e).from_family.length ? el("span", { className: "tryout-family-note", title: "Letters also go to this player's family contacts on the roster" }, " · from roster family") : null;
+    return tryoutReach(e).from_family.length ? el("span", { className: "tryout-family-note", title: "Letters also go to this player's family contacts on the roster" }, "from roster family") : null;
   }
 
   function fmtTryoutDate(day) {
@@ -3151,7 +3155,7 @@
             el(
               "table",
               { className: "goals-table tryout-table" },
-              el("thead", {}, el("tr", {}, el("th", {}, "Here"), el("th", { className: "num" }, "No."), el("th", {}, "Player"), el("th", {}, "Age"), el("th", {}, "Positions"), el("th", {}, "Parent"), el("th", {}, "Contact"), el("th", {}, ""), el("th", {}, ""))),
+              el("thead", {}, el("tr", {}, el("th", {}, "Here"), el("th", { className: "num" }, "No."), el("th", {}, "Player"), el("th", {}, "Age"), el("th", {}, "Positions"), el("th", {}, "Parent"), el("th", {}, "Email"), el("th", {}, "Phone"), el("th", {}, ""), el("th", {}, ""))),
               el(
                 "tbody",
                 {},
@@ -3165,7 +3169,8 @@
                     el("td", {}, birthAge(e.birth_year)),
                     el("td", {}, e.positions || ""),
                     el("td", {}, (e.parent_names || []).join(", ") || e.parent_name || ""),
-                    el("td", { className: "meta" }, tryoutReachText(e) || "—", tryoutFamilyNote(e)),
+                    el("td", { className: "meta" }, tryoutReachLines(tryoutReach(e).emails, (x) => x), tryoutFamilyNote(e)),
+                    el("td", { className: "meta tryout-phone" }, tryoutReachLines(tryoutReach(e).phones, fmtPhone)),
                     el("td", {}, el("span", { className: "chip goal-chip" }, sourceLabel[e.source] || "Added")),
                     el("td", {}, content ? el("button", { type: "button", className: "icon-btn", "aria-label": `Options for ${e.name}`, "aria-haspopup": "menu", onClick: (ev) => { const box = ev.currentTarget.getBoundingClientRect(); openTryoutEntryMenu(t, e, ev.currentTarget, box.left, box.bottom + 4); } }, menuIcon("more")) : null),
                   ),
