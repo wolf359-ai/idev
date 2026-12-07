@@ -8724,6 +8724,11 @@ input::-webkit-calendar-picker-indicator:hover {
   border-color: rgba(167, 139, 250, 0.4);
 }
 
+.contact-type.players {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 40%, transparent);
+}
+
 .contact-type.staff {
   color: var(--cyan);
   border-color: color-mix(in srgb, var(--cyan) 40%, transparent);

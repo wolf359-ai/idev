@@ -21416,6 +21416,7 @@
     if (fam.tab === "families" && !canFamilyView()) fam.tab = "all";
     const tabs = [
       ["all", "Everyone"],
+      ["players", "Players"],
       canFamilyView() ? ["families", "Families"] : null,
       ["staff", "Coaches & staff"],
       ["outside", "Outside contacts"],
@@ -21556,6 +21557,22 @@
 
   function directoryEntries() {
     const out = [];
+    (state.players || []).forEach((p) => {
+      const num = p.number !== null && p.number !== undefined && p.number !== "" ? `#${p.number}` : "";
+      out.push({
+        key: p.id,
+        group: "players",
+        type: "Player",
+        name: p.name,
+        role: [num, p.position].filter(Boolean).join(" · ") || "Player",
+        org: "",
+        teamIds: p.team_id ? [p.team_id] : [],
+        phone: "",
+        email: "",
+        notes: "",
+        edit: null,
+      });
+    });
     if (canFamilyView()) {
       fam.contacts
         .filter((c) => c.kind !== "outside")
@@ -21651,7 +21668,8 @@
         )
       : null;
     const headings = {
-      all: ["Everyone", "Families, coaches and staff, and outside contacts in one list."],
+      all: ["Everyone", "Players, families, coaches and staff, and outside contacts in one list."],
+      players: ["Players", "Everyone on the roster. Their parents and guardians are under Families."],
       staff: ["Coaches & staff", "From Team & Staff. Change these there."],
       outside: ["Outside contacts", "League officials, umpires, fields, opposing coaches and anyone else the team deals with."],
     };
