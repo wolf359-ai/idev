@@ -248,6 +248,31 @@ class TryoutTests(unittest.TestCase):
         mya = next(e for e in self.call("GET", f"/api/tryouts/{tid}")[1]["entries"] if e["name"] == "Mya Saenz")
         self.assertEqual((mya["history"][-1]["kind"], mya["history"][-1]["status"]), ("status", "declined"))
 
+    def test_letters_can_copy_staff_with_cc_and_bcc(self) -> None:
+        fake = test_parents.FakeNotifier()
+        self.store.notifier = fake
+        self.store.notify_async = False
+        tid = self.make_tryout()["id"]
+        _s, team = self.call("POST", "/api/teams", {"name": "Alpha-2033"})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Mya Saenz", "email": "saenz@example.com", "phone": "555-123-4567"})
+        entry = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"][0]
+        base = {"kind": "offer", "template_id": "tpl-made-the-team", "team_id": team["id"], "entry_ids": [entry["id"]], "channels": ["email", "text"]}
+        status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {**base, "cc": ["coach@example.com", "Coach@example.com"], "bcc": "ad@example.com, gm@example.com"})
+        self.assertEqual(status, 200, result)
+        self.assertEqual(fake.copies, [("saenz@example.com", ("coach@example.com",), ("ad@example.com", "gm@example.com"))])
+        event = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"][0]["history"][-1]
+        self.assertEqual((event["cc"], event["bcc"]), (["coach@example.com"], ["ad@example.com", "gm@example.com"]))
+        status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {**base, "cc": ["not an email"]})
+        self.assertEqual(status, 400, result)
+
+    def test_a_send_uses_the_saved_template_when_wording_is_not_changed(self) -> None:
+        _s, copy = self.call("POST", "/api/tryout-templates", {"copy_of": "tpl-made-the-team", "name": "Spring 2027"})
+        self.call("PUT", f"/api/tryout-templates/{copy['id']}", {"body": "Spring body for {player}.", "closing": "Spring closing"})
+        status, letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "offer", "template_id": copy["id"]})
+        self.assertEqual(status, 200, letter)
+        self.assertIn("Spring body for Jordan.", letter["text"])
+        self.assertIn("Spring closing", letter["text"])
+
     def test_preview_uses_a_sample_family(self) -> None:
         status, letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "cut", "template_id": "tpl-not-selected"})
         self.assertEqual(status, 200, letter)

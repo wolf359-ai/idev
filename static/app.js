@@ -3389,6 +3389,7 @@
         if (d.status === "failed") return `${how} to ${d.to} failed${d.error ? `: ${d.error}` : ""}`;
         return `${how} to ${d.to} sending…`;
       })
+      .concat(h.cc && h.cc.length ? [`CC ${h.cc.join(", ")}`] : [], h.bcc && h.bcc.length ? [`BCC ${h.bcc.join(", ")}`] : [])
       .join(" · ");
   }
 
@@ -3501,17 +3502,49 @@
   }
 
   function openTryoutLetter(t, picked, kind) {
-    if (!tplUi.data) {
-      loadTryoutTemplates().then(() => openTryoutLetter(t, picked, kind)).catch((e) => showError(e.message));
-      return;
-    }
+    const staff = state.staff && state.staff.length ? Promise.resolve() : loadStaff().catch(() => {});
+    Promise.all([loadTryoutTemplates(), staff])
+      .then(() => buildTryoutLetter(t, picked, kind))
+      .catch((e) => showError(e.message));
+  }
+
+  // CC or BCC list: pick coaches and staff with an email, or type any address.
+  function letterCopyPicker(label, list) {
+    const chips = el("div", { className: "letter-copy-chips" });
+    const staffOpts = () => (state.staff || []).map((m) => ({ name: m.name, email: staffReach(m).email })).filter((m) => m.email);
+    const pick = el("select", { "aria-label": `${label}: add a coach or staff member` });
+    const typed = el("input", { type: "email", maxlength: "254", placeholder: "or type an email", "aria-label": `${label}: type an email` });
+    const draw = () => {
+      fill(pick, el("option", { value: "" }, "Add coach or staff…"), staffOpts().filter((m) => !list.includes(m.email)).map((m) => el("option", { value: m.email }, `${m.name} · ${m.email}`)));
+      fill(chips, list.map((email) =>
+        el("span", { className: "chip letter-copy-chip" }, email, el("button", { type: "button", className: "icon-btn", "aria-label": `Remove ${email}`, onClick: () => { list.splice(list.indexOf(email), 1); draw(); } }, menuIcon("clear")))));
+    };
+    const add = (email) => {
+      const v = String(email || "").trim();
+      if (!v) return;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) {
+        showError(`${v} isn't an email address.`);
+        return;
+      }
+      if (!list.some((x) => x.toLowerCase() === v.toLowerCase())) list.push(v);
+      draw();
+    };
+    pick.addEventListener("change", () => add(pick.value));
+    const addTyped = () => { String(typed.value).split(/[,;\s]+/).forEach(add); typed.value = ""; };
+    typed.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTyped(); } });
+    typed.addEventListener("blur", addTyped);
+    draw();
+    return el("div", { className: "letter-copy" }, el("span", { className: "letter-copy-label" }, label), el("div", { className: "letter-copy-inputs" }, pick, typed, el("button", { type: "button", className: "btn btn-sm", onClick: addTyped }, "Add")), chips);
+  }
+
+  function buildTryoutLetter(t, picked, kind) {
     const isOffer = kind === "offer";
     const templates = tplUi.data.templates.filter((x) => x.kind === kind);
     if (!templates.length) {
       showError(`There's no ${TRYOUT_LETTER_KINDS[kind].toLowerCase()} template. Add one under Resources → Email templates.`);
       return;
     }
-    const pick = el("select", { "aria-label": "Template" }, templates.map((x) => el("option", { value: x.id }, x.name)));
+    const pick = el("select", { "aria-label": "Template", required: true }, [el("option", { value: "", selected: true }, "(Select a template)")].concat(templates.map((x) => el("option", { value: x.id }, x.name))));
     const team = el("select", { "aria-label": "Team" }, [el("option", { value: "" }, "Choose a team")].concat((shell.teams || []).map((tm) => el("option", { value: tm.id, selected: (t.team_ids || []).length === 1 && t.team_ids[0] === tm.id }, tm.name))));
     const teamName = () => ((shell.teams || []).find((tm) => tm.id === team.value) || {}).name || "";
     const label = el("input", { type: "text", maxlength: "120", value: teamName(), placeholder: "e.g. Alpha, 1st Year 12U Fall Ball" });
@@ -3519,14 +3552,24 @@
     const subject = el("input", { type: "text", maxlength: "150", required: true });
     const body = el("textarea", { rows: "10", maxlength: "5000", required: true });
     const text = el("textarea", { rows: "3", maxlength: "280" });
+    const chosen = () => templates.find((y) => y.id === pick.value) || null;
     const loadTemplate = () => {
-      const x = templates.find((y) => y.id === pick.value) || templates[0];
-      subject.value = x.subject;
-      body.value = x.body;
-      text.value = x.text || "";
+      const x = chosen();
+      subject.value = x ? x.subject : "";
+      body.value = x ? x.body : "";
+      text.value = x ? x.text || "" : "";
     };
-    pick.addEventListener("change", loadTemplate);
-    loadTemplate();
+    // Only wording changed in this dialog is sent; the rest comes from the saved template.
+    const edits = () => {
+      const x = chosen() || {};
+      const out = {};
+      if (subject.value !== (x.subject || "")) out.subject = subject.value;
+      if (body.value !== (x.body || "")) out.body = body.value;
+      if (text.value !== (x.text || "")) out.text = text.value;
+      return out;
+    };
+    const cc = [];
+    const bcc = [];
     const email = el("input", { type: "checkbox", checked: true });
     const sms = el("input", { type: "checkbox", checked: true });
     const ready = t.delivery || {};
@@ -3535,10 +3578,20 @@
     const frame = letterFrame();
     const previewNote = el("p", { className: "meta" }, `Preview for ${picked[0].name}. Each family gets their own names filled in.`);
     const preview = el("div", { className: "letter-preview hidden" }, previewNote, frame);
-    const showPreview = () =>
-      tryoutApi("POST", "/api/tryout-templates/preview", { kind, template_id: pick.value, tryout_id: t.id, entry_id: picked[0].id, team_label: label.value, subject: subject.value, body: body.value, text: text.value })
+    const showPreview = () => {
+      if (!pick.value) {
+        showError("Select a template first.");
+        return Promise.resolve();
+      }
+      return tryoutApi("POST", "/api/tryout-templates/preview", { kind, template_id: pick.value, tryout_id: t.id, entry_id: picked[0].id, team_label: label.value, ...edits() })
         .then((letter) => { showLetter(frame, letter); preview.classList.remove("hidden"); })
         .catch((e) => showError(e.message));
+    };
+    pick.addEventListener("change", () => {
+      loadTemplate();
+      if (!pick.value) preview.classList.add("hidden");
+      else if (!preview.classList.contains("hidden")) showPreview();
+    });
     openGoalDialog(
       `${isOffer ? "Made-the-team" : "Not-selected"} letter to ${picked.length} famil${picked.length === 1 ? "y" : "ies"}`,
       [
@@ -3550,6 +3603,14 @@
         goalField("Text message", text, isOffer ? "(the accept/decline link is added)" : ""),
         el("label", { className: "check-row" }, email, el("span", {}, ready.email ? "Email" : "Email (not set up yet in Site Admin → Email & texting)")),
         el("label", { className: "check-row" }, sms, el("span", {}, ready.text ? "Text" : "Text (not set up yet in Site Admin → Email & texting)")),
+        el(
+          "fieldset",
+          { className: "letter-copies" },
+          el("legend", {}, "Copy others on the email (optional)"),
+          letterCopyPicker("CC", cc),
+          letterCopyPicker("BCC", bcc),
+          el("p", { className: "meta" }, `Each family gets their own email; everyone here gets a copy of each one. CC is shown to the family, BCC isn't.${isOffer ? " Copies include the family's Accept and Decline buttons, so leave those for the family." : ""}`),
+        ),
         isOffer ? el("p", { className: "meta" }, "The email has Accept and Decline buttons. The family's answer updates the results board.") : el("p", { className: "meta" }, "Sending marks each player Not selected on the results board."),
         missing.length ? el("p", { className: "meta tryout-warn" }, `No email or phone for ${missing.join(", ")}; they'll be skipped.`) : null,
         already.length ? el("p", { className: "meta tryout-warn" }, `Already marked: ${already.join(", ")}. Sending changes their status.`) : null,
@@ -3558,10 +3619,11 @@
       ],
       "Send",
       () => {
+        if (!pick.value) return Promise.reject(new Error("Select a template."));
         if (isOffer && !team.value) return Promise.reject(new Error("Choose the team you're offering."));
         const channels = [email.checked ? "email" : "", sms.checked ? "text" : ""].filter(Boolean);
         if (!channels.length) return Promise.reject(new Error("Choose email, text or both."));
-        const payload = { kind, template_id: pick.value, entry_ids: picked.map((e) => e.id), team_id: isOffer ? team.value : "", team_label: label.value.trim(), subject: subject.value, body: body.value, text: text.value, channels };
+        const payload = { kind, template_id: pick.value, entry_ids: picked.map((e) => e.id), team_id: isOffer ? team.value : "", team_label: label.value.trim(), ...edits(), channels, cc: email.checked ? cc : [], bcc: email.checked ? bcc : [] };
         return tryoutWrite("POST", `/api/tryouts/${t.id}/offers`, payload, (r) => {
           tryoutUi.picked.clear();
           return `Sent to ${r.sent} famil${r.sent === 1 ? "y" : "ies"}.${r.skipped.length ? ` Skipped ${r.skipped.join(", ")} (no email or phone that can be reached).` : ""} It's in the sent log below.`;

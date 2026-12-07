@@ -1354,12 +1354,19 @@ class Notifier:
 
     def send_email(
         self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (),
+        cc: tuple = (), bcc: tuple = (),
     ) -> None:
         """Send a plain-text email, with an HTML version when `html_body` is
-        given. `images` are (data, subtype, content_id) shown inline."""
+        given. `images` are (data, subtype, content_id) shown inline. `bcc`
+        addresses get the message without appearing in its headers."""
         msg = EmailMessage()
         msg["From"] = self.smtp_from
         msg["To"] = to
+        if cc:
+            msg["Cc"] = ", ".join(cc)
+        if bcc:
+            # smtplib sends to Bcc addresses and strips the header before sending.
+            msg["Bcc"] = ", ".join(bcc)
         msg["Subject"] = subject
         msg.set_content(body)
         if html_body:
@@ -1823,6 +1830,27 @@ def parse_staff_phone(value: object) -> str:
     if len(phone) > 40 or not PHONE_RE.match(phone) or (phone and len(re.sub(r"\D", "", phone)) < 7):
         raise ValueError("Enter a phone number with digits, like 555-123-4567")
     return phone
+
+
+MAX_LETTER_COPIES = 20
+
+
+def parse_copy_emails(value: object, label: str) -> tuple:
+    """CC or BCC addresses for a letter: a list (or comma-separated text) of
+    emails, de-duplicated."""
+    if value in (None, "", []):
+        return ()
+    items = value if isinstance(value, list) else re.split(r"[,;\s]+", str(value))
+    out: list[str] = []
+    for item in items:
+        email = str(item or "").strip()
+        if not email:
+            continue
+        if len(email) > 254 or not EMAIL_RE.match(email):
+            raise ValueError(f"{label}: {email[:60]} isn't an email address")
+        if email.casefold() not in [e.casefold() for e in out]:
+            out.append(email)
+    return tuple(out)
 
 
 def staff_reach(member: dict) -> tuple[str, str]:
@@ -10341,6 +10369,9 @@ class Store:
         channels = payload.get("channels") or ["email", "text"]
         if not isinstance(channels, list) or not channels or any(c not in ("email", "text") for c in channels):
             raise ValueError("Choose email, text or both")
+        copies = {k: v for k, v in (("cc", parse_copy_emails(payload.get("cc"), "CC")), ("bcc", parse_copy_emails(payload.get("bcc"), "BCC"))) if v}
+        if sum(len(v) for v in copies.values()) > MAX_LETTER_COPIES:
+            raise ValueError(f"Copy at most {MAX_LETTER_COPIES} people")
         brand = self.branding() if templated else {}
         logo = self._email_logo(brand) if templated else None
         with self.lock:
@@ -10368,7 +10399,7 @@ class Store:
                 phone = sms_number(entry.get("phone"))
                 can_email = "email" in channels and email and self.notifier.email_ready
                 can_text = "text" in channels and phone and self.notifier.text_ready
-                record = {"by": by, "kind": kind, "template": (template or {}).get("name", ""), "team_name": team_label}
+                record = {"by": by, "kind": kind, "template": (template or {}).get("name", ""), "team_name": team_label, **({k: list(v) for k, v in copies.items()} if can_email else {})}
                 if not can_email and not can_text:
                     skipped.append(entry.get("name", ""))
                     self._tryout_history_unlocked(entry, {**record, "deliveries": [], "skipped": "No email or phone that can be reached"})
@@ -10384,16 +10415,16 @@ class Store:
                     images = ((*logo, "club-logo"),) if logo else ()
                     record["subject"] = letter["subject"]
                     if can_email:
-                        jobs.append(("email", email, letter["subject"], letter["text"], letter["html"], images))
+                        jobs.append(("email", email, letter["subject"], letter["text"], letter["html"], images, copies))
                     if can_text:
-                        jobs.append(("text", phone, "", letter["sms"], "", ()))
+                        jobs.append(("text", phone, "", letter["sms"], "", (), {}))
                 else:
                     body = message.replace("{player}", first).replace("{team}", team_label or "the team")
                     record["subject"] = f"{club}: {tryout.get('name', 'Tryout')} results for {first}"
                     if can_email:
-                        jobs.append(("email", email, record["subject"], body, None, ()))
+                        jobs.append(("email", email, record["subject"], body, None, (), copies))
                     if can_text:
-                        jobs.append(("text", phone, "", f"{club}: {body}"[:MAX_TEXT_LEN], "", ()))
+                        jobs.append(("text", phone, "", f"{club}: {body}"[:MAX_TEXT_LEN], "", (), {}))
                 sent_to += 1
                 now = utc_now()
                 if kind == "offer":
@@ -10416,14 +10447,14 @@ class Store:
     def _run_tryout_deliveries(self, entry_id: str, event_id: str, jobs: list) -> None:
         def work() -> None:
             results = []
-            for channel, address, subject, body, html_body, images in jobs:
+            for channel, address, subject, body, html_body, images, copies in jobs:
                 try:
                     if channel == "text":
                         self.notifier.send_text(address, body)
                     elif html_body is None:
-                        self.send_branded_email(address, subject, body)
+                        self.send_branded_email(address, subject, body, copies)
                     else:
-                        self.notifier.send_email(address, subject, body, html_body, images)
+                        self.notifier.send_email(address, subject, body, html_body, images, **copies)
                     results.append(("sent", ""))
                     self.support.mark(f"{channel}_sent")
                 except Exception as exc:  # one bad address must not stop the rest
@@ -11402,9 +11433,9 @@ class Store:
             data = b""
         return (data, subtype) if data else None
 
-    def send_branded_email(self, to: str, subject: str, body: str) -> None:
+    def send_branded_email(self, to: str, subject: str, body: str, copies: dict | None = None) -> None:
         html_body, images = self._branded_email(body)
-        self.notifier.send_email(to, subject, body, html_body, images)
+        self.notifier.send_email(to, subject, body, html_body, images, **(copies or {}))
 
     def _family_delivery_jobs_unlocked(self, message: dict) -> list[tuple[str, str, str, str]]:
         """(channel, address, subject, body) for each opted-in family contact
