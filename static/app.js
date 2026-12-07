@@ -9548,6 +9548,7 @@
         { id: "roster", label: "Roster & Logins", icon: "users" },
       );
     }
+    manage.push({ id: "tryouts", label: "Tryouts", icon: "star" });
     manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
     manage.push(
       { id: "messages", label: "Messages", icon: "mail" },
@@ -9560,7 +9561,6 @@
         { id: "home", label: "Home", icon: "home" },
         { id: "schedule", label: "Schedule", icon: "calendar" },
         { id: "dev", label: "Player Development", icon: "trend", badge: goalsBadge(), also: ["measure", "goals", "gamestats"] },
-        { id: "tryouts", label: "Tryouts", icon: "star" },
         { id: "reports", label: "Reports", icon: "chart" },
         { id: "drills", label: "Drills & Plans", icon: "clipboard" },
         { id: "resources", label: "Resources", icon: "book" },
