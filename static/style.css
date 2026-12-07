@@ -6472,6 +6472,7 @@ html {
 .c-training { --tc: var(--green); }
 .c-link { --tc: var(--cyan); }
 .c-other { --tc: var(--purple); }
+.c-email { --tc: #38bdf8; }
 .c-hitting { --tc: var(--orange); }
 .c-pitching { --tc: var(--blue); }
 .c-fielding { --tc: var(--green); }
