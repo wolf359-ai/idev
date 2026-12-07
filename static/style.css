@@ -8708,6 +8708,82 @@ input::-webkit-calendar-picker-indicator:hover {
   display: block;
 }
 
+.dir-compact .dir-type {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dir-type .contact-type {
+  margin-top: 0;
+}
+
+.dir-compact td {
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+  vertical-align: middle;
+}
+
+.dir-compact th {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+
+.dir-compact .dir-actions .btn-sm {
+  min-height: 0;
+  padding: 0.05rem 0.5rem;
+  line-height: 1.35;
+}
+
+.dir-compact td.dir-actions {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+@media screen and (min-width: 761px) {
+  .dir-compact .contact-link {
+    min-height: 0;
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .dir-table.dir-compact tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.5rem;
+    padding: 0.45rem 0;
+  }
+
+  .dir-table.dir-compact td {
+    flex: 1 1 100%;
+    padding: 0.1rem 0.4rem;
+    order: 3;
+  }
+
+  .dir-table.dir-compact td.dir-name {
+    flex: 0 1 auto;
+    order: 0;
+  }
+
+  .dir-table.dir-compact td.dir-type {
+    flex: 0 0 auto;
+    width: auto;
+    order: 1;
+  }
+
+  .dir-table.dir-compact td.dir-actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+    order: 2;
+  }
+
+  .dir-table.dir-compact td.dir-actions:empty,
+  .dir-table.dir-compact td.dir-blank {
+    display: none;
+  }
+}
+
 .contact-type {
   display: inline-block;
   margin-top: 0.2rem;
@@ -8722,6 +8798,11 @@ input::-webkit-calendar-picker-indicator:hover {
 .contact-type.families {
   color: var(--purple);
   border-color: rgba(167, 139, 250, 0.4);
+}
+
+.contact-type.players {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 40%, transparent);
 }
 
 .contact-type.staff {

@@ -21458,6 +21458,7 @@
     if (fam.tab === "families" && !canFamilyView()) fam.tab = "all";
     const tabs = [
       ["all", "Everyone"],
+      ["players", "Players"],
       canFamilyView() ? ["families", "Families"] : null,
       ["staff", "Coaches & staff"],
       ["outside", "Outside contacts"],
@@ -21598,6 +21599,22 @@
 
   function directoryEntries() {
     const out = [];
+    (state.players || []).forEach((p) => {
+      const num = p.number !== null && p.number !== undefined && p.number !== "" ? `#${p.number}` : "";
+      out.push({
+        key: p.id,
+        group: "players",
+        type: "Player",
+        name: p.name,
+        role: [num, p.position].filter(Boolean).join(" · ") || "Player",
+        org: "",
+        teamIds: p.team_id ? [p.team_id] : [],
+        phone: "",
+        email: "",
+        notes: "",
+        edit: null,
+      });
+    });
     if (canFamilyView()) {
       fam.contacts
         .filter((c) => c.kind !== "outside")
@@ -21693,12 +21710,14 @@
         )
       : null;
     const headings = {
-      all: ["Everyone", "Families, coaches and staff, and outside contacts in one list."],
+      all: ["Everyone", "Players, families, coaches and staff, and outside contacts in one list."],
+      players: ["Players", "Everyone on the roster. Their parents and guardians are under Families."],
       staff: ["Coaches & staff", "From Team & Staff. Change these there."],
       outside: ["Outside contacts", "League officials, umpires, fields, opposing coaches and anyone else the team deals with."],
     };
     const [h, sub] = headings[fam.tab] || headings.all;
     const typeClass = (e) => "contact-type " + e.group;
+    const showTeams = shell.teams.length > 1 && shell.teamSel.size !== 1;
     const rows = entries.map((e) => {
       const digits = phoneDigits(e.phone);
       return el(
@@ -21708,13 +21727,13 @@
           "td",
           { className: "dir-name" },
           el("strong", {}, e.name),
-          el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type),
         ),
+        el("td", { className: "dir-type" }, el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type)),
         el("td", {}, e.role, e.org ? el("div", { className: "meta" }, e.org) : null),
-        el("td", { className: "meta" }, teamNames(e.teamIds)),
+        showTeams ? el("td", { className: "meta" }, teamNames(e.teamIds)) : null,
         el(
           "td",
-          {},
+          { className: digits ? "" : "dir-blank" },
           digits
             ? el(
                 "div",
@@ -21724,7 +21743,7 @@
               )
             : el("span", { className: "meta" }, "—"),
         ),
-        el("td", {}, e.email ? el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email) : el("span", { className: "meta" }, "—")),
+        el("td", { className: e.email ? "" : "dir-blank" }, e.email ? el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email) : el("span", { className: "meta" }, "—")),
         el("td", { className: "dir-actions" }, e.edit ? el("button", { type: "button", className: "btn btn-sm", "aria-label": `Edit ${e.name}`, onClick: e.edit }, menuIcon("edit"), "Edit") : null),
       );
     });
@@ -21739,8 +21758,8 @@
               { className: "table-wrap" },
               el(
                 "table",
-                { className: "dir-table" },
-                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), el("th", {}, "Teams"), el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+                { className: "dir-table dir-compact" },
+                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", { className: "dir-type" }, el("span", { className: "sr-only" }, "Type")), el("th", {}, "Role"), showTeams ? el("th", {}, "Teams") : null, el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
                 el("tbody", {}, rows),
               ),
             )
