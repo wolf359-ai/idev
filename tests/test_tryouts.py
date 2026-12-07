@@ -154,6 +154,171 @@ class TryoutTests(unittest.TestCase):
         status, marked = self.call("PUT", f"/api/tryouts/{tid}/entries/{rae['id']}", {"offer_status": "accepted"})
         self.assertEqual(marked["offer"]["status"], "accepted")
 
+    def test_templates_are_built_in_copied_edited_and_logged(self) -> None:
+        status, data = self.call("GET", "/api/tryout-templates")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(sorted(t["kind"] for t in data["templates"]), ["cut", "offer"])
+        made = next(t for t in data["templates"] if t["kind"] == "offer")
+        self.assertTrue(made["builtin"])
+        self.assertIn("has been selected for our {team} team", made["body"])
+
+        status, copy = self.call("POST", "/api/tryout-templates", {"copy_of": made["id"]})
+        self.assertEqual((status, copy["name"], copy["kind"], copy["body"]), (201, "Made the team (copy)", "offer", made["body"]), copy)
+        status, edited = self.call("PUT", f"/api/tryout-templates/{copy['id']}", {"name": "14U offer", "subject": "Welcome, {player}!"})
+        self.assertEqual((status, edited["subject"]), (200, "Welcome, {player}!"), edited)
+        status, _ = self.call("PUT", f"/api/tryout-templates/{made['id']}", {"sign_name": "Coach Lee"})
+        self.assertEqual(status, 200)
+        status, restored = self.call("POST", f"/api/tryout-templates/{made['id']}/restore")
+        self.assertEqual((status, restored["sign_name"]), (200, "Tom Harrop"))
+        status, _ = self.call("DELETE", f"/api/tryout-templates/{made['id']}")
+        self.assertEqual(status, 400)
+        status, _ = self.call("DELETE", f"/api/tryout-templates/{copy['id']}")
+        self.assertEqual(status, 200)
+
+        log = self.call("GET", "/api/tryout-templates")[1]["log"]
+        self.assertEqual([e["action"] for e in log], ["deleted", "restored the original", "edited", "edited", "copied from Made the team"])
+        self.assertEqual(log[2]["fields"], ["sign_name"])
+        self.assertTrue(all(e["by"] for e in log))
+
+        self.make_staff("Robin", "Read-only", "robin-pass")
+        self.sign_out()
+        self.login_staff("Robin", "robin-pass")
+        status, _ = self.call("PUT", f"/api/tryout-templates/{made['id']}", {"sign_name": "Robin"})
+        self.assertIn(status, (401, 403))
+
+    def test_letters_update_the_board_and_record_who_sent_them(self) -> None:
+        fake = test_parents.FakeNotifier()
+        html_sent = []
+        fake.send_email = lambda to, subject, body, html_body="", images=(): (fake.sent.append(("email", to, subject)), html_sent.append((body, html_body)))
+        self.store.notifier = fake
+        self.store.notify_async = False
+        tryout = self.make_tryout()
+        tid = tryout["id"]
+        _s, team = self.call("POST", "/api/teams", {"name": "Alpha-2033"})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Mya Saenz", "parent_name": "Will and Jillian Saenz", "email": "saenz@example.com", "phone": "555-123-4567"})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Khloi Day", "parent_name": "Michael Day", "email": "day@example.com"})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Zed Kim"})
+        entries = {e["name"]: e for e in self.call("GET", f"/api/tryouts/{tid}")[1]["entries"]}
+
+        status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {
+            "kind": "offer", "template_id": "tpl-made-the-team", "team_id": team["id"], "team_label": "Alpha, 1st Year 12U Fall Ball",
+            "entry_ids": [entries["Mya Saenz"]["id"], entries["Zed Kim"]["id"]], "channels": ["email", "text"],
+        })
+        self.assertEqual((status, result["sent"], result["skipped"]), (200, 1, ["Zed Kim"]), result)
+        body, page = html_sent[0]
+        self.assertIn("Dear Will, Jillian and Mya,", body)
+        self.assertIn("Mya has been selected for our Alpha, 1st Year 12U Fall Ball team!", body)
+        self.assertIn("Accept the spot", page)
+        self.assertIn("Tom Harrop", page)
+        self.assertIn("4819 Golden Foothills Pkwy", page)
+        text = next(m[2] for m in fake.sent if m[0] == "text")
+        self.assertIn("/static/offer.html?t=", text)
+
+        status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {
+            "kind": "cut", "template_id": "tpl-not-selected", "entry_ids": [entries["Khloi Day"]["id"]], "channels": ["email"],
+            "body": "Unfortunately, {player} did not make the final roster for this season.",
+        })
+        self.assertEqual(result["sent"], 1, result)
+        self.assertIn("Dear Michael and Khloi,", html_sent[1][0])
+        self.assertNotIn("Accept the spot", html_sent[1][1])
+
+        board = {e["name"]: e for e in self.call("GET", f"/api/tryouts/{tid}")[1]["entries"]}
+        mya, khloi, zed = board["Mya Saenz"], board["Khloi Day"], board["Zed Kim"]
+        self.assertEqual((mya["offer"]["status"], khloi["offer"]["status"]), ("offered", "not_selected"))
+        sent = mya["history"][-1]
+        self.assertEqual((sent["kind"], sent["template"], sent["by"]), ("offer", "Made the team", "Coach"), sent)
+        self.assertEqual(sorted((d["channel"], d["status"]) for d in sent["deliveries"]), [("email", "sent"), ("text", "sent")])
+        self.assertTrue(zed["history"][-1]["skipped"])
+        self.assertEqual(self.call("GET", "/api/tryouts")[1]["tryouts"][0]["offers"], 1)
+
+        token = mya["offer"]["token"]
+        self.sign_out()
+        status, info = self.call("GET", f"/api/public/offer?t={token}")
+        self.assertEqual((status, info["player"], info["team"], info["status"]), (200, "Mya", "Alpha, 1st Year 12U Fall Ball", "offered"), info)
+        self.assertNotIn("email", info)
+        status, info = self.call("POST", f"/api/public/offer?t={token}", {"answer": "accept"})
+        self.assertEqual((status, info["status"]), (200, "accepted"), info)
+        status, _ = self.call("GET", "/api/public/offer?t=not-a-real-token")
+        self.assertEqual(status, 404)
+
+        self.login_coach()
+        mya = next(e for e in self.call("GET", f"/api/tryouts/{tid}")[1]["entries"] if e["name"] == "Mya Saenz")
+        self.assertEqual((mya["offer"]["status"], mya["history"][-1]["kind"], mya["history"][-1]["by"]), ("accepted", "response", "Will and Jillian Saenz (reply link)"))
+        self.call("PUT", f"/api/tryouts/{tid}/entries/{mya['id']}", {"offer_status": "declined"})
+        mya = next(e for e in self.call("GET", f"/api/tryouts/{tid}")[1]["entries"] if e["name"] == "Mya Saenz")
+        self.assertEqual((mya["history"][-1]["kind"], mya["history"][-1]["status"]), ("status", "declined"))
+
+    def test_preview_uses_a_sample_family(self) -> None:
+        status, letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "cut", "template_id": "tpl-not-selected"})
+        self.assertEqual(status, 200, letter)
+        self.assertIn("Dear Will, Jillian and Mya,", letter["text"])
+        self.assertIn("did not make the final roster", letter["html"])
+
+    def upload_letter(self, name: str, data: bytes) -> tuple[int, dict]:
+        import json
+        from http.client import HTTPConnection
+        from urllib.parse import quote
+        conn = HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("POST", "/api/tryout-templates/import-file", body=data, headers={
+            "Cookie": self.cookie, "X-CSRF-Token": self.csrf, "X-File-Name": quote(name), "Content-Type": "application/octet-stream",
+        })
+        response = conn.getresponse()
+        body = json.loads(response.read() or b"{}")
+        conn.close()
+        return response.status, body
+
+    def test_import_a_word_letter_and_save_it(self) -> None:
+        import io
+        import zipfile
+        paras = ["Friday, Jul 24th, 2026", "", "Dear Michael and Khloi,", "",
+                 "Thank you for coming to our 12U tryout. We loved seeing Khloi compete.", "",
+                 "Unfortunately, Khloi did not make the final roster for this season.", "",
+                 "Best regards,", "", "Tom Harrop", "Head Coach, Alpha 12u", "916-871-9536", "tharrop@yahoo.com"]
+        ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        xml = f'<w:document {ns}><w:body>' + "".join(f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paras) + "</w:body></w:document>"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("word/document.xml", xml)
+        status, result = self.upload_letter("Not selected 2026.docx", buf.getvalue())
+        self.assertEqual(status, 200, result)
+        draft = result["draft"]
+        self.assertEqual((draft["kind"], draft["name"], draft["greeting"], draft["closing"]), ("cut", "Not selected 2026", "Dear {family},", "Best regards,"))
+        self.assertEqual((draft["sign_name"], draft["sign_title"], draft["sign_phone"], draft["sign_email"]), ("Tom Harrop", "Head Coach, Alpha 12u", "916-871-9536", "tharrop@yahoo.com"))
+        self.assertIn("Unfortunately, {player} did not make", draft["body"])
+        self.assertNotIn("2026", draft["body"])
+
+        status, saved = self.call("POST", "/api/tryout-templates", draft)
+        self.assertEqual((status, saved["imported_from"]), (201, "Not selected 2026.docx"), saved)
+        log = self.call("GET", "/api/tryout-templates")[1]["log"]
+        self.assertEqual(log[0]["action"], "imported from Not selected 2026.docx")
+
+        status, pasted = self.call("POST", "/api/tryout-templates/import", {"text": "Hi Sam and Ava,\n\nWelcome to the club! Ava's first practice is Monday.\n\nGo Alpha!\nCoach Lee"})
+        self.assertEqual(status, 200, pasted)
+        self.assertEqual((status, pasted["draft"]["kind"], pasted["draft"]["closing"], pasted["draft"]["sign_name"]), (200, "offer", "Go Alpha!", "Coach Lee"), pasted)
+        self.assertIn("{player}'s first practice", pasted["draft"]["body"])
+        status, bad = self.upload_letter("old.doc", b"\xd0\xcf\x11\xe0 not a docx")
+        self.assertEqual(status, 400, bad)
+
+    def test_pdf_and_html_text(self) -> None:
+        import letter_import
+        content = b"BT /F1 12 Tf 72 700 Td (Dear Pat and Lee,) Tj 0 -40 Td (Lee made the team!) Tj 0 -40 Td (Best,) Tj 0 -14 Td (Coach Kim) Tj ET"
+        pdf = (b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+               b"3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n"
+               b"4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
+               + f"5 0 obj << /Length {len(content)} >> stream\n".encode() + content + b"\nendstream endobj\n%%EOF")
+        text = letter_import.extract_text("offer.pdf", pdf)
+        self.assertEqual(text.split("\n"), ["Dear Pat and Lee,", "", "Lee made the team!", "", "Best,", "Coach Kim"])
+        parsed = letter_import.parse_letter(letter_import.extract_text("x.html", b"<html><body><p>Dear Jo,</p><p>Hello there.</p><style>p{}</style></body></html>"))
+        self.assertEqual(parsed["fields"]["body"], "Hello there.")
+
+    def test_letter_helpers(self) -> None:
+        from datetime import datetime
+        self.assertEqual(app.letter_date(datetime(2026, 9, 10))[0], "Thursday, Sept 10th, 2026")
+        self.assertEqual(app.letter_date(datetime(2026, 7, 22))[0], "Wednesday, Jul 22nd, 2026")
+        self.assertEqual(app.family_greeting(["Michael Day"], "Khloi"), "Michael and Khloi")
+        self.assertEqual(app.family_greeting([], "Khloi"), "Khloi")
+        self.assertEqual(app.family_greeting(["Will & Jillian Saenz", "Jillian Saenz"], "Mya"), "Will, Jillian and Mya")
+
 
 if __name__ == "__main__":
     unittest.main()
