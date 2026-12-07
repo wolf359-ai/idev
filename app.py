@@ -1502,7 +1502,7 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
         sign_html = (
             (f'<p style="margin:26px 0 6px">{esc(closing)}</p>' if closing else "")
             + (
-                f'<p style="margin:0 0 4px;font-family:\'Brush Script MT\',\'Segoe Script\',\'Lucida Handwriting\',cursive;'
+                f'<p style="margin:0 0 4px;font-family:\'Snell Roundhand\',\'Brush Script MT\',\'Segoe Script\',\'Apple Chancery\',\'Lucida Handwriting\',cursive;'
                 f'font-size:28px;line-height:1.2;color:#111111">{esc(sign[0])}</p>'
                 if sign[0]
                 else ""
@@ -3751,7 +3751,7 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC  # login page and static assets
         if path in ("/api/health", "/api/session", "/api/public/tryout", "/api/public/offer"):
             return PERM_PUBLIC
-        if path == "/api/tryout-templates":
+        if path == "/api/tryout-templates" or path.startswith("/api/tryout-templates/preview/"):
             return PERM_CONTENT
         if path == "/api/branding" or re.fullmatch(r"/api/branding/(?:logo|icon)", path):
             return PERM_PUBLIC  # the login page shows the club's name, colors and logo
@@ -10217,7 +10217,23 @@ class Store:
             values = self._tryout_values_unlocked(tryout, entry, team_label, coach)
         logo = f"/api/branding/logo?v={brand['logo_version']}" if brand.get("logo_version") else "/static/logo.png"
         links = {"page": "#", "accept": "#", "decline": "#"} if kind == "offer" else None
-        return tryout_letter(brand, template, values, logo, links)
+        letter = tryout_letter(brand, template, values, logo, links)
+        # The app's own pages forbid inline styles, so the preview is served
+        # from its own URL with a policy that allows them (and nothing else).
+        preview_id = secrets.token_urlsafe(12)
+        with self.lock:
+            previews = self.__dict__.setdefault("_letter_previews", {})
+            previews[preview_id] = letter["html"]
+            for stale in list(previews)[:-30]:
+                previews.pop(stale, None)
+        return {**letter, "preview_url": f"/api/tryout-templates/preview/{preview_id}"}
+
+    def letter_preview_html(self, preview_id: str) -> str:
+        with self.lock:
+            found = self.__dict__.get("_letter_previews", {}).get(preview_id)
+        if found is None:
+            raise KeyError("Preview expired")
+        return found
 
     def _tryout_history_unlocked(self, entry: dict, event: dict) -> dict:
         history = entry.get("history") if isinstance(entry.get("history"), list) else []
@@ -15858,6 +15874,18 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/tryout-templates":
                 send_json(self, 200, self.store.list_tryout_templates())
+                return
+            preview_get = re.fullmatch(r"/api/tryout-templates/preview/([A-Za-z0-9_-]{8,40})", path)
+            if preview_get:
+                body = self.store.letter_preview_html(preview_get.group(1)).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+                self.end_headers()
+                self.wfile.write(body)
                 return
             tryout_get = re.fullmatch(rf"/api/tryouts/({ID_RE})", path)
             if tryout_get:

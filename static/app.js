@@ -2130,6 +2130,7 @@
   }
 
   function openGoalDialog(title, fields, submitLabel, onSubmit) {
+    goalModal.classList.remove("goal-modal-wide");
     const error = el("p", { className: "form-error hidden", role: "alert" });
     const submit = el("button", { type: "submit", className: "btn btn-primary" }, submitLabel);
     fill(
@@ -2892,7 +2893,7 @@
   }
 
   // ----- Tryouts and evaluations (staff) -----
-  const tryoutUi = { list: null, detail: null, id: "", tab: "checkin", query: "", scoring: "", picked: new Set(), open: new Set(), sort: "overall", status: "" };
+  const tryoutUi = { list: null, detail: null, id: "", tab: "checkin", query: "", scoring: "", picked: new Set(), open: new Set(), sort: "overall", status: "", view: "", templates: null, tplEdit: "" };
 
   function tryoutApi(method, url, body) {
     return request(url, { method, body: body ? JSON.stringify(body) : undefined });
@@ -3250,14 +3251,14 @@
       rows.forEach((e) => (allBox.checked ? tryoutUi.picked.add(e.id) : tryoutUi.picked.delete(e.id)));
       renderTryoutsPage();
     });
-    const offerNames = { offered: "Offered", accepted: "Accepted", declined: "Declined" };
+    const offerNames = TRYOUT_OFFER_NAMES;
     const cells = [];
     rows.forEach((e, rank) => {
       const open = tryoutUi.open.has(e.id);
       const box = el("input", { type: "checkbox", checked: tryoutUi.picked.has(e.id), "aria-label": `Select ${e.name}`, onChange: (ev) => { if (ev.target.checked) tryoutUi.picked.add(e.id); else tryoutUi.picked.delete(e.id); renderTryoutsPage(); } });
       const offer = content
         ? el("select", { "aria-label": `Offer status for ${e.name}`, onChange: (ev) => tryoutWrite("PUT", `/api/tryouts/${t.id}/entries/${e.id}`, { offer_status: ev.target.value }, "Status saved.").catch((err) => showError(err.message)) },
-            [["", "—"], ["offered", "Offered"], ["accepted", "Accepted"], ["declined", "Declined"]].map(([id, label]) => el("option", { value: id, selected: ((e.offer && e.offer.status) || "") === id }, label)))
+            [["", "—"]].concat(Object.entries(TRYOUT_OFFER_NAMES)).map(([id, label]) => el("option", { value: id, selected: ((e.offer && e.offer.status) || "") === id }, label)))
         : el("span", {}, (e.offer && offerNames[e.offer.status]) || "—");
       cells.push(
         el(
@@ -3271,7 +3272,7 @@
           scoreItems.map((i) => el("td", { className: "num" }, e.averages[i.id] == null ? "—" : fmtGoalNumber(e.averages[i.id]))),
           numberItems.map((i) => el("td", { className: "num" }, e.averages[i.id] == null ? "—" : `${fmtGoalNumber(e.averages[i.id])}${i.unit ? ` ${i.unit}` : ""}`)),
           el("td", { className: "num" }, String(e.evaluators)),
-          el("td", {}, offer, e.offer && e.offer.team_name ? el("div", { className: "meta" }, e.offer.team_name) : null),
+          el("td", {}, offer, e.offer && e.offer.team_name ? el("div", { className: "meta" }, e.offer.team_name) : null, tryoutNoticeLine(e)),
         ),
       );
       if (open) {
@@ -3299,6 +3300,7 @@
                   )
                 : el("p", { className: "meta" }, "Not scored yet."),
               el("p", { className: "meta" }, [e.parent_name, e.email, e.phone].filter(Boolean).join(" · ")),
+              tryoutHistoryList(e.history || [], false),
             ),
           ),
         );
@@ -3309,8 +3311,9 @@
       ? el(
           "div",
           { className: "tryout-bar" },
-          el("span", { className: "meta" }, picked.length ? `${picked.length} selected` : "Select players to send an offer or a message."),
-          el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !picked.length, onClick: () => openTryoutOffer(t, picked, "offer") }, "Send offer"),
+          el("span", { className: "meta" }, picked.length ? `${picked.length} selected` : "Select players to send a letter or a message."),
+          el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !picked.length, onClick: () => openTryoutLetter(t, picked, "offer") }, "Send made-the-team letter"),
+          el("button", { type: "button", className: "btn btn-sm", disabled: !picked.length, onClick: () => openTryoutLetter(t, picked, "cut") }, "Send not-selected letter"),
           el("button", { type: "button", className: "btn btn-sm", disabled: !picked.length, onClick: () => openTryoutOffer(t, picked, "message") }, "Send a message"),
         )
       : null;
@@ -3333,6 +3336,7 @@
             )
           : el("p", { className: "meta" }, "No players yet."),
       ),
+      tryoutSentLog(t),
     ];
   }
 
@@ -3366,6 +3370,298 @@
           return `Sent to ${r.sent} famil${r.sent === 1 ? "y" : "ies"}.${r.skipped.length ? ` Skipped ${r.skipped.join(", ")} (no email or phone that can be reached).` : ""}`;
         });
       },
+    );
+  }
+
+  const TRYOUT_OFFER_NAMES = { offered: "Offered", accepted: "Accepted", declined: "Declined", not_selected: "Not selected" };
+  const TRYOUT_LETTER_KINDS = { offer: "Made the team", cut: "Did not make the team" };
+
+  function tryoutEventText(h) {
+    if (h.kind === "response") return `Family ${h.status === "accepted" ? "accepted" : "declined"} the offer`;
+    if (h.kind === "status") return `Marked ${TRYOUT_OFFER_NAMES[h.status] || "no status"}`;
+    const what = h.kind === "offer" ? "Made-the-team letter" : h.kind === "cut" ? "Not-selected letter" : "Message";
+    return `${what}${h.template && h.template !== TRYOUT_LETTER_KINDS[h.kind] ? ` (${h.template})` : ""}`;
+  }
+
+  function tryoutDeliveryText(h) {
+    if (h.skipped) return "Not sent: no email or phone that can be reached";
+    const rows = h.deliveries || [];
+    if (!rows.length) return "";
+    return rows
+      .map((d) => {
+        const how = d.channel === "email" ? "Email" : "Text";
+        if (d.status === "sent") return `${how} sent to ${d.to}`;
+        if (d.status === "failed") return `${how} to ${d.to} failed${d.error ? `: ${d.error}` : ""}`;
+        return `${how} to ${d.to} sending…`;
+      })
+      .join(" · ");
+  }
+
+  function tryoutNoticeLine(e) {
+    const sends = (e.history || []).filter((h) => TRYOUT_LETTER_KINDS[h.kind] || h.kind === "message");
+    const last = sends[sends.length - 1];
+    const reply = (e.history || []).filter((h) => h.kind === "response").pop();
+    if (!last && !reply) return el("div", { className: "meta tryout-notice" }, "Family not notified");
+    const parts = [];
+    if (last) {
+      const ok = (last.deliveries || []).filter((d) => d.status === "sent").map((d) => (d.channel === "email" ? "Emailed" : "Texted"));
+      const failed = (last.deliveries || []).some((d) => d.status === "failed");
+      const label = last.skipped ? "Not notified" : ok.length ? ok.join(" & ") : failed ? "Send failed" : "Sending";
+      parts.push(el("span", { className: last.skipped || (failed && !ok.length) ? "tryout-warn" : "" }, `${label} ${fmtWhen(last.at)}`));
+    }
+    if (reply) parts.push(el("span", {}, ` · Family ${reply.status} ${fmtWhen(reply.at)}`));
+    return el("div", { className: "meta tryout-notice", title: last ? `${tryoutEventText(last)} by ${last.by}. ${tryoutDeliveryText(last)}` : "" }, parts);
+  }
+
+  function tryoutHistoryList(history, withName) {
+    if (!history.length) return null;
+    return el(
+      "ul",
+      { className: "tryout-history" },
+      history
+        .slice()
+        .reverse()
+        .map((h) =>
+          el(
+            "li",
+            {},
+            el("span", { className: "meta" }, fmtWhen(h.at)),
+            el("span", {}, withName ? el("strong", {}, `${h.player} · `) : null, tryoutEventText(h), h.team_name && h.kind === "offer" ? ` for ${h.team_name}` : "", h.by ? el("span", { className: "meta" }, ` by ${h.by}`) : null),
+            tryoutDeliveryText(h) ? el("span", { className: "meta tryout-history-to" }, tryoutDeliveryText(h)) : null,
+          ),
+        ),
+    );
+  }
+
+  function tryoutSentLog(t) {
+    const all = [];
+    t.entries.forEach((e) => (e.history || []).forEach((h) => all.push({ ...h, player: e.name })));
+    if (!all.length) return null;
+    all.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    return el(
+      "section",
+      { className: "card" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Sent log"), el("p", { className: "meta" }, "Every letter, message, status change and family reply for this tryout: who did it, when, and where it went."))),
+      tryoutHistoryList(all.slice(-200), true),
+    );
+  }
+
+  function loadTryoutTemplates() {
+    return tryoutApi("GET", "/api/tryout-templates").then((data) => {
+      tryoutUi.templates = data;
+      return data;
+    });
+  }
+
+  function letterFrame(cls) {
+    return el("iframe", { className: `letter-frame ${cls || ""}`, title: "Email preview", sandbox: "" });
+  }
+
+  function showLetter(frame, letter) {
+    frame.src = letter.preview_url;
+  }
+
+  function openTryoutLetter(t, picked, kind) {
+    if (!tryoutUi.templates) {
+      loadTryoutTemplates().then(() => openTryoutLetter(t, picked, kind)).catch((e) => showError(e.message));
+      return;
+    }
+    const isOffer = kind === "offer";
+    const templates = tryoutUi.templates.templates.filter((x) => x.kind === kind);
+    if (!templates.length) {
+      showError(`There's no ${TRYOUT_LETTER_KINDS[kind].toLowerCase()} template. Add one under Tryouts → Email templates.`);
+      return;
+    }
+    const pick = el("select", { "aria-label": "Template" }, templates.map((x) => el("option", { value: x.id }, x.name)));
+    const team = el("select", { "aria-label": "Team" }, [el("option", { value: "" }, "Choose a team")].concat((shell.teams || []).map((tm) => el("option", { value: tm.id, selected: (t.team_ids || []).length === 1 && t.team_ids[0] === tm.id }, tm.name))));
+    const teamName = () => ((shell.teams || []).find((tm) => tm.id === team.value) || {}).name || "";
+    const label = el("input", { type: "text", maxlength: "120", value: teamName(), placeholder: "e.g. Alpha, 1st Year 12U Fall Ball" });
+    team.addEventListener("change", () => { label.value = teamName(); });
+    const subject = el("input", { type: "text", maxlength: "150", required: true });
+    const body = el("textarea", { rows: "10", maxlength: "5000", required: true });
+    const text = el("textarea", { rows: "3", maxlength: "280" });
+    const loadTemplate = () => {
+      const x = templates.find((y) => y.id === pick.value) || templates[0];
+      subject.value = x.subject;
+      body.value = x.body;
+      text.value = x.text || "";
+    };
+    pick.addEventListener("change", loadTemplate);
+    loadTemplate();
+    const email = el("input", { type: "checkbox", checked: true });
+    const sms = el("input", { type: "checkbox", checked: true });
+    const ready = t.delivery || {};
+    const missing = picked.filter((e) => !e.email && !e.phone).map((e) => e.name);
+    const already = picked.filter((e) => e.offer && e.offer.status && e.offer.status !== (isOffer ? "offered" : "not_selected")).map((e) => `${e.name} (${TRYOUT_OFFER_NAMES[e.offer.status]})`);
+    const frame = letterFrame();
+    const previewNote = el("p", { className: "meta" }, `Preview for ${picked[0].name}. Each family gets their own names filled in.`);
+    const preview = el("div", { className: "letter-preview hidden" }, previewNote, frame);
+    const showPreview = () =>
+      tryoutApi("POST", "/api/tryout-templates/preview", { kind, template_id: pick.value, tryout_id: t.id, entry_id: picked[0].id, team_label: label.value, subject: subject.value, body: body.value, text: text.value })
+        .then((letter) => { showLetter(frame, letter); preview.classList.remove("hidden"); })
+        .catch((e) => showError(e.message));
+    openGoalDialog(
+      `${isOffer ? "Made-the-team" : "Not-selected"} letter to ${picked.length} famil${picked.length === 1 ? "y" : "ies"}`,
+      [
+        el("div", { className: "letter-pick" }, goalField("Template", pick), el("button", { type: "button", className: "link-btn", onClick: () => { hideDialog(goalModal); tryoutUi.view = "templates"; tryoutUi.id = ""; renderTryoutsPage(); } }, "Edit templates")),
+        isOffer ? goalField("Team", team) : null,
+        goalField("Team name in the letter", label, "fills in {team}"),
+        goalField("Subject", subject),
+        goalField("Letter", body, "{player} first name, {family} the greeting names, {team}, {tryout}. Changes here are for this send only."),
+        goalField("Text message", text, isOffer ? "(the accept/decline link is added)" : ""),
+        el("label", { className: "check-row" }, email, el("span", {}, ready.email ? "Email" : "Email (not set up yet in Site Admin → Email & texting)")),
+        el("label", { className: "check-row" }, sms, el("span", {}, ready.text ? "Text" : "Text (not set up yet in Site Admin → Email & texting)")),
+        isOffer ? el("p", { className: "meta" }, "The email has Accept and Decline buttons. The family's answer updates the results board.") : el("p", { className: "meta" }, "Sending marks each player Not selected on the results board."),
+        missing.length ? el("p", { className: "meta tryout-warn" }, `No email or phone for ${missing.join(", ")}; they'll be skipped.`) : null,
+        already.length ? el("p", { className: "meta tryout-warn" }, `Already marked: ${already.join(", ")}. Sending changes their status.`) : null,
+        el("button", { type: "button", className: "btn btn-sm", onClick: showPreview }, "Preview email"),
+        preview,
+      ],
+      "Send",
+      () => {
+        if (isOffer && !team.value) return Promise.reject(new Error("Choose the team you're offering."));
+        const channels = [email.checked ? "email" : "", sms.checked ? "text" : ""].filter(Boolean);
+        if (!channels.length) return Promise.reject(new Error("Choose email, text or both."));
+        const payload = { kind, template_id: pick.value, entry_ids: picked.map((e) => e.id), team_id: isOffer ? team.value : "", team_label: label.value.trim(), subject: subject.value, body: body.value, text: text.value, channels };
+        return tryoutWrite("POST", `/api/tryouts/${t.id}/offers`, payload, (r) => {
+          tryoutUi.picked.clear();
+          return `Sent to ${r.sent} famil${r.sent === 1 ? "y" : "ies"}.${r.skipped.length ? ` Skipped ${r.skipped.join(", ")} (no email or phone that can be reached).` : ""} It's in the sent log below.`;
+        });
+      },
+    );
+    goalModal.classList.add("goal-modal-wide");
+  }
+
+  function renderTryoutTemplatesPage() {
+    const data = tryoutUi.templates;
+    const back = el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.view = ""; tryoutUi.tplEdit = ""; tryoutUi.status = ""; renderTryoutsPage(); } }, shellIcon("chevL", "ico"), "All tryouts");
+    if (!data) {
+      fill(pageView, pageTop("Tryout emails", [back]), el("p", { className: "meta" }, "Loading…"));
+      loadTryoutTemplates().then(renderTryoutsPage).catch((e) => showError(e.message));
+      return;
+    }
+    const content = canContent();
+    const statusLine = tryoutUi.status ? el("p", { className: "store-note", role: "status" }, tryoutUi.status) : null;
+    const act = (method, url, body, status, after) =>
+      tryoutApi(method, url, body)
+        .then((r) => { tryoutUi.status = status; if (after) after(r); return loadTryoutTemplates(); })
+        .then(renderTryoutsPage)
+        .catch((e) => showError(e.message));
+    const cards = ["offer", "cut"].map((kind) =>
+      el(
+        "section",
+        { className: "card" },
+        el("div", { className: "card-head" }, el("h2", {}, TRYOUT_LETTER_KINDS[kind])),
+        el(
+          "ul",
+          { className: "letter-list" },
+          data.templates.filter((x) => x.kind === kind).map((x) =>
+            el(
+              "li",
+              { className: tryoutUi.tplEdit === x.id ? "on" : "" },
+              el("div", {}, el("strong", {}, x.name), x.builtin ? el("span", { className: "chip goal-chip" }, "Built in") : null,
+                el("div", { className: "meta" }, x.updated_at ? `Edited ${fmtWhen(x.updated_at)} by ${x.updated_by}` : x.copied_from ? `Copied from ${x.copied_from} ${fmtWhen(x.created_at)} by ${x.created_by}` : x.builtin ? "Original version" : `Added ${fmtWhen(x.created_at)} by ${x.created_by}`)),
+              content
+                ? el("div", { className: "row letter-actions" },
+                    el("button", { type: "button", className: "btn btn-sm", onClick: () => { tryoutUi.tplEdit = x.id; tryoutUi.status = ""; renderTryoutsPage(); } }, "Edit"),
+                    el("button", { type: "button", className: "btn btn-sm", onClick: () => act("POST", "/api/tryout-templates", { copy_of: x.id }, `Copied ${x.name}.`, (r) => { tryoutUi.tplEdit = r.id; }) }, "Copy"),
+                    x.builtin
+                      ? el("button", { type: "button", className: "btn btn-sm", onClick: () => { if (window.confirm(`Put ${x.name} back to the original wording and signature?`)) act("POST", `/api/tryout-templates/${x.id}/restore`, null, `${x.name} is back to the original.`); } }, "Restore original")
+                      : el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => { if (window.confirm(`Delete ${x.name}?`)) act("DELETE", `/api/tryout-templates/${x.id}`, null, `Deleted ${x.name}.`, () => { if (tryoutUi.tplEdit === x.id) tryoutUi.tplEdit = ""; }); } }, "Delete"))
+                : el("button", { type: "button", className: "btn btn-sm", onClick: () => { tryoutUi.tplEdit = x.id; renderTryoutsPage(); } }, "View"),
+            ),
+          ),
+        ),
+      ),
+    );
+    const editing = data.templates.find((x) => x.id === tryoutUi.tplEdit);
+    const fieldLabel = Object.fromEntries(data.fields.map((f) => [f.key, f.label]).concat([["name", "Name"], ["kind", "Who it's for"]]));
+    const log = el(
+      "section",
+      { className: "card" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Change log"), el("p", { className: "meta" }, "Who added, copied, changed or deleted a template, and when."))),
+      data.log.length
+        ? el("ul", { className: "tryout-history" }, data.log.map((e) =>
+            el("li", {}, el("span", { className: "meta" }, fmtWhen(e.at)), el("span", {}, el("strong", {}, e.by || "Someone"), ` ${e.action} `, el("strong", {}, e.template_name)), e.fields && e.fields.length ? el("span", { className: "meta tryout-history-to" }, `Changed: ${e.fields.map((k) => fieldLabel[k] || k).join(", ")}`) : null)))
+        : el("p", { className: "meta" }, "No changes yet."),
+    );
+    fill(
+      pageView,
+      pageTop("Tryout emails", [back]),
+      el("p", { className: "meta tryout-sub" }, "The letters families get from a tryout's results board. Coaches and anyone with full access can edit or copy them; every change is logged."),
+      statusLine,
+      el("div", { className: "letter-cards" }, cards),
+      editing ? tryoutTemplateEditor(editing, data, content) : null,
+      log,
+    );
+  }
+
+  function tryoutTemplateEditor(x, data, content) {
+    const inputs = {};
+    let lastFocus = null;
+    const frame = letterFrame("letter-frame-tall");
+    let timer = 0;
+    const values = () => Object.fromEntries(Object.entries(inputs).map(([k, input]) => [k, input.value]));
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const v = values();
+        tryoutApi("POST", "/api/tryout-templates/preview", { kind: v.kind, template: v }).then((letter) => showLetter(frame, letter)).catch(() => {});
+      }, 350);
+    };
+    const make = (key, label, max, multiline, hint) => {
+      const input = multiline ? el("textarea", { rows: key === "body" ? "14" : key === "text" ? "3" : "2", maxlength: String(max) }) : el("input", { type: "text", maxlength: String(max) });
+      input.value = x[key] || "";
+      input.disabled = !content;
+      input.addEventListener("input", refresh);
+      input.addEventListener("focus", () => { lastFocus = input; });
+      inputs[key] = input;
+      return goalField(label, input, hint);
+    };
+    const kind = el("select", { "aria-label": "Who it's for", disabled: !content }, Object.entries(TRYOUT_LETTER_KINDS).map(([id, label]) => el("option", { value: id, selected: x.kind === id }, label)));
+    kind.addEventListener("change", refresh);
+    inputs.kind = kind;
+    const f = Object.fromEntries(data.fields.map((d) => [d.key, d]));
+    const field = (key, hint) => make(key, f[key].label, f[key].max, f[key].multiline, hint);
+    const tokens = el("div", { className: "letter-tokens" }, el("span", { className: "meta" }, "Fill-ins (click to add):"),
+      data.tokens.map((tk) => el("button", { type: "button", className: "chip goal-chip", title: tk.label, disabled: !content, onClick: () => {
+        const target = lastFocus || inputs.body;
+        const at = target.selectionStart == null ? target.value.length : target.selectionStart;
+        target.value = target.value.slice(0, at) + tk.token + target.value.slice(target.selectionEnd == null ? at : target.selectionEnd);
+        target.focus();
+        target.selectionStart = target.selectionEnd = at + tk.token.length;
+        refresh();
+      } }, tk.token)));
+    const error = el("p", { className: "form-error hidden", role: "alert" });
+    const save = () => {
+      error.classList.add("hidden");
+      tryoutApi("PUT", `/api/tryout-templates/${x.id}`, { name: inputs.name.value, ...values() })
+        .then(() => { tryoutUi.status = `Saved ${inputs.name.value.trim()}.`; return loadTryoutTemplates(); })
+        .then(renderTryoutsPage)
+        .catch((e) => { error.textContent = e.message; error.classList.remove("hidden"); });
+    };
+    const form = el(
+      "div",
+      { className: "form letter-form" },
+      make("name", "Template name", 60, false),
+      goalField("Who it's for", kind),
+      field("subject"),
+      tokens,
+      field("body", "The date and “Dear {family},” are added at the top. Leave a blank line between paragraphs."),
+      field("text", "Short version for families who get texts"),
+      el("fieldset", { className: "checkin-group" }, el("legend", {}, "Signature"), field("closing"), field("sign_name", "(shown in script)"), field("sign_title"), field("sign_phone"), field("sign_email")),
+      el("fieldset", { className: "checkin-group" }, el("legend", {}, "Footer"), field("foot_address"), field("foot_phone"), field("foot_email"), field("foot_website")),
+      error,
+      content
+        ? el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: save }, "Save template"), el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.tplEdit = ""; renderTryoutsPage(); } }, "Close"))
+        : el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.tplEdit = ""; renderTryoutsPage(); } }, "Close"),
+    );
+    refresh();
+    return el(
+      "section",
+      { className: "card letter-editor" },
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, content ? `Edit ${x.name}` : x.name), el("p", { className: "meta" }, "The preview uses a sample family. Accept and Decline buttons are added to made-the-team letters."))),
+      el("div", { className: "letter-editor-grid" }, form, el("div", { className: "letter-editor-preview" }, frame)),
     );
   }
 
@@ -3442,6 +3738,10 @@
   }
 
   function renderTryoutsPage() {
+    if (tryoutUi.view === "templates") {
+      renderTryoutTemplatesPage();
+      return;
+    }
     const content = canContent();
     const statusLine = tryoutUi.status ? el("p", { className: "store-note", role: "status" }, tryoutUi.status) : null;
     if (tryoutUi.id) {
@@ -3470,7 +3770,7 @@
     const list = tryoutUi.list.tryouts;
     fill(
       pageView,
-      pageTop("Tryouts", content ? [el("button", { type: "button", className: "btn btn-primary", onClick: () => openTryoutEditor(null) }, "New tryout")] : []),
+      pageTop("Tryouts", content ? [el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.view = "templates"; tryoutUi.status = ""; renderTryoutsPage(); } }, "Email templates"), el("button", { type: "button", className: "btn btn-primary", onClick: () => openTryoutEditor(null) }, "New tryout")] : []),
       statusLine,
       list.length
         ? el(
@@ -13050,7 +13350,7 @@
     const all = (d.tryouts || []).filter((t) => !(t.team_ids || []).length || t.team_ids.some((id) => teamSelected(id)));
     const t = all.find((x) => x.id === rep.tryout) || all[0];
     const score = (v) => (v === null || v === undefined ? "—" : Number(v).toFixed(2));
-    const offerText = { offered: "Offered", accepted: "Accepted", declined: "Declined" };
+    const offerText = { offered: "Offered", accepted: "Accepted", declined: "Declined", not_selected: "Not selected" };
     const summary = all.map((x) => {
       const list = x.entries || [];
       return {
@@ -13061,7 +13361,7 @@
         checked: list.filter((e) => e.checked_in).length,
         scored: list.filter((e) => e.evaluators).length,
         avg: mean(list.map((e) => e.overall)),
-        offered: list.filter((e) => e.offer).length,
+        offered: list.filter((e) => e.offer && e.offer !== "not_selected").length,
         accepted: list.filter((e) => e.offer === "accepted").length,
       };
     });
@@ -13106,7 +13406,7 @@
       offerText: offerText[e.offer] || "",
       ...Object.fromEntries(rubric.map((i) => [`item_${i.id}`, (e.averages || {})[i.id] ?? null])),
     }));
-    const offered = entries.filter((e) => e.offer).length;
+    const offered = entries.filter((e) => e.offer && e.offer !== "not_selected").length;
     const accepted = entries.filter((e) => e.offer === "accepted").length;
     const checked = entries.filter((e) => e.checked_in).length;
     const scored = entries.filter((e) => e.evaluators).length;
@@ -13148,7 +13448,7 @@
       players: list.length,
       checked: list.filter((e) => e.checked_in).length,
       avg: mean(list.map((e) => e.overall)),
-      offered: list.filter((e) => e.offer).length,
+      offered: list.filter((e) => e.offer && e.offer !== "not_selected").length,
       accepted: list.filter((e) => e.offer === "accepted").length,
       declined: list.filter((e) => e.offer === "declined").length,
     });
