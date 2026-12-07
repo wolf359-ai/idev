@@ -17756,3 +17756,20 @@ button.offer-ico:focus-visible {
   color: var(--accent, #f59e0b);
   white-space: nowrap;
 }
+
+.tryout-family-note::before {
+  content: " · ";
+}
+
+.tryout-table .tryout-family-note {
+  display: block;
+  font-size: 0.85em;
+}
+
+.tryout-table .tryout-family-note::before {
+  content: none;
+}
+
+.tryout-table .tryout-phone {
+  white-space: nowrap;
+}
