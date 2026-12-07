@@ -3442,9 +3442,33 @@ body:has(.lp:not(.hidden)) {
 }
 
 /* The footer belongs to the desktop layout; phones keep the compact page. */
-.lp-legal,
-.lp-copy {
+.lp-legal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 28px;
+}
+
+.lp-legal .lp-link {
   display: none;
+}
+
+.lp-made {
+  margin: 0;
+  color: var(--lp-muted);
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+@media (max-width: 900px) and (max-height: 740px) {
+  .lp-legal {
+    margin-top: 14px;
+  }
+
+  .lp-sheet {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .lp-hint {
@@ -3674,12 +3698,13 @@ body:has(.lp:not(.hidden)) {
     z-index: 2;
     grid-row: 3;
     align-self: end;
-    display: flex;
-    gap: 24px;
-    margin-bottom: 26px;
+    flex-direction: row;
+    gap: 18px;
+    margin: 0 0 26px;
   }
 
   .lp-legal .lp-link {
+    display: inline;
     color: var(--lp-muted);
     font-size: 13px;
     font-weight: 500;
@@ -3687,18 +3712,6 @@ body:has(.lp:not(.hidden)) {
 
   .lp-legal .lp-link:hover {
     color: var(--lp-yellow);
-  }
-
-  .lp-copy {
-    position: relative;
-    z-index: 2;
-    grid-row: 3;
-    align-self: end;
-    display: block;
-    margin: 0 0 26px;
-    color: var(--lp-muted);
-    font-size: 13px;
-    opacity: 0.65;
   }
 
   .lp-logo.brand-custom {
