@@ -17656,7 +17656,9 @@
     });
 
     const shownCats = cats.filter((c) => res.library !== "drills" || counts[c.id] || res.cats.has(c.id));
-    const pickedCats = shownCats.filter((c) => res.cats.has(c.id));
+    const tplCount = emailTemplateCount();
+    if (tplCount) counts.all += tplCount;
+    const pickedCats = shownCats.filter((c) => res.cats.has(c.id)).concat(tplCount && res.cats.has("templates") ? [{ id: "templates", label: "Email templates" }] : []);
     const catMenu = el(
       "div",
       { className: "cat-filter" },
@@ -17688,7 +17690,22 @@
             else res.cats.add(c.id);
             renderResources();
           },
-        })),
+        })).concat(
+          tplCount
+            ? [{
+                key: "templates",
+                label: "Email templates",
+                sub: tplCount,
+                lead: el("span", { className: "type-dot c-email" }),
+                checked: res.cats.has("templates"),
+                onPick: () => {
+                  if (res.cats.has("templates")) res.cats.delete("templates");
+                  else res.cats.add("templates");
+                  renderResources();
+                },
+              }]
+            : [],
+        ),
       }),
     );
 
@@ -17736,8 +17753,9 @@
     const summary = el("p", { className: "meta res-summary", role: "status" });
     const listHost = el("div", { className: "res-groups" }, resourceList(shown, content, player));
     function updateSummary() {
-      const n = scoped.filter(resourceMatches).length;
-      const parts = [`Showing ${plural(n, lib().noun)}${n !== scoped.length ? ` of ${scoped.length}` : ""}`];
+      const n = scoped.filter(resourceMatches).length + visibleEmailTemplates().length;
+      const total = scoped.length + tplCount;
+      const parts = [`Showing ${plural(n, lib().noun)}${n !== total ? ` of ${total}` : ""}`];
       if (!player && statusCounts.review) parts.push(`${statusCounts.review} flagged for review`);
       if (player && unseenResources(res.library)) parts.push(`${unseenResources(res.library)} new`);
       fill(summary, parts.join(" · "), resourceNote());
@@ -17865,9 +17883,14 @@
     }).concat(emailTemplateGroup() || []);
   }
 
+  function emailTemplateCount() {
+    if (res.library !== "resources" || !canContent() || isPlayerView() || !tplUi.data) return 0;
+    return tplUi.data.templates.length;
+  }
+
   function visibleEmailTemplates() {
     if (res.library !== "resources" || !canContent() || isPlayerView() || !tplUi.data) return [];
-    if (res.cats.size || res.status) return [];
+    if ((res.cats.size && !res.cats.has("templates")) || res.status) return [];
     const q = res.query.trim().toLowerCase();
     return tplUi.data.templates.filter((x) => !q || [x.name, x.subject, kindLabel(x.kind)].join(" ").toLowerCase().includes(q));
   }
@@ -18055,7 +18078,7 @@
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
       teamSelect.value = picked.length === 1 ? picked[0].id : teamSelect.options[0] ? teamSelect.options[0].value : "";
       document.getElementById("resource-category").value =
-        res.cats.size === 1 ? [...res.cats][0] : kind === "link" && !drills ? "link" : lib().fallback;
+        res.cats.size === 1 && lib().cats.some((c) => res.cats.has(c.id)) ? [...res.cats][0] : kind === "link" && !drills ? "link" : lib().fallback;
       setResourceKind(kind || "file");
     }
     showDialog(resourceModal);
