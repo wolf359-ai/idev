@@ -538,10 +538,16 @@
           Other role
           <input id="staff-role" name="role" maxlength="60" placeholder="e.g. Bullpen Coach">
         </label>
-        <label>
-          Contact information
-          <input id="staff-contact" name="contact" maxlength="120" placeholder="Email or phone">
-        </label>
+        <div class="staff-reach">
+          <label>
+            Email
+            <input id="staff-email" name="email" type="email" maxlength="254" placeholder="name@example.com" autocomplete="off">
+          </label>
+          <label>
+            Phone
+            <input id="staff-phone" name="phone" type="tel" maxlength="40" placeholder="555-123-4567" autocomplete="off">
+          </label>
+        </div>
         <label>
           Admin access
           <select id="staff-access" name="access_level" required>

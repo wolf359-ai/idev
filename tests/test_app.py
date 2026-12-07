@@ -1580,6 +1580,21 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.store.update_staff_access("staff-does-not-exist", "Full")
 
+    def test_staff_email_and_phone_fields(self) -> None:
+        member = self.store.add_staff({"name": "Kim", "role": "Coach", "access_level": "Full", "email": "kim@example.com", "phone": "916-555-1234"})
+        self.assertEqual((member["email"], member["phone"], member["contact"]), ("kim@example.com", "916-555-1234", "kim@example.com · 916-555-1234"))
+        updated = self.store.update_staff(member["id"], {"email": "", "phone": "916-555-9999"})
+        self.assertEqual((updated["email"], updated["phone"]), ("", "916-555-9999"))
+        with self.assertRaises(ValueError):
+            self.store.update_staff(member["id"], {"email": "not-an-email", "phone": ""})
+        with self.assertRaises(ValueError):
+            self.store.update_staff(member["id"], {"email": "", "phone": "call me"})
+
+    def test_older_staff_contact_splits_into_email_and_phone(self) -> None:
+        self.assertEqual(app.staff_reach({"contact": "lee@example.com, 555-222-3333"}), ("lee@example.com", "555-222-3333"))
+        self.assertEqual(app.staff_reach({"contact": "555-222-3333"}), ("", "555-222-3333"))
+        self.assertEqual(app.public_staff({"id": "s1", "name": "Lee", "contact": "lee@example.com"})["email"], "lee@example.com")
+
     def test_update_staff_contact_and_username(self) -> None:
         member = self.store.add_staff(
             {

@@ -1811,6 +1811,43 @@ def parse_optional_contact(value: object) -> str:
     return text
 
 
+def parse_staff_email(value: object) -> str:
+    email = str(value or "").strip()
+    if len(email) > 254 or (email and not EMAIL_RE.match(email)):
+        raise ValueError("Enter an email address like name@example.com")
+    return email
+
+
+def parse_staff_phone(value: object) -> str:
+    phone = " ".join(str(value or "").split())
+    if len(phone) > 40 or not PHONE_RE.match(phone) or (phone and len(re.sub(r"\D", "", phone)) < 7):
+        raise ValueError("Enter a phone number with digits, like 555-123-4567")
+    return phone
+
+
+def staff_reach(member: dict) -> tuple[str, str]:
+    """A staff member's (email, phone). Older records keep both in one
+    free-text "contact" field, so pull them apart from that."""
+    if "email" in member or "phone" in member:
+        return str(member.get("email") or ""), str(member.get("phone") or "")
+    text = str(member.get("contact") or "").strip()
+    found = re.search(r"[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+", text)
+    email = found.group(0) if found else ""
+    rest = text.replace(email, "") if email else text
+    phone = " ".join(rest.replace(",", " ").replace(";", " ").split()) if len(re.sub(r"\D", "", rest)) >= 7 else ""
+    return email, phone
+
+
+def staff_contact_fields(payload: dict) -> dict:
+    """email/phone from the form, with the old combined "contact" kept in
+    step for anything that still shows it."""
+    if "email" in payload or "phone" in payload:
+        email, phone = parse_staff_email(payload.get("email")), parse_staff_phone(payload.get("phone"))
+    else:
+        email, phone = staff_reach({"contact": parse_optional_contact(payload.get("contact"))})
+    return {"email": email, "phone": phone, "contact": " · ".join(x for x in (email, phone) if x)}
+
+
 def parse_staff(payload: object) -> dict:
     """Validate a staff member: name, role, contact, and admin access level."""
     if not isinstance(payload, dict):
@@ -1820,11 +1857,10 @@ def parse_staff(payload: object) -> dict:
     access_level = clean_text(payload.get("access_level"), "Access level", 40)
     if access_level not in STAFF_ACCESS_LEVELS:
         raise ValueError("Choose an access level from the list")
-    contact = parse_optional_contact(payload.get("contact"))
     return {
         "name": name,
         "role": role,
-        "contact": contact,
+        **staff_contact_fields(payload),
         "access_level": access_level,
     }
 
@@ -3231,6 +3267,7 @@ def public_staff(member: dict) -> dict:
     """Copy non-sensitive staff fields; never expose the password hash."""
     view = {key: member.get(key) for key in PUBLIC_STAFF_FIELDS if key in member}
     view["has_password"] = bool(member.get("password_hash"))
+    view["email"], view["phone"] = staff_reach(member)
     return view
 
 
@@ -7625,8 +7662,8 @@ class Store:
             if level not in STAFF_ACCESS_LEVELS:
                 raise ValueError("Choose an access level from the list")
             updates["access_level"] = level
-        if "contact" in payload:
-            updates["contact"] = parse_optional_contact(payload.get("contact"))
+        if any(k in payload for k in ("contact", "email", "phone")):
+            updates.update(staff_contact_fields(payload))
         change_username = "username" in payload
         new_username = ""
         if change_username:
@@ -8087,8 +8124,7 @@ class Store:
             staff &= only
         for member in self.data["staff"]:
             if member.get("id") in staff:
-                info = str(member.get("contact") or "").strip()
-                add(info if EMAIL_RE.match(info) else "", info if not EMAIL_RE.match(info) else "")
+                add(*staff_reach(member))
         if alarm.get("target") == "contacts":
             wanted = set(alarm.get("target_ids") or [])
             for contact in self.data["contacts"]:
@@ -14729,10 +14765,9 @@ class Store:
         for member in self.data["staff"]:
             name = str(member.get("username", "")).strip().casefold() or str(member.get("name", "")).strip().casefold()
             if name == wanted and member.get("password_hash"):
-                contact = str(member.get("contact") or "")
                 return {
                     "kind": "staff", "id": member["id"], "name": member.get("name", ""), "username": username.strip(),
-                    "targets": targets([(contact if "@" in contact else "", "" if "@" in contact else contact)]),
+                    "targets": targets([staff_reach(member)]),
                 }
         for player in self.data["players"]:
             if str(player.get("username", "")).casefold() == wanted and player.get("password_hash"):

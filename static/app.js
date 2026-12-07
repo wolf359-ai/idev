@@ -414,7 +414,7 @@
         },
         el("td", { className: "staff-name" }, el("strong", {}, member.name)),
         el("td", {}, member.role || "—"),
-        el("td", { className: "staff-contact" }, member.contact || "—"),
+        el("td", { className: "staff-contact" }, member.email || member.phone ? [member.email ? el("div", {}, member.email) : null, member.phone ? el("div", {}, member.phone) : null] : "—"),
         el("td", { className: member.username || member.has_password ? "" : "meta" }, staffLoginText(member)),
         el("td", {}, member.access_level ? el("span", { className: "staff-access" }, member.access_level) : "—"),
         el(
@@ -451,7 +451,8 @@
         label: "Details",
         items: [
           { label: "Edit details", icon: "edit", action: () => openStaffModal(member) },
-          member.contact ? { label: "Copy email or phone", icon: "copy", action: () => copyText(member.contact) } : null,
+          member.email ? { label: "Copy email", icon: "copy", action: () => copyText(member.email) } : null,
+          member.phone ? { label: "Copy phone", icon: "copy", action: () => copyText(member.phone) } : null,
         ].filter(Boolean),
       },
       {
@@ -736,7 +737,7 @@
     } else if (alarmUi.audience === "players") {
       picker = recipientPicker({ label: "Players", items: state.players || [], picked: alarmUi.picked, searchKey: "pickSearch", sub: (p) => (teamById(p.team_id) || {}).name || "", ui: alarmUi, rerender: alarmRerender });
     } else if (alarmUi.audience === "staff_members") {
-      picker = recipientPicker({ label: "Staff", items: state.staff || [], picked: alarmUi.pickedStaff, searchKey: "staffSearch", sub: (m) => [m.role, m.contact ? "" : "no email or phone on file"].filter(Boolean).join(" · "), empty: "No staff yet. Add them on Team & Staff.", ui: alarmUi, rerender: alarmRerender });
+      picker = recipientPicker({ label: "Staff", items: state.staff || [], picked: alarmUi.pickedStaff, searchKey: "staffSearch", sub: (m) => [m.role, m.email || m.phone ? "" : "no email or phone on file"].filter(Boolean).join(" · "), empty: "No staff yet. Add them on Team & Staff.", ui: alarmUi, rerender: alarmRerender });
     } else if (contactsOnly) {
       const reachable = (fam.contacts || []).filter((c) => c.email || c.phone);
       picker = recipientPicker({
@@ -8772,7 +8773,8 @@
       : "At least 4 characters";
     if (editing) {
       document.getElementById("staff-name").value = member.name || "";
-      document.getElementById("staff-contact").value = member.contact || "";
+      document.getElementById("staff-email").value = member.email || "";
+      document.getElementById("staff-phone").value = member.phone || "";
       document.getElementById("staff-access").value = member.access_level || "";
       document.getElementById("staff-username").value = member.username || "";
     }
@@ -9009,7 +9011,8 @@
     const body = {
       name: form.get("name"),
       role: staffRoleValue(),
-      contact: form.get("contact"),
+      email: (form.get("email") || "").trim(),
+      phone: (form.get("phone") || "").trim(),
       access_level: form.get("access_level"),
       team_ids: form.getAll("team_ids"),
     };
@@ -21701,6 +21704,7 @@
   }
 
   function staffReach(member) {
+    if (member.email !== undefined || member.phone !== undefined) return { phone: member.phone || "", email: member.email || "" };
     const text = String(member.contact || "");
     const email = (text.match(/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/) || [""])[0];
     const rest = email ? text.replace(email, "") : text;
