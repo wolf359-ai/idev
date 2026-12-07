@@ -3251,15 +3251,11 @@
       rows.forEach((e) => (allBox.checked ? tryoutUi.picked.add(e.id) : tryoutUi.picked.delete(e.id)));
       renderTryoutsPage();
     });
-    const offerNames = TRYOUT_OFFER_NAMES;
     const cells = [];
     rows.forEach((e, rank) => {
       const open = tryoutUi.open.has(e.id);
       const box = el("input", { type: "checkbox", checked: tryoutUi.picked.has(e.id), "aria-label": `Select ${e.name}`, onChange: (ev) => { if (ev.target.checked) tryoutUi.picked.add(e.id); else tryoutUi.picked.delete(e.id); renderTryoutsPage(); } });
-      const offer = content
-        ? el("select", { "aria-label": `Offer status for ${e.name}`, onChange: (ev) => tryoutWrite("PUT", `/api/tryouts/${t.id}/entries/${e.id}`, { offer_status: ev.target.value }, "Status saved.").catch((err) => showError(err.message)) },
-            [["", "—"]].concat(Object.entries(TRYOUT_OFFER_NAMES)).map(([id, label]) => el("option", { value: id, selected: ((e.offer && e.offer.status) || "") === id }, label)))
-        : el("span", {}, (e.offer && offerNames[e.offer.status]) || "—");
+      const offer = tryoutOfferPicker(t, e, content);
       cells.push(
         el(
           "tr",
@@ -3272,7 +3268,7 @@
           scoreItems.map((i) => el("td", { className: "num" }, e.averages[i.id] == null ? "—" : fmtGoalNumber(e.averages[i.id]))),
           numberItems.map((i) => el("td", { className: "num" }, e.averages[i.id] == null ? "—" : `${fmtGoalNumber(e.averages[i.id])}${i.unit ? ` ${i.unit}` : ""}`)),
           el("td", { className: "num" }, String(e.evaluators)),
-          el("td", {}, offer, e.offer && e.offer.team_name ? el("div", { className: "meta" }, e.offer.team_name) : null, tryoutNoticeLine(e)),
+          el("td", { className: "tryout-offer-cell" }, el("div", { className: "tryout-offer-line" }, offer, tryoutNoticeLine(e))),
         ),
       );
       if (open) {
@@ -3397,20 +3393,64 @@
       .join(" · ");
   }
 
+  const TRYOUT_OFFER_ICONS = [
+    ["accepted", "check", "Accepted"],
+    ["declined", "clear", "Declined"],
+    ["offered", "clock", "Offered, no response yet"],
+    ["not_selected", "ban", "Not selected"],
+  ];
+
+  function tryoutOfferPicker(t, e, content) {
+    const current = (e.offer && e.offer.status) || "";
+    const team = e.offer && (e.offer.team_label || e.offer.team_name);
+    if (!content) {
+      const found = TRYOUT_OFFER_ICONS.find(([id]) => id === current);
+      return found
+        ? el("span", { className: `offer-ico offer-${current} on`, title: `${found[2]}${team ? ` · ${team}` : ""}`, role: "img", "aria-label": found[2] }, menuIcon(found[1]))
+        : el("span", { className: "offer-ico", title: "No status", "aria-label": "No status" }, "—");
+    }
+    return el(
+      "div",
+      { className: "offer-pick", role: "group", "aria-label": `Offer status for ${e.name}` },
+      TRYOUT_OFFER_ICONS.map(([id, icon, label]) => {
+        const on = current === id;
+        return el(
+          "button",
+          {
+            type: "button",
+            className: `offer-ico offer-${id}${on ? " on" : ""}`,
+            "aria-pressed": String(on),
+            "aria-label": label,
+            title: on ? `${label}${team ? ` · ${team}` : ""} (click to clear)` : `Mark ${label.toLowerCase()}`,
+            onClick: () => tryoutWrite("PUT", `/api/tryouts/${t.id}/entries/${e.id}`, { offer_status: on ? "" : id }, on ? `Cleared ${e.name}'s status.` : `${e.name}: ${label}.`).catch((err) => showError(err.message)),
+          },
+          menuIcon(icon),
+        );
+      }),
+    );
+  }
+
   function tryoutNoticeLine(e) {
     const sends = (e.history || []).filter((h) => TRYOUT_LETTER_KINDS[h.kind] || h.kind === "message");
     const last = sends[sends.length - 1];
     const reply = (e.history || []).filter((h) => h.kind === "response").pop();
-    if (!last && !reply) return el("div", { className: "meta tryout-notice" }, "Family not notified");
+    const team = e.offer && (e.offer.team_label || e.offer.team_name);
+    if (!last && !reply) return el("span", { className: "meta tryout-notice" }, "Not notified");
+    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
     const parts = [];
+    const tips = [];
     if (last) {
       const ok = (last.deliveries || []).filter((d) => d.status === "sent").map((d) => (d.channel === "email" ? "Emailed" : "Texted"));
       const failed = (last.deliveries || []).some((d) => d.status === "failed");
       const label = last.skipped ? "Not notified" : ok.length ? ok.join(" & ") : failed ? "Send failed" : "Sending";
-      parts.push(el("span", { className: last.skipped || (failed && !ok.length) ? "tryout-warn" : "" }, `${label} ${fmtWhen(last.at)}`));
+      parts.push(el("span", { className: last.skipped || (failed && !ok.length) ? "tryout-warn" : "" }, `${label} ${day(last.at)}`));
+      tips.push(`${tryoutEventText(last)}${team && last.kind === "offer" ? ` for ${team}` : ""}, ${fmtWhen(last.at)} by ${last.by}. ${tryoutDeliveryText(last)}`);
     }
-    if (reply) parts.push(el("span", {}, ` · Family ${reply.status} ${fmtWhen(reply.at)}`));
-    return el("div", { className: "meta tryout-notice", title: last ? `${tryoutEventText(last)} by ${last.by}. ${tryoutDeliveryText(last)}` : "" }, parts);
+    if (reply) {
+      parts.push(el("span", {}, ` · Family ${reply.status} ${day(reply.at)}`));
+      tips.push(`Family ${reply.status} the offer ${fmtWhen(reply.at)}.`);
+    }
+    return el("span", { className: "meta tryout-notice", title: tips.join("\n") }, parts);
   }
 
   function tryoutHistoryList(history, withName) {
@@ -7447,6 +7487,8 @@
     unshare: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
     pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
     flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
