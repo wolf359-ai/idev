@@ -9005,9 +9005,26 @@
     }
   });
 
-  cancelImport.addEventListener("click", () => {
+  const importRosterModal = document.getElementById("import-roster-modal");
+
+  function openImportRoster() {
     importForm.reset();
     resetImportPreview();
+    const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
+    if (picked.length === 1) importForm.elements.team_id.value = picked[0].id;
+    showDialog(importRosterModal);
+  }
+
+  function closeImportRoster() {
+    importForm.reset();
+    resetImportPreview();
+    hideDialog(importRosterModal);
+  }
+
+  document.getElementById("open-import-roster").addEventListener("click", openImportRoster);
+  cancelImport.addEventListener("click", closeImportRoster);
+  importRosterModal.addEventListener("click", (event) => {
+    if (event.target === importRosterModal) closeImportRoster();
   });
 
   rosterText.addEventListener("input", resetImportPreview);
@@ -9053,8 +9070,7 @@
         body: JSON.stringify({ text, preview: false, team_id: importForm.elements.team_id.value || undefined }),
       });
       const imported = result.imported || [];
-      importForm.reset();
-      resetImportPreview();
+      closeImportRoster();
       await loadPlayers(imported.length ? imported[0].id : undefined);
       loadTeams().catch(() => {});
     } catch (error) {
