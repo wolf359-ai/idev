@@ -105,7 +105,91 @@ MAX_TRYOUTS = 100
 MAX_TRYOUT_ENTRIES = 400
 MAX_RUBRIC_ITEMS = 20
 TRYOUT_ITEM_KINDS = ("score", "number")
-TRYOUT_OFFER_STATUSES = ("", "offered", "accepted", "declined")
+TRYOUT_OFFER_STATUSES = ("", "offered", "accepted", "declined", "not_selected")
+TRYOUT_SEND_KINDS = ("offer", "cut", "message")
+TRYOUT_TEMPLATE_KINDS = ("offer", "cut")
+MAX_TRYOUT_TEMPLATES = 40
+MAX_TRYOUT_TEMPLATE_LOG = 500
+MAX_TRYOUT_HISTORY = 50
+# Template fields: (key, label, max length, keeps line breaks).
+TRYOUT_TEMPLATE_FIELDS = (
+    ("subject", "Subject", 150, False),
+    ("body", "Letter", 5000, True),
+    ("text", "Text message", 280, True),
+    ("closing", "Closing", 60, False),
+    ("sign_name", "Signature name", 80, False),
+    ("sign_title", "Signature title", 120, False),
+    ("sign_phone", "Signature phone", 40, False),
+    ("sign_email", "Signature email", 160, False),
+    ("foot_address", "Footer address", 160, True),
+    ("foot_phone", "Footer phone", 40, False),
+    ("foot_email", "Footer email", 160, False),
+    ("foot_website", "Footer website", 120, False),
+)
+TRYOUT_TEMPLATE_TOKENS = (
+    ("{player}", "Player's first name"),
+    ("{player_full}", "Player's full name"),
+    ("{family}", "Parents' and player's first names, e.g. Will, Jillian and Mya"),
+    ("{team}", "Team name you type when sending"),
+    ("{tryout}", "Tryout name"),
+    ("{tryout_date}", "Tryout date"),
+    ("{club}", "Club name"),
+    ("{coach}", "Whoever sends it"),
+)
+_TRYOUT_LETTER_SHARED = {
+    "closing": "Best regards,",
+    "sign_name": "Tom Harrop",
+    "sign_title": "Head Coach, Alpha 12U, 1st Year",
+    "sign_phone": "916-871-9536",
+    "sign_email": "tharrop@yahoo.com",
+    "foot_address": "4819 Golden Foothills Pkwy\nEl Dorado Hills, CA 95762",
+    "foot_phone": "916-999-5815",
+    "foot_email": "AlphaAthleticsEDH@gmail.com",
+    "foot_website": "www.AlphaAthleticsEDH.com",
+}
+DEFAULT_TRYOUT_TEMPLATES = (
+    {
+        "id": "tpl-made-the-team",
+        "kind": "offer",
+        "name": "Made the team",
+        "subject": "Congratulations, {player}! Welcome to {team}",
+        "body": (
+            "Congratulations! We are excited to let you know that {player} has been selected for our {team} team!\n\n"
+            "Thank you so much for taking the time to attend our {tryout} this week. We truly appreciated seeing {player} "
+            "compete and showcase her skills. She demonstrated great effort and a positive attitude throughout the session.\n\n"
+            "We look forward to working with her as we build this new team together.\n\n"
+            "More details about our Fall Ball practice schedule, tournaments and what to expect will be sent out after you "
+            "sign the Fall Ball Alpha Contract. In the meantime, if you have any questions, please don’t hesitate to reach "
+            "out. The contract should be arriving via e-mail shortly.\n\n"
+            "Again, congratulations — we’re thrilled to have {player} on the team!"
+        ),
+        "text": "Congratulations! {player} has been selected for {team}. Check your email for details.",
+        **_TRYOUT_LETTER_SHARED,
+    },
+    {
+        "id": "tpl-not-selected",
+        "kind": "cut",
+        "name": "Did not make the team",
+        "subject": "{club} tryout results for {player}",
+        "body": (
+            "Thank you so much for taking the time to attend our {tryout} this week. We truly appreciated seeing {player} "
+            "compete and showcase her skills.\nShe demonstrated great effort and a positive attitude throughout the session.\n\n"
+            "After careful evaluation of all the athletes, we have made the difficult decision to move forward with a roster "
+            "that best fits our team needs at this time.\n\n"
+            "Unfortunately, {player} did not make the final roster for this season.\n\n"
+            "That said, we believe {player} has a lot of potential and would love to see her continue developing.\n"
+            "We invite her to train with us at our Alpha facility, where she can work on specific skills like catcher "
+            "mechanics, fielding footwork, and arm strength.\n"
+            "With our skilled coaches in a supportive environment many of our players have improved significantly through "
+            "our training programs and earned spots on future teams.\n\n"
+            "Please feel free to reach out if you would like any specific feedback on areas to focus on or more information "
+            "about our training sessions and schedules.\n\n"
+            "Thank you again for your interest in our program. We wish {player} all the best and hope to see her training with us soon!"
+        ),
+        "text": "Thank you for bringing {player} to tryouts. Unfortunately {player} did not make the final roster this season. Check your email for details.",
+        **_TRYOUT_LETTER_SHARED,
+    },
+)
 # Evaluators this far apart on a 1-5 item are flagged on the board.
 TRYOUT_DISAGREE = 2
 TRYOUT_SIGNUPS_PER_HOUR = 20
@@ -1338,6 +1422,124 @@ def branded_email_html(brand: dict, body: str, logo_cid: str = "") -> str:
         f'border-radius:0 0 10px 10px;font-size:12px;color:#6b7785">Sent by {club}</td></tr>'
         "</table></td></tr></table></body></html>"
     )
+
+
+LETTER_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+LETTER_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec")
+
+
+def letter_date(day: datetime) -> tuple[str, str]:
+    """'Thursday, Sept 10th, 2026' as text and as HTML with a raised suffix."""
+    n = day.day
+    suffix = "th" if 11 <= n % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    head = f"{LETTER_WEEKDAYS[day.weekday()]}, {LETTER_MONTHS[day.month - 1]} {n}"
+    return f"{head}{suffix}, {day.year}", f"{head}<sup>{suffix}</sup>, {day.year}"
+
+
+def family_greeting(parent_names: list[str], player_first: str) -> str:
+    """'Will, Jillian and Mya' from parent names like 'Will and Jillian Saenz'."""
+    firsts: list[str] = []
+    for raw in parent_names:
+        for part in re.split(r"\s*(?:,|&|/|\band\b)\s*", str(raw or ""), flags=re.I):
+            word = part.strip().split(" ")[0] if part.strip() else ""
+            if word and word.casefold() != player_first.casefold() and word.casefold() not in {f.casefold() for f in firsts}:
+                firsts.append(word)
+    names = firsts + ([player_first] if player_first else [])
+    if not names:
+        return "Family"
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def fill_tokens(text: str, values: dict) -> str:
+    return re.sub(r"\{([a-z_]+)\}", lambda m: str(values[m.group(1)]) if m.group(1) in values else m.group(0), text or "")
+
+
+def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "", links: dict | None = None) -> dict:
+    """Subject, plain text, HTML and text message for one family. `links`
+    holds the accept/decline URLs for an offer. Styles are inline because most
+    mail apps drop style sheets."""
+    esc = html.escape
+    fill = lambda key: fill_tokens(template.get(key) or "", values)  # noqa: E731
+    club = brand.get("club_name") or "Your club"
+    primary = brand.get("primary") if re.fullmatch(r"#[0-9a-f]{6}", str(brand.get("primary") or "")) else BRAND_DEFAULTS["primary"]
+    date_text, date_html = values.get("_date") or letter_date(datetime.now())
+    body = fill("body").strip()
+    greeting = f"Dear {values.get('family') or 'Family'},"
+    sign = [fill(k) for k in ("sign_name", "sign_title", "sign_phone", "sign_email")]
+    foot = [fill(k) for k in ("foot_address", "foot_phone", "foot_email", "foot_website")]
+    closing = fill("closing")
+
+    text_parts = [date_text, greeting, body]
+    if links:
+        text_parts.append(f"Please let us know if {values.get('player') or 'your player'} will join the team:\nAccept: {links['accept']}\nDecline: {links['decline']}")
+    text_parts.append("\n".join(p for p in [closing, *sign] if p))
+    footer_line = " · ".join(p.replace("\n", ", ") for p in foot if p)
+    if footer_line:
+        text_parts.append(f"{club} · {footer_line}")
+    plain = "\n\n".join(p for p in text_parts if p)
+
+    sms = fill("text").strip()
+    if links:
+        sms = f"{sms} Accept or decline: {links['page']}"
+    sms = f"{club}: {sms}"[:MAX_TEXT_LEN]
+
+    para = lambda p: f'<p style="margin:0 0 16px;line-height:1.45">{esc(p).replace(chr(10), "<br>")}</p>'  # noqa: E731
+    letter = "".join(para(p.strip()) for p in re.split(r"\n\s*\n", body) if p.strip())
+    buttons = ""
+    if links:
+        buttons = (
+            f'<p style="margin:6px 0 10px;line-height:1.45">Please let us know if {esc(values.get("player") or "your player")} will join the team:</p>'
+            '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px"><tr>'
+            f'<td style="background:{primary};border-radius:6px"><a href="{esc(links["accept"])}" '
+            'style="display:inline-block;padding:11px 22px;color:#111111;font-weight:700;text-decoration:none">Accept the spot</a></td>'
+            '<td style="width:10px"></td>'
+            f'<td style="border:1px solid #9aa3ad;border-radius:6px"><a href="{esc(links["decline"])}" '
+            'style="display:inline-block;padding:10px 20px;color:#333333;font-weight:600;text-decoration:none">Decline</a></td>'
+            "</tr></table>"
+        )
+    sign_html = ""
+    if closing or any(sign):
+        sign_html = (
+            (f'<p style="margin:26px 0 6px">{esc(closing)}</p>' if closing else "")
+            + (
+                f'<p style="margin:0 0 4px;font-family:\'Brush Script MT\',\'Segoe Script\',\'Lucida Handwriting\',cursive;'
+                f'font-size:28px;line-height:1.2;color:#111111">{esc(sign[0])}</p>'
+                if sign[0]
+                else ""
+            )
+            + f'<p style="margin:0;line-height:1.4">{"<br>".join(esc(s) for s in sign if s)}</p>'
+        )
+    head = (
+        f'<img src="{esc(logo_src)}" alt="{esc(club)}" height="52" style="display:block;height:52px;width:auto;border:0">'
+        if logo_src
+        else f'<span style="font-size:28px;font-weight:800;letter-spacing:3px;color:{primary}">{esc(club.upper())}</span>'
+    )
+    cells = "".join(
+        f'<td align="center" style="padding:14px 8px;color:#ffffff;font-size:11px;font-weight:700;line-height:1.4">{esc(p).replace(chr(10), "<br>")}</td>'
+        for p in foot
+        if p
+    )
+    footer = (
+        '<tr><td style="background:#262626;background-image:linear-gradient(90deg,#1c1c1c,#333333);padding:0 10px">'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{cells}</tr></table></td></tr>'
+        if cells
+        else ""
+    )
+    page = (
+        '<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f2f3f5;'
+        'font-family:Helvetica,Arial,sans-serif;color:#111111">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;background:#ffffff">'
+        '<tr><td style="background:#262626;background-image:linear-gradient(90deg,#1c1c1c,#333333);'
+        f'border-top:2px solid #1f6f78;border-bottom:2px solid #1f6f78;padding:14px 22px">{head}</td></tr>'
+        f'<tr><td style="padding:34px 26px 30px;font-size:15px">'
+        f'<p style="margin:0 0 34px">{date_html}</p>'
+        f'<p style="margin:0 0 18px">{esc(greeting)}</p>'
+        f"{letter}{buttons}{sign_html}</td></tr>"
+        f"{footer}"
+        "</table></td></tr></table></body></html>"
+    )
+    return {"subject": fill("subject").strip() or f"{club} tryout results", "text": plain, "html": page, "sms": sms}
 
 
 def delivery_error_text(exc: Exception) -> str:
@@ -3547,8 +3749,10 @@ def required_permission(method: str, path: str):
     if method in ("GET", "HEAD"):
         if not path.startswith("/api/"):
             return PERM_PUBLIC  # login page and static assets
-        if path in ("/api/health", "/api/session", "/api/public/tryout"):
+        if path in ("/api/health", "/api/session", "/api/public/tryout", "/api/public/offer"):
             return PERM_PUBLIC
+        if path == "/api/tryout-templates":
+            return PERM_CONTENT
         if path == "/api/branding" or re.fullmatch(r"/api/branding/(?:logo|icon)", path):
             return PERM_PUBLIC  # the login page shows the club's name, colors and logo
         if path == "/api/cards/canva/callback":
@@ -3590,9 +3794,11 @@ def required_permission(method: str, path: str):
             return (PERM_PLAYER_VIEW, match.group(1))
         # Roster/staff/skills listings: any coach or staff member may browse.
         return PERM_VIEW
-    if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout"):
+    if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout", "/api/public/offer"):
         return PERM_PUBLIC
     if method in ("POST", "PUT", "DELETE") and (path == "/api/tryouts" or path.startswith("/api/tryouts/")):
+        return PERM_CONTENT
+    if method in ("POST", "PUT", "DELETE") and (path == "/api/tryout-templates" or path.startswith("/api/tryout-templates/")):
         return PERM_CONTENT
     if method in ("POST", "PUT", "DELETE") and (path == "/api/fees" or path.startswith("/api/fees/")):
         # The organization account manages fees and families pay their own;
@@ -3834,10 +4040,13 @@ class Store:
             "tryouts",
             "tryout_entries",
             "tryout_scores",
+            "tryout_template_log",
         ):
             items = raw.get(key, [])
             if isinstance(items, list):
                 data[key] = [item for item in items if isinstance(item, dict)]
+        if isinstance(raw.get("tryout_templates"), list):
+            data["tryout_templates"] = [t for t in raw["tryout_templates"] if isinstance(t, dict)]
         seeded = raw.get("seeded")
         if isinstance(seeded, list):
             data["seeded"] = [s for s in seeded if isinstance(s, str)]
@@ -9553,7 +9762,7 @@ class Store:
             **{k: tryout.get(k) for k in ("id", "name", "date", "location", "team_ids", "signup_open", "created_at")},
             "players": len(entries),
             "checked_in": sum(1 for e in entries if e.get("checked_in_at")),
-            "offers": sum(1 for e in entries if (e.get("offer") or {}).get("status")),
+            "offers": sum(1 for e in entries if (e.get("offer") or {}).get("status") not in (None, "", "not_selected")),
         }
 
     def _tryout_analysis(self, scope: set | None) -> list[dict]:
@@ -9606,6 +9815,7 @@ class Store:
                 overall = round(sum(v * w for v, w in weighted) / sum(w for _, w in weighted), 2) if weighted else None
                 entries.append({
                     **{k: entry.get(k) for k in ("id", "name", "birth_year", "positions", "parent_name", "email", "phone", "bib", "checked_in_at", "source", "player_id", "offer", "delivery", "result_sent_at", "created_at")},
+                    "history": [dict(h) for h in entry.get("history") or []],
                     "averages": averages,
                     "overall": overall,
                     "evaluators": len(mine),
@@ -9743,7 +9953,7 @@ class Store:
             self._save()
         return {"added": len(added)}
 
-    def update_tryout_entry(self, tryout_id: str, entry_id: str, payload: object, scope: set | None) -> dict:
+    def update_tryout_entry(self, tryout_id: str, entry_id: str, payload: object, scope: set | None, by: str = "") -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Send the change in the request body")
         with self.lock:
@@ -9774,6 +9984,8 @@ class Store:
                 if status not in TRYOUT_OFFER_STATUSES:
                     raise ValueError("Unknown offer status")
                 offer = entry.get("offer") if isinstance(entry.get("offer"), dict) else {}
+                if offer.get("status", "") != status:
+                    self._tryout_history_unlocked(entry, {"by": by, "kind": "status", "status": status})
                 offer["status"] = status
                 offer["updated_at"] = utc_now()
                 entry["offer"] = offer if status else None
@@ -9830,23 +10042,217 @@ class Store:
             self._save()
             return {"scores": scores, "note": note}
 
-    def send_tryout_offers(self, tryout_id: str, payload: object, scope: set | None, by: str) -> dict:
-        """Email or text each chosen family an offer (or any result message)."""
+    # -- tryout result emails ------------------------------------------------
+    # Two built-in letters (made the team / didn't) that coaches can edit,
+    # copy and restore. Every change is logged, and every send, status change
+    # and family reply lands in the player's tryout history.
+    def _tryout_templates_unlocked(self) -> list[dict]:
+        found = self.data.get("tryout_templates")
+        if not isinstance(found, list):
+            found = self.data["tryout_templates"] = [
+                {**dict(t), "builtin": True, "created_at": utc_now(), "created_by": "Four Seam", "updated_at": "", "updated_by": ""}
+                for t in DEFAULT_TRYOUT_TEMPLATES
+            ]
+        return found
+
+    def _tryout_template_log_unlocked(self) -> list[dict]:
+        found = self.data.get("tryout_template_log")
+        if not isinstance(found, list):
+            found = self.data["tryout_template_log"] = []
+        return found
+
+    def _log_template_unlocked(self, template: dict, action: str, by: str, fields: list[str] | None = None) -> None:
+        log = self._tryout_template_log_unlocked()
+        log.append({"id": new_id("tlog"), "at": utc_now(), "by": by, "template_id": template["id"], "template_name": template.get("name", ""), "action": action, "fields": fields or []})
+        del log[:-MAX_TRYOUT_TEMPLATE_LOG]
+
+    @staticmethod
+    def _parse_template_fields(payload: dict, base: dict) -> dict:
+        out = {}
+        if "name" in payload or not base.get("name"):
+            out["name"] = clean_text(payload.get("name"), "Template name", 60)
+        if "kind" in payload:
+            if payload.get("kind") not in TRYOUT_TEMPLATE_KINDS:
+                raise ValueError("Pick who the template is for")
+            out["kind"] = payload["kind"]
+        for key, label, limit, block in TRYOUT_TEMPLATE_FIELDS:
+            if key not in payload:
+                continue
+            value = payload.get(key)
+            if key in ("subject", "body"):
+                out[key] = (clean_text_block if block else clean_text)(value, label, limit)
+            elif block:
+                text = "" if value in (None, "") else clean_text_block(value, label, limit)
+                out[key] = text
+            else:
+                text = " ".join(str(value or "").split())
+                if len(text) > limit:
+                    raise ValueError(f"{label} must be {limit} characters or fewer")
+                out[key] = text
+        return out
+
+    def _template_view(self, template: dict) -> dict:
+        return {k: template.get(k, "") for k in ("id", "kind", "name", "builtin", "copied_from", "created_at", "created_by", "updated_at", "updated_by")} | {
+            key: template.get(key, "") for key, *_ in TRYOUT_TEMPLATE_FIELDS
+        } | {"builtin": bool(template.get("builtin"))}
+
+    def list_tryout_templates(self) -> dict:
+        with self.lock:
+            templates = [self._template_view(t) for t in self._tryout_templates_unlocked()]
+            log = list(reversed(self._tryout_template_log_unlocked()))[:200]
+        return {
+            "templates": templates,
+            "log": [dict(e) for e in log],
+            "tokens": [{"token": t, "label": label} for t, label in TRYOUT_TEMPLATE_TOKENS],
+            "fields": [{"key": k, "label": label, "max": limit, "multiline": block} for k, label, limit, block in TRYOUT_TEMPLATE_FIELDS],
+        }
+
+    def _tryout_template_unlocked(self, template_id: str) -> dict:
+        template = next((t for t in self._tryout_templates_unlocked() if t.get("id") == template_id), None)
+        if template is None:
+            raise KeyError("Template not found")
+        return template
+
+    def save_tryout_template(self, payload: object, by: str, template_id: str | None = None) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the template in the request body")
+        with self.lock:
+            templates = self._tryout_templates_unlocked()
+            if template_id:
+                template = self._tryout_template_unlocked(template_id)
+                fields = self._parse_template_fields(payload, template)
+                changed = [k for k, v in fields.items() if template.get(k, "") != v]
+                if changed:
+                    template.update(fields, updated_at=utc_now(), updated_by=by)
+                    self._log_template_unlocked(template, "edited", by, changed)
+            else:
+                if len(templates) >= MAX_TRYOUT_TEMPLATES:
+                    raise ValueError("Delete a template you don't use before adding another")
+                source = self._tryout_template_unlocked(payload["copy_of"]) if payload.get("copy_of") else {}
+                base = {k: source.get(k, "") for k in ("kind", *(f[0] for f in TRYOUT_TEMPLATE_FIELDS))}
+                base["kind"] = base["kind"] or "offer"
+                if source and "name" not in payload:
+                    payload = {**payload, "name": f"{source.get('name', 'Template')} (copy)"[:60]}
+                template = {"id": new_id("tpl"), **base, "builtin": False, "copied_from": source.get("name", ""), "created_at": utc_now(), "created_by": by, "updated_at": "", "updated_by": ""}
+                template.update(self._parse_template_fields(payload, {}))
+                for key in ("subject", "body"):
+                    if not template.get(key):
+                        raise ValueError(f"{'Subject' if key == 'subject' else 'Letter'} is required")
+                templates.append(template)
+                self._log_template_unlocked(template, f"copied from {source.get('name')}" if source else "created", by)
+            self._save()
+            return self._template_view(template)
+
+    def delete_tryout_template(self, template_id: str, by: str) -> None:
+        with self.lock:
+            template = self._tryout_template_unlocked(template_id)
+            if template.get("builtin"):
+                raise ValueError("The built-in templates can't be deleted; edit them or restore the original")
+            self._tryout_templates_unlocked().remove(template)
+            self._log_template_unlocked(template, "deleted", by)
+            self._save()
+
+    def restore_tryout_template(self, template_id: str, by: str) -> dict:
+        with self.lock:
+            template = self._tryout_template_unlocked(template_id)
+            original = next((dict(t) for t in DEFAULT_TRYOUT_TEMPLATES if t["id"] == template_id), None)
+            if original is None:
+                raise ValueError("Only the built-in templates have an original to restore")
+            changed = [k for k, v in original.items() if template.get(k, "") != v]
+            template.update(original, updated_at=utc_now(), updated_by=by)
+            self._log_template_unlocked(template, "restored the original", by, changed)
+            self._save()
+            return self._template_view(template)
+
+    def _tryout_family_names_unlocked(self, entry: dict) -> list[str]:
+        names = [entry.get("parent_name") or ""]
+        if entry.get("player_id"):
+            names += [
+                c.get("name", "")
+                for c in self.data["contacts"]
+                if c.get("kind", "family") == "family" and entry["player_id"] in (c.get("player_ids") or [])
+            ]
+        return [n for n in names if n]
+
+    def _tryout_values_unlocked(self, tryout: dict, entry: dict | None, team_label: str, coach: str) -> dict:
+        name = (entry or {}).get("name") or "Mya Saenz"
+        first = name.split(" ")[0]
+        parents = self._tryout_family_names_unlocked(entry) if entry else ["Will and Jillian Saenz"]
+        day = tryout.get("date") or ""
+        return {
+            "player": first,
+            "player_full": name,
+            "family": family_greeting(parents, first),
+            "team": team_label or "the team",
+            "tryout": tryout.get("name") or "tryout",
+            "tryout_date": letter_date(datetime.strptime(day, "%Y-%m-%d"))[0] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else "",
+            "club": self._branding_name_unlocked(),
+            "coach": coach,
+        }
+
+    def _send_template_unlocked(self, payload: dict, kind: str) -> dict:
+        """The template for a send, with this send's own edits on top."""
+        if isinstance(payload.get("template"), dict):
+            template = {"kind": kind, **self._parse_template_fields({"name": "Preview", **payload["template"]}, {})}
+        else:
+            template = dict(self._tryout_template_unlocked(str(payload.get("template_id") or "")))
+            if template.get("kind") != kind:
+                raise ValueError("That template is for the other result")
+        template.update({k: v for k, v in self._parse_template_fields({k: payload[k] for k in ("subject", "body", "text") if k in payload}, template).items()})
+        return template
+
+    def preview_tryout_letter(self, payload: object, scope: set | None, coach: str) -> dict:
+        """The letter as one family would get it (or a sample family)."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the template in the request body")
+        kind = payload.get("kind") if payload.get("kind") in TRYOUT_TEMPLATE_KINDS else "offer"
+        brand = self.branding()
+        with self.lock:
+            template = self._send_template_unlocked(payload, kind)
+            tryout, entry = {"name": "12U team tryout"}, None
+            if payload.get("tryout_id"):
+                tryout = self._tryout_unlocked(str(payload["tryout_id"]), scope)
+                entry = next((e for e in self._tryout_entries_unlocked() if e.get("id") == payload.get("entry_id") and e.get("tryout_id") == tryout["id"]), None)
+            team_label = clean_optional_text(payload.get("team_label"), 120) or "Alpha 12U"
+            values = self._tryout_values_unlocked(tryout, entry, team_label, coach)
+        logo = f"/api/branding/logo?v={brand['logo_version']}" if brand.get("logo_version") else "/static/logo.png"
+        links = {"page": "#", "accept": "#", "decline": "#"} if kind == "offer" else None
+        return tryout_letter(brand, template, values, logo, links)
+
+    def _tryout_history_unlocked(self, entry: dict, event: dict) -> dict:
+        history = entry.get("history") if isinstance(entry.get("history"), list) else []
+        event = {"id": new_id("note"), "at": utc_now(), **event}
+        history.append(event)
+        entry["history"] = history[-MAX_TRYOUT_HISTORY:]
+        return event
+
+    def send_tryout_offers(self, tryout_id: str, payload: object, scope: set | None, by: str, origin: str = "") -> dict:
+        """Email or text each chosen family an offer, a not-selected letter
+        or any message, and record who sent what to whom."""
         if not isinstance(payload, dict):
             raise ValueError("Send the offer in the request body")
-        message = clean_text_block(payload.get("message"), "Message", 1500)
+        kind = payload.get("kind", "offer")
+        if kind not in TRYOUT_SEND_KINDS:
+            raise ValueError("Choose an offer, a not-selected letter or a message")
+        templated = kind != "message" and bool(payload.get("template_id"))
+        message = "" if templated else clean_text_block(payload.get("message"), "Message", 1500)
         channels = payload.get("channels") or ["email", "text"]
         if not isinstance(channels, list) or not channels or any(c not in ("email", "text") for c in channels):
             raise ValueError("Choose email, text or both")
-        is_offer = payload.get("kind", "offer") == "offer"
+        brand = self.branding() if templated else {}
+        logo = self._email_logo(brand) if templated else None
         with self.lock:
             tryout = self._tryout_unlocked(tryout_id, scope)
+            template = self._send_template_unlocked(payload, kind) if templated else None
             team_name = ""
             if payload.get("team_id"):
                 team = next((t for t in self.data["teams"] if t.get("id") == payload.get("team_id")), None)
                 if team is None:
                     raise ValueError("Unknown team")
                 team_name = team.get("name", "")
+            if kind == "offer" and templated and not team_name:
+                raise ValueError("Choose the team you're offering")
+            team_label = clean_optional_text(payload.get("team_label"), 120) or team_name
             wanted = payload.get("entry_ids") or []
             if not isinstance(wanted, list) or not wanted:
                 raise ValueError("Choose who to send it to")
@@ -9856,30 +10262,128 @@ class Store:
                 if entry.get("tryout_id") != tryout_id or entry.get("id") not in wanted:
                     continue
                 first = (entry.get("name") or "").split(" ")[0]
-                body = message.replace("{player}", first).replace("{team}", team_name or "the team")
-                jobs = []
                 email = entry.get("email") or ""
-                if "email" in channels and email and self.notifier.email_ready:
-                    jobs.append(("email", email, f"{club}: {tryout.get('name', 'Tryout')} results for {first}", body))
                 phone = sms_number(entry.get("phone"))
-                if "text" in channels and phone and self.notifier.text_ready:
-                    jobs.append(("text", phone, "", f"{club}: {body}"[:MAX_TEXT_LEN]))
-                if not jobs:
+                can_email = "email" in channels and email and self.notifier.email_ready
+                can_text = "text" in channels and phone and self.notifier.text_ready
+                record = {"by": by, "kind": kind, "template": (template or {}).get("name", ""), "team_name": team_label}
+                if not can_email and not can_text:
                     skipped.append(entry.get("name", ""))
+                    self._tryout_history_unlocked(entry, {**record, "deliveries": [], "skipped": "No email or phone that can be reached"})
                     continue
-                sent_to += 1
-                if is_offer:
-                    entry["offer"] = {"status": "offered", "team_id": payload.get("team_id") or "", "team_name": team_name, "sent_at": utc_now(), "sent_by": by, "updated_at": utc_now()}
+                token = secrets.token_urlsafe(18) if kind == "offer" else ""
+                jobs = []
+                if template:
+                    links = None
+                    if token:
+                        page = f"{origin}/static/offer.html?t={token}"
+                        links = {"page": page, "accept": f"{page}&a=accept", "decline": f"{page}&a=decline"}
+                    letter = tryout_letter(brand, template, self._tryout_values_unlocked(tryout, entry, team_label, by), "cid:club-logo" if logo else "", links)
+                    images = ((*logo, "club-logo"),) if logo else ()
+                    record["subject"] = letter["subject"]
+                    if can_email:
+                        jobs.append(("email", email, letter["subject"], letter["text"], letter["html"], images))
+                    if can_text:
+                        jobs.append(("text", phone, "", letter["sms"], "", ()))
                 else:
-                    entry["result_sent_at"] = utc_now()
+                    body = message.replace("{player}", first).replace("{team}", team_label or "the team")
+                    record["subject"] = f"{club}: {tryout.get('name', 'Tryout')} results for {first}"
+                    if can_email:
+                        jobs.append(("email", email, record["subject"], body, None, ()))
+                    if can_text:
+                        jobs.append(("text", phone, "", f"{club}: {body}"[:MAX_TEXT_LEN], "", ()))
+                sent_to += 1
+                now = utc_now()
+                if kind == "offer":
+                    entry["offer"] = {"status": "offered", "team_id": payload.get("team_id") or "", "team_name": team_name, "team_label": team_label, "sent_at": now, "sent_by": by, "updated_at": now, "token": token}
+                elif kind == "cut":
+                    entry["offer"] = {"status": "not_selected", "team_id": "", "team_name": "", "sent_at": now, "sent_by": by, "updated_at": now}
+                    entry["result_sent_at"] = now
+                else:
+                    entry["result_sent_at"] = now
                 entry["delivery"] = {"sent": 0, "failed": 0, "done": False}
-                batches.append((entry["id"], jobs))
+                event = self._tryout_history_unlocked(entry, {**record, "deliveries": [{"channel": j[0], "to": j[1], "status": "sending"} for j in jobs]})
+                batches.append((entry["id"], event["id"], jobs))
             if not sent_to and not skipped:
                 raise ValueError("Choose who to send it to")
             self._save()
-        for entry_id, jobs in batches:
-            self._run_deliveries(entry_id, jobs, "tryout_entries")
+        for entry_id, event_id, jobs in batches:
+            self._run_tryout_deliveries(entry_id, event_id, jobs)
         return {"sent": sent_to, "skipped": skipped}
+
+    def _run_tryout_deliveries(self, entry_id: str, event_id: str, jobs: list) -> None:
+        def work() -> None:
+            results = []
+            for channel, address, subject, body, html_body, images in jobs:
+                try:
+                    if channel == "text":
+                        self.notifier.send_text(address, body)
+                    elif html_body is None:
+                        self.send_branded_email(address, subject, body)
+                    else:
+                        self.notifier.send_email(address, subject, body, html_body, images)
+                    results.append(("sent", ""))
+                    self.support.mark(f"{channel}_sent")
+                except Exception as exc:  # one bad address must not stop the rest
+                    reason = delivery_error_text(exc)
+                    results.append(("failed", reason))
+                    self.support.error("Email" if channel == "email" else "Text", f"Couldn't send to {address}: {reason}")
+            with self.lock:
+                entry = next((e for e in self._tryout_entries_unlocked() if e.get("id") == entry_id), None)
+                if entry is None:
+                    return
+                entry["delivery"] = {"sent": sum(1 for r in results if r[0] == "sent"), "failed": sum(1 for r in results if r[0] == "failed"), "done": True}
+                event = next((h for h in entry.get("history") or [] if h.get("id") == event_id), None)
+                if event:
+                    for row, (status, reason) in zip(event.get("deliveries") or [], results):
+                        row.update(status=status, at=utc_now(), **({"error": reason} if reason else {}))
+                self._save()
+
+        if self.notify_async:
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            work()
+
+    def _offer_entry_unlocked(self, token: str) -> tuple[dict, dict]:
+        for entry in self._tryout_entries_unlocked():
+            offer = entry.get("offer") if isinstance(entry.get("offer"), dict) else {}
+            if token and offer.get("token") and hmac.compare_digest(offer["token"], token):
+                tryout = next((t for t in self._tryouts_unlocked() if t.get("id") == entry.get("tryout_id")), None)
+                if tryout is not None:
+                    return entry, tryout
+        raise KeyError("This link isn't valid anymore. Contact the club.")
+
+    def _public_offer_view(self, entry: dict, tryout: dict) -> dict:
+        offer = entry["offer"]
+        return {
+            "club": self._branding_name_unlocked(),
+            "player": (entry.get("name") or "").split(" ")[0],
+            "team": offer.get("team_label") or offer.get("team_name") or "",
+            "tryout": tryout.get("name", ""),
+            "status": offer.get("status", ""),
+            "responded_at": offer.get("responded_at", ""),
+        }
+
+    def public_offer(self, token: str) -> dict:
+        with self.lock:
+            return self._public_offer_view(*self._offer_entry_unlocked(token))
+
+    def public_offer_reply(self, token: str, payload: object) -> dict:
+        answer = payload.get("answer") if isinstance(payload, dict) else None
+        if answer not in ("accept", "decline"):
+            raise ValueError("Choose accept or decline")
+        with self.lock:
+            entry, tryout = self._offer_entry_unlocked(token)
+            offer = entry["offer"]
+            if offer.get("status") not in ("offered", "accepted", "declined"):
+                raise ValueError("This offer is closed. Contact the club.")
+            status = "accepted" if answer == "accept" else "declined"
+            now = utc_now()
+            offer.update(status=status, responded_at=now, updated_at=now)
+            who = entry.get("parent_name") or "Family"
+            self._tryout_history_unlocked(entry, {"by": f"{who} (reply link)", "kind": "response", "status": status})
+            self._save()
+            return self._public_offer_view(entry, tryout)
 
     # Public sign-up: anyone with the link may add a player, nothing else.
     def public_tryout(self, token: str) -> dict:
@@ -10775,6 +11279,13 @@ class Store:
     def _branded_email(self, body: str) -> tuple[str, tuple]:
         """The HTML version of an email and its inline logo."""
         brand = self.branding()
+        logo = self._email_logo(brand)
+        if not logo:
+            return branded_email_html(brand, body), ()
+        return branded_email_html(brand, body, "club-logo"), ((*logo, "club-logo"),)
+
+    def _email_logo(self, brand: dict) -> tuple[bytes, str] | None:
+        """The club logo's bytes and image subtype, for an inline email image."""
         logo = STATIC_DIR / "logo.png"
         subtype = "png"
         if brand.get("logo_version"):
@@ -10787,9 +11298,7 @@ class Store:
             data = logo.read_bytes()
         except OSError:
             data = b""
-        if not data:
-            return branded_email_html(brand, body), ()
-        return branded_email_html(brand, body, "club-logo"), ((data, subtype, "club-logo"),)
+        return (data, subtype) if data else None
 
     def send_branded_email(self, to: str, subject: str, body: str) -> None:
         html_body, images = self._branded_email(body)
@@ -15160,6 +15669,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 token = parse_qs(parsed.query).get("t", [""])[0]
                 send_json(self, 200, self.store.public_tryout(token))
                 return
+            if path == "/api/public/offer":
+                token = parse_qs(parsed.query).get("t", [""])[0]
+                send_json(self, 200, self.store.public_offer(token))
+                return
             if path == "/api/branding":
                 send_json(self, 200, self.store.branding())
                 return
@@ -15342,6 +15855,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/tryouts":
                 send_json(self, 200, self.store.list_tryouts(self.store.team_scope(session)))
+                return
+            if path == "/api/tryout-templates":
+                send_json(self, 200, self.store.list_tryout_templates())
                 return
             tryout_get = re.fullmatch(rf"/api/tryouts/({ID_RE})", path)
             if tryout_get:
@@ -15679,6 +16195,45 @@ class IdevHandler(BaseHTTPRequestHandler):
         token = parse_qs(query).get("t", [""])[0]
         send_json(self, 201, self.store.public_tryout_signup(token, payload))
 
+    def _handle_offer_reply(self, query: str) -> None:
+        key = self._client_key()
+        now = time.time()
+        with self._signup_lock:
+            hits = [t for t in self._signup_hits.get(f"offer:{key}", []) if now - t < 3600]
+            if len(hits) >= TRYOUT_SIGNUPS_PER_HOUR:
+                self._reject(429, "Too many tries from here. Try again later.")
+                return
+            hits.append(now)
+            self._signup_hits[f"offer:{key}"] = hits
+        payload = json_body(self)
+        token = parse_qs(query).get("t", [""])[0]
+        send_json(self, 200, self.store.public_offer_reply(token, payload))
+
+    def _handle_tryout_templates_write(self, method: str, path: str, payload: dict, session: dict) -> bool:
+        if not path.startswith("/api/tryout-templates"):
+            return False
+        by = self._actor(session)
+        if path == "/api/tryout-templates" and method == "POST":
+            send_json(self, 201, self.store.save_tryout_template(payload, by))
+            return True
+        if path == "/api/tryout-templates/preview" and method == "POST":
+            send_json(self, 200, self.store.preview_tryout_letter(payload, self.store.team_scope(session), by))
+            return True
+        match = re.fullmatch(rf"/api/tryout-templates/({ID_RE})(/restore)?", path)
+        if not match:
+            raise KeyError("Not found")
+        tid, restore = match.groups()
+        if restore and method == "POST":
+            send_json(self, 200, self.store.restore_tryout_template(tid, by))
+        elif not restore and method == "PUT":
+            send_json(self, 200, self.store.save_tryout_template(payload, by, tid))
+        elif not restore and method == "DELETE":
+            self.store.delete_tryout_template(tid, by)
+            send_json(self, 200, {"ok": True})
+        else:
+            raise KeyError("Not found")
+        return True
+
     def _handle_tryouts_write(self, method: str, path: str, payload: dict, session: dict) -> bool:
         if not path.startswith("/api/tryouts"):
             return False
@@ -15697,13 +16252,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             self.store.delete_tryout(tid, scope)
             send_json(self, 200, {"ok": True})
         elif part == "offers" and not eid and method == "POST":
-            send_json(self, 200, self.store.send_tryout_offers(tid, payload, scope, by))
+            send_json(self, 200, self.store.send_tryout_offers(tid, payload, scope, by, self._site_origin()))
         elif part == "entries" and not eid and method == "POST":
             send_json(self, 201, self.store.add_tryout_entries(tid, payload, scope, by))
         elif part == "entries" and eid and score and method == "PUT":
             send_json(self, 200, self.store.save_tryout_score(tid, eid, payload, scope, self._viewer_key(session), by))
         elif part == "entries" and eid and not score and method == "PUT":
-            send_json(self, 200, self.store.update_tryout_entry(tid, eid, payload, scope))
+            send_json(self, 200, self.store.update_tryout_entry(tid, eid, payload, scope, by))
         elif part == "entries" and eid and not score and method == "DELETE":
             self.store.delete_tryout_entry(tid, eid, scope)
             send_json(self, 200, {"ok": True})
@@ -16118,6 +16673,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/public/tryout":
                 self._handle_tryout_signup(parsed.query)
                 return
+            if path == "/api/public/offer":
+                self._handle_offer_reply(parsed.query)
+                return
             if not self._require_csrf(session, perm):
                 return
             if path == "/api/resources/upload":
@@ -16158,6 +16716,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self._handle_fees_write("POST", path, payload, session)
                 return
             if self._handle_tryouts_write("POST", path, payload, session):
+                return
+            if self._handle_tryout_templates_write("POST", path, payload, session):
                 return
             if self._handle_goals_write("POST", path, payload, session):
                 return
@@ -16527,6 +17087,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if self._handle_tryouts_write("PUT", path, payload, session):
                 return
+            if self._handle_tryout_templates_write("PUT", path, payload, session):
+                return
             if self._handle_goals_write("PUT", path, payload, session):
                 return
             if path == "/api/branding":
@@ -16729,6 +17291,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self._handle_fees_write("DELETE", path, {}, session)
                 return
             if self._handle_tryouts_write("DELETE", path, {}, session):
+                return
+            if self._handle_tryout_templates_write("DELETE", path, {}, session):
                 return
             if self._handle_goals_write("DELETE", path, {}, session):
                 return
