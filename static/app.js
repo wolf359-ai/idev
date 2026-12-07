@@ -21684,13 +21684,14 @@
         el(
           "td",
           { className: "dir-name" },
-          el("div", { className: "dir-name-line" }, el("strong", {}, e.name), el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type)),
+          el("strong", {}, e.name),
         ),
+        el("td", { className: "dir-type" }, el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type)),
         el("td", {}, e.role, e.org ? el("div", { className: "meta" }, e.org) : null),
         showTeams ? el("td", { className: "meta" }, teamNames(e.teamIds)) : null,
         el(
           "td",
-          {},
+          { className: digits ? "" : "dir-blank" },
           digits
             ? el(
                 "div",
@@ -21700,7 +21701,7 @@
               )
             : el("span", { className: "meta" }, "—"),
         ),
-        el("td", {}, e.email ? el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email) : el("span", { className: "meta" }, "—")),
+        el("td", { className: e.email ? "" : "dir-blank" }, e.email ? el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email) : el("span", { className: "meta" }, "—")),
         el("td", { className: "dir-actions" }, e.edit ? el("button", { type: "button", className: "btn btn-sm", "aria-label": `Edit ${e.name}`, onClick: e.edit }, menuIcon("edit"), "Edit") : null),
       );
     });
@@ -21716,7 +21717,7 @@
               el(
                 "table",
                 { className: "dir-table dir-compact" },
-                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Role"), showTeams ? el("th", {}, "Teams") : null, el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+                el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", { className: "dir-type" }, el("span", { className: "sr-only" }, "Type")), el("th", {}, "Role"), showTeams ? el("th", {}, "Teams") : null, el("th", {}, "Phone"), el("th", {}, "Email"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
                 el("tbody", {}, rows),
               ),
             )

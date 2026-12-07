@@ -8708,14 +8708,13 @@ input::-webkit-calendar-picker-indicator:hover {
   display: block;
 }
 
-.dir-name-line {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
+.dir-compact .dir-type {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
 }
 
-.dir-name-line .contact-type {
+.dir-type .contact-type {
   margin-top: 0;
 }
 
@@ -8744,6 +8743,44 @@ input::-webkit-calendar-picker-indicator:hover {
 @media screen and (min-width: 761px) {
   .dir-compact .contact-link {
     min-height: 0;
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .dir-table.dir-compact tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.5rem;
+    padding: 0.45rem 0;
+  }
+
+  .dir-table.dir-compact td {
+    flex: 1 1 100%;
+    padding: 0.1rem 0.4rem;
+    order: 3;
+  }
+
+  .dir-table.dir-compact td.dir-name {
+    flex: 0 1 auto;
+    order: 0;
+  }
+
+  .dir-table.dir-compact td.dir-type {
+    flex: 0 0 auto;
+    width: auto;
+    order: 1;
+  }
+
+  .dir-table.dir-compact td.dir-actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+    order: 2;
+  }
+
+  .dir-table.dir-compact td.dir-actions:empty,
+  .dir-table.dir-compact td.dir-blank {
+    display: none;
   }
 }
 
