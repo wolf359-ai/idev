@@ -254,6 +254,63 @@ class TryoutTests(unittest.TestCase):
         self.assertIn("Dear Will, Jillian and Mya,", letter["text"])
         self.assertIn("did not make the final roster", letter["html"])
 
+    def upload_letter(self, name: str, data: bytes) -> tuple[int, dict]:
+        import json
+        from http.client import HTTPConnection
+        from urllib.parse import quote
+        conn = HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("POST", "/api/tryout-templates/import-file", body=data, headers={
+            "Cookie": self.cookie, "X-CSRF-Token": self.csrf, "X-File-Name": quote(name), "Content-Type": "application/octet-stream",
+        })
+        response = conn.getresponse()
+        body = json.loads(response.read() or b"{}")
+        conn.close()
+        return response.status, body
+
+    def test_import_a_word_letter_and_save_it(self) -> None:
+        import io
+        import zipfile
+        paras = ["Friday, Jul 24th, 2026", "", "Dear Michael and Khloi,", "",
+                 "Thank you for coming to our 12U tryout. We loved seeing Khloi compete.", "",
+                 "Unfortunately, Khloi did not make the final roster for this season.", "",
+                 "Best regards,", "", "Tom Harrop", "Head Coach, Alpha 12u", "916-871-9536", "tharrop@yahoo.com"]
+        ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        xml = f'<w:document {ns}><w:body>' + "".join(f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paras) + "</w:body></w:document>"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("word/document.xml", xml)
+        status, result = self.upload_letter("Not selected 2026.docx", buf.getvalue())
+        self.assertEqual(status, 200, result)
+        draft = result["draft"]
+        self.assertEqual((draft["kind"], draft["name"], draft["greeting"], draft["closing"]), ("cut", "Not selected 2026", "Dear {family},", "Best regards,"))
+        self.assertEqual((draft["sign_name"], draft["sign_title"], draft["sign_phone"], draft["sign_email"]), ("Tom Harrop", "Head Coach, Alpha 12u", "916-871-9536", "tharrop@yahoo.com"))
+        self.assertIn("Unfortunately, {player} did not make", draft["body"])
+        self.assertNotIn("2026", draft["body"])
+
+        status, saved = self.call("POST", "/api/tryout-templates", draft)
+        self.assertEqual((status, saved["imported_from"]), (201, "Not selected 2026.docx"), saved)
+        log = self.call("GET", "/api/tryout-templates")[1]["log"]
+        self.assertEqual(log[0]["action"], "imported from Not selected 2026.docx")
+
+        status, pasted = self.call("POST", "/api/tryout-templates/import", {"text": "Hi Sam and Ava,\n\nWelcome to the club! Ava's first practice is Monday.\n\nGo Alpha!\nCoach Lee"})
+        self.assertEqual(status, 200, pasted)
+        self.assertEqual((status, pasted["draft"]["kind"], pasted["draft"]["closing"], pasted["draft"]["sign_name"]), (200, "offer", "Go Alpha!", "Coach Lee"), pasted)
+        self.assertIn("{player}'s first practice", pasted["draft"]["body"])
+        status, bad = self.upload_letter("old.doc", b"\xd0\xcf\x11\xe0 not a docx")
+        self.assertEqual(status, 400, bad)
+
+    def test_pdf_and_html_text(self) -> None:
+        import letter_import
+        content = b"BT /F1 12 Tf 72 700 Td (Dear Pat and Lee,) Tj 0 -40 Td (Lee made the team!) Tj 0 -40 Td (Best,) Tj 0 -14 Td (Coach Kim) Tj ET"
+        pdf = (b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+               b"3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n"
+               b"4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
+               + f"5 0 obj << /Length {len(content)} >> stream\n".encode() + content + b"\nendstream endobj\n%%EOF")
+        text = letter_import.extract_text("offer.pdf", pdf)
+        self.assertEqual(text.split("\n"), ["Dear Pat and Lee,", "", "Lee made the team!", "", "Best,", "Coach Kim"])
+        parsed = letter_import.parse_letter(letter_import.extract_text("x.html", b"<html><body><p>Dear Jo,</p><p>Hello there.</p><style>p{}</style></body></html>"))
+        self.assertEqual(parsed["fields"]["body"], "Hello there.")
+
     def test_letter_helpers(self) -> None:
         from datetime import datetime
         self.assertEqual(app.letter_date(datetime(2026, 9, 10))[0], "Thursday, Sept 10th, 2026")

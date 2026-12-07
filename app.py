@@ -45,6 +45,7 @@ import urllib.error
 import urllib.request
 
 import drill_library
+import letter_import
 import qr_code
 import site_backup
 from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
@@ -107,13 +108,16 @@ MAX_RUBRIC_ITEMS = 20
 TRYOUT_ITEM_KINDS = ("score", "number")
 TRYOUT_OFFER_STATUSES = ("", "offered", "accepted", "declined", "not_selected")
 TRYOUT_SEND_KINDS = ("offer", "cut", "message")
-TRYOUT_TEMPLATE_KINDS = ("offer", "cut")
+TRYOUT_TEMPLATE_KINDS = ("offer", "cut", "general")
+TEMPLATE_KIND_LABELS = {"offer": "Tryouts: made the team", "cut": "Tryouts: did not make the team", "general": "Other club email"}
+DEFAULT_GREETING = "Dear {family},"
 MAX_TRYOUT_TEMPLATES = 40
 MAX_TRYOUT_TEMPLATE_LOG = 500
 MAX_TRYOUT_HISTORY = 50
 # Template fields: (key, label, max length, keeps line breaks).
 TRYOUT_TEMPLATE_FIELDS = (
     ("subject", "Subject", 150, False),
+    ("greeting", "Greeting", 120, False),
     ("body", "Letter", 5000, True),
     ("text", "Text message", 280, True),
     ("closing", "Closing", 60, False),
@@ -137,6 +141,7 @@ TRYOUT_TEMPLATE_TOKENS = (
     ("{coach}", "Whoever sends it"),
 )
 _TRYOUT_LETTER_SHARED = {
+    "greeting": "Dear {family},",
     "closing": "Best regards,",
     "sign_name": "Tom Harrop",
     "sign_title": "Head Coach, Alpha 12U, 1st Year",
@@ -1464,7 +1469,7 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
     primary = brand.get("primary") if re.fullmatch(r"#[0-9a-f]{6}", str(brand.get("primary") or "")) else BRAND_DEFAULTS["primary"]
     date_text, date_html = values.get("_date") or letter_date(datetime.now())
     body = fill("body").strip()
-    greeting = f"Dear {values.get('family') or 'Family'},"
+    greeting = fill_tokens(template["greeting"] if "greeting" in template else DEFAULT_GREETING, {**values, "family": values.get("family") or "Family"}).strip()
     sign = [fill(k) for k in ("sign_name", "sign_title", "sign_phone", "sign_email")]
     foot = [fill(k) for k in ("foot_address", "foot_phone", "foot_email", "foot_website")]
     closing = fill("closing")
@@ -1534,8 +1539,8 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
         f'border-top:2px solid #1f6f78;border-bottom:2px solid #1f6f78;padding:14px 22px">{head}</td></tr>'
         f'<tr><td style="padding:34px 26px 30px;font-size:15px">'
         f'<p style="margin:0 0 34px">{date_html}</p>'
-        f'<p style="margin:0 0 18px">{esc(greeting)}</p>'
-        f"{letter}{buttons}{sign_html}</td></tr>"
+        + (f'<p style="margin:0 0 18px">{esc(greeting)}</p>' if greeting else "")
+        + f"{letter}{buttons}{sign_html}</td></tr>"
         f"{footer}"
         "</table></td></tr></table></body></html>"
     )
@@ -10092,9 +10097,9 @@ class Store:
         return out
 
     def _template_view(self, template: dict) -> dict:
-        return {k: template.get(k, "") for k in ("id", "kind", "name", "builtin", "copied_from", "created_at", "created_by", "updated_at", "updated_by")} | {
+        return {k: template.get(k, "") for k in ("id", "kind", "name", "builtin", "copied_from", "imported_from", "created_at", "created_by", "updated_at", "updated_by")} | {
             key: template.get(key, "") for key, *_ in TRYOUT_TEMPLATE_FIELDS
-        } | {"builtin": bool(template.get("builtin"))}
+        } | {"builtin": bool(template.get("builtin")), "greeting": template.get("greeting", DEFAULT_GREETING)}
 
     def list_tryout_templates(self) -> dict:
         with self.lock:
@@ -10105,6 +10110,8 @@ class Store:
             "log": [dict(e) for e in log],
             "tokens": [{"token": t, "label": label} for t, label in TRYOUT_TEMPLATE_TOKENS],
             "fields": [{"key": k, "label": label, "max": limit, "multiline": block} for k, label, limit, block in TRYOUT_TEMPLATE_FIELDS],
+            "kinds": [{"id": k, "label": TEMPLATE_KIND_LABELS[k]} for k in TRYOUT_TEMPLATE_KINDS],
+            "import_types": list(letter_import.IMPORT_TYPES),
         }
 
     def _tryout_template_unlocked(self, template_id: str) -> dict:
@@ -10133,15 +10140,58 @@ class Store:
                 base["kind"] = base["kind"] or "offer"
                 if source and "name" not in payload:
                     payload = {**payload, "name": f"{source.get('name', 'Template')} (copy)"[:60]}
-                template = {"id": new_id("tpl"), **base, "builtin": False, "copied_from": source.get("name", ""), "created_at": utc_now(), "created_by": by, "updated_at": "", "updated_by": ""}
+                imported = clean_optional_text(payload.get("imported_from"), 120) if not source else ""
+                template = {"id": new_id("tpl"), **base, "greeting": source.get("greeting", DEFAULT_GREETING), "builtin": False, "copied_from": source.get("name", ""), "imported_from": imported, "created_at": utc_now(), "created_by": by, "updated_at": "", "updated_by": ""}
                 template.update(self._parse_template_fields(payload, {}))
                 for key in ("subject", "body"):
                     if not template.get(key):
                         raise ValueError(f"{'Subject' if key == 'subject' else 'Letter'} is required")
                 templates.append(template)
-                self._log_template_unlocked(template, f"copied from {source.get('name')}" if source else "created", by)
+                action = f"copied from {source.get('name')}" if source else f"imported from {imported}" if imported else "created"
+                self._log_template_unlocked(template, action, by)
             self._save()
             return self._template_view(template)
+
+    def import_tryout_template(self, filename: str, data: bytes) -> dict:
+        """A draft template read from an uploaded letter (not saved yet)."""
+        name = clean_optional_text(filename, 120)
+        if data and len(data) > letter_import.MAX_IMPORT_BYTES:
+            raise ValueError("That file is too big to import (15 MB at most)")
+        if not data:
+            raise ValueError("Choose a file or paste the letter")
+        try:
+            text = letter_import.extract_text(name, data)
+        except letter_import.ImportError_ as exc:
+            raise ValueError(str(exc)) from None
+        except Exception:  # a damaged or unusual file
+            raise ValueError("Couldn't read that file. Try saving it again as .docx or PDF, or paste the text.") from None
+        parsed = letter_import.parse_letter(text)
+        found = parsed["fields"]
+        kind = found.get("kind", "general")
+        builtin = next((t for t in DEFAULT_TRYOUT_TEMPLATES if t["kind"] == kind), None)
+        draft = {key: "" for key, *_ in TRYOUT_TEMPLATE_FIELDS}
+        defaults_used = []
+        for key, *_ in TRYOUT_TEMPLATE_FIELDS:
+            if found.get(key):
+                draft[key] = found[key]
+            elif key.startswith(("sign_", "foot_")) or key in ("closing", "greeting"):
+                draft[key] = _TRYOUT_LETTER_SHARED.get(key, "")
+                if key.startswith(("sign_", "foot_")) and draft[key]:
+                    defaults_used.append(key)
+        draft["subject"] = (builtin or {}).get("subject") or "A note from {club}"
+        first_sentence = re.split(r"(?<=[.!?])\s", draft["body"].replace("\n", " "), maxsplit=1)[0]
+        draft["text"] = (builtin or {}).get("text") or first_sentence[:200]
+        for key, *_rest in TRYOUT_TEMPLATE_FIELDS:
+            limit = _rest[1]
+            draft[key] = draft[key][:limit]
+        stem = re.sub(r"\.[A-Za-z0-9]{2,5}$", "", name).replace("_", " ").strip()
+        draft.update(kind=kind, name=(stem or TEMPLATE_KIND_LABELS[kind])[:60], imported_from=name or "pasted text")
+        notes = [f"Looks like: {TEMPLATE_KIND_LABELS[kind]}. Change “Who it's for” if that's wrong."] + parsed["notes"]
+        if any(k.startswith("sign_") for k in defaults_used):
+            notes.append("Parts of the signature weren't in the file, so the club's usual signature fills those in.")
+        if any(k.startswith("foot_") for k in defaults_used):
+            notes.append("The footer uses the club's usual address and contacts where the file had none.")
+        return {"draft": draft, "notes": notes, "text": text}
 
     def delete_tryout_template(self, template_id: str, by: str) -> None:
         with self.lock:
@@ -16244,6 +16294,9 @@ class IdevHandler(BaseHTTPRequestHandler):
         if path == "/api/tryout-templates" and method == "POST":
             send_json(self, 201, self.store.save_tryout_template(payload, by))
             return True
+        if path == "/api/tryout-templates/import" and method == "POST":
+            send_json(self, 200, self.store.import_tryout_template("", str(payload.get("text") or "").encode("utf-8")))
+            return True
         if path == "/api/tryout-templates/preview" and method == "POST":
             send_json(self, 200, self.store.preview_tryout_letter(payload, self.store.team_scope(session), by))
             return True
@@ -16358,6 +16411,18 @@ class IdevHandler(BaseHTTPRequestHandler):
         self.end_headers()
         with open(path, "rb") as handle:
             shutil.copyfileobj(handle, self.wfile, 1024 * 1024)
+
+    def _handle_template_import(self, query: str) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > letter_import.MAX_IMPORT_BYTES:
+            self.close_connection = True
+            raise ValueError("That file is too big to import (15 MB at most)")
+        data = self.rfile.read(length) if length else b""
+        name = unquote(self.headers.get("X-File-Name", "") or parse_qs(query).get("name", [""])[0])
+        send_json(self, 200, self.store.import_tryout_template(name, data))
 
     def _handle_resource_upload(self, session: dict | None, query: str) -> None:
         params = {key: values[0] for key, values in parse_qs(query).items()}
@@ -16708,6 +16773,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/resources/upload":
                 self._handle_resource_upload(session, parsed.query)
+                return
+            if path == "/api/tryout-templates/import-file":
+                self._handle_template_import(parsed.query)
                 return
             brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
             if brand_image:

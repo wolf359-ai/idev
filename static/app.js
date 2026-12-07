@@ -2893,7 +2893,7 @@
   }
 
   // ----- Tryouts and evaluations (staff) -----
-  const tryoutUi = { list: null, detail: null, id: "", tab: "checkin", query: "", scoring: "", picked: new Set(), open: new Set(), sort: "overall", status: "", view: "", templates: null, tplEdit: "" };
+  const tryoutUi = { list: null, detail: null, id: "", tab: "checkin", query: "", scoring: "", picked: new Set(), open: new Set(), sort: "overall", status: "" };
 
   function tryoutApi(method, url, body) {
     return request(url, { method, body: body ? JSON.stringify(body) : undefined });
@@ -3448,7 +3448,7 @@
 
   function loadTryoutTemplates() {
     return tryoutApi("GET", "/api/tryout-templates").then((data) => {
-      tryoutUi.templates = data;
+      tplUi.data = data;
       return data;
     });
   }
@@ -3462,14 +3462,14 @@
   }
 
   function openTryoutLetter(t, picked, kind) {
-    if (!tryoutUi.templates) {
+    if (!tplUi.data) {
       loadTryoutTemplates().then(() => openTryoutLetter(t, picked, kind)).catch((e) => showError(e.message));
       return;
     }
     const isOffer = kind === "offer";
-    const templates = tryoutUi.templates.templates.filter((x) => x.kind === kind);
+    const templates = tplUi.data.templates.filter((x) => x.kind === kind);
     if (!templates.length) {
-      showError(`There's no ${TRYOUT_LETTER_KINDS[kind].toLowerCase()} template. Add one under Tryouts → Email templates.`);
+      showError(`There's no ${TRYOUT_LETTER_KINDS[kind].toLowerCase()} template. Add one under Resources → Email templates.`);
       return;
     }
     const pick = el("select", { "aria-label": "Template" }, templates.map((x) => el("option", { value: x.id }, x.name)));
@@ -3503,7 +3503,7 @@
     openGoalDialog(
       `${isOffer ? "Made-the-team" : "Not-selected"} letter to ${picked.length} famil${picked.length === 1 ? "y" : "ies"}`,
       [
-        el("div", { className: "letter-pick" }, goalField("Template", pick), el("button", { type: "button", className: "link-btn", onClick: () => { hideDialog(goalModal); tryoutUi.view = "templates"; tryoutUi.id = ""; renderTryoutsPage(); } }, "Edit templates")),
+        el("div", { className: "letter-pick" }, goalField("Template", pick), el("button", { type: "button", className: "link-btn", onClick: () => { hideDialog(goalModal); openEmailTemplates(pick.value); } }, "Edit templates")),
         isOffer ? goalField("Team", team) : null,
         goalField("Team name in the letter", label, "fills in {team}"),
         goalField("Subject", subject),
@@ -3532,54 +3532,113 @@
     goalModal.classList.add("goal-modal-wide");
   }
 
-  function renderTryoutTemplatesPage() {
-    const data = tryoutUi.templates;
-    const back = el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.view = ""; tryoutUi.tplEdit = ""; tryoutUi.status = ""; renderTryoutsPage(); } }, shellIcon("chevL", "ico"), "All tryouts");
+  const tplUi = { data: null, edit: "", draft: null, notes: [], status: "" };
+
+  function openEmailTemplates(editId) {
+    libraries.resources.templates = true;
+    libraries.resources.bin = false;
+    tplUi.edit = editId || "";
+    tplUi.draft = null;
+    tplUi.status = "";
+    if (shell.view === "resources") renderShell();
+    else location.hash = "resources";
+  }
+
+  function kindLabel(kind) {
+    const found = ((tplUi.data && tplUi.data.kinds) || []).find((k) => k.id === kind);
+    return found ? found.label : kind;
+  }
+
+  function openTemplateImport() {
+    const types = (tplUi.data && tplUi.data.import_types) || [".docx", ".pdf", ".html", ".htm", ".txt"];
+    const file = el("input", { type: "file", accept: types.join(",") });
+    const paste = el("textarea", { rows: "8", maxlength: "20000", placeholder: "Or paste the letter here, from “Dear …” to the signature" });
+    openGoalDialog(
+      "Import a template",
+      [
+        el("p", { className: "meta" }, "Upload a letter you already use (Word, Google Doc downloaded as .docx, PDF or HTML) or paste it. The club letterhead stays the same; the text becomes the letter and signature, and you can check everything before saving."),
+        goalField("File", file, "(.docx, .pdf, .html, .txt)"),
+        goalField("Or paste the text", paste),
+      ],
+      "Import",
+      () => {
+        const picked = file.files && file.files[0];
+        let call;
+        if (picked) {
+          call = fetch(`/api/tryout-templates/import-file?name=${encodeURIComponent(picked.name)}`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": state.csrf || "", "X-File-Name": encodeURIComponent(picked.name) },
+            body: picked,
+          }).then((r) => r.json().then((data) => { if (!r.ok) throw new Error(data.error || "Couldn't import that file."); return data; }));
+        } else if (paste.value.trim()) {
+          call = tryoutApi("POST", "/api/tryout-templates/import", { text: paste.value });
+        } else {
+          return Promise.reject(new Error("Choose a file or paste the letter."));
+        }
+        return call.then((result) => {
+          tplUi.draft = { ...result.draft, id: "", builtin: false };
+          tplUi.notes = result.notes || [];
+          tplUi.edit = "new";
+          tplUi.status = "";
+          renderResources();
+        });
+      },
+    );
+  }
+
+  function renderEmailTemplatesPage() {
+    const data = tplUi.data;
+    const back = el("button", { type: "button", className: "btn", onClick: () => { res.templates = false; tplUi.edit = ""; tplUi.draft = null; tplUi.status = ""; renderResources(); } }, shellIcon("chevL", "ico"), "Back to Resources");
     if (!data) {
-      fill(pageView, pageTop("Tryout emails", [back]), el("p", { className: "meta" }, "Loading…"));
-      loadTryoutTemplates().then(renderTryoutsPage).catch((e) => showError(e.message));
+      fill(pageView, pageTop("Email templates", [back]), el("p", { className: "meta" }, "Loading…"));
+      loadTryoutTemplates().then(renderResources).catch((e) => showError(e.message));
       return;
     }
     const content = canContent();
-    const statusLine = tryoutUi.status ? el("p", { className: "store-note", role: "status" }, tryoutUi.status) : null;
+    const statusLine = tplUi.status ? el("p", { className: "store-note", role: "status" }, tplUi.status) : null;
     const act = (method, url, body, status, after) =>
       tryoutApi(method, url, body)
-        .then((r) => { tryoutUi.status = status; if (after) after(r); return loadTryoutTemplates(); })
-        .then(renderTryoutsPage)
+        .then((r) => { tplUi.status = status; if (after) after(r); return loadTryoutTemplates(); })
+        .then(renderResources)
         .catch((e) => showError(e.message));
-    const cards = ["offer", "cut"].map((kind) =>
-      el(
+    const pick = (id) => { tplUi.edit = id; tplUi.draft = null; tplUi.notes = []; tplUi.status = ""; renderResources(); };
+    const cards = data.kinds.map((k) => {
+      const mine = data.templates.filter((x) => x.kind === k.id);
+      return el(
         "section",
         { className: "card" },
-        el("div", { className: "card-head" }, el("h2", {}, TRYOUT_LETTER_KINDS[kind])),
-        el(
-          "ul",
-          { className: "letter-list" },
-          data.templates.filter((x) => x.kind === kind).map((x) =>
-            el(
-              "li",
-              { className: tryoutUi.tplEdit === x.id ? "on" : "" },
-              el("div", {}, el("strong", {}, x.name), x.builtin ? el("span", { className: "chip goal-chip" }, "Built in") : null,
-                el("div", { className: "meta" }, x.updated_at ? `Edited ${fmtWhen(x.updated_at)} by ${x.updated_by}` : x.copied_from ? `Copied from ${x.copied_from} ${fmtWhen(x.created_at)} by ${x.created_by}` : x.builtin ? "Original version" : `Added ${fmtWhen(x.created_at)} by ${x.created_by}`)),
-              content
-                ? el("div", { className: "row letter-actions" },
-                    el("button", { type: "button", className: "btn btn-sm", onClick: () => { tryoutUi.tplEdit = x.id; tryoutUi.status = ""; renderTryoutsPage(); } }, "Edit"),
-                    el("button", { type: "button", className: "btn btn-sm", onClick: () => act("POST", "/api/tryout-templates", { copy_of: x.id }, `Copied ${x.name}.`, (r) => { tryoutUi.tplEdit = r.id; }) }, "Copy"),
-                    x.builtin
-                      ? el("button", { type: "button", className: "btn btn-sm", onClick: () => { if (window.confirm(`Put ${x.name} back to the original wording and signature?`)) act("POST", `/api/tryout-templates/${x.id}/restore`, null, `${x.name} is back to the original.`); } }, "Restore original")
-                      : el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => { if (window.confirm(`Delete ${x.name}?`)) act("DELETE", `/api/tryout-templates/${x.id}`, null, `Deleted ${x.name}.`, () => { if (tryoutUi.tplEdit === x.id) tryoutUi.tplEdit = ""; }); } }, "Delete"))
-                : el("button", { type: "button", className: "btn btn-sm", onClick: () => { tryoutUi.tplEdit = x.id; renderTryoutsPage(); } }, "View"),
-            ),
-          ),
-        ),
-      ),
-    );
-    const editing = data.templates.find((x) => x.id === tryoutUi.tplEdit);
+        el("div", { className: "card-head" }, el("h2", {}, k.label)),
+        mine.length
+          ? el(
+              "ul",
+              { className: "letter-list" },
+              mine.map((x) =>
+                el(
+                  "li",
+                  { className: tplUi.edit === x.id ? "on" : "" },
+                  el("div", {}, el("strong", {}, x.name), x.builtin ? el("span", { className: "chip goal-chip" }, "Built in") : null,
+                    el("div", { className: "meta" }, x.updated_at ? `Edited ${fmtWhen(x.updated_at)} by ${x.updated_by}` : x.imported_from ? `Imported from ${x.imported_from} ${fmtWhen(x.created_at)} by ${x.created_by}` : x.copied_from ? `Copied from ${x.copied_from} ${fmtWhen(x.created_at)} by ${x.created_by}` : x.builtin ? "Original version" : `Added ${fmtWhen(x.created_at)} by ${x.created_by}`)),
+                  content
+                    ? el("div", { className: "row letter-actions" },
+                        el("button", { type: "button", className: "btn btn-sm", onClick: () => pick(x.id) }, "Edit"),
+                        el("button", { type: "button", className: "btn btn-sm", onClick: () => act("POST", "/api/tryout-templates", { copy_of: x.id }, `Copied ${x.name}.`, (r) => { tplUi.edit = r.id; }) }, "Copy"),
+                        x.builtin
+                          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => { if (window.confirm(`Put ${x.name} back to the original wording and signature?`)) act("POST", `/api/tryout-templates/${x.id}/restore`, null, `${x.name} is back to the original.`); } }, "Restore original")
+                          : el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => { if (window.confirm(`Delete ${x.name}?`)) act("DELETE", `/api/tryout-templates/${x.id}`, null, `Deleted ${x.name}.`, () => { if (tplUi.edit === x.id) tplUi.edit = ""; }); } }, "Delete"))
+                    : el("button", { type: "button", className: "btn btn-sm", onClick: () => pick(x.id) }, "View"),
+                ),
+              ),
+            )
+          : el("p", { className: "meta" }, k.id === "general" ? "None yet. Import a letter you already send, like a welcome letter or a fee reminder." : "None yet."),
+      );
+    });
+    const editing = tplUi.edit === "new" && tplUi.draft ? tplUi.draft : data.templates.find((x) => x.id === tplUi.edit);
     const fieldLabel = Object.fromEntries(data.fields.map((f) => [f.key, f.label]).concat([["name", "Name"], ["kind", "Who it's for"]]));
     const log = el(
       "section",
       { className: "card" },
-      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Change log"), el("p", { className: "meta" }, "Who added, copied, changed or deleted a template, and when."))),
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Change log"), el("p", { className: "meta" }, "Who imported, added, copied, changed or deleted a template, and when."))),
       data.log.length
         ? el("ul", { className: "tryout-history" }, data.log.map((e) =>
             el("li", {}, el("span", { className: "meta" }, fmtWhen(e.at)), el("span", {}, el("strong", {}, e.by || "Someone"), ` ${e.action} `, el("strong", {}, e.template_name)), e.fields && e.fields.length ? el("span", { className: "meta tryout-history-to" }, `Changed: ${e.fields.map((k) => fieldLabel[k] || k).join(", ")}`) : null)))
@@ -3587,16 +3646,17 @@
     );
     fill(
       pageView,
-      pageTop("Tryout emails", [back]),
-      el("p", { className: "meta tryout-sub" }, "The letters families get from a tryout's results board. Coaches and anyone with full access can edit or copy them; every change is logged."),
+      pageTop("Email templates", [back].concat(content ? [el("button", { type: "button", className: "btn btn-primary", onClick: openTemplateImport }, menuIcon("upload"), "Import a template")] : [])),
+      el("p", { className: "meta tryout-sub" }, "Letters the club sends families, on the club letterhead. Only staff see this page. The tryout letters are sent from a tryout's results board. Coaches and anyone with full access can import, edit or copy templates; every change is logged."),
       statusLine,
-      el("div", { className: "letter-cards" }, cards),
       editing ? tryoutTemplateEditor(editing, data, content) : null,
+      el("div", { className: "letter-cards" }, cards),
       log,
     );
   }
 
   function tryoutTemplateEditor(x, data, content) {
+    const isNew = !x.id;
     const inputs = {};
     let lastFocus = null;
     const frame = letterFrame("letter-frame-tall");
@@ -3618,7 +3678,7 @@
       inputs[key] = input;
       return goalField(label, input, hint);
     };
-    const kind = el("select", { "aria-label": "Who it's for", disabled: !content }, Object.entries(TRYOUT_LETTER_KINDS).map(([id, label]) => el("option", { value: id, selected: x.kind === id }, label)));
+    const kind = el("select", { "aria-label": "Who it's for", disabled: !content || x.builtin, title: x.builtin ? "Built-in templates keep their place; copy one to use it for something else" : "" }, data.kinds.map((k) => el("option", { value: k.id, selected: x.kind === k.id }, k.label)));
     kind.addEventListener("change", refresh);
     inputs.kind = kind;
     const f = Object.fromEntries(data.fields.map((d) => [d.key, d]));
@@ -3633,11 +3693,14 @@
         refresh();
       } }, tk.token)));
     const error = el("p", { className: "form-error hidden", role: "alert" });
+    const close = () => { tplUi.edit = ""; tplUi.draft = null; tplUi.notes = []; renderResources(); };
     const save = () => {
       error.classList.add("hidden");
-      tryoutApi("PUT", `/api/tryout-templates/${x.id}`, { name: inputs.name.value, ...values() })
-        .then(() => { tryoutUi.status = `Saved ${inputs.name.value.trim()}.`; return loadTryoutTemplates(); })
-        .then(renderTryoutsPage)
+      const body = { name: inputs.name.value, ...values() };
+      const call = isNew ? tryoutApi("POST", "/api/tryout-templates", { ...body, imported_from: x.imported_from || "" }) : tryoutApi("PUT", `/api/tryout-templates/${x.id}`, body);
+      call
+        .then((saved) => { tplUi.status = `Saved ${saved.name}.`; tplUi.edit = saved.id; tplUi.draft = null; tplUi.notes = []; return loadTryoutTemplates(); })
+        .then(renderResources)
         .catch((e) => { error.textContent = e.message; error.classList.remove("hidden"); });
     };
     const form = el(
@@ -3647,20 +3710,25 @@
       goalField("Who it's for", kind),
       field("subject"),
       tokens,
-      field("body", "The date and “Dear {family},” are added at the top. Leave a blank line between paragraphs."),
+      field("greeting", "Leave blank for no greeting. Today's date is added above it."),
+      field("body", "Leave a blank line between paragraphs."),
       field("text", "Short version for families who get texts"),
       el("fieldset", { className: "checkin-group" }, el("legend", {}, "Signature"), field("closing"), field("sign_name", "(shown in script)"), field("sign_title"), field("sign_phone"), field("sign_email")),
       el("fieldset", { className: "checkin-group" }, el("legend", {}, "Footer"), field("foot_address"), field("foot_phone"), field("foot_email"), field("foot_website")),
       error,
       content
-        ? el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: save }, "Save template"), el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.tplEdit = ""; renderTryoutsPage(); } }, "Close"))
-        : el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.tplEdit = ""; renderTryoutsPage(); } }, "Close"),
+        ? el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: save }, isNew ? "Save new template" : "Save template"), el("button", { type: "button", className: "btn", onClick: close }, isNew ? "Discard" : "Close"))
+        : el("button", { type: "button", className: "btn", onClick: close }, "Close"),
     );
     refresh();
+    const notes = isNew && tplUi.notes.length
+      ? el("div", { className: "letter-notes" }, el("strong", {}, `Imported from ${x.imported_from}. Here's what was set up:`), el("ul", {}, tplUi.notes.map((n) => el("li", {}, n))))
+      : null;
     return el(
       "section",
       { className: "card letter-editor" },
-      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, content ? `Edit ${x.name}` : x.name), el("p", { className: "meta" }, "The preview uses a sample family. Accept and Decline buttons are added to made-the-team letters."))),
+      el("div", { className: "card-head" }, el("div", {}, el("h2", {}, isNew ? "New template from import" : content ? `Edit ${x.name}` : x.name), el("p", { className: "meta" }, "The preview uses a sample family. Accept and Decline buttons are added to made-the-team letters."))),
+      notes,
       el("div", { className: "letter-editor-grid" }, form, el("div", { className: "letter-editor-preview" }, frame)),
     );
   }
@@ -3738,10 +3806,6 @@
   }
 
   function renderTryoutsPage() {
-    if (tryoutUi.view === "templates") {
-      renderTryoutTemplatesPage();
-      return;
-    }
     const content = canContent();
     const statusLine = tryoutUi.status ? el("p", { className: "store-note", role: "status" }, tryoutUi.status) : null;
     if (tryoutUi.id) {
@@ -3770,7 +3834,7 @@
     const list = tryoutUi.list.tryouts;
     fill(
       pageView,
-      pageTop("Tryouts", content ? [el("button", { type: "button", className: "btn", onClick: () => { tryoutUi.view = "templates"; tryoutUi.status = ""; renderTryoutsPage(); } }, "Email templates"), el("button", { type: "button", className: "btn btn-primary", onClick: () => openTryoutEditor(null) }, "New tryout")] : []),
+      pageTop("Tryouts", content ? [el("button", { type: "button", className: "btn", onClick: () => openEmailTemplates() }, "Email templates"), el("button", { type: "button", className: "btn btn-primary", onClick: () => openTryoutEditor(null) }, "New tryout")] : []),
       statusLine,
       list.length
         ? el(
@@ -17503,6 +17567,10 @@
       renderResourceBin();
       return;
     }
+    if (res.templates && content && res.library === "resources") {
+      renderEmailTemplatesPage();
+      return;
+    }
     const scoped = res.items.filter(resourceInScope);
     const counts = { all: scoped.length };
     const cats = lib().cats;
@@ -17522,6 +17590,9 @@
           el("button", { type: "button", className: "btn btn-primary", onClick: () => openResourceModal(null, "file") }, menuIcon("upload"), "Upload document"),
         ]
       : [];
+    if (content && res.library === "resources") {
+      actions.unshift(el("button", { type: "button", className: "btn", onClick: () => openEmailTemplates() }, menuIcon("send"), "Email templates"));
+    }
     if (content && res.library === "drills") {
       actions.unshift(el("button", { type: "button", className: "btn", onClick: () => openProgramModal(null) }, menuIcon("copy"), "New program"));
     }

@@ -17445,3 +17445,19 @@ body {
 .offer-answer {
   font-weight: 600;
 }
+
+.letter-notes {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cyan);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.letter-notes ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.2rem;
+}
