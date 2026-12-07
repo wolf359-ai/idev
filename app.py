@@ -1364,6 +1364,9 @@ class Notifier:
         msg["To"] = to
         if cc:
             msg["Cc"] = ", ".join(cc)
+        if bcc:
+            # smtplib sends to Bcc addresses and strips the header before sending.
+            msg["Bcc"] = ", ".join(bcc)
         msg["Subject"] = subject
         msg.set_content(body)
         if html_body:
@@ -1371,19 +1374,18 @@ class Notifier:
             html_part = msg.get_payload()[1]
             for data, subtype, cid in images:
                 html_part.add_related(data, maintype="image", subtype=subtype, cid=f"<{cid}>")
-        recipients = [to, *cc, *bcc]
         context = ssl.create_default_context()
         if self.smtp_port == 465:
             with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=20, context=context) as smtp:
                 if self.smtp_user:
                     smtp.login(self.smtp_user, self.smtp_password)
-                smtp.send_message(msg, to_addrs=recipients)
+                smtp.send_message(msg)
             return
         with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=20) as smtp:
             smtp.starttls(context=context)
             if self.smtp_user:
                 smtp.login(self.smtp_user, self.smtp_password)
-            smtp.send_message(msg, to_addrs=recipients)
+            smtp.send_message(msg)
 
     def send_text(self, to: str, body: str) -> None:
         url = f"https://api.twilio.com/2010-04-01/Accounts/{quote(self.twilio_sid)}/Messages.json"
