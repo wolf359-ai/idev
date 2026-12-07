@@ -17714,3 +17714,8 @@ button.offer-ico:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+.tryout-family-note {
+  color: var(--accent, #f59e0b);
+  white-space: nowrap;
+}

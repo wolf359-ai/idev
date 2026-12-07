@@ -265,6 +265,41 @@ class TryoutTests(unittest.TestCase):
         status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {**base, "cc": ["not an email"]})
         self.assertEqual(status, 400, result)
 
+    def test_returning_players_reach_their_roster_family(self) -> None:
+        fake = test_parents.FakeNotifier()
+        self.store.notifier = fake
+        self.store.notify_async = False
+        tryout = self.make_tryout()
+        tid = tryout["id"]
+        _s, team = self.call("POST", "/api/teams", {"name": "Alpha-2033"})
+        whitney = self.store.add_player({"name": "Whitney Wallace", "team_id": team["id"], "position": "Utility"})["id"]
+        self.store.add_player({"name": "Sam Twin", "team_id": team["id"], "position": "Pitcher"})
+        self.store.add_player({"name": "Sam Twin", "team_id": team["id"], "position": "Pitcher"})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"player_ids": [whitney]})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Sam Twin"})
+        self.sign_out()
+        self.call("POST", f"/api/public/tryout?t={tryout['signup_token']}", {"name": "whitney  wallace", "parent_name": "Kyle Wallace", "email": "kyle@example.com"})
+        self.login_coach()
+        self.call("POST", "/api/contacts", {"name": "Kyle Wallace", "email": "Kyle@example.com", "phone": "555-123-4567", "player_ids": [whitney]})
+        self.call("POST", "/api/contacts", {"name": "Amy Wallace", "email": "amy@example.com", "player_ids": [whitney]})
+
+        entries = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"]
+        added, signed_up = sorted((e for e in entries if "allace" in e["name"]), key=lambda e: e["source"])
+        self.assertEqual(added["reach"], {"emails": ["Kyle@example.com", "amy@example.com"], "phones": ["+15551234567"], "from_family": ["Kyle@example.com", "+15551234567", "amy@example.com"]})
+        self.assertEqual((signed_up["reach"]["emails"], signed_up["reach"]["phones"]), (["kyle@example.com", "amy@example.com"], ["+15551234567"]))
+        twin = next(e for e in entries if e["name"] == "Sam Twin")
+        self.assertEqual(twin["reach"], {"emails": [], "phones": [], "from_family": []})
+
+        status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {
+            "kind": "offer", "template_id": "tpl-made-the-team", "team_id": team["id"],
+            "entry_ids": [added["id"], twin["id"]], "channels": ["email", "text"],
+        })
+        self.assertEqual((status, result["sent"], result["skipped"]), (200, 1, ["Sam Twin"]), result)
+        self.assertEqual(sorted((m[0], m[1]) for m in fake.sent), [("email", "Kyle@example.com"), ("email", "amy@example.com"), ("text", "+15551234567")])
+        with self.store.lock:
+            entry = next(e for e in self.store._tryout_entries_unlocked() if e["id"] == signed_up["id"])
+            self.assertEqual(self.store._tryout_family_names_unlocked(entry), ["Kyle Wallace", "Amy Wallace"])
+
     def test_a_send_uses_the_saved_template_when_wording_is_not_changed(self) -> None:
         _s, copy = self.call("POST", "/api/tryout-templates", {"copy_of": "tpl-made-the-team", "name": "Spring 2027"})
         self.call("PUT", f"/api/tryout-templates/{copy['id']}", {"body": "Spring body for {player}.", "closing": "Spring closing"})
