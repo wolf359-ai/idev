@@ -25,10 +25,8 @@
   const kpiModalTitle = document.getElementById("kpi-modal-title");
   const kpiModalBody = document.getElementById("kpi-modal-body");
   const rosterView = document.getElementById("roster-view");
-  const rosterTabs = Array.from(rosterView.querySelectorAll(".admin-tab"));
   const teamsView = document.getElementById("teams-view");
   const teamsTabs = Array.from(teamsView.querySelectorAll(".admin-tab"));
-  const playerLoginList = document.getElementById("player-login-list");
   const managePlayerList = document.getElementById("manage-player-list");
   const manageFilters = document.getElementById("manage-filters");
   const manageFilter = { sport: "", team: "" };
@@ -5658,7 +5656,6 @@
     state.selectedId = exists ? nextId : (pool[0] && pool[0].id) || null;
     renderRoster();
     renderBrandMeta();
-    renderPlayerLogins();
     renderManagePlayers();
     renderShell();
     if (state.selectedId) {
@@ -7540,10 +7537,20 @@
 
   function loginPill(player) {
     return el(
-      "span",
-      { className: player.has_login ? "status-pill on" : "status-pill" },
+      "button",
+      {
+        type: "button",
+        className: (player.has_login ? "status-pill on" : "status-pill") + " login-pill-btn",
+        title: player.has_login ? `Username: ${player.username || "—"}. Click to reset the login.` : `Give ${player.name} a username and password`,
+        "aria-label": player.has_login ? `Reset login for ${player.name}` : `Set login for ${player.name}`,
+        onClick: (event) => {
+          event.stopPropagation();
+          managePlayerLogin(player);
+        },
+        onDblclick: (event) => event.stopPropagation(),
+      },
       el("span", { className: "status-dot", "aria-hidden": "true" }),
-      player.has_login ? "Login set" : "No login",
+      player.has_login ? "Login set" : "Set login",
     );
   }
 
@@ -8013,50 +8020,6 @@
       { capture: true, passive: true },
     ),
   );
-
-  function renderPlayerLogins() {
-    if (!playerLoginList) {
-      return;
-    }
-    if (!state.players.length) {
-      playerLoginList.replaceChildren(el("li", { className: "meta" }, "Add players to give them a login."));
-      return;
-    }
-    playerLoginList.replaceChildren(
-      ...state.players.map((player) => {
-        const buttons = [
-          el(
-            "button",
-            { type: "button", className: "btn", onClick: () => managePlayerLogin(player) },
-            player.has_login ? "Reset login" : "Set login",
-          ),
-        ];
-        if (player.has_login) {
-          buttons.push(
-            el(
-              "button",
-              { type: "button", className: "btn btn-danger", onClick: () => clearPlayerLogin(player) },
-              "Remove",
-            ),
-          );
-        }
-        return el(
-          "li",
-          { className: "login-item" },
-          el(
-            "div",
-            { className: "login-info" },
-            el("strong", {}, [jersey(player), player.name].filter(Boolean).join(" ")),
-            player.has_login
-              ? el("span", { className: "meta" }, `Username: ${player.username || "—"}`)
-              : null,
-          ),
-          el("span", { className: player.has_login ? "tag on" : "tag" }, player.has_login ? "Login set" : "No login"),
-          el("div", { className: "login-actions" }, buttons),
-        );
-      }),
-    );
-  }
 
   function managePlayerLogin(player) {
     if (!player || !playerLoginModal) {
@@ -8642,8 +8605,7 @@
     });
   }
 
-  function openRoster(tabName) {
-    if (tabName) selectTab(rosterTabs, tabName);
+  function openRoster() {
     go("roster");
   }
 
@@ -8683,7 +8645,7 @@
     // Storage can be blocked in private browsing; nothing to clean up then.
   }
 
-  [rosterTabs, teamsTabs].forEach((tabs) =>
+  [teamsTabs].forEach((tabs) =>
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => selectTab(tabs, tab.dataset.tab));
       tab.addEventListener("keydown", (event) => {
@@ -9046,9 +9008,26 @@
     }
   });
 
-  cancelImport.addEventListener("click", () => {
+  const importRosterModal = document.getElementById("import-roster-modal");
+
+  function openImportRoster() {
     importForm.reset();
     resetImportPreview();
+    const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
+    if (picked.length === 1) importForm.elements.team_id.value = picked[0].id;
+    showDialog(importRosterModal);
+  }
+
+  function closeImportRoster() {
+    importForm.reset();
+    resetImportPreview();
+    hideDialog(importRosterModal);
+  }
+
+  document.getElementById("open-import-roster").addEventListener("click", openImportRoster);
+  cancelImport.addEventListener("click", closeImportRoster);
+  importRosterModal.addEventListener("click", (event) => {
+    if (event.target === importRosterModal) closeImportRoster();
   });
 
   rosterText.addEventListener("input", resetImportPreview);
@@ -9094,8 +9073,7 @@
         body: JSON.stringify({ text, preview: false, team_id: importForm.elements.team_id.value || undefined }),
       });
       const imported = result.imported || [];
-      importForm.reset();
-      resetImportPreview();
+      closeImportRoster();
       await loadPlayers(imported.length ? imported[0].id : undefined);
       loadTeams().catch(() => {});
     } catch (error) {

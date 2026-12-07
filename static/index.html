@@ -197,25 +197,25 @@
     </section>
     <section id="roster-view" class="view roster-page hidden" aria-label="Roster &amp; Logins">
       <div id="roster-top"></div>
-      <div class="admin-tabs roster-tabs" role="tablist" aria-label="Roster sections">
-        <button type="button" class="admin-tab" role="tab" id="roster-tab-players" data-tab="players" aria-controls="admin-panel-players" aria-selected="true">Players</button>
-        <button type="button" class="admin-tab" role="tab" id="roster-tab-logins" data-tab="logins" aria-controls="admin-panel-logins" aria-selected="false" tabindex="-1">Logins</button>
-      </div>
-      <section class="admin-panel" id="admin-panel-players" role="tabpanel" aria-labelledby="roster-tab-players">
+      <section class="admin-panel" id="admin-panel-players">
         <div class="admin-section">
           <div class="admin-section-head">
             <div>
-              <h4>Add a player</h4>
-              <p class="meta">Enter one player's name, position, and jersey number.</p>
+              <h4>Add players</h4>
+              <p class="meta">Add one player by name, position, and jersey number, or import a whole roster from GameChanger or a pasted list.</p>
             </div>
-            <button type="button" id="open-add-player" class="btn btn-primary">Add player</button>
+            <div class="row">
+              <button type="button" id="open-add-player" class="btn btn-primary">Add player</button>
+              <button type="button" id="open-import-roster" class="btn">Import roster</button>
+            </div>
           </div>
         </div>
         <div class="admin-section">
           <div>
             <h4>Manage players</h4>
             <p class="meta">
-              Right-click a player (or click ⋯) to edit them, set their login, or delete them.
+              Click a player's Login to give them a username and password, or reset it.
+              Right-click a player (or click ⋯) to edit them, remove their login, or delete them.
               Click a column heading to sort.
             </p>
           </div>
@@ -226,52 +226,8 @@
           </div>
           <div id="manage-player-list" class="table-wrap"></div>
         </div>
-        <div class="admin-section">
-          <h4>Import roster</h4>
-          <form id="import-roster-form" class="form" autocomplete="off">
-        <p class="meta">
-          In GameChanger, open Stats and choose Export Stats. Select that CSV here;
-          the importer reads the Number, First, and Last columns. You can also paste
-          one player per line.
-        </p>
-        <label>
-          Add to team
-          <select id="import-team" name="team_id" class="team-select"></select>
-        </label>
-        <label>
-          GameChanger CSV
-          <input id="roster-file" type="file" accept=".csv,text/csv">
-        </label>
-        <label>
-          Or paste roster
-          <textarea
-            id="roster-text"
-            name="text"
-            maxlength="204800"
-            placeholder="#,Roster&#10;7,Alex Rivera&#10;21,Jordan Blake"
-          ></textarea>
-        </label>
-        <div id="roster-preview" class="import-preview hidden" aria-live="polite"></div>
-        <div class="row">
-          <button type="submit" id="preview-roster" class="btn btn-primary">Preview roster</button>
-          <button type="button" id="cancel-import-roster" class="btn">Clear</button>
-        </div>
-      </form>
-        </div>
       </section>
 
-      <section class="admin-panel hidden" id="admin-panel-logins" role="tabpanel" aria-labelledby="roster-tab-logins">
-        <div class="admin-section">
-          <div>
-            <h4>Player logins</h4>
-            <p class="meta">
-              Give a player a username and password so they can sign in and see only their
-              own development. Resetting replaces the old login; removing turns off access.
-            </p>
-          </div>
-          <ul id="player-login-list" class="login-list"></ul>
-        </div>
-      </section>
 
     </section>
 
@@ -1285,6 +1241,39 @@
         </div>
       </form>
     </dialog>
+    <dialog id="import-roster-modal" class="modal modal-import-roster" aria-labelledby="import-roster-title">
+      <form id="import-roster-form" class="form" autocomplete="off">
+        <h3 class="modal-title" id="import-roster-title">Import roster</h3>
+        <p class="meta">
+          In GameChanger, open Stats and choose Export Stats. Select that CSV here;
+          the importer reads the Number, First, and Last columns. You can also paste
+          one player per line.
+        </p>
+        <label>
+          Add to team
+          <select id="import-team" name="team_id" class="team-select"></select>
+        </label>
+        <label>
+          GameChanger CSV
+          <input id="roster-file" type="file" accept=".csv,text/csv">
+        </label>
+        <label>
+          Or paste roster
+          <textarea
+            id="roster-text"
+            name="text"
+            maxlength="204800"
+            placeholder="#,Roster&#10;7,Alex Rivera&#10;21,Jordan Blake"
+          ></textarea>
+        </label>
+        <div id="roster-preview" class="import-preview hidden" aria-live="polite"></div>
+        <div class="row">
+          <button type="submit" id="preview-roster" class="btn btn-primary">Preview roster</button>
+          <button type="button" id="cancel-import-roster" class="btn">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="add-player-modal" class="modal" aria-labelledby="add-player-title">
       <form id="add-player-form" class="form" autocomplete="off">
         <h3 class="modal-title" id="add-player-title">Add player</h3>

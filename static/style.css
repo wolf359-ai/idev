@@ -17625,3 +17625,25 @@ button.offer-ico:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+.login-pill-btn {
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.login-pill-btn:hover,
+.login-pill-btn:focus-visible {
+  border-color: var(--orange);
+  color: var(--ink);
+}
+
+.modal.modal-import-roster {
+  width: min(640px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+
+.modal-import-roster textarea {
+  min-height: 8rem;
+}
