@@ -744,7 +744,7 @@
         items: reachable,
         picked: alarmUi.pickedContacts,
         searchKey: "contactSearch",
-        sub: (c) => [c.kind === "outside" ? c.category || "Outside contact" : "Family", c.email || c.phone].filter(Boolean).join(" · "),
+        sub: (c) => [c.kind === "outside" ? c.category || "Outside contact" : "Family", c.email || fmtPhone(c.phone)].filter(Boolean).join(" · "),
         empty: fam.loaded ? "No contacts with an email or phone yet. Add them on Contacts." : "Loading contacts…",
         ui: alarmUi,
         rerender: alarmRerender,
@@ -3153,7 +3153,7 @@
                     el("td", {}, birthAge(e.birth_year)),
                     el("td", {}, e.positions || ""),
                     el("td", {}, e.parent_name || ""),
-                    el("td", { className: "meta" }, [e.email, e.phone].filter(Boolean).join(" · ") || "—"),
+                    el("td", { className: "meta" }, [e.email, fmtPhone(e.phone)].filter(Boolean).join(" · ") || "—"),
                     el("td", {}, el("span", { className: "chip goal-chip" }, sourceLabel[e.source] || "Added")),
                     el("td", {}, content ? el("button", { type: "button", className: "icon-btn", "aria-label": `Options for ${e.name}`, "aria-haspopup": "menu", onClick: (ev) => { const box = ev.currentTarget.getBoundingClientRect(); openTryoutEntryMenu(t, e, ev.currentTarget, box.left, box.bottom + 4); } }, menuIcon("more")) : null),
                   ),
@@ -3295,7 +3295,7 @@
                     ),
                   )
                 : el("p", { className: "meta" }, "Not scored yet."),
-              el("p", { className: "meta" }, [e.parent_name, e.email, e.phone].filter(Boolean).join(" · ")),
+              el("p", { className: "meta" }, [e.parent_name, e.email, fmtPhone(e.phone)].filter(Boolean).join(" · ")),
               tryoutHistoryList(e.history || [], false),
             ),
           ),
@@ -21336,6 +21336,15 @@
     return fam.loading;
   }
 
+  function fmtPhone(phone) {
+    const text = String(phone || "").trim();
+    const [main, ext] = text.split(/\s*(?:ext\.?|x)\s*/i);
+    let digits = String(main || "").replace(/\D/g, "");
+    if (digits.length === 11 && digits[0] === "1") digits = digits.slice(1);
+    if (digits.length !== 10 || /^\+(?!1)/.test(main.trim())) return text;
+    return `+1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}${ext ? ` ext. ${ext}` : ""}`;
+  }
+
   function phoneDigits(phone) {
     return String(phone || "").split(/\s*(?:ext\.?|x)\s*/i)[0].replace(/[^\d+]/g, "");
   }
@@ -21360,7 +21369,7 @@
     const digits = phoneDigits(c.phone);
     const actions = [];
     if (digits) {
-      actions.push(el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${c.name}` }, shellIcon("phone", "ico ico-sm"), c.phone));
+      actions.push(el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${c.name}` }, shellIcon("phone", "ico ico-sm"), fmtPhone(c.phone)));
       actions.push(el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${c.name}` }, shellIcon("chat", "ico ico-sm"), "Text"));
     }
     if (c.email) actions.push(el("a", { className: "contact-link", href: `mailto:${c.email}`, "aria-label": `Email ${c.name}` }, shellIcon("mail", "ico ico-sm"), c.email));
@@ -21402,7 +21411,7 @@
         const contacts = contactsForPlayer(p.id);
         if (fam.missing && contacts.length) return false;
         if (!q) return true;
-        const hay = [p.name, p.number, ...contacts.flatMap((c) => [c.name, c.phone, c.email, c.relationship])].join(" ").toLowerCase();
+        const hay = [p.name, p.number, ...contacts.flatMap((c) => [c.name, c.phone, fmtPhone(c.phone), c.email, c.relationship])].join(" ").toLowerCase();
         return hay.includes(q);
       })
       .sort((a, b) => {
@@ -21675,7 +21684,7 @@
       .filter((e) => fam.tab === "all" || e.group === fam.tab)
       .filter((e) => !e.teamIds.length || e.teamIds.some((id) => teamSelected(id)))
       .filter((e) => (fam.category ? e.group === "outside" && e.type === fam.category : true))
-      .filter((e) => !q || [e.name, e.role, e.org, e.phone, e.email, e.notes].join(" ").toLowerCase().includes(q))
+      .filter((e) => !q || [e.name, e.role, e.org, e.phone, fmtPhone(e.phone), e.email, e.notes].join(" ").toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -21738,7 +21747,7 @@
             ? el(
                 "div",
                 { className: "contact-actions" },
-                el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${e.name}` }, shellIcon("phone", "ico ico-sm"), e.phone),
+                el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${e.name}` }, shellIcon("phone", "ico ico-sm"), fmtPhone(e.phone)),
                 el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${e.name}` }, shellIcon("chat", "ico ico-sm"), "Text"),
               )
             : el("span", { className: "meta" }, "—"),
@@ -21868,7 +21877,7 @@
               ? el(
                   "div",
                   { className: "contact-actions" },
-                  el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${c.name}` }, shellIcon("phone", "ico ico-sm"), c.phone),
+                  el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${c.name}` }, shellIcon("phone", "ico ico-sm"), fmtPhone(c.phone)),
                   el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${c.name}` }, shellIcon("chat", "ico ico-sm"), "Text"),
                 )
               : none.cloneNode(true),
@@ -21943,7 +21952,7 @@
         { className: "sheet-contact" },
         el("strong", {}, c.name),
         c.relationship ? ` (${c.relationship})` : "",
-        c.phone ? ` · ${c.phone}` : "",
+        c.phone ? ` · ${fmtPhone(c.phone)}` : "",
         [c.emergency ? "Emergency" : "", c.primary ? "Primary" : "", c.pickup ? "Pickup OK" : ""].filter(Boolean).length
           ? el("span", { className: "sheet-flags" }, ` ${[c.emergency ? "Emergency" : "", c.primary ? "Primary" : "", c.pickup ? "Pickup OK" : ""].filter(Boolean).join(", ")}`)
           : "",
