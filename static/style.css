@@ -16613,6 +16613,80 @@ body {
 
 .tryout-table td {
   vertical-align: middle;
+  padding-top: 0.2rem;
+  padding-bottom: 0.2rem;
+  line-height: 1.25;
+}
+
+.tryout-table .link-btn {
+  padding: 0;
+  white-space: nowrap;
+}
+
+.tryout-offer-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.offer-pick {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+
+.offer-ico {
+  display: inline-grid;
+  place-items: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  line-height: 1;
+}
+
+button.offer-ico {
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+button.offer-ico:hover,
+button.offer-ico:focus-visible {
+  opacity: 1;
+  background: var(--panel-2);
+}
+
+.offer-ico svg.menu-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.offer-ico.on {
+  opacity: 1;
+  color: var(--on-accent);
+}
+
+.offer-accepted.on {
+  background: var(--good);
+}
+
+.offer-declined.on {
+  background: var(--red);
+}
+
+.offer-offered.on {
+  background: var(--orange);
+}
+
+.offer-not_selected.on {
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  color: inherit;
 }
 
 .tryout-table tr.is-here td {
@@ -16634,9 +16708,6 @@ body {
   font-weight: 700;
 }
 
-.tryout-table select {
-  min-width: 7.5rem;
-}
 
 .tryout-detail-row td {
   background: var(--panel-2);
@@ -17403,7 +17474,6 @@ body {
 }
 
 .tryout-notice {
-  margin-top: 0.25rem;
   font-size: 0.78rem;
   white-space: nowrap;
 }
