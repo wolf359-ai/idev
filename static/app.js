@@ -2943,6 +2943,19 @@
     return year ? `${new Date().getFullYear() - year}` : "";
   }
 
+  function tryoutReach(e) {
+    return e.reach || { emails: e.email ? [e.email] : [], phones: e.phone ? [e.phone] : [], from_family: [] };
+  }
+
+  function tryoutReachText(e) {
+    const r = tryoutReach(e);
+    return [...r.emails, ...r.phones.map(fmtPhone)].join(" · ");
+  }
+
+  function tryoutFamilyNote(e) {
+    return tryoutReach(e).from_family.length ? el("span", { className: "tryout-family-note", title: "Letters also go to this player's family contacts on the roster" }, " · from roster family") : null;
+  }
+
   function fmtTryoutDate(day) {
     return day ? parseYmd(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "No date yet";
   }
@@ -3151,8 +3164,8 @@
                     el("td", {}, e.name),
                     el("td", {}, birthAge(e.birth_year)),
                     el("td", {}, e.positions || ""),
-                    el("td", {}, e.parent_name || ""),
-                    el("td", { className: "meta" }, [e.email, fmtPhone(e.phone)].filter(Boolean).join(" · ") || "—"),
+                    el("td", {}, (e.parent_names || []).join(", ") || e.parent_name || ""),
+                    el("td", { className: "meta" }, tryoutReachText(e) || "—", tryoutFamilyNote(e)),
                     el("td", {}, el("span", { className: "chip goal-chip" }, sourceLabel[e.source] || "Added")),
                     el("td", {}, content ? el("button", { type: "button", className: "icon-btn", "aria-label": `Options for ${e.name}`, "aria-haspopup": "menu", onClick: (ev) => { const box = ev.currentTarget.getBoundingClientRect(); openTryoutEntryMenu(t, e, ev.currentTarget, box.left, box.bottom + 4); } }, menuIcon("more")) : null),
                   ),
@@ -3294,7 +3307,7 @@
                     ),
                   )
                 : el("p", { className: "meta" }, "Not scored yet."),
-              el("p", { className: "meta" }, [e.parent_name, e.email, fmtPhone(e.phone)].filter(Boolean).join(" · ")),
+              el("p", { className: "meta" }, [(e.parent_names || []).join(", ") || e.parent_name, tryoutReachText(e)].filter(Boolean).join(" · "), tryoutFamilyNote(e)),
               tryoutHistoryList(e.history || [], false),
             ),
           ),
@@ -3345,7 +3358,7 @@
     const email = el("input", { type: "checkbox", checked: true });
     const text = el("input", { type: "checkbox", checked: true });
     const ready = t.delivery || {};
-    const missing = picked.filter((e) => !e.email && !e.phone).map((e) => e.name);
+    const missing = picked.filter((e) => !tryoutReachText(e)).map((e) => e.name);
     openGoalDialog(
       isOffer ? `Send an offer to ${picked.length} famil${picked.length === 1 ? "y" : "ies"}` : `Message ${picked.length} famil${picked.length === 1 ? "y" : "ies"}`,
       [
@@ -3598,7 +3611,7 @@
     const email = el("input", { type: "checkbox", checked: true });
     const sms = el("input", { type: "checkbox", checked: true });
     const ready = t.delivery || {};
-    const missing = picked.filter((e) => !e.email && !e.phone).map((e) => e.name);
+    const missing = picked.filter((e) => !tryoutReachText(e)).map((e) => e.name);
     const already = picked.filter((e) => e.offer && e.offer.status && e.offer.status !== (isOffer ? "offered" : "not_selected")).map((e) => `${e.name} (${TRYOUT_OFFER_NAMES[e.offer.status]})`);
     const showPreview = () => {
       if (!pick.value) {

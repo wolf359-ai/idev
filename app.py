@@ -104,6 +104,7 @@ CHECKIN_KINDS = ("skills", "checkin", "both")
 CHECKIN_QUESTIONS = ("effort", "confidence", "practice")
 MAX_TRYOUTS = 100
 MAX_TRYOUT_ENTRIES = 400
+MAX_TRYOUT_REACH = 4
 MAX_RUBRIC_ITEMS = 20
 TRYOUT_ITEM_KINDS = ("score", "number")
 TRYOUT_OFFER_STATUSES = ("", "offered", "accepted", "declined", "not_selected")
@@ -9884,6 +9885,8 @@ class Store:
                 overall = round(sum(v * w for v, w in weighted) / sum(w for _, w in weighted), 2) if weighted else None
                 entries.append({
                     **{k: entry.get(k) for k in ("id", "name", "birth_year", "positions", "parent_name", "email", "phone", "bib", "checked_in_at", "source", "player_id", "offer", "delivery", "result_sent_at", "created_at")},
+                    "reach": self._tryout_reach_unlocked(entry),
+                    "parent_names": self._tryout_family_names_unlocked(entry),
                     "history": [dict(h) for h in entry.get("history") or []],
                     "averages": averages,
                     "overall": overall,
@@ -10278,15 +10281,52 @@ class Store:
             self._save()
             return self._template_view(template)
 
-    def _tryout_family_names_unlocked(self, entry: dict) -> list[str]:
-        names = [entry.get("parent_name") or ""]
+    def _tryout_roster_player_unlocked(self, entry: dict) -> dict | None:
+        """The roster player a tryout entry is: the one it was added from, or
+        a returning player who signed up under the same name (only when
+        exactly one roster player has it)."""
         if entry.get("player_id"):
-            names += [
-                c.get("name", "")
-                for c in self.data["contacts"]
-                if c.get("kind", "family") == "family" and entry["player_id"] in (c.get("player_ids") or [])
-            ]
-        return [n for n in names if n]
+            player = next((p for p in self.data["players"] if p.get("id") == entry["player_id"]), None)
+            if player is not None:
+                return player
+        key = " ".join(str(entry.get("name") or "").lower().split())
+        if not key:
+            return None
+        same = [p for p in self.data["players"] if " ".join(str(p.get("name") or "").lower().split()) == key]
+        return same[0] if len(same) == 1 else None
+
+    def _tryout_families_unlocked(self, entry: dict) -> list[dict]:
+        player = self._tryout_roster_player_unlocked(entry)
+        if player is None:
+            return []
+        return [c for c in self.data["contacts"] if c.get("kind", "family") == "family" and player["id"] in (c.get("player_ids") or [])]
+
+    def _tryout_reach_unlocked(self, entry: dict) -> dict:
+        """Where a family's letters go: what they gave at tryout signup, plus
+        the roster family contacts of a returning player."""
+        emails, phones, family = [], [], []
+        def take(email: object, phone: object, source: str) -> None:
+            email = str(email or "").strip()
+            if email and EMAIL_RE.match(email) and email.lower() not in (e.lower() for e in emails) and len(emails) < MAX_TRYOUT_REACH:
+                emails.append(email)
+                if source:
+                    family.append(email)
+            number = sms_number(phone)
+            if number and number not in phones and len(phones) < MAX_TRYOUT_REACH:
+                phones.append(number)
+                if source:
+                    family.append(number)
+        take(entry.get("email"), entry.get("phone"), "")
+        for contact in self._tryout_families_unlocked(entry):
+            take(contact.get("email"), contact.get("phone"), "family")
+        return {"emails": emails, "phones": phones, "from_family": family}
+
+    def _tryout_family_names_unlocked(self, entry: dict) -> list[str]:
+        names = []
+        for name in [entry.get("parent_name") or ""] + [c.get("name", "") for c in self._tryout_families_unlocked(entry)]:
+            if name and name.lower() not in (n.lower() for n in names):
+                names.append(name)
+        return names
 
     def _tryout_values_unlocked(self, tryout: dict, entry: dict | None, team_label: str, coach: str) -> dict:
         name = (entry or {}).get("name") or "Jordan Taylor"
@@ -10395,10 +10435,9 @@ class Store:
                 if entry.get("tryout_id") != tryout_id or entry.get("id") not in wanted:
                     continue
                 first = (entry.get("name") or "").split(" ")[0]
-                email = entry.get("email") or ""
-                phone = sms_number(entry.get("phone"))
-                can_email = "email" in channels and email and self.notifier.email_ready
-                can_text = "text" in channels and phone and self.notifier.text_ready
+                reach = self._tryout_reach_unlocked(entry)
+                can_email = "email" in channels and bool(reach["emails"]) and self.notifier.email_ready
+                can_text = "text" in channels and bool(reach["phones"]) and self.notifier.text_ready
                 record = {"by": by, "kind": kind, "template": (template or {}).get("name", ""), "team_name": team_label, **({k: list(v) for k, v in copies.items()} if can_email else {})}
                 if not can_email and not can_text:
                     skipped.append(entry.get("name", ""))
@@ -10415,16 +10454,16 @@ class Store:
                     images = ((*logo, "club-logo"),) if logo else ()
                     record["subject"] = letter["subject"]
                     if can_email:
-                        jobs.append(("email", email, letter["subject"], letter["text"], letter["html"], images, copies))
+                        jobs += [("email", email, letter["subject"], letter["text"], letter["html"], images, copies) for email in reach["emails"]]
                     if can_text:
-                        jobs.append(("text", phone, "", letter["sms"], "", (), {}))
+                        jobs += [("text", phone, "", letter["sms"], "", (), {}) for phone in reach["phones"]]
                 else:
                     body = message.replace("{player}", first).replace("{team}", team_label or "the team")
                     record["subject"] = f"{club}: {tryout.get('name', 'Tryout')} results for {first}"
                     if can_email:
-                        jobs.append(("email", email, record["subject"], body, None, (), copies))
+                        jobs += [("email", email, record["subject"], body, None, (), copies) for email in reach["emails"]]
                     if can_text:
-                        jobs.append(("text", phone, "", f"{club}: {body}"[:MAX_TEXT_LEN], "", (), {}))
+                        jobs += [("text", phone, "", f"{club}: {body}"[:MAX_TEXT_LEN], "", (), {}) for phone in reach["phones"]]
                 sent_to += 1
                 now = utc_now()
                 if kind == "offer":

@@ -17751,3 +17751,8 @@ button.offer-ico:focus-visible {
   flex: 1 1 auto;
   height: min(1000px, 78vh);
 }
+
+.tryout-family-note {
+  color: var(--accent, #f59e0b);
+  white-space: nowrap;
+}
