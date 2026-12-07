@@ -133,7 +133,7 @@ TRYOUT_TEMPLATE_FIELDS = (
 TRYOUT_TEMPLATE_TOKENS = (
     ("{player}", "Player's first name"),
     ("{player_full}", "Player's full name"),
-    ("{family}", "Parents' and player's first names, e.g. Will, Jillian and Mya"),
+    ("{family}", "Parents' and player's first names, e.g. Alex, Sam and Jordan"),
     ("{team}", "Team name you type when sending"),
     ("{tryout}", "Tryout name"),
     ("{tryout_date}", "Tryout date"),
@@ -10225,9 +10225,9 @@ class Store:
         return [n for n in names if n]
 
     def _tryout_values_unlocked(self, tryout: dict, entry: dict | None, team_label: str, coach: str) -> dict:
-        name = (entry or {}).get("name") or "Mya Saenz"
+        name = (entry or {}).get("name") or "Jordan Taylor"
         first = name.split(" ")[0]
-        parents = self._tryout_family_names_unlocked(entry) if entry else ["Will and Jillian Saenz"]
+        parents = self._tryout_family_names_unlocked(entry) if entry else ["Alex and Sam Taylor"]
         day = tryout.get("date") or ""
         return {
             "player": first,
