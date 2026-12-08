@@ -372,6 +372,17 @@ class TryoutTests(unittest.TestCase):
         parsed = letter_import.parse_letter(letter_import.extract_text("x.html", b"<html><body><p>Dear Jo,</p><p>Hello there.</p><style>p{}</style></body></html>"))
         self.assertEqual(parsed["fields"]["body"], "Hello there.")
 
+    def test_letter_footer_wraps_on_phones_and_links_contacts(self) -> None:
+        foot = app.letter_footer_html(["1 Main St\nTown, CA", "1-916-999-5815", "club@example.com", "www.example.com"])
+        self.assertEqual(foot.count("display:inline-block"), 4)
+        self.assertIn('href="tel:19169995815"', foot)
+        self.assertIn('href="mailto:club@example.com"', foot)
+        self.assertIn('href="https://www.example.com"', foot)
+        self.assertIn("1 Main St<br>Town, CA", foot)
+        self.assertIn("<!--[if mso]>", foot)
+        self.assertEqual(app.letter_footer_html(["", "", "", ""]), "")
+        self.assertNotIn("href", app.letter_footer_html(["", "call the office", "not an email", "the website"]))
+
     def test_letter_helpers(self) -> None:
         from datetime import datetime
         self.assertEqual(app.letter_date(datetime(2026, 9, 10))[0], "Thursday, Sept 10th, 2026")

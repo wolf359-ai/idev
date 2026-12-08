@@ -1467,6 +1467,50 @@ def fill_tokens(text: str, values: dict) -> str:
     return re.sub(r"\{([a-z_]+)\}", lambda m: str(values[m.group(1)]) if m.group(1) in values else m.group(0), text or "")
 
 
+# Sized for 11px bold text; together they fill the 680px letter less its padding.
+FOOT_CELL_WIDTHS = {"address": 170, "phone": 125, "email": 185, "website": 180}
+
+
+def letter_footer_html(foot: list[str]) -> str:
+    """The dark footer of a letter: address, phone, email and website as
+    blocks that sit four across on a computer and wrap to two or one across
+    on a phone. Mail apps can't be relied on for media queries, so the blocks
+    are inline-blocks with a max width; Outlook for Windows ignores that, so
+    it gets a fixed table in conditional comments."""
+    esc = html.escape
+    link = 'style="color:#ffffff;text-decoration:none"'
+    cells = []
+    for kind, value in zip(("address", "phone", "email", "website"), foot):
+        value = (value or "").strip()
+        if not value:
+            continue
+        text = esc(value).replace(chr(10), "<br>")
+        digits = re.sub(r"[^\d+]", "", value)
+        if kind == "phone" and len(digits.lstrip("+")) >= 7:
+            text = f'<a href="tel:{esc(digits)}" {link}>{text}</a>'
+        elif kind == "email" and EMAIL_RE.match(value):
+            text = f'<a href="mailto:{esc(value)}" {link}>{text}</a>'
+        elif kind == "website" and re.fullmatch(r"(?:https?://)?[\w.-]+\.[a-z]{2,}(?:/\S*)?", value, re.I):
+            url = value if re.match(r"https?://", value, re.I) else f"https://{value}"
+            text = f'<a href="{esc(url)}" {link}>{text}</a>'
+        cells.append(
+            f'<!--[if mso]><td width="{FOOT_CELL_WIDTHS[kind]}" valign="top"><![endif]-->'
+            f'<div style="display:inline-block;vertical-align:top;width:100%;max-width:{FOOT_CELL_WIDTHS[kind]}px">'
+            '<div style="padding:12px 8px;color:#ffffff;font-size:11px;font-weight:700;line-height:1.45;'
+            f'text-align:center;word-break:break-word;overflow-wrap:anywhere">{text}</div></div>'
+            "<!--[if mso]></td><![endif]-->"
+        )
+    if not cells:
+        return ""
+    return (
+        '<tr><td align="center" style="background:#262626;background-image:linear-gradient(90deg,#1c1c1c,#333333);'
+        'padding:4px 10px;font-size:0;text-align:center">'
+        '<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr><![endif]-->'
+        + "".join(cells)
+        + "<!--[if mso]></tr></table><![endif]--></td></tr>"
+    )
+
+
 def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "", links: dict | None = None) -> dict:
     """Subject, plain text, HTML and text message for one family. `links`
     holds the accept/decline URLs for an offer. Styles are inline because most
@@ -1527,19 +1571,11 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
         if logo_src
         else f'<span style="font-size:28px;font-weight:800;letter-spacing:3px;color:{primary}">{esc(club.upper())}</span>'
     )
-    cells = "".join(
-        f'<td align="center" style="padding:14px 8px;color:#ffffff;font-size:11px;font-weight:700;line-height:1.4">{esc(p).replace(chr(10), "<br>")}</td>'
-        for p in foot
-        if p
-    )
-    footer = (
-        '<tr><td style="background:#262626;background-image:linear-gradient(90deg,#1c1c1c,#333333);padding:0 10px">'
-        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{cells}</tr></table></td></tr>'
-        if cells
-        else ""
-    )
+    footer = letter_footer_html(foot)
     page = (
-        '<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f2f3f5;'
+        '<!doctype html><html><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1"></head>'
+        '<body style="margin:0;padding:24px 12px;background:#f2f3f5;'
         'font-family:Helvetica,Arial,sans-serif;color:#111111">'
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;background:#ffffff">'
