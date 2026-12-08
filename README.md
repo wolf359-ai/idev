@@ -210,6 +210,27 @@ with `HOST=127.0.0.1`, which keeps it to this computer only. If the page won't
 open on the phone, the tab's help section explains how to let idev through
 the Mac or Windows firewall.
 
+#### Public link (outside your Wi-Fi)
+
+To test from phones on cellular data or another network, or to try the
+**Accept** and **Decline** buttons in a tryout letter from a family's phone,
+press **Turn on public link** on the same tab. idev starts a free
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/do-more-with-tunnels/trycloudflare/)
+and shows a temporary `https://….trycloudflare.com` address with a QR code. No
+Cloudflare account is needed. The first time, it downloads Cloudflare's
+`cloudflared` program (about 40 MB) into the `tools` folder next to your data,
+unless `cloudflared` is already installed (for example with
+`brew install cloudflared`).
+
+- Letters and payment links sent while the public link is on use its address,
+  so they open from anywhere. They stop working when the link is turned off or
+  idev stops, and the address changes each time it starts, so use it for
+  testing, not for real letters.
+- It won't start while the coach password is still the default `123`.
+- For a permanent address, set up a named Cloudflare tunnel (or another proxy)
+  yourself and start idev with `IDEV_PUBLIC_URL=https://your.address`. Links in
+  emails and texts then always use that address.
+
 ### Admin pages
 
 Coaches and Full-access staff see three extra pages in the side menu:
