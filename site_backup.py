@@ -28,8 +28,9 @@ MANIFEST_NAME = "idev-backup.json"
 DATA_NAME = "data.json"
 FILES_PREFIX = "files/"
 # Data-folder entries that are never copied: the live file (written from
-# memory instead), the per-save snapshots, the support log and leftovers.
-SKIP_NAMES = {"data.json", "data.json.tmp", "data.json.moved", "data_backups", "support_log.json", ".restore-staging", ".restore-old"}
+# memory instead), the per-save snapshots, the support log, leftovers and
+# downloaded programs (cloudflared for the public link).
+SKIP_NAMES = {"data.json", "data.json.tmp", "data.json.moved", "data_backups", "support_log.json", ".restore-staging", ".restore-old", "tools"}
 BACKUP_FOLDER_NAME = "idev backups"
 BACKUP_NAME_RE = re.compile(r"idev-backup-\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?\.(?:zip|idevbackup)")
 PLAIN_SUFFIX = ".zip"

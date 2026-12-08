@@ -46,6 +46,7 @@ import urllib.request
 
 import drill_library
 import letter_import
+import public_tunnel
 import qr_code
 import site_backup
 from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
@@ -646,6 +647,10 @@ RESET_RESEND_SECONDS = 60
 RESET_MAX_PER_ACCOUNT = 5  # codes per account per hour
 RESET_MAX_PER_CLIENT = 10  # requests per address per hour
 ADMIN_PASSWORD_ENV = os.environ.get("IDEV_ADMIN_PASSWORD")
+# A fixed public address (a named Cloudflare tunnel or other proxy) for links
+# in emails and texts. Without it, a quick tunnel's address is used while one
+# runs, and otherwise the address the coach opened idev at.
+PUBLIC_URL_ENV = os.environ.get("IDEV_PUBLIC_URL", "").strip().rstrip("/")
 # The coach signs in with this username plus the admin password.
 ADMIN_USERNAME = os.environ.get("IDEV_ADMIN_USERNAME", "coach").strip() or "coach"
 
@@ -3894,7 +3899,7 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED  # fee_access() decides what each login sees (do_GET)
         if path == "/api/reports/schedules":
             return PERM_CONTENT
-        if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars", "/api/phone") or path == "/api/backups" or path.startswith("/api/backups/"):
+        if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars", "/api/phone", "/api/phone/tunnel") or path == "/api/backups" or path.startswith("/api/backups/"):
             return PERM_ADMIN
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo|/measurements|/goals)?", path)
         if match:
@@ -15572,6 +15577,7 @@ class IdevHandler(BaseHTTPRequestHandler):
     store: Store
     session_manager: SessionManager
     rate_limiter: LoginRateLimiter
+    tunnel: public_tunnel.Tunnel | None = None
 
     def log_message(self, format: str, *args: object) -> None:
         message = format % args
@@ -15607,7 +15613,16 @@ class IdevHandler(BaseHTTPRequestHandler):
         send_json(self, status, {"error": error})
 
     def _client_key(self) -> str:
-        return self.client_address[0] if self.client_address else "unknown"
+        address = self.client_address[0] if self.client_address else "unknown"
+        # Everyone arriving through the tunnel connects from this computer;
+        # Cloudflare passes on who they really are.
+        visitor = str(self.headers.get("CF-Connecting-IP") or "").strip()
+        if visitor and address in ("127.0.0.1", "::1") and self.tunnel is not None and self.tunnel.public_url():
+            try:
+                return str(ipaddress.ip_address(visitor))
+            except ValueError:
+                pass
+        return address
 
     def _cookie_sid(self) -> str | None:
         raw = self.headers.get("Cookie")
@@ -15867,7 +15882,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, self._session_payload(session))
                 return
             if path == "/api/phone":
-                send_json(self, 200, phone_view(self.server.server_address[1], self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD)))
+                send_json(self, 200, phone_view(self.server.server_address[1], self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD), self.tunnel))
                 return
             if path == "/api/health":
                 send_json(self, 200, {"ok": True, "app": "idev"})
@@ -16306,6 +16321,20 @@ class IdevHandler(BaseHTTPRequestHandler):
         subject = self.store.support_player_name(match.group(1)) if match else ""
         self.store.support.activity(*self._support_who(session), action, subject)
 
+    def _tunnel_action(self, payload: dict) -> dict:
+        if self.tunnel is None:
+            raise ValueError("The public link isn't available in this copy of idev")
+        action = payload.get("action")
+        if action == "start":
+            if self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD):
+                raise ValueError("Change the coach password from the default 123 first. With a public link, anyone on the internet could try it.")
+            self.tunnel.start()
+        elif action == "stop":
+            self.tunnel.stop()
+        else:
+            raise ValueError("Choose start or stop")
+        return phone_view(self.server.server_address[1], self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD), self.tunnel)
+
     def _fee_family_ids(self, session: dict) -> list[str]:
         if session.get("role") != "player":
             raise PermissionError("Only families pay fees from this page")
@@ -16314,6 +16343,11 @@ class IdevHandler(BaseHTTPRequestHandler):
         return [session.get("player_id", "")]
 
     def _site_origin(self) -> str:
+        """The address to put in links that leave this computer (offer
+        emails, payment pages)."""
+        public = public_link_origin(self.tunnel)
+        if public:
+            return public
         host = str(self.headers.get("Host") or "")
         if not re.fullmatch(r"[A-Za-z0-9.\-]+(?::\d{1,5})?|\[[0-9a-fA-F:]+\](?::\d{1,5})?", host):
             host = f"127.0.0.1:{self.server.server_address[1]}"
@@ -17226,6 +17260,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/delivery/test":
                 send_json(self, 200, self.store.test_delivery(payload, self._actor(session)))
                 return
+            if path == "/api/phone/tunnel":
+                send_json(self, 200, self._tunnel_action(payload))
+                return
             if path == "/api/backups/locations":
                 send_json(self, 201, self.store.add_backup_location(payload))
                 return
@@ -17807,16 +17844,31 @@ def lan_addresses() -> list[str]:
     return out[:4]
 
 
-def phone_view(port: int, admin_default: bool) -> dict:
-    """Addresses a phone on the same network can open, each with its QR code."""
+def public_link_origin(tunnel: public_tunnel.Tunnel | None) -> str:
+    if PUBLIC_URL_ENV:
+        return PUBLIC_URL_ENV
+    return tunnel.public_url() if tunnel is not None else ""
+
+
+def qr_rows(url: str) -> list[str]:
+    return ["".join("1" if d else "0" for d in row) for row in qr_code.qr_matrix(url)]
+
+
+def phone_view(port: int, admin_default: bool, tunnel: public_tunnel.Tunnel | None = None) -> dict:
+    """Addresses a phone on the same network can open, each with its QR code,
+    and the public link when a tunnel is running."""
     scheme = "https" if COOKIE_SECURE else "http"
     local_only = HOST in ("127.0.0.1", "localhost", "::1")
     addresses = []
     for address in [] if local_only else lan_addresses():
         url = f"{scheme}://{address}:{port}"
-        rows = qr_code.qr_matrix(url)
-        addresses.append({"address": address, "url": url, "qr": ["".join("1" if d else "0" for d in row) for row in rows]})
-    return {"port": port, "local_only": local_only, "default_password": admin_default, "addresses": addresses}
+        addresses.append({"address": address, "url": url, "qr": qr_rows(url)})
+    public = {"available": tunnel is not None, "fixed_url": PUBLIC_URL_ENV, "status": "off", "url": "", "error": "", "installed": False}
+    if tunnel is not None:
+        public.update(tunnel.view())
+    link = PUBLIC_URL_ENV or public["url"]
+    public["qr"] = qr_rows(link) if link else []
+    return {"port": port, "local_only": local_only, "default_password": admin_default, "addresses": addresses, "public": public}
 
 
 def make_server(
@@ -17825,8 +17877,10 @@ def make_server(
     port: int = PORT,
     session_manager: SessionManager | None = None,
     rate_limiter: LoginRateLimiter | None = None,
+    tunnel: public_tunnel.Tunnel | None = None,
 ) -> ThreadingHTTPServer:
     IdevHandler.store = store
+    IdevHandler.tunnel = tunnel
     IdevHandler.session_manager = session_manager or SessionManager()
     IdevHandler.rate_limiter = rate_limiter or LoginRateLimiter()
     IdevHandler.protocol_version = "HTTP/1.1"
@@ -17910,7 +17964,8 @@ def main() -> None:
     store.seed_drill_library()
     store.purge_expired_resources()
     generated_password = store.ensure_admin_password(ADMIN_PASSWORD_ENV)
-    server = make_server(store, HOST, PORT)
+    tunnel = public_tunnel.Tunnel(DATA_PATH.parent / "tools", PORT)
+    server = make_server(store, HOST, PORT, tunnel=tunnel)
     start_calendar_sync(store)
     start_store_scheduler(store)
     start_backup_scheduler(store)
@@ -17930,6 +17985,7 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nStopping idev.", flush=True)
     finally:
+        tunnel.stop()
         server.server_close()
 
 

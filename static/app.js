@@ -12817,6 +12817,64 @@
     );
   }
 
+  async function tunnelAction(action) {
+    siteAdmin.tunnelBusy = true;
+    renderBranding();
+    try {
+      siteAdmin.phone = await request("/api/phone/tunnel", { method: "POST", body: JSON.stringify({ action }) });
+    } catch (err) {
+      showError(err.message);
+    }
+    siteAdmin.tunnelBusy = false;
+    if (siteAdmin.tab === "phone") renderBranding();
+  }
+
+  function watchTunnel() {
+    clearTimeout(siteAdmin.tunnelTimer);
+    const status = siteAdmin.phone && siteAdmin.phone.public && siteAdmin.phone.public.status;
+    if (status === "installing" || status === "starting") siteAdmin.tunnelTimer = setTimeout(() => { if (siteAdmin.tab === "phone" && shell.view === "site-admin") loadPhone(); }, 1500);
+  }
+
+  function publicLinkCard(v) {
+    const pub = v.public || {};
+    if (!pub.available) return null;
+    const link = pub.fixed_url || pub.url;
+    const busy = siteAdmin.tunnelBusy || pub.status === "installing" || pub.status === "starting";
+    const copy = (url) => el("button", { type: "button", className: "btn btn-sm", onClick: async () => {
+      siteAdmin.phoneCopied = (await copyText(url)) ? url : "";
+      renderBranding();
+    } }, menuIcon("copy"), siteAdmin.phoneCopied === url ? "Copied" : "Copy");
+    let body;
+    if (pub.fixed_url) {
+      body = [el("p", { className: "meta" }, "Links in emails and texts use the public address set in IDEV_PUBLIC_URL."), el("div", { className: "phone-url" }, el("code", {}, pub.fixed_url), copy(pub.fixed_url))];
+    } else if (pub.status === "on") {
+      body = [
+        el("p", { className: "meta" }, "Open this from any phone or network. Accept and Decline buttons in letters sent now use it. It changes each time the link starts."),
+        el("div", { className: "phone-url" }, el("code", {}, pub.url), copy(pub.url)),
+        el("p", { className: "meta tryout-warn" }, "Letters sent with this link only work while it's on and idev is running here. Send real letters from idev's regular web address."),
+        el("button", { type: "button", className: "btn", disabled: siteAdmin.tunnelBusy, onClick: () => tunnelAction("stop") }, "Turn off public link"),
+      ];
+    } else {
+      body = [
+        el("p", { className: "meta" }, "Gives this computer a temporary https address through a free Cloudflare quick tunnel, so phones on cellular data and families tapping Accept in an email can reach it. No Cloudflare account is needed."),
+        pub.installed ? null : el("p", { className: "meta" }, "The first time, idev downloads Cloudflare's cloudflared program (about 40 MB) into its data folder."),
+        pub.status === "error" ? el("p", { className: "error", role: "alert" }, pub.error) : null,
+        v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "With a public link anyone on the internet could try the default 123.") : null,
+        el(
+          "button",
+          { type: "button", className: "btn btn-primary", disabled: busy || v.default_password, onClick: () => tunnelAction("start") },
+          pub.status === "installing" ? "Downloading cloudflared…" : pub.status === "starting" ? "Starting…" : "Turn on public link",
+        ),
+      ];
+    }
+    return el(
+      "section",
+      { className: "card phone-card" },
+      link ? qrSvg(v.public.qr, `QR code for ${link}`) : null,
+      el("div", { className: "phone-steps" }, el("h2", {}, "Public link (outside this Wi-Fi)"), body),
+    );
+  }
+
   function renderPhoneTab() {
     const head = el(
       "div",
@@ -12866,11 +12924,13 @@
         ),
       ),
     );
+    watchTunnel();
     fill(
       pageView,
       pageTop("Site Admin", [refresh]),
       head,
       warnings,
+      publicLinkCard(v),
       v.local_only
         ? null
         : cards.length
