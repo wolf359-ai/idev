@@ -44,3 +44,8 @@
   - **Delete:** if the category still has resources (including ones in Recently deleted), ask where to move them, either to another category or to "Other", before deleting. Deleting an empty category needs only a confirm.
   - Decide whether the built-in categories (Rule books, Waivers & forms and so on) can be renamed or hidden too, or stay fixed.
   - Update the Categories menu, the section headings and any saved category filter right away, and record renames and deletes in the activity log.
+- [ ] **Prior Seasons Team(s) section on Team & Staff.** After a team moves to a new season, its old team (marked "Past season", for example Alpha-2033-Harrop-Fall) stays mixed in with the current teams on the Teams tab. Move past-season teams into their own table below the current teams, titled "Prior Seasons Team(s)":
+  - Current teams stay in the top list. Only teams marked as a past season go in the new table, newest season first.
+  - Each row keeps what it shows today: name, sport, season, age group, "Moved up to … on …", the expandable season roster, and Undo new season, Edit and Delete.
+  - Hide the table when there are no past seasons. Consider letting it collapse, so it stays short as seasons pile up.
+  - Fits with the "Past-season teams in the team filter" item above, which keeps those teams out of the everyday team chips.
