@@ -10163,7 +10163,7 @@ class Store:
         found = self.data.get("tryout_templates")
         if not isinstance(found, list):
             found = self.data["tryout_templates"] = [
-                {**dict(t), "builtin": True, "created_at": utc_now(), "created_by": "Four Seam", "updated_at": "", "updated_by": ""}
+                {**dict(t), "builtin": True, "created_at": utc_now(), "created_by": "Cutnine", "updated_at": "", "updated_by": ""}
                 for t in DEFAULT_TRYOUT_TEMPLATES
             ]
         return found
