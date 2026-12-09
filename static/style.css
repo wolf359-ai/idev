@@ -4084,16 +4084,16 @@ html {
     padding-right: 0;
   }
 
-  /* Rating circles get a 44px tap area around the visible circle. */
+  /* Rating circles keep a 34px tap area around a 20px visible circle. */
   .dots {
     gap: 0;
-    margin-left: -6px;
+    margin-left: -7px;
   }
 
   .dots .dot {
-    width: 44px;
-    height: 44px;
-    border: 6px solid transparent;
+    width: 34px;
+    height: 34px;
+    border: 7px solid transparent;
     background-clip: padding-box;
     box-shadow: inset 0 0 0 1px var(--line);
   }
@@ -4727,6 +4727,76 @@ html {
 .kpi-foot.up { color: var(--green); }
 
 .kpi-foot.down { color: var(--red); }
+
+.kpi-link {
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.kpi-link:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.kpi-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.mover-row {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mover-row:hover,
+.mover-row:focus-visible {
+  border-color: var(--orange);
+}
+
+.mover-num {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.mover-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mover-change {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mover-change.up { color: var(--green); }
+
+.mover-change.down { color: var(--red); }
 
 /* ---------- Home row ---------- */
 

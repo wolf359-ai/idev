@@ -10275,9 +10275,24 @@
   }
 
   function kpiCard(k) {
+    const link = typeof k.action === "function";
     return el(
       "article",
-      { className: `kpi a-${k.accent}` },
+      {
+        className: `kpi a-${k.accent}` + (link ? " kpi-link" : ""),
+        role: link ? "button" : undefined,
+        tabindex: link ? "0" : undefined,
+        title: link ? k.hint : undefined,
+        onClick: link ? k.action : undefined,
+        onKeydown: link
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                k.action();
+              }
+            }
+          : undefined,
+      },
       el("p", { className: "kpi-label" }, k.label),
       el("p", { className: "kpi-value" }, k.value, k.unit ? el("span", { className: "kpi-unit" }, ` ${k.unit}`) : null),
       k.foot ? el("p", { className: "kpi-foot" + (k.footCls ? ` ${k.footCls}` : "") }, k.foot) : null,
@@ -10638,6 +10653,49 @@
     );
   }
 
+  // Home's Improved / Dropped tiles: the players behind the count, biggest move
+  // first; each row opens that player in Player Development.
+  function openWeekMovers(direction, players) {
+    const up = direction === "up";
+    const movers = players
+      .filter((p) => {
+        const v = Number(p.week_change);
+        return p.week_change !== null && p.week_change !== undefined && Number.isFinite(v) && (up ? v >= 0.05 : v <= -0.05);
+      })
+      .sort((a, b) => Math.abs(Number(b.week_change)) - Math.abs(Number(a.week_change)));
+    kpiModalTitle.textContent = up ? "Improved this week" : "Dropped this week";
+    const rows = movers.map((p) => {
+      const change = weekChangeView(p.week_change);
+      const team = teamById(p.team_id);
+      return el(
+        "li",
+        {},
+        el(
+          "button",
+          {
+            type: "button",
+            className: "mover-row",
+            title: `Open ${p.name} in Player Development`,
+            onClick: () => {
+              hideDialog(kpiModal);
+              openPlayerDev(p.id);
+            },
+          },
+          el("span", { className: "mover-num" }, p.number === null || p.number === undefined ? "\u2014" : `#${p.number}`),
+          el("span", { className: "mover-name" }, p.name, team && shell.teams.length > 1 ? el("span", { className: "meta" }, teamShort(team.id)) : null),
+          el("span", { className: `mover-change ${change.cls}`, title: change.label }, change.text),
+        ),
+      );
+    });
+    kpiModalBody.replaceChildren(
+      el("p", { className: "meta" }, "Change in each player's average rating since a week ago. Click a player to open them in Player Development."),
+      rows.length
+        ? el("ul", { className: "mover-list" }, rows)
+        : el("p", { className: "empty" }, up ? "No players gained rating this week." : "No players dropped this week."),
+    );
+    showDialog(kpiModal);
+  }
+
   function renderHome() {
     const week = homeWeek();
     const weekCount = week.reduce((sum, d) => sum + d.list.length, 0);
@@ -10680,6 +10738,12 @@
         { label: "This week", value: String(weekCount), unit: weekCount === 1 ? "event" : "events", accent: "orange", foot: next ? `Next: ${next.ev.title}` : "Nothing scheduled" },
         { label: "Messages", value: String(unreadCount(state.messages)), unit: "unread", accent: "purple", foot: `${plural(unreadCount(state.alarms), "reminder")} unread` },
       ];
+      kpis[0].action = kpis[1].action = () => go("dev");
+      kpis[0].hint = kpis[1].hint = "Open My Development";
+      kpis[2].action = () => go("schedule");
+      kpis[2].hint = "Open the schedule";
+      kpis[3].action = openMessageModal;
+      kpis[3].hint = "Open messages";
     } else {
       const changes = players.map((p) => Number(p.week_change)).filter((v) => Number.isFinite(v));
       const ups = changes.filter((v) => v >= 0.05);
@@ -10689,13 +10753,44 @@
       const teamCount = shell.teams.filter((t) => teamSelected(t.id)).length;
       const noLogin = players.filter((p) => !p.has_login).length;
       kpis = [
-        { label: "Players", value: String(players.length), accent: "cyan", foot: `${plural(teamCount, "team")} · ${plural(sports.size, "sport")}` },
-        { label: "Improved this week", value: String(ups.length), accent: "green", foot: ups.length ? `\u25B2 avg +${avg(ups)}` : "No rating gains yet", footCls: ups.length ? "up" : "" },
-        { label: "Dropped this week", value: String(downs.length), accent: "red", foot: downs.length ? `\u25BC avg ${avg(downs)}` : "No drops", footCls: downs.length ? "down" : "" },
-        { label: "This week", value: String(weekCount), unit: weekCount === 1 ? "event" : "events", accent: "orange", foot: next ? `Next: ${next.ev.title}` : "Nothing scheduled" },
+        {
+          label: "Players",
+          value: String(players.length),
+          accent: "cyan",
+          foot: `${plural(teamCount, "team")} · ${plural(sports.size, "sport")}`,
+          action: canAdmin() ? openRoster : () => go("dev"),
+          hint: canAdmin() ? "Open Roster & Logins" : "Open Player Development",
+        },
+        {
+          label: "Improved this week",
+          value: String(ups.length),
+          accent: "green",
+          foot: ups.length ? `\u25B2 avg +${avg(ups)}` : "No rating gains yet",
+          footCls: ups.length ? "up" : "",
+          action: () => openWeekMovers("up", players),
+          hint: "See who improved",
+        },
+        {
+          label: "Dropped this week",
+          value: String(downs.length),
+          accent: "red",
+          foot: downs.length ? `\u25BC avg ${avg(downs)}` : "No drops",
+          footCls: downs.length ? "down" : "",
+          action: () => openWeekMovers("down", players),
+          hint: "See who dropped",
+        },
+        {
+          label: "This week",
+          value: String(weekCount),
+          unit: weekCount === 1 ? "event" : "events",
+          accent: "orange",
+          foot: next ? `Next: ${next.ev.title}` : "Nothing scheduled",
+          action: () => go("schedule"),
+          hint: "Open the schedule",
+        },
         canAdmin()
-          ? { label: "No login yet", value: String(noLogin), unit: noLogin === 1 ? "player" : "players", accent: "purple", foot: noLogin ? "Set up in Roster & Logins" : "Everyone can sign in" }
-          : { label: "Staff", value: String((state.staff || []).length), accent: "purple", foot: "Coaches and helpers" },
+          ? { label: "No login yet", value: String(noLogin), unit: noLogin === 1 ? "player" : "players", accent: "purple", foot: noLogin ? "Set up in Roster & Logins" : "Everyone can sign in", action: openRoster, hint: "Open Roster & Logins" }
+          : { label: "Staff", value: String((state.staff || []).length), accent: "purple", foot: "Coaches and helpers", action: () => go("contacts"), hint: "Open Contacts" },
       ];
     }
 
