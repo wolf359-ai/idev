@@ -3467,10 +3467,19 @@ body:has(.lp:not(.hidden)) {
 }
 
 .lp-made {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   color: var(--lp-muted);
   font-size: 12px;
   opacity: 0.8;
+}
+
+.lp-made-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 @media (max-width: 900px) and (max-height: 740px) {
