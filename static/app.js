@@ -13646,7 +13646,7 @@
           el(
             "span",
             { className: "help-maker-logo" },
-            el("img", { className: "logo-on-dark", src: "/static/cutnine-logo-dark.png", alt: "Cutnine", width: 240, height: 55 }),
+            el("img", { className: "logo-on-dark", src: "/static/cutnine-logo-dark.png", alt: "Cutnine", width: 240, height: 52 }),
             el("img", { className: "logo-on-light", src: "/static/cutnine-logo-light.png", alt: "Cutnine", width: 240, height: 55 }),
           ),
           el("p", {}, "This dashboard is designed and built by Cutnine."),
