@@ -29,6 +29,8 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
+from app_identity import APP_NAME
+
 REPO = "wolf359-ai/idev"
 BRANCH = "main"
 REFS_URL = f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack"
@@ -130,7 +132,7 @@ def update_with_git() -> None:
         text=True,
     )
     if result.returncode == 0:
-        print("idev is up to date.")
+        print(f"{APP_NAME} is up to date.")
     else:
         print("Could not update with Git; starting the version you have.")
         print(result.stderr.strip())
@@ -145,7 +147,7 @@ def update() -> None:
         sha = latest_commit()
         current = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else ""
         if sha == current:
-            print("idev is up to date.")
+            print(f"{APP_NAME} is up to date.")
             return
         print("Downloading the latest version...", flush=True)
         payload = fetch(ZIP_URL, timeout=60)
@@ -165,8 +167,8 @@ def already_running() -> bool:
 
 def main() -> int:
     if already_running():
-        print("idev is already running in another window. Opening it in your browser.")
-        print("To get updates, close that window first, then start idev again.")
+        print(f"{APP_NAME} is already running in another window. Opening it in your browser.")
+        print(f"To get updates, close that window first, then start {APP_NAME} again.")
         webbrowser.open(URL)
         return 0
     update()

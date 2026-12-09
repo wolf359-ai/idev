@@ -23,6 +23,8 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from app_identity import APP_NAME
+
 ARCHIVE_FORMAT = 1
 MANIFEST_NAME = "idev-backup.json"
 DATA_NAME = "data.json"
@@ -120,17 +122,17 @@ def is_encrypted(path: Path) -> bool:
 def decrypt_file(src: Path, dst: Path, password: str) -> None:
     size = src.stat().st_size
     if size < HEADER_BYTES + TAG_BYTES:
-        raise ValueError("This file isn't an idev backup")
+        raise ValueError(f"This file isn't an {APP_NAME} backup")
     with open(src, "rb") as reader:
         header = reader.read(HEADER_BYTES)
         if not header.startswith(MAGIC):
-            raise ValueError("This file isn't an idev backup")
+            raise ValueError(f"This file isn't an {APP_NAME} backup")
         offset = len(MAGIC)
         salt = header[offset:offset + SALT_BYTES]
         iterations = int.from_bytes(header[offset + SALT_BYTES:offset + SALT_BYTES + 4], "big")
         nonce = header[offset + SALT_BYTES + 4:]
         if not 1 <= iterations <= 10_000_000:
-            raise ValueError("This file isn't an idev backup")
+            raise ValueError(f"This file isn't an {APP_NAME} backup")
         enc_key, mac_key = _subkeys(derive_master_key(password, salt, iterations), nonce)
         body = size - HEADER_BYTES - TAG_BYTES
         mac = hmac.new(mac_key, header, hashlib.sha256)
@@ -197,15 +199,15 @@ def read_archive(zip_path: Path) -> tuple[dict, dict]:
         with zipfile.ZipFile(zip_path) as archive:
             names = set(archive.namelist())
             if MANIFEST_NAME not in names or DATA_NAME not in names:
-                raise ValueError("This file isn't an idev backup")
+                raise ValueError(f"This file isn't an {APP_NAME} backup")
             manifest = json.loads(archive.read(MANIFEST_NAME).decode("utf-8"))
             data = json.loads(archive.read(DATA_NAME).decode("utf-8"))
     except (zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError, KeyError) as exc:
-        raise ValueError("This file isn't an idev backup, or it is damaged") from exc
+        raise ValueError(f"This file isn't an {APP_NAME} backup, or it is damaged") from exc
     if not isinstance(manifest, dict) or not isinstance(data, dict):
-        raise ValueError("This file isn't an idev backup")
+        raise ValueError(f"This file isn't an {APP_NAME} backup")
     if int(manifest.get("format") or 0) > ARCHIVE_FORMAT:
-        raise ValueError("This backup was made by a newer version of idev. Update idev, then restore it.")
+        raise ValueError(f"This backup was made by a newer version of {APP_NAME}. Update {APP_NAME}, then restore it.")
     return manifest, data
 
 
