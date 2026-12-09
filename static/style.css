@@ -17705,6 +17705,44 @@ button.offer-ico:focus-visible {
   font-size: 0.82rem;
 }
 
+/* The tryout's Sent log grows with every letter, so it scrolls in a short box. */
+.tryout-log-scroll {
+  max-height: 18rem;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+
+.tryout-log-scroll:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.tryout-sent-log {
+  margin: 0;
+  gap: 0;
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.tryout-sent-log li {
+  grid-template-columns: 8.5rem 1fr;
+  gap: 0 0.6rem;
+  padding: 0.3rem 0.65rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.tryout-sent-log li:last-child {
+  border-bottom: 0;
+}
+
+.tryout-sent-log .meta,
+.tryout-sent-log .tryout-history-to {
+  font-size: 0.7rem;
+}
+
 @media (max-width: 640px) {
   .tryout-history li {
     grid-template-columns: 1fr;
