@@ -8612,9 +8612,6 @@
       if (noPass) return loginPassword.focus();
       doLogin({ username: loginUsername.value, password: loginPassword.value });
     });
-    document.getElementById("lp-help").addEventListener("click", () => {
-      loginFx.toast("Trouble signing in? Ask your coach to check your username or reset your password.");
-    });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !loginView.classList.contains("hidden") && !forgot.form.classList.contains("hidden")) showForgot(false);
     });

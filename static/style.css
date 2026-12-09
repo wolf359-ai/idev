@@ -3462,10 +3462,6 @@ body:has(.lp:not(.hidden)) {
   margin-top: 28px;
 }
 
-.lp-legal .lp-link {
-  display: none;
-}
-
 .lp-made {
   display: flex;
   align-items: center;
@@ -3724,15 +3720,14 @@ body:has(.lp:not(.hidden)) {
     margin: 0 0 26px;
   }
 
-  .lp-legal .lp-link {
-    display: inline;
-    color: var(--lp-muted);
-    font-size: 13px;
-    font-weight: 500;
+  .lp-made {
+    gap: 10px;
+    font-size: 15px;
   }
 
-  .lp-legal .lp-link:hover {
-    color: var(--lp-yellow);
+  .lp-made-mark {
+    width: 24px;
+    height: 24px;
   }
 
   .lp-logo.brand-custom {
