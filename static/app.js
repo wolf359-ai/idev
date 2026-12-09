@@ -22527,7 +22527,7 @@
         entries.length
           ? el(
               "div",
-              { className: "table-wrap" },
+              { className: "table-wrap dir-scroll" },
               el(
                 "table",
                 { className: "dir-table dir-compact" },
