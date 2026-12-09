@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -30,6 +31,7 @@ from pathlib import Path
 
 REPO = "wolf359-ai/idev"
 BRANCH = "main"
+REFS_URL = f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack"
 COMMIT_URL = f"https://api.github.com/repos/{REPO}/commits/{BRANCH}"
 ZIP_URL = f"https://github.com/{REPO}/archive/refs/heads/{BRANCH}.zip"
 
@@ -70,8 +72,25 @@ def fetch(url: str, timeout: float = 20) -> bytes:
     ).stdout
 
 
+def parse_ref(advertisement: bytes, ref: str) -> str:
+    """The commit a branch points at, from Git's ref list: pkt-lines of
+    "<sha> <ref>", each behind a 4-digit length (sometimes after a "0000"
+    flush on the same line)."""
+    text = advertisement.decode("utf-8", "replace")
+    for sha, name in re.findall(r"([0-9a-f]{40}) ([^\s\0]+)", text):
+        if name == ref:
+            return sha
+    raise ValueError(f"{ref} not found")
+
+
 def latest_commit() -> str:
-    return json.loads(fetch(COMMIT_URL, timeout=10))["sha"]
+    # GitHub's REST API allows only 60 unauthenticated requests an hour per
+    # internet connection, so restarting idev often hits "rate limit exceeded".
+    # Git's own ref list has no such limit; the API is only a fallback.
+    try:
+        return parse_ref(fetch(REFS_URL, timeout=10), f"refs/heads/{BRANCH}")
+    except Exception:  # noqa: BLE001 - try the API before giving up
+        return json.loads(fetch(COMMIT_URL, timeout=10))["sha"]
 
 
 def backup_data() -> None:
