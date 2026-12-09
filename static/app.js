@@ -1371,89 +1371,112 @@
       fill(teamSummary, el("div", { className: "team-empty meta" }, "No teams yet."));
       return;
     }
-    const ordered = [...shell.teams.filter((t) => !t.archived), ...shell.teams.filter((t) => t.archived)];
+    const current = shell.teams.filter((t) => !t.archived);
+    const past = shell.teams
+      .filter((t) => t.archived)
+      .sort((a, b) => String(b.promoted_at || "").localeCompare(String(a.promoted_at || "")));
+    const open = readStored("idev.priorSeasonsOpen", "1") === "1";
     fill(
       teamSummary,
-      ordered.map((team) => {
-        const details = [
-          [team.season, team.year].filter(Boolean).join(" "),
-          team.age_bracket,
-          team.play_year ? `Years of play: ${team.play_year}` : "",
-          plural(team.player_count || 0, "player"),
-        ].filter(Boolean);
-        const next = team.promoted_to ? teamById(team.promoted_to) : null;
-        const snapshot = Array.isArray(team.roster_snapshot) ? team.roster_snapshot : [];
-        return el(
-          "div",
-          { className: "team-row" + (team.archived ? " past" : "") },
-          el(
-            "div",
-            {},
+      current.length ? current.map(teamSummaryRow) : el("div", { className: "team-empty meta" }, "No current teams. Add one, or undo a new season below."),
+      past.length
+        ? el(
+            "details",
+            {
+              className: "prior-seasons",
+              open,
+              onToggle: (e) => writeStored("idev.priorSeasonsOpen", e.currentTarget.open ? "1" : "0"),
+            },
             el(
-              "div",
+              "summary",
               {},
-              el("span", { className: "team-row-name" }, team.name),
-              el("span", { className: "sport-tag" }, team.sport),
-              team.archived ? el("span", { className: "past-tag" }, "Past season") : null,
+              el("h4", {}, "Prior Seasons Team(s)"),
+              el("span", { className: "meta" }, plural(past.length, "team")),
             ),
-            el("div", { className: "meta" }, details.join(" \u00b7 ")),
-            team.gc_calendar_url && !team.archived
-              ? el(
-                  "div",
-                  { className: "meta" + (team.gc_sync_error ? " gc-error" : "") },
-                  team.gc_sync_error
-                    ? "GameChanger schedule: last sync failed"
-                    : `${team.gc_calendar_count > 1 ? `${team.gc_calendar_count} GameChanger calendars linked` : "GameChanger schedule linked"}${team.gc_synced_at ? ` · synced ${formatSyncTime(team.gc_synced_at)}` : ""}`,
-                )
-              : null,
-            team.archived
-              ? el(
-                  "div",
-                  { className: "meta" },
-                  next ? `Moved up to ${next.name}` : "Moved up to a new season",
-                  team.promoted_at ? ` on ${formatDay(team.promoted_at)}` : "",
-                )
-              : null,
-            snapshot.length
-              ? el(
-                  "details",
-                  { className: "roster-snapshot" },
-                  el("summary", {}, `Season roster (${snapshot.length})`),
+            el("div", { className: "team-list" }, past.map(teamSummaryRow)),
+          )
+        : null,
+    );
+  }
+
+  function teamSummaryRow(team) {
+    const details = [
+      [team.season, team.year].filter(Boolean).join(" "),
+      team.age_bracket,
+      team.play_year ? `Years of play: ${team.play_year}` : "",
+      plural(team.player_count || 0, "player"),
+    ].filter(Boolean);
+    const next = team.promoted_to ? teamById(team.promoted_to) : null;
+    const snapshot = Array.isArray(team.roster_snapshot) ? team.roster_snapshot : [];
+    return el(
+      "div",
+      { className: "team-row" + (team.archived ? " past" : "") },
+      el(
+        "div",
+        {},
+        el(
+          "div",
+          {},
+          el("span", { className: "team-row-name" }, team.name),
+          el("span", { className: "sport-tag" }, team.sport),
+          team.archived ? el("span", { className: "past-tag" }, "Past season") : null,
+        ),
+        el("div", { className: "meta" }, details.join(" \u00b7 ")),
+        team.gc_calendar_url && !team.archived
+          ? el(
+              "div",
+              { className: "meta" + (team.gc_sync_error ? " gc-error" : "") },
+              team.gc_sync_error
+                ? "GameChanger schedule: last sync failed"
+                : `${team.gc_calendar_count > 1 ? `${team.gc_calendar_count} GameChanger calendars linked` : "GameChanger schedule linked"}${team.gc_synced_at ? ` · synced ${formatSyncTime(team.gc_synced_at)}` : ""}`,
+            )
+          : null,
+        team.archived
+          ? el(
+              "div",
+              { className: "meta" },
+              next ? `Moved up to ${next.name}` : "Moved up to a new season",
+              team.promoted_at ? ` on ${formatDay(team.promoted_at)}` : "",
+            )
+          : null,
+        snapshot.length
+          ? el(
+              "details",
+              { className: "roster-snapshot" },
+              el("summary", {}, `Season roster (${snapshot.length})`),
+              el(
+                "ul",
+                {},
+                snapshot.map((p) =>
                   el(
-                    "ul",
+                    "li",
                     {},
-                    snapshot.map((p) =>
-                      el(
-                        "li",
-                        {},
-                        p.number !== null && p.number !== undefined && p.number !== "" ? `#${p.number} ` : "",
-                        p.name,
-                        p.position ? el("span", { className: "meta" }, ` · ${p.position}`) : null,
-                      ),
-                    ),
+                    p.number !== null && p.number !== undefined && p.number !== "" ? `#${p.number} ` : "",
+                    p.name,
+                    p.position ? el("span", { className: "meta" }, ` · ${p.position}`) : null,
                   ),
-                )
-              : null,
-          ),
-          el(
-            "div",
-            { className: "team-row-actions" },
-            !team.archived
-              ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openGcScheduleModal(team) }, "Schedule")
-              : null,
-            !team.archived && team.player_count
-              ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openPromoteModal(team) }, "New season")
-              : null,
-            team.archived && next && !next.promoted_to
-              ? el("button", { type: "button", className: "btn btn-sm", onClick: () => undoPromote(team, next) }, "Undo new season")
-              : null,
-            el("button", { type: "button", className: "btn btn-sm", onClick: () => openTeamModal(team) }, "Edit"),
-            shell.teams.length > 1
-              ? el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => removeTeam(team) }, "Delete")
-              : null,
-          ),
-        );
-      }),
+                ),
+              ),
+            )
+          : null,
+      ),
+      el(
+        "div",
+        { className: "team-row-actions" },
+        !team.archived
+          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openGcScheduleModal(team) }, "Schedule")
+          : null,
+        !team.archived && team.player_count
+          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openPromoteModal(team) }, "New season")
+          : null,
+        team.archived && next && !next.promoted_to
+          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => undoPromote(team, next) }, "Undo new season")
+          : null,
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => openTeamModal(team) }, "Edit"),
+        shell.teams.length > 1
+          ? el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => removeTeam(team) }, "Delete")
+          : null,
+      ),
     );
   }
 
