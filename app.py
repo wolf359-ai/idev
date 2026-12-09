@@ -637,6 +637,9 @@ GENERATED_ADMIN_BYTES = 12
 # own (via IDEV_ADMIN_PASSWORD). Fine for a local, single-user app; change it
 # before exposing idev on a network.
 DEFAULT_ADMIN_PASSWORD = "123"
+# Date of the Privacy Policy and Terms in static/privacy.html and terms.html.
+# Families agree on first sign-in, and again whenever this changes.
+TERMS_VERSION = "2026-12-09"
 LOGIN_MAX_FAILURES = 10
 LOGIN_WINDOW_SECONDS = 5 * 60
 LOGIN_BLOCK_SECONDS = 5 * 60
@@ -3332,6 +3335,7 @@ def public_player(player: dict) -> dict:
     """Copy only non-sensitive player fields (never the password hash)."""
     view = {key: player.get(key) for key in PUBLIC_PLAYER_FIELDS if key in player}
     view["has_login"] = bool(player.get("password_hash"))
+    view["terms_accepted_at"] = (player.get("terms_accepted") or {}).get("at", "")
     photo = player.get("photo") or {}
     view["photo_version"] = photo.get("version", "")
     if photo:
@@ -3968,6 +3972,8 @@ def required_permission(method: str, path: str):
         return PERM_AUTHED  # a parent switching between their own players
     if method == "POST" and path == "/api/email/check":
         return PERM_AUTHED  # families check their own address in My family
+    if method == "POST" and path == "/api/terms/accept":
+        return PERM_AUTHED  # family logins only (handler)
     if method in ("POST", "PUT", "DELETE") and (
         path == "/api/family" or re.fullmatch(rf"/api/family/{ID_RE}", path)
     ):
@@ -15079,6 +15085,31 @@ class Store:
         self.support.activity(account["name"] or account["username"], account["kind"], "Reset a forgotten password with a code")
         return {"kind": account["kind"], "id": account["id"], "username": account["username"]}
 
+    def _terms_owner_unlocked(self, session: dict) -> dict | None:
+        """The parent contact or player login a family session signed in as."""
+        if session.get("parent_contact_id"):
+            return next((c for c in self.data["contacts"] if c.get("id") == session["parent_contact_id"]), None)
+        return next((p for p in self.data["players"] if p.get("id") == session.get("player_id")), None)
+
+    def terms_needed(self, session: dict | None) -> bool:
+        if not session or session.get("role") != "player":
+            return False
+        with self.lock:
+            owner = self._terms_owner_unlocked(session)
+            return owner is not None and (owner.get("terms_accepted") or {}).get("version") != TERMS_VERSION
+
+    def accept_terms(self, session: dict) -> None:
+        if session.get("role") != "player":
+            raise PermissionError("Only family logins agree to the terms here")
+        with self.lock:
+            owner = self._terms_owner_unlocked(session)
+            if owner is None:
+                raise KeyError("Account not found")
+            owner["terms_accepted"] = {"version": TERMS_VERSION, "at": utc_now()}
+            self._save()
+            name = owner.get("name", "")
+        self.support.activity(name or "Family", "parent" if session.get("parent_contact_id") else "player", "Agreed to the Privacy Policy and Terms")
+
     def verify_admin_password(self, password: object) -> bool:
         with self.lock:
             record = self.data.get("auth", {}).get("admin")
@@ -15765,6 +15796,8 @@ class IdevHandler(BaseHTTPRequestHandler):
         if not session:
             return {"authenticated": False, "password_reset": self.store.password_reset_available()}
         payload = {"authenticated": True, "role": session["role"], "csrf": session["csrf"]}
+        if self.store.terms_needed(session):
+            payload["terms_needed"] = True
         if session["role"] == "player" and session.get("player_id"):
             try:
                 player = self.store.get_player(session["player_id"])
@@ -15820,6 +15853,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             return session, perm, True
         if session is None:
             self._reject(401, "Please sign in")
+            return session, perm, False
+        if (
+            session.get("role") == "player"
+            and urlparse(self.path).path not in ("/api/logout", "/api/terms/accept")
+            and self.store.terms_needed(session)
+        ):
+            send_json(self, 403, {"error": "Agree to the Privacy Policy and Terms first", "terms_needed": True})
             return session, perm, False
         if perm == PERM_AUTHED:
             return session, perm, True
@@ -16417,7 +16457,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         action = support_action(self.command, path)
-        if not action or path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset"):
+        if not action or path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/terms/accept"):
             return
         match = re.match(rf"/api/players/({ID_RE})(?:/|$)", path)
         subject = self.store.support_player_name(match.group(1)) if match else ""
@@ -17124,6 +17164,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/email/check":
                 send_json(self, 200, check_email_payload(payload))
+                return
+            if path == "/api/terms/accept":
+                self.store.accept_terms(session)
+                send_json(self, 200, self._session_payload(session))
                 return
             reply_match = re.fullmatch(rf"/api/messages/({ID_RE})/replies", path)
             if reply_match:
