@@ -1,4 +1,8 @@
 (() => {
+  // Keep in step with APP_NAME in app_identity.py.
+  const APP_NAME = "idev";
+  document.title = `${APP_NAME} — player development`;
+  document.querySelectorAll(".app-name").forEach((node) => { node.textContent = APP_NAME; });
   const loginView = document.getElementById("login-view");
   const appView = document.getElementById("app-view");
   const loginForm = document.getElementById("login-form");
@@ -12359,7 +12363,7 @@
   function versionText(s) {
     const app = s.app;
     return [
-      `idev ${app.version || "unknown version"}${app.commit ? ` (build ${app.commit})` : ""}`,
+      `${APP_NAME} ${app.version || "unknown version"}${app.commit ? ` (build ${app.commit})` : ""}`,
       app.updated_at ? `updated ${supportWhen(app.updated_at)}` : "",
       `running since ${supportWhen(app.started_at)}`,
       `Python ${app.python}`,
@@ -12836,7 +12840,7 @@
           ? el("input", {
               type: "text",
               "aria-label": "Folder path",
-              placeholder: "e.g. E:\\idev backups",
+              placeholder: `e.g. E:\\${APP_NAME} backups`,
               value: a.folder,
               oninput: (e) => { a.folder = e.target.value; },
             })
@@ -12942,7 +12946,7 @@
             ),
           ),
       d.frequency !== "off"
-        ? el("p", { className: "meta" }, "Backups run while idev is running on this computer. If it's off at that time, the backup runs the next time idev starts.")
+        ? el("p", { className: "meta" }, `Backups run while ${APP_NAME} is running on this computer. If it's off at that time, the backup runs the next time ${APP_NAME} starts.`)
         : null,
       el(
         "label",
@@ -12987,7 +12991,7 @@
             v.protected ? el("p", { className: "meta" }, `A password is set${v.password_set_at ? ` (since ${supportDay(v.password_set_at)})` : ""}. Backups are encrypted with it.`) : null,
             pwInput("password", v.protected ? "New password" : "Password"),
             pwInput("confirm", "Type it again"),
-            el("p", { className: "bk-warn" }, "Keep this password somewhere safe. Without it, protected backups can't be opened by anyone, including idev. A new password only applies to new backups."),
+            el("p", { className: "bk-warn" }, `Keep this password somewhere safe. Without it, protected backups can't be opened by anyone, including ${APP_NAME}. A new password only applies to new backups.`),
           )
         : el("p", { className: "bk-warn" }, "Anyone who gets an unprotected backup can read everything in it, including the saved email and texting passwords."),
     ];
@@ -13012,7 +13016,7 @@
         el("div", { className: "bk-panel-col" }, el("h4", {}, "Password"), passwordSection),
       ),
       v.data_synced_by
-        ? el("p", { className: "bk-warn" }, `Your idev data folder is inside ${v.data_synced_by}, so ${v.data_synced_by} also holds the live data without a password.`)
+        ? el("p", { className: "bk-warn" }, `Your ${APP_NAME} data folder is inside ${v.data_synced_by}, so ${v.data_synced_by} also holds the live data without a password.`)
         : null,
       saveBar,
     );
@@ -13025,7 +13029,7 @@
           "div",
           { className: "bk-restore", role: "group", "aria-label": "Restore a backup" },
           el("b", {}, `Restore ${r.label}?`),
-          el("p", {}, "Everything in idev is replaced with this backup: players, notes and ratings, schedules, messages, files, photos, contacts, logins and settings. Your backup settings stay as they are. The current data is saved to data_backups first, so it can be put back."),
+          el("p", {}, `Everything in ${APP_NAME} is replaced with this backup: players, notes and ratings, schedules, messages, files, photos, contacts, logins and settings. Your backup settings stay as they are. The current data is saved to data_backups first, so it can be put back.`),
           r.protected
             ? el(
                 "label",
@@ -13130,7 +13134,7 @@
           "p",
           { className: "sup-note" },
           el("b", {}, "What a backup contains: "),
-          "everything in idev: teams, players, ratings and notes, schedules and RSVPs, messages and attachments, links and resources, drills and plans, cards, photos, store and fundraising, social posts, contacts, logins and settings.",
+          `everything in ${APP_NAME}: teams, players, ratings and notes, schedules and RSVPs, messages and attachments, links and resources, drills and plans, cards, photos, store and fundraising, social posts, contacts, logins and settings.`,
         ),
         settingsPanel,
         el(
@@ -13459,13 +13463,13 @@
       body = [
         el("p", { className: "meta" }, "Open this from any phone or network. Accept and Decline buttons in letters sent now use it. It changes each time the link starts."),
         el("div", { className: "phone-url" }, el("code", {}, pub.url), copy(pub.url)),
-        el("p", { className: "meta tryout-warn" }, "Letters sent with this link only work while it's on and idev is running here. Send real letters from idev's regular web address."),
+        el("p", { className: "meta tryout-warn" }, `Letters sent with this link only work while it's on and ${APP_NAME} is running here. Send real letters from ${APP_NAME}'s regular web address.`),
         el("button", { type: "button", className: "btn", disabled: siteAdmin.tunnelBusy, onClick: () => tunnelAction("stop") }, "Turn off public link"),
       ];
     } else {
       body = [
         el("p", { className: "meta" }, "Gives this computer a temporary https address through a free Cloudflare quick tunnel, so phones on cellular data and families tapping Accept in an email can reach it. No Cloudflare account is needed."),
-        pub.installed ? null : el("p", { className: "meta" }, "The first time, idev downloads Cloudflare's cloudflared program (about 40 MB) into its data folder."),
+        pub.installed ? null : el("p", { className: "meta" }, `The first time, ${APP_NAME} downloads Cloudflare's cloudflared program (about 40 MB) into its data folder.`),
         pub.status === "error" ? el("p", { className: "error", role: "alert" }, pub.error) : null,
         v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's set to 123 with IDEV_ADMIN_PASSWORD, and with a public link anyone on the internet could try it.") : null,
         el(
@@ -13488,8 +13492,8 @@
       "div",
       { className: "site-admin-head" },
       siteAdminTabs(),
-      el("p", { className: "testing-note", role: "note" }, el("strong", {}, "For testing only. "), "This opens the copy running on this computer, over your Wi-Fi. It isn't how families and coaches should use idev day to day; give them the regular web address instead."),
-      el("p", { className: "meta" }, "Open idev on an iPhone, Android phone or tablet that's on the same Wi-Fi as this computer."),
+      el("p", { className: "testing-note", role: "note" }, el("strong", {}, "For testing only. "), `This opens the copy running on this computer, over your Wi-Fi. It isn't how families and coaches should use ${APP_NAME} day to day; give them the regular web address instead.`),
+      el("p", { className: "meta" }, `Open ${APP_NAME} on an iPhone, Android phone or tablet that's on the same Wi-Fi as this computer.`),
     );
     const v = siteAdmin.phone;
     if (!v) {
@@ -13499,8 +13503,8 @@
     }
     const refresh = el("button", { type: "button", className: "btn btn-sm", onClick: () => { siteAdmin.phone = null; renderBranding(); } }, "Refresh");
     const warnings = [
-      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "IDEV_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start idev (see Coach login in the setup guide).") : null,
-      v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Phones can't reach idev right now. "), "It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start idev again.") : null,
+      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), `IDEV_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start ${APP_NAME} (see Coach login in the setup guide).`) : null,
+      v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, `Phones can't reach ${APP_NAME} right now. `), `It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start ${APP_NAME} again.`) : null,
     ];
     const many = v.addresses.length > 1;
     const cards = v.addresses.map((a, i) =>
@@ -13511,13 +13515,13 @@
         el(
           "div",
           { className: "phone-steps" },
-          el("h2", {}, many ? `Address ${i + 1}${i === 0 ? " (try this one first)" : ""}` : "Scan to open idev"),
+          el("h2", {}, many ? `Address ${i + 1}${i === 0 ? " (try this one first)" : ""}` : `Scan to open ${APP_NAME}`),
           el(
             "ol",
             {},
             el("li", {}, "Connect the phone to the same Wi-Fi as this computer."),
             el("li", {}, "Open the Camera and point it at the code, then tap the link that pops up."),
-            el("li", {}, "Sign in. On an iPhone, tap Share → Add to Home Screen so idev opens like an app."),
+            el("li", {}, `Sign in. On an iPhone, tap Share → Add to Home Screen so ${APP_NAME} opens like an app.`),
           ),
           el(
             "div",
@@ -13567,7 +13571,7 @@
       "div",
       { className: "site-admin-head" },
       siteAdminTabs(),
-      el("p", { className: "meta" }, "Bring each team's GameChanger schedule into idev and keep it up to date."),
+      el("p", { className: "meta" }, `Bring each team's GameChanger schedule into ${APP_NAME} and keep it up to date.`),
     );
     const v = siteAdmin.cals;
     if (!v) {
@@ -13685,7 +13689,7 @@
             "p",
             { className: "meta" },
             Number(v.hours)
-              ? `${v.next_run ? `Next sync ${supportWhen(v.next_run)}. ` : ""}Every active calendar is checked while idev is running. New games are added, changed times are updated, and games removed in GameChanger are marked cancelled.`
+              ? `${v.next_run ? `Next sync ${supportWhen(v.next_run)}. ` : ""}Every active calendar is checked while ${APP_NAME} is running. New games are added, changed times are updated, and games removed in GameChanger are marked cancelled.`
               : "Calendars only sync when you click Sync all now or Sync on a calendar.",
           ),
         ),
@@ -14050,12 +14054,12 @@
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
             ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app before you save. On a light background, a color that would be hard to read is shown a little darker."],
             ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
-            ["Calendar sync", "Site Admin → Calendar sync brings GameChanger schedules into idev. Add a calendar link for each team or age group (a team can have several, like league games and tournaments), choose how often they sync, and sync, pause, edit or remove each one. Games on two of a team's calendars are only added once."],
-            ["Backups", "Site Admin → Backups makes full backups of everything in idev, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save each backup to one or more places (this computer, OneDrive or Google Drive through their apps on this computer, or other folders) and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data."],
+            ["Calendar sync", `Site Admin → Calendar sync brings GameChanger schedules into ${APP_NAME}. Add a calendar link for each team or age group (a team can have several, like league games and tournaments), choose how often they sync, and sync, pause, edit or remove each one. Games on two of a team's calendars are only added once.`],
+            ["Backups", `Site Admin → Backups makes full backups of everything in ${APP_NAME}, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save each backup to one or more places (this computer, OneDrive or Google Drive through their apps on this computer, or other folders) and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data.`],
             ["Support", "Site Admin → Support shows the app version, health checks for email, texting, backups and disk space, recent errors, and who signed in or changed what. Download the support bundle to send for help; it leaves out player information and passwords."],
             ["Teams and staff", "Admin → Team holds your teams (softball or baseball). Each player belongs to one team. Staff can be limited to certain teams, or left with access to all of them."],
             ["Minimize the menu", "Use the small arrow on the menu's edge to shrink it to icons. Your choice is remembered on this computer."],
-            ["Your data", "Everything is saved in the idev data folder in your Documents, with automatic backups."],
+            ["Your data", `Everything is saved in the ${APP_NAME} data folder in your Documents, with automatic backups.`],
           ];
       fill(
         pageView,
@@ -15784,7 +15788,7 @@
       el(
         "div",
         { className: "card-head" },
-        el("div", {}, el("h2", {}, "Automatic sends"), el("p", { className: "meta" }, "Send every player's progress report to their family on a schedule, like the 1st of each month. idev has to be running at that time; a send it misses goes out the next time it starts.")),
+        el("div", {}, el("h2", {}, "Automatic sends"), el("p", { className: "meta" }, `Send every player's progress report to their family on a schedule, like the 1st of each month. ${APP_NAME} has to be running at that time; a send it misses goes out the next time it starts.`)),
         sched.form ? null : el("button", { type: "button", className: "btn btn-sm", onClick: () => { sched.form = scheduleForm(null); renderReports(); } }, shellIcon("plus", "ico ico-sm"), "New schedule"),
       ),
       sched.form ? scheduleEditor(anyChannel) : null,
@@ -17008,7 +17012,7 @@
     return el(
       "div",
       { className: "bb-upload" },
-      el("p", { className: "meta" }, "Design a card in ", el("a", { href: "https://www.canva.com/search/templates?q=baseball%20card", target: "_blank", rel: "noopener" }, "Canva"), ", ", el("a", { href: "https://new.express.adobe.com/search/templates?q=sports%20card", target: "_blank", rel: "noopener" }, "Adobe Express"), " or any design app at 750 × 1050 px (2.5 × 3.5 in). Leave the photo area see-through, keep the bottom quarter clear and export a PNG. idev adds the photo behind it and the name and stats along the bottom."),
+      el("p", { className: "meta" }, "Design a card in ", el("a", { href: "https://www.canva.com/search/templates?q=baseball%20card", target: "_blank", rel: "noopener" }, "Canva"), ", ", el("a", { href: "https://new.express.adobe.com/search/templates?q=sports%20card", target: "_blank", rel: "noopener" }, "Adobe Express"), ` or any design app at 750 × 1050 px (2.5 × 3.5 in). Leave the photo area see-through, keep the bottom quarter clear and export a PNG. ${APP_NAME} adds the photo behind it and the name and stats along the bottom.`),
       el("label", {}, "Name", name),
       el("label", {}, "Photo placement", layout),
       el("button", { type: "button", className: "btn btn-sm", disabled: cards.busy === "upload", onClick: () => file.click() }, cards.busy === "upload" ? "Uploading…" : "Upload design"),

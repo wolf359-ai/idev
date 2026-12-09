@@ -50,6 +50,7 @@ import letter_import
 import public_tunnel
 import qr_code
 import site_backup
+from app_identity import APP_NAME
 from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
 from email.message import EmailMessage
 
@@ -1136,7 +1137,7 @@ class CanvaClient:
         try:
             return json.loads(text or b"{}")
         except ValueError as exc:
-            raise ValueError("Canva sent an answer idev couldn't read") from exc
+            raise ValueError(f"Canva sent an answer {APP_NAME} couldn't read") from exc
 
     def authorize_url(self, client_id: str, redirect_uri: str, state: str, challenge: str) -> str:
         return CANVA_AUTH_URL + "?" + urlencode({
@@ -11385,7 +11386,7 @@ class Store:
             or not hmac.compare_digest(str(pending.get("state", "")), str(state))
             or time.time() - pending.get("at", 0) > 600
         ):
-            raise ValueError("That Canva sign-in link expired. Go back to idev and click Connect Canva again.")
+            raise ValueError(f"That Canva sign-in link expired. Go back to {APP_NAME} and click Connect Canva again.")
         if not code:
             raise ValueError("Canva didn't send a sign-in code")
         tokens = self.canva.exchange(client_id, secret, code, pending["verifier"], pending["redirect"])
@@ -11439,7 +11440,7 @@ class Store:
             return fn(token, *args)
         except CanvaAuthError as exc:
             self.canva_disconnect()
-            raise ValueError("Canva signed idev out; connect again") from exc
+            raise ValueError(f"Canva signed {APP_NAME} out; connect again") from exc
 
     def canva_templates(self) -> list[dict]:
         return self._canva_call(self.canva.brand_templates)
@@ -13411,11 +13412,11 @@ class Store:
 
         version = app_version_info()
         if version["source"] == "launcher":
-            add("updates", "Updates", "ok", "Checked each time idev starts", version["updated_at"], "Last update")
+            add("updates", "Updates", "ok", f"Checked each time {APP_NAME} starts", version["updated_at"], "Last update")
         elif version["source"] == "git":
-            add("updates", "Updates", "ok", "Pulled from GitHub each time idev starts", version["updated_at"], "Last update")
+            add("updates", "Updates", "ok", f"Pulled from GitHub each time {APP_NAME} starts", version["updated_at"], "Last update")
         else:
-            add("updates", "Updates", "warn", "Start idev with Start idev to get updates automatically")
+            add("updates", "Updates", "warn", f"Start {APP_NAME} with Start idev to get updates automatically")
         return checks
 
     def support_overview(self) -> dict:
@@ -13608,13 +13609,13 @@ class Store:
         if kind == "folder":
             folder = str(payload.get("folder") or "").strip()[:500]
             if not folder or not Path(folder).is_absolute():
-                raise ValueError("Enter the full path of a folder, e.g. E:\\idev backups or /Volumes/USB/idev backups")
+                raise ValueError(f"Enter the full path of a folder, e.g. E:\\{APP_NAME} backups or /Volumes/USB/{APP_NAME} backups")
             if Path(folder).resolve() == self.path.parent.resolve():
-                raise ValueError("Choose a folder other than the idev data folder itself")
+                raise ValueError(f"Choose a folder other than the {APP_NAME} data folder itself")
             try:
                 Path(folder).mkdir(parents=True, exist_ok=True)
             except OSError as exc:
-                raise ValueError(f"idev can't use that folder: {exc.strerror or exc}") from exc
+                raise ValueError(f"{APP_NAME} can't use that folder: {exc.strerror or exc}") from exc
             record["folder"] = folder
             path = Path(folder).resolve()
         else:
@@ -13868,7 +13869,7 @@ class Store:
             manifest, raw = site_backup.read_archive(archive)
             restored = self._normalize(raw)
             if restored is None:
-                raise ValueError("This file isn't an idev backup")
+                raise ValueError(f"This file isn't an {APP_NAME} backup")
             staged = work / "files"
             files = site_backup.extract_files(archive, staged)
 
@@ -16538,7 +16539,7 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     def _tunnel_action(self, payload: dict) -> dict:
         if self.tunnel is None:
-            raise ValueError("The public link isn't available in this copy of idev")
+            raise ValueError(f"The public link isn't available in this copy of {APP_NAME}")
         action = payload.get("action")
         if action == "start":
             if self.store.admin_password_weak():
@@ -16896,14 +16897,14 @@ class IdevHandler(BaseHTTPRequestHandler):
             if error:
                 raise ValueError(f"Canva said: {error[:200]}")
             account = self.store.canva_finish((query.get("state") or [""])[0], (query.get("code") or [""])[0])
-            title, message = "Canva connected", f"idev is connected to Canva{' as ' + account if account else ''}. You can close this tab and go back to idev."
+            title, message = "Canva connected", f"{APP_NAME} is connected to Canva{' as ' + account if account else ''}. You can close this tab and go back to {APP_NAME}."
         except ValueError as exc:
             title, message = "Canva didn't connect", str(exc)
         body = (
             "<!doctype html><meta charset=utf-8><title>" + html.escape(title) + "</title>"
             "<body style=\"font:16px system-ui;background:#0b0f17;color:#e6edf6;display:grid;place-items:center;min-height:90vh\">"
             "<main style=\"max-width:28rem;text-align:center\"><h1>" + html.escape(title) + "</h1><p>" + html.escape(message) + "</p>"
-            "<p><a style=\"color:#22d3ee\" href=\"/\">Back to idev</a></p></main>"
+            f"<p><a style=\"color:#22d3ee\" href=\"/\">Back to {html.escape(APP_NAME)}</a></p></main>"
         ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -17092,7 +17093,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             length = -1
         if length > MAX_RESTORE_BYTES or length <= 0:
             self.close_connection = True
-            raise ValueError("Choose an idev backup file to restore")
+            raise ValueError(f"Choose an {APP_NAME} backup file to restore")
         password = unquote(self.headers.get("X-Backup-Password", ""))
         try:
             result = self.store.restore_uploaded_backup(self.rfile, length, password, self._actor(session))
@@ -18217,7 +18218,7 @@ def main() -> None:
     start_store_scheduler(store)
     start_backup_scheduler(store)
     start_report_scheduler(store)
-    print(f"idev is running at http://127.0.0.1:{PORT}", flush=True)
+    print(f"{APP_NAME} is running at http://127.0.0.1:{PORT}", flush=True)
     print(f"Your data is saved in {DATA_PATH}", flush=True)
     if generated_password:
         print("", flush=True)
@@ -18225,7 +18226,7 @@ def main() -> None:
         print(f"    username: {ADMIN_USERNAME}", flush=True)
         print(f"    password: {generated_password}", flush=True)
         print("You'll choose your own password right after. Until you do,", flush=True)
-        print("a new one-time password is printed each time idev starts.", flush=True)
+        print(f"a new one-time password is printed each time {APP_NAME} starts.", flush=True)
         print("", flush=True)
     elif store.admin_setup_needed():
         print("", flush=True)
@@ -18236,7 +18237,7 @@ def main() -> None:
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping idev.", flush=True)
+        print(f"\nStopping {APP_NAME}.", flush=True)
     finally:
         tunnel.stop()
         server.server_close()
