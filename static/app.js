@@ -974,6 +974,28 @@
     return tags;
   }
 
+  function sendCountText(emails, texts, other) {
+    const parts = [emails ? (emails === 1 ? "1 email" : `${emails} emails`) : "", texts ? (texts === 1 ? "1 text" : `${texts} texts`) : ""].filter(Boolean);
+    if (other) parts.push(other === 1 ? "1 email or text" : `${other} emails or texts`);
+    return `${parts.join(" and ")} didn't send`;
+  }
+
+  // "1 email didn't send" under a message or reminder, naming the addresses.
+  function deliveryWarning(d) {
+    if (!d || !d.done || !d.failed) return null;
+    const problems = Array.isArray(d.problems) ? d.problems : [];
+    const emails = problems.filter((p) => p.channel === "email").length;
+    const texts = problems.length - emails;
+    const shown = problems.slice(0, 3).map((p) => p.to);
+    return el(
+      "p",
+      { className: "delivery-warn", role: "status", title: problems.map((p) => `${p.to}: ${p.error}`).join("\n") },
+      menuIcon("alert"),
+      sendCountText(emails, texts, Math.max(0, d.failed - problems.length)) + (shown.length ? ":" : ""),
+      shown.length ? el("span", { className: "meta" }, `${shown.join(", ")}${problems.length > shown.length ? ` and ${problems.length - shown.length} more` : ""}`) : null,
+    );
+  }
+
   function alarmDeliveryLine(a) {
     const d = a.delivery;
     if (!d) return "";
@@ -981,7 +1003,6 @@
     const parts = [];
     if (d.email) parts.push(`emailed ${d.email}`);
     if (d.text) parts.push(`texted ${d.text}`);
-    if (d.failed) parts.push(`${d.failed} failed`);
     return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : "No one had email or text set up";
   }
 
@@ -1029,6 +1050,7 @@
       progress,
       waiting,
       stats ? el("p", { className: "meta msg-stats" }, stats) : null,
+      deliveryWarning(a.delivery),
       nudges,
       a.for_me ? alarmAckControl(a) : null,
       alarmAckList(a),
@@ -2170,6 +2192,7 @@
         .then(() => onSubmit())
         .then(() => hideDialog(goalModal))
         .catch((err) => {
+          if (err && err.quiet) return;
           error.textContent = err.message;
           error.classList.remove("hidden");
         })
@@ -2180,6 +2203,58 @@
     showDialog(goalModal);
     const first = goalForm.querySelector("input, select, textarea");
     if (first) first.focus();
+  }
+
+  // Asks the server which addresses look wrong (a typo like gmial.com, or a
+  // domain with no mail server). A failed check never blocks a send.
+  async function doubtfulEmails(addresses) {
+    const list = [...new Set(addresses.map((a) => String(a || "").trim()).filter(Boolean))].slice(0, 60);
+    if (!list.length) return [];
+    try {
+      const out = await request("/api/email/check", { method: "POST", body: JSON.stringify({ emails: list }) });
+      return (out.results || []).filter((r) => !r.ok);
+    } catch (_error) {
+      return [];
+    }
+  }
+
+  function emailIssueText(r) {
+    return `${r.email}: ${r.reason}.${r.suggestion ? ` Did you mean ${r.suggestion}?` : ""}`;
+  }
+
+  function emailIssueSentence(r) {
+    return r.reason.startsWith("isn't") ? `This ${r.reason}.` : `${r.reason}.`;
+  }
+
+  // Lists doubtful addresses in a send window the first time Send is pressed;
+  // pressing Send again with the same list sends anyway.
+  async function emailPreflight(box, addresses, owners) {
+    const bad = await doubtfulEmails(addresses);
+    if (!bad.length) {
+      box.replaceChildren();
+      box.classList.add("hidden");
+      delete box.dataset.warned;
+      return true;
+    }
+    const key = bad.map((r) => r.email.toLowerCase()).sort().join(" ");
+    if (box.dataset.warned === key) return true;
+    box.dataset.warned = key;
+    fill(
+      box,
+      el("strong", {}, bad.length === 1 ? "1 address may not get this email" : `${bad.length} addresses may not get this email`),
+      el("ul", {}, bad.map((r) => el("li", {}, owners && owners.get(r.email.toLowerCase()) ? `${owners.get(r.email.toLowerCase())} · ` : "", emailIssueText(r)))),
+      el("span", { className: "meta" }, "Fix family addresses on Contacts, or press Send again to send anyway."),
+    );
+    box.classList.remove("hidden");
+    return false;
+  }
+
+  function letterEmailOwners(picked, cc, bcc) {
+    const owners = new Map();
+    picked.forEach((e) => (tryoutReach(e).emails || []).forEach((a) => owners.set(a.toLowerCase(), e.name)));
+    (cc || []).forEach((a) => owners.set(a.toLowerCase(), "CC"));
+    (bcc || []).forEach((a) => owners.set(a.toLowerCase(), "BCC"));
+    return owners;
   }
 
   function goalField(text, control, hint) {
@@ -3409,6 +3484,7 @@
         { className: "card" },
         el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Results board"), el("p", { className: "meta" }, "Each score is the average across evaluators. The overall uses the 1–5 items and their weights. “Split” means evaluators are 2 or more points apart. Click a name for each evaluator's scores and private notes."))),
         bar,
+        tryoutSendFailures(t),
         t.entries.length
           ? el(
               "div",
@@ -3472,6 +3548,7 @@
     const text = el("input", { type: "checkbox", checked: true });
     const ready = t.delivery || {};
     const missing = picked.filter((e) => !tryoutReachText(e)).map((e) => e.name);
+    const warnBox = el("div", { className: "email-warn hidden", role: "status" });
     openGoalDialog(
       isOffer ? `Send an offer to ${picked.length} famil${picked.length === 1 ? "y" : "ies"}` : `Message ${picked.length} famil${picked.length === 1 ? "y" : "ies"}`,
       [
@@ -3480,12 +3557,15 @@
         el("label", { className: "check-row" }, email, el("span", {}, ready.email ? "Email" : "Email (not set up yet in Site Admin → Email & texting)")),
         el("label", { className: "check-row" }, text, el("span", {}, ready.text ? "Text" : "Text (not set up yet in Site Admin → Email & texting)")),
         missing.length ? el("p", { className: "meta tryout-warn" }, `No email or phone for ${missing.join(", ")}; they'll be skipped.`) : null,
+        warnBox,
       ],
       isOffer ? "Send offer" : "Send",
-      () => {
-        if (isOffer && !team.value) return Promise.reject(new Error("Choose the team you're offering."));
+      async () => {
+        if (isOffer && !team.value) throw new Error("Choose the team you're offering.");
         const channels = [email.checked ? "email" : "", text.checked ? "text" : ""].filter(Boolean);
-        if (!channels.length) return Promise.reject(new Error("Choose email, text or both."));
+        if (!channels.length) throw new Error("Choose email, text or both.");
+        const owners = letterEmailOwners(picked);
+        if (email.checked && !(await emailPreflight(warnBox, [...owners.keys()], owners))) throw Object.assign(new Error("Check the addresses."), { quiet: true });
         return tryoutWrite("POST", `/api/tryouts/${t.id}/offers`, { entry_ids: picked.map((e) => e.id), team_id: team.value, message: message.value, channels, kind }, (r) => {
           tryoutUi.picked.clear();
           return `Sent to ${r.sent} famil${r.sent === 1 ? "y" : "ies"}.${r.skipped.length ? ` Skipped ${r.skipped.join(", ")} (no email or phone that can be reached).` : ""}`;
@@ -3510,7 +3590,7 @@
     if (!rows.length) return "";
     return rows
       .map((d) => {
-        const how = d.channel === "email" ? "Email" : "Text";
+        const how = d.copy ? `${d.copy.toUpperCase()} copy` : d.channel === "email" ? "Email" : "Text";
         if (d.status === "sent") return `${how} sent to ${d.to}`;
         if (d.status === "failed") return `${how} to ${d.to} failed${d.error ? `: ${d.error}` : ""}`;
         return `${how} to ${d.to} sending…`;
@@ -3558,6 +3638,25 @@
 
   // Mail and text icons show how many times the family was reached (a number
   // above the icon once it's more than one); the Sent log has the details.
+  // Failed addresses from each player's most recent send, CC and BCC copies included.
+  function tryoutSendFailures(t) {
+    const failed = t.entries.flatMap((e) => {
+      const sends = (e.history || []).filter((h) => TRYOUT_LETTER_KINDS[h.kind] || h.kind === "message");
+      const last = sends[sends.length - 1];
+      return last ? (last.deliveries || []).filter((d) => d.status === "failed").map((d) => ({ ...d, name: e.name })) : [];
+    });
+    if (!failed.length) return null;
+    const emails = failed.filter((d) => d.channel === "email").length;
+    const who = failed.slice(0, 4).map((d) => `${d.copy ? `${d.name}'s ${d.copy.toUpperCase()} copy` : d.name} (${d.channel === "text" ? fmtPhone(d.to) : d.to})`);
+    return el(
+      "p",
+      { className: "delivery-warn tryout-send-failures", role: "status", title: failed.map((d) => `${d.to}: ${d.error || "didn't send"}`).join("\n") },
+      menuIcon("alert"),
+      `${sendCountText(emails, failed.length - emails, 0)}:`,
+      el("span", { className: "meta" }, `${who.join(", ")}${failed.length > who.length ? ` and ${failed.length - who.length} more` : ""}. The Sent log has the reasons.`),
+    );
+  }
+
   function tryoutNoticeLine(e) {
     const history = e.history || [];
     const sends = history.filter((h) => TRYOUT_LETTER_KINDS[h.kind] || h.kind === "message");
@@ -3659,14 +3758,32 @@
   // CC or BCC list: pick coaches and staff with an email, or type any address.
   function letterCopyPicker(label, list) {
     const chips = el("div", { className: "letter-copy-chips" });
+    const issues = new Map();
     const staffOpts = () => (state.staff || []).map((m) => ({ name: m.name, email: staffReach(m).email })).filter((m) => m.email);
     const pick = el("select", { "aria-label": `${label}: add a coach or staff member` });
     const typed = el("input", { type: "email", maxlength: "254", placeholder: "or type an email", "aria-label": `${label}: type an email` });
     const draw = () => {
       fill(pick, el("option", { value: "" }, "Add coach or staff…"), staffOpts().filter((m) => !list.includes(m.email)).map((m) => el("option", { value: m.email }, `${m.name} · ${m.email}`)));
-      fill(chips, list.map((email) =>
-        el("span", { className: "chip letter-copy-chip" }, email, el("button", { type: "button", className: "icon-btn", "aria-label": `Remove ${email}`, onClick: () => { list.splice(list.indexOf(email), 1); draw(); } }, menuIcon("clear")))));
+      fill(chips, list.map((email) => {
+        const issue = issues.get(email.toLowerCase());
+        return el(
+          "span",
+          { className: "chip letter-copy-chip" + (issue ? " doubtful" : ""), title: issue ? emailIssueText(issue) : "" },
+          issue ? menuIcon("alert") : null,
+          email,
+          issue && issue.suggestion
+            ? el("button", { type: "button", className: "link-btn", onClick: () => { list.splice(list.indexOf(email), 1, issue.suggestion); draw(); } }, `Use ${issue.suggestion.split("@")[1]}`)
+            : null,
+          el("button", { type: "button", className: "icon-btn", "aria-label": `Remove ${email}`, onClick: () => { list.splice(list.indexOf(email), 1); draw(); } }, menuIcon("clear")),
+        );
+      }));
     };
+    const check = (email) =>
+      doubtfulEmails([email]).then((bad) => {
+        if (!bad.length) return;
+        issues.set(email.toLowerCase(), bad[0]);
+        if (list.includes(email)) draw();
+      });
     const add = (email, quiet) => {
       const v = String(email || "").trim();
       if (!v) return true;
@@ -3674,7 +3791,10 @@
         if (!quiet) showError(`${v} isn't an email address.`);
         return false;
       }
-      if (!list.some((x) => x.toLowerCase() === v.toLowerCase())) list.push(v);
+      if (!list.some((x) => x.toLowerCase() === v.toLowerCase())) {
+        list.push(v);
+        check(v);
+      }
       draw();
       return true;
     };
@@ -3730,6 +3850,7 @@
     const ready = t.delivery || {};
     const missing = picked.filter((e) => !tryoutReachText(e)).map((e) => e.name);
     const already = picked.filter((e) => e.offer && e.offer.status && e.offer.status !== (isOffer ? "offered" : "not_selected")).map((e) => `${e.name} (${TRYOUT_OFFER_NAMES[e.offer.status]})`);
+    const warnBox = el("div", { className: "email-warn hidden", role: "status" });
     const showPreview = () => {
       if (!pick.value) {
         showError("Select a template first.");
@@ -3762,15 +3883,18 @@
         isOffer ? el("p", { className: "meta" }, "The email has Accept and Decline buttons. The family's answer updates the results board.") : el("p", { className: "meta" }, "Sending marks each player Not selected on the results board."),
         missing.length ? el("p", { className: "meta tryout-warn" }, `No email or phone for ${missing.join(", ")}; they'll be skipped.`) : null,
         already.length ? el("p", { className: "meta tryout-warn" }, `Already marked: ${already.join(", ")}. Sending changes their status.`) : null,
+        warnBox,
         el("button", { type: "button", className: "btn btn-sm", onClick: showPreview }, "Preview email"),
       ],
       "Send",
-      () => {
-        if (!pick.value) return Promise.reject(new Error("Select a template."));
-        if (isOffer && !team.value) return Promise.reject(new Error("Choose the team you're offering."));
+      async () => {
+        if (!pick.value) throw new Error("Select a template.");
+        if (isOffer && !team.value) throw new Error("Choose the team you're offering.");
         const channels = [email.checked ? "email" : "", sms.checked ? "text" : ""].filter(Boolean);
-        if (!channels.length) return Promise.reject(new Error("Choose email, text or both."));
-        if (email.checked && !(ccPicker.addTyped(true) && bccPicker.addTyped(true))) return Promise.reject(new Error("A CC or BCC address isn't a valid email."));
+        if (!channels.length) throw new Error("Choose email, text or both.");
+        if (email.checked && !(ccPicker.addTyped(true) && bccPicker.addTyped(true))) throw new Error("A CC or BCC address isn't a valid email.");
+        const owners = letterEmailOwners(picked, cc, bcc);
+        if (email.checked && !(await emailPreflight(warnBox, [...owners.keys()], owners))) throw Object.assign(new Error("Check the addresses."), { quiet: true });
         const payload = { kind, template_id: pick.value, entry_ids: picked.map((e) => e.id), team_id: isOffer ? team.value : "", team_label: label.value.trim(), ...edits(), channels, cc: email.checked ? cc : [], bcc: email.checked ? bcc : [] };
         return tryoutWrite("POST", `/api/tryouts/${t.id}/offers`, payload, (r) => {
           tryoutUi.picked.clear();
@@ -22790,6 +22914,9 @@
     fam.after = opts.after || null;
     contactForm.reset();
     contactError("");
+    const emailWarn = document.getElementById("contact-email-warn");
+    emailWarn.classList.add("hidden");
+    delete emailWarn.dataset.warned;
     const family = opts.mode === "family";
     const outside = opts.mode === "outside";
     contactForm.classList.toggle("is-outside", outside);
@@ -22925,6 +23052,27 @@
         return;
       }
     }
+    const warn = document.getElementById("contact-email-warn");
+    const typed = payload.email.trim();
+    if (typed && typed.toLowerCase() !== String((fam.editing && fam.editing.email) || "").toLowerCase() && warn.dataset.warned !== typed) {
+      const [issue] = await doubtfulEmails([typed]);
+      if (issue) {
+        warn.dataset.warned = typed;
+        const input = document.getElementById("contact-email");
+        fill(
+          warn,
+          menuIcon("alert"),
+          emailIssueSentence(issue),
+          issue.suggestion
+            ? el("button", { type: "button", className: "link-btn", onClick: () => { input.value = issue.suggestion; warn.classList.add("hidden"); input.focus(); } }, `Use ${issue.suggestion}`)
+            : null,
+          el("span", { className: "meta" }, "Save again to keep it as typed."),
+        );
+        warn.classList.remove("hidden");
+        return;
+      }
+    }
+    warn.classList.add("hidden");
     const base = family ? "/api/family" : "/api/contacts";
     try {
       const saved = fam.editing
@@ -23260,7 +23408,6 @@
         const parts = [];
         if (d.email) parts.push(`emailed ${d.email}`);
         if (d.text) parts.push(`texted ${d.text}`);
-        if (d.failed) parts.push(`${d.failed} failed`);
         stats.push(parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : "No families opted in to email or text");
       }
     }
@@ -23289,6 +23436,7 @@
       el("p", { className: "msg-body" }, m.body),
       messageAttachment(m),
       stats.length ? el("p", { className: "meta msg-stats", title: readNames }, stats.join(" · ")) : null,
+      deliveryWarning(m.delivery),
       threadInfo.length
         ? el(
             "div",

@@ -45,6 +45,7 @@ import urllib.error
 import urllib.request
 
 import drill_library
+import email_check
 import letter_import
 import public_tunnel
 import qr_code
@@ -1361,10 +1362,12 @@ class Notifier:
     def send_email(
         self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (),
         cc: tuple = (), bcc: tuple = (),
-    ) -> None:
+    ) -> list[str]:
         """Send a plain-text email, with an HTML version when `html_body` is
         given. `images` are (data, subtype, content_id) shown inline. `bcc`
-        addresses get the message without appearing in its headers."""
+        addresses get the message without appearing in its headers. Returns
+        the addresses the server refused while still accepting others (it
+        raises when it refuses every one)."""
         msg = EmailMessage()
         msg["From"] = self.smtp_from
         msg["To"] = to
@@ -1385,13 +1388,12 @@ class Notifier:
             with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=20, context=context) as smtp:
                 if self.smtp_user:
                     smtp.login(self.smtp_user, self.smtp_password)
-                smtp.send_message(msg)
-            return
+                return list(smtp.send_message(msg) or {})
         with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=20) as smtp:
             smtp.starttls(context=context)
             if self.smtp_user:
                 smtp.login(self.smtp_user, self.smtp_password)
-            smtp.send_message(msg)
+            return list(smtp.send_message(msg) or {})
 
     def send_text(self, to: str, body: str) -> None:
         url = f"https://api.twilio.com/2010-04-01/Accounts/{quote(self.twilio_sid)}/Messages.json"
@@ -1596,12 +1598,36 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
     return {"subject": fill("subject").strip() or f"{club} tryout results", "text": plain, "html": page, "sms": sms}
 
 
+MAX_EMAIL_CHECKS = 60
+MAX_DELIVERY_PROBLEMS = 20
+
+
+def check_email_payload(payload: object) -> dict:
+    """Which of the given addresses look like they won't get mail."""
+    emails = payload.get("emails") if isinstance(payload, dict) else None
+    if not isinstance(emails, list) or not all(isinstance(e, str) for e in emails):
+        raise ValueError("Send a list of email addresses")
+    if len(emails) > MAX_EMAIL_CHECKS:
+        raise ValueError(f"Check at most {MAX_EMAIL_CHECKS} addresses at a time")
+    return {"results": email_check.check_addresses([e[:254] for e in emails])}
+
+
+REFUSED_TEXT = "the mail server refused that address"
+
+
+def refused_addresses(value: object) -> list[str]:
+    """The addresses a send_email call reports as refused."""
+    if isinstance(value, (list, tuple, set, dict)):
+        return [r for r in value if isinstance(r, str)]
+    return []
+
+
 def delivery_error_text(exc: Exception) -> str:
     """A short, plain reason an email or text failed."""
     if isinstance(exc, smtplib.SMTPAuthenticationError):
         return "the mail server didn't accept the username or password (Gmail, Yahoo and iCloud need an app password)"
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
-        return "the mail server refused that address"
+        return REFUSED_TEXT
     if isinstance(exc, smtplib.SMTPSenderRefused):
         return "the mail server won't send from that From address; use the address you sign in with"
     if isinstance(exc, smtplib.SMTPServerDisconnected):
@@ -3940,6 +3966,8 @@ def required_permission(method: str, path: str):
         return PERM_CONTENT
     if method == "POST" and path == "/api/session/player":
         return PERM_AUTHED  # a parent switching between their own players
+    if method == "POST" and path == "/api/email/check":
+        return PERM_AUTHED  # families check their own address in My family
     if method in ("POST", "PUT", "DELETE") and (
         path == "/api/family" or re.fullmatch(rf"/api/family/{ID_RE}", path)
     ):
@@ -10527,16 +10555,27 @@ class Store:
     def _run_tryout_deliveries(self, entry_id: str, event_id: str, jobs: list) -> None:
         def work() -> None:
             results = []
+            refused_copies: dict[str, str] = {}
             for channel, address, subject, body, html_body, images, copies in jobs:
                 try:
+                    refused = []
                     if channel == "text":
                         self.notifier.send_text(address, body)
                     elif html_body is None:
-                        self.send_branded_email(address, subject, body, copies)
+                        refused = self.send_branded_email(address, subject, body, copies)
                     else:
-                        self.notifier.send_email(address, subject, body, html_body, images, **copies)
-                    results.append(("sent", ""))
-                    self.support.mark(f"{channel}_sent")
+                        refused = refused_addresses(self.notifier.send_email(address, subject, body, html_body, images, **copies))
+                    folded = {r.casefold() for r in refused}
+                    if address.casefold() in folded:
+                        results.append(("failed", REFUSED_TEXT))
+                        self.support.error("Email", f"Couldn't send to {address}: {REFUSED_TEXT}")
+                    else:
+                        results.append(("sent", ""))
+                        self.support.mark(f"{channel}_sent")
+                    for copy in (*copies.get("cc", ()), *copies.get("bcc", ())):
+                        if copy.casefold() in folded and copy.casefold() not in refused_copies:
+                            refused_copies[copy.casefold()] = copy
+                            self.support.error("Email", f"Couldn't send a copy to {copy}: {REFUSED_TEXT}")
                 except Exception as exc:  # one bad address must not stop the rest
                     reason = delivery_error_text(exc)
                     results.append(("failed", reason))
@@ -10545,11 +10584,16 @@ class Store:
                 entry = next((e for e in self._tryout_entries_unlocked() if e.get("id") == entry_id), None)
                 if entry is None:
                     return
-                entry["delivery"] = {"sent": sum(1 for r in results if r[0] == "sent"), "failed": sum(1 for r in results if r[0] == "failed"), "done": True}
+                failed = sum(1 for r in results if r[0] == "failed") + len(refused_copies)
+                entry["delivery"] = {"sent": sum(1 for r in results if r[0] == "sent"), "failed": failed, "done": True}
                 event = next((h for h in entry.get("history") or [] if h.get("id") == event_id), None)
                 if event:
+                    now = utc_now()
                     for row, (status, reason) in zip(event.get("deliveries") or [], results):
-                        row.update(status=status, at=utc_now(), **({"error": reason} if reason else {}))
+                        row.update(status=status, at=now, **({"error": reason} if reason else {}))
+                    for copy in refused_copies.values():
+                        kind = "bcc" if any(copy.casefold() == c.casefold() for c in event.get("bcc") or []) else "cc"
+                        event.setdefault("deliveries", []).append({"channel": "email", "to": copy, "copy": kind, "status": "failed", "at": now, "error": REFUSED_TEXT})
                 self._save()
 
         if self.notify_async:
@@ -11549,9 +11593,9 @@ class Store:
             data = b""
         return (data, subtype) if data else None
 
-    def send_branded_email(self, to: str, subject: str, body: str, copies: dict | None = None) -> None:
+    def send_branded_email(self, to: str, subject: str, body: str, copies: dict | None = None) -> list[str]:
         html_body, images = self._branded_email(body)
-        self.notifier.send_email(to, subject, body, html_body, images, **(copies or {}))
+        return refused_addresses(self.notifier.send_email(to, subject, body, html_body, images, **(copies or {})))
 
     def _family_delivery_jobs_unlocked(self, message: dict) -> list[tuple[str, str, str, str]]:
         """(channel, address, subject, body) for each opted-in family contact
@@ -11593,24 +11637,29 @@ class Store:
     def _run_deliveries(self, message_id: str, jobs: list, collection: str = "messages") -> None:
         def work() -> None:
             sent = failed = 0
+            problems = []
             for channel, address, subject, body in jobs:
                 try:
                     if channel == "email":
-                        self.send_branded_email(address, subject, body)
+                        if address.casefold() in {r.casefold() for r in self.send_branded_email(address, subject, body)}:
+                            raise smtplib.SMTPRecipientsRefused({address: (550, b"refused")})
                     else:
                         self.notifier.send_text(address, body)
                     sent += 1
                     self.support.mark(f"{channel}_sent")
                 except Exception as exc:  # one bad address must not stop the rest
                     failed += 1
+                    reason = delivery_error_text(exc)
+                    if len(problems) < MAX_DELIVERY_PROBLEMS:
+                        problems.append({"channel": channel, "to": address, "error": reason})
                     self.support.error(
                         "Email" if channel == "email" else "Text",
-                        f"Couldn't send to {address}: {delivery_error_text(exc)}",
+                        f"Couldn't send to {address}: {reason}",
                     )
             with self.lock:
                 for m in self.data[collection]:
                     if m.get("id") == message_id and isinstance(m.get("delivery"), dict):
-                        m["delivery"].update({"sent": sent, "failed": failed, "done": True})
+                        m["delivery"].update({"sent": sent, "failed": failed, "done": True, "problems": problems})
                         self._save()
                         break
 
@@ -17072,6 +17121,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/session/player":
                 self._switch_parent_player(session, payload)
+                return
+            if path == "/api/email/check":
+                send_json(self, 200, check_email_payload(payload))
                 return
             reply_match = re.fullmatch(rf"/api/messages/({ID_RE})/replies", path)
             if reply_match:
