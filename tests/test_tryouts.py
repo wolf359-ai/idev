@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -307,6 +308,79 @@ class TryoutTests(unittest.TestCase):
         self.assertEqual(status, 200, letter)
         self.assertIn("Spring body for Jordan.", letter["text"])
         self.assertIn("Spring closing", letter["text"])
+
+    def test_only_a_head_coach_sends_letters(self) -> None:
+        fake = test_parents.FakeNotifier()
+        self.store.notifier = fake
+        self.store.notify_async = False
+        _s, gold = self.call("POST", "/api/teams", {"name": "12U Gold"})
+        _s, blue = self.call("POST", "/api/teams", {"name": "12U Blue"})
+        tryout = self.make_tryout()
+        tid = tryout["id"]
+        self.call("PUT", f"/api/tryouts/{tid}", {"team_ids": [gold["id"]]})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Rae Lopez", "email": "ana@example.com"})
+        entry = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"][0]
+        letter = {"kind": "cut", "template_id": "tpl-not-selected", "entry_ids": [entry["id"]], "channels": ["email"]}
+        self.assertTrue(self.call("GET", f"/api/tryouts/{tid}")[1]["can_send_letters"])
+        assistant = self.make_staff("Morgan", "Manager", "manager-pass")
+        head = self.make_staff("Casey", "Manager", "casey-pass")
+        with self.store.lock:
+            for member in self.store.data["staff"]:
+                if member["id"] == head:
+                    member["role"] = "Head Coach"
+                    member["team_ids"] = [blue["id"]]
+        self.sign_out()
+        self.login_staff("Morgan", "manager-pass")
+        self.assertFalse(self.call("GET", f"/api/tryouts/{tid}")[1]["can_send_letters"])
+        status, body = self.call("POST", f"/api/tryouts/{tid}/offers", letter)
+        self.assertEqual(status, 403, body)
+        self.assertIn("head coach", body["error"])
+        status, body = self.call("POST", f"/api/tryouts/{tid}/offers", {"kind": "message", "message": "See you Saturday", "entry_ids": [entry["id"]], "channels": ["email"]})
+        self.assertEqual(status, 200, body)
+        self.sign_out()
+        self.login_staff("Casey", "casey-pass")
+        self.assertEqual(self.call("POST", f"/api/tryouts/{tid}/offers", letter)[0], 403)
+        with self.store.lock:
+            next(m for m in self.store.data["staff"] if m["id"] == head)["team_ids"] = [gold["id"]]
+        self.assertTrue(self.call("GET", f"/api/tryouts/{tid}")[1]["can_send_letters"])
+        status, body = self.call("POST", f"/api/tryouts/{tid}/offers", letter)
+        self.assertEqual(status, 200, body)
+        self.assertNotEqual(assistant, head)
+
+    def test_signup_link_has_a_qr_code(self) -> None:
+        tryout = self.make_tryout()
+        status, detail = self.call("GET", f"/api/tryouts/{tryout['id']}")
+        self.assertEqual(status, 200)
+        self.assertTrue(detail["signup_url"].endswith(f"/static/tryout.html?t={tryout['signup_token']}"))
+        self.assertTrue(detail["signup_local"])
+        self.assertGreaterEqual(len(detail["signup_qr"]), 21)
+        self.assertEqual(len(detail["signup_qr"]), len(detail["signup_qr"][0]))
+        with mock.patch.object(app, "PUBLIC_URL_ENV", "https://idev.example.org"):
+            detail = self.call("GET", f"/api/tryouts/{tryout['id']}")[1]
+        self.assertTrue(detail["signup_url"].startswith("https://idev.example.org/static/tryout.html?t="))
+        self.assertFalse(detail["signup_local"])
+
+    def test_template_keeps_its_team_name(self) -> None:
+        fake = test_parents.FakeNotifier()
+        self.store.notifier = fake
+        self.store.notify_async = False
+        _s, copy = self.call("POST", "/api/tryout-templates", {"copy_of": "tpl-made-the-team", "name": "Fall ball"})
+        status, saved = self.call("PUT", f"/api/tryout-templates/{copy['id']}", {"team_name": "Alpha, 1st Year 12U Fall Ball"})
+        self.assertEqual((status, saved["team_name"]), (200, "Alpha, 1st Year 12U Fall Ball"), saved)
+        letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "offer", "template_id": copy["id"]})[1]
+        self.assertIn("Alpha, 1st Year 12U Fall Ball", letter["text"])
+        letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "offer", "template_id": copy["id"], "team_label": "Spring Gold"})[1]
+        self.assertIn("Spring Gold", letter["text"])
+        self.assertNotIn("1st Year 12U Fall Ball", letter["text"])
+        tryout = self.make_tryout()
+        tid = tryout["id"]
+        _s, team = self.call("POST", "/api/teams", {"name": "Spring 12U"})
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Rae Lopez", "email": "ana@example.com"})
+        entry = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"][0]
+        status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {"kind": "offer", "template_id": copy["id"], "team_id": team["id"], "entry_ids": [entry["id"]], "channels": ["email"]})
+        self.assertEqual(status, 200, result)
+        rae = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"][0]
+        self.assertEqual(rae["offer"]["team_label"], "Alpha, 1st Year 12U Fall Ball")
 
     def test_preview_uses_a_sample_family(self) -> None:
         status, letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "cut", "template_id": "tpl-not-selected"})
