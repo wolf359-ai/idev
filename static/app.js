@@ -1303,7 +1303,7 @@
     if (picked.length === 1) {
       team = picked[0];
     } else if (shell.teams.length > 1) {
-      team = { name: picked.length ? `${picked.length} teams` : `All teams (${shell.teams.length})` };
+      team = { name: picked.length ? `${picked.length} teams` : `All teams (${currentTeams().length})` };
     } else if (shell.teams.length === 1) {
       team = shell.teams[0];
     }
@@ -9583,8 +9583,43 @@
     return type ? type.label : id;
   }
 
+  // "All teams" means the current teams; a past season shows only when picked.
   function teamSelected(teamId) {
-    return !shell.teamSel.size || shell.teamSel.has(teamId);
+    if (shell.teamSel.size) return shell.teamSel.has(teamId);
+    const team = teamById(teamId);
+    return !team || !team.archived;
+  }
+
+  function currentTeams() {
+    return shell.teams.filter((t) => !t.archived);
+  }
+
+  function pastTeams() {
+    return shell.teams
+      .filter((t) => t.archived)
+      .sort((a, b) => String(b.promoted_at || "").localeCompare(String(a.promoted_at || "")));
+  }
+
+  function pastTeamIdsFor(player) {
+    if (!player) return [];
+    return shell.teams
+      .filter((t) => t.archived && Array.isArray(t.roster_snapshot) && t.roster_snapshot.some((r) => r.player_id === player.id))
+      .map((t) => t.id);
+  }
+
+  function pastPicked() {
+    return [...shell.teamSel].some((id) => (teamById(id) || {}).archived);
+  }
+
+  // Follows a past team to the season it moved up to (and any later moves).
+  function latestSeason(team) {
+    const seen = new Set();
+    let at = team;
+    while (at && at.archived && at.promoted_to && !seen.has(at.id)) {
+      seen.add(at.id);
+      at = teamById(at.promoted_to) || at;
+    }
+    return at && !at.archived ? at : null;
   }
 
   // Roster rail, Home numbers and the calendar all follow the team switcher.
@@ -9607,8 +9642,11 @@
     return Boolean(state.detail && state.detail.snapshot);
   }
 
+  // Past teams picked on purpose are remembered, so they aren't swapped for
+  // the new season the next time the page loads.
   function saveTeamSel() {
     writeStored("idev.teams", JSON.stringify([...shell.teamSel]));
+    writeStored("idev.teamsPast", JSON.stringify([...shell.teamSel].filter((id) => (teamById(id) || {}).archived)));
   }
 
   function setTeamSel(ids) {
@@ -9642,8 +9680,30 @@
     } catch (_error) {
       stored = [];
     }
-    const valid = (Array.isArray(stored) ? stored : []).filter((id) => teamById(id));
+    let keepPast = [];
+    try {
+      keepPast = JSON.parse(readStored("idev.teamsPast", "[]"));
+    } catch (_error) {
+      keepPast = [];
+    }
+    const moved = [];
+    const valid = (Array.isArray(stored) ? stored : [])
+      .map((id) => {
+        const team = teamById(id);
+        if (!team || !team.archived || (Array.isArray(keepPast) && keepPast.includes(id))) return team ? id : null;
+        const next = latestSeason(team);
+        if (!next) return id;
+        moved.push(`${team.name} moved to ${next.name}`);
+        return next.id;
+      })
+      .filter(Boolean);
     shell.teamSel = new Set(isPlayerView() ? [] : valid);
+    const current = currentTeams();
+    if (current.length > 1 && !pastPicked() && current.every((t) => shell.teamSel.has(t.id))) shell.teamSel = new Set();
+    if (moved.length && !isPlayerView()) {
+      saveTeamSel();
+      appNotice(`${moved.join(". ")}. Showing the new season.`);
+    }
     fillTeamSelects();
     renderTeamSummary();
     renderTeamSwitch();
@@ -9837,7 +9897,6 @@
 
   function renderTeamSwitch() {
     if (!teamSwitchBtn) return;
-    const sports = new Set(shell.teams.map((t) => t.sport));
     if (isPlayerView() || shell.teams.length < 2) {
       const team = shell.teams[0];
       teamSwitchName.textContent = team ? team.name : "My team";
@@ -9850,7 +9909,7 @@
     teamSwitchBtn.classList.remove("hidden");
     if (!shell.teamSel.size) {
       teamSwitchName.textContent = "All teams";
-      teamSwitchSub.textContent = `${plural(shell.teams.length, "team")} · ${plural(sports.size, "sport")}`;
+      teamSwitchSub.textContent = `${plural(currentTeams().length, "team")} · ${plural(new Set(currentTeams().map((t) => t.sport)).size, "sport")}`;
     } else {
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
       teamSwitchName.textContent = picked.length === 1 ? picked[0].name : `${picked.length} teams`;
@@ -9891,7 +9950,7 @@
     teamMenu = el(
       "div",
       { className: "team-menu", role: "menu", "aria-label": "Choose team" },
-      option("All teams", plural(shell.teams.length, "team"), !shell.teamSel.size, () => setTeamSel([])),
+      option("All teams", plural(currentTeams().length, "current team"), !shell.teamSel.size, () => setTeamSel([])),
       shell.teams
         .filter((team) => !team.archived)
         .map((team) =>
@@ -9905,8 +9964,7 @@
       shell.teams.some((team) => team.archived)
         ? el("div", { className: "team-menu-label", "aria-hidden": "true" }, "Past seasons")
         : null,
-      shell.teams
-        .filter((team) => team.archived)
+      pastTeams()
         .map((team) =>
           option(
             team.name,
@@ -10168,14 +10226,16 @@
   }
 
   function toggleTeamSel(teamId, onChange) {
-    const ids = shell.teamSel.size ? new Set(shell.teamSel) : new Set(shell.teams.map((t) => t.id));
+    const ids = shell.teamSel.size ? new Set(shell.teamSel) : new Set(currentTeams().map((t) => t.id));
     if (ids.has(teamId)) {
       if (ids.size === 1) return;
       ids.delete(teamId);
     } else {
       ids.add(teamId);
     }
-    shell.teamSel = ids.size === shell.teams.length ? new Set() : ids;
+    const current = currentTeams();
+    const allCurrent = ids.size === current.length && current.every((t) => ids.has(t.id));
+    shell.teamSel = allCurrent ? new Set() : ids;
     saveTeamSel();
     teamSelectionChanged();
     onChange();
@@ -10196,12 +10256,56 @@
   function teamChips(onChange) {
     if (isPlayerView() || shell.teams.length < 2) return null;
     // CSS shows the chip row on wide screens and the pop-up menu on phones.
-    return el("div", { className: "team-filter" }, teamRow(onChange), teamPickMenu(onChange));
+    return el("div", { className: "team-filter" }, teamRow(onChange), teamPickMenu(onChange), pastSeasonNote(onChange));
+  }
+
+  function pastSeasonNote(onChange) {
+    const team = [...shell.teamSel].map(teamById).find((t) => t && t.archived);
+    if (!team) return null;
+    const next = latestSeason(team);
+    return el(
+      "p",
+      { className: "past-season-note" },
+      el("span", { className: "past-tag" }, "Past season"),
+      ` ${team.name}: the roster saved when it moved to a new season.`,
+      next ? " " : null,
+      next ? el("button", { type: "button", className: "link-btn", onClick: () => pickOnlyTeam(next.id, onChange) }, `Go to ${next.name}`) : null,
+    );
+  }
+
+  function appNotice(text) {
+    document.querySelectorAll(".app-notice").forEach((n) => n.remove());
+    const node = el(
+      "div",
+      { className: "app-notice", role: "status" },
+      el("span", {}, text),
+      el("button", { type: "button", className: "app-notice-x", "aria-label": "Dismiss", onClick: () => node.remove() }, "\u00d7"),
+    );
+    document.body.append(node);
+    setTimeout(() => node.remove(), 9000);
   }
 
   function teamRow(onChange) {
     const all = !shell.teamSel.size;
     const showSport = mixedSports();
+    const past = pastTeams();
+    const showPast = shell.showPast || pastPicked();
+    const chip = (team) => {
+      const on = !all && teamSelected(team.id);
+      return el(
+        "button",
+        {
+          type: "button",
+          className: "chip chip-team" + (on ? " on" : "") + (team.archived ? " chip-past" : ""),
+          "aria-pressed": String(on),
+          title: [team.name, team.sport, team.archived ? "Past season" : ""].filter(Boolean).join(" · "),
+          onClick: () => (all || team.archived || pastPicked() ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
+        },
+        el("span", { className: "chip-check" }, on ? shellIcon("check") : null),
+        team.name,
+        showSport ? el("span", { className: "chip-sport" }, team.sport) : null,
+      );
+    };
     return el(
       "div",
       { className: "chips team-strip", role: "group", "aria-label": "Teams" },
@@ -10210,22 +10314,25 @@
         { type: "button", className: "chip chip-team chip-all-teams" + (all ? " on" : ""), "aria-pressed": String(all), onClick: () => selectAllTeams(onChange) },
         "All teams",
       ),
-      shell.teams.map((team) => {
-        const on = !all && teamSelected(team.id);
-        return el(
-          "button",
-          {
-            type: "button",
-            className: "chip chip-team" + (on ? " on" : ""),
-            "aria-pressed": String(on),
-            title: team.sport ? `${team.name} · ${team.sport}` : team.name,
-            onClick: () => (all ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
-          },
-          el("span", { className: "chip-check" }, on ? shellIcon("check") : null),
-          team.name,
-          showSport ? el("span", { className: "chip-sport" }, team.sport) : null,
-        );
-      }),
+      currentTeams().map(chip),
+      past.length
+        ? el(
+            "button",
+            {
+              type: "button",
+              className: "chip chip-past-toggle" + (showPast ? " open" : ""),
+              "aria-expanded": String(showPast),
+              disabled: pastPicked(),
+              onClick: () => {
+                shell.showPast = !shell.showPast;
+                onChange();
+              },
+            },
+            "Past seasons",
+            el("span", { className: "chip-count" }, String(past.length)),
+          )
+        : null,
+      showPast ? past.map(chip) : null,
     );
   }
 
@@ -10327,16 +10434,16 @@
       key: "teams",
       icon: "users",
       title: "Teams",
-      summary: all ? "All teams" : picked.length === 1 ? picked[0].name : `${picked.length} of ${shell.teams.length} teams`,
+      summary: all ? "All teams" : picked.length === 1 ? picked[0].name : `${picked.length} of ${currentTeams().length} teams`,
       active: !all,
       label: "Show teams",
       allOption: { key: "all", label: "All teams", checked: all, onPick: () => selectAllTeams(onChange) },
-      options: shell.teams.map((team) => ({
+      options: [...currentTeams(), ...pastTeams()].map((team) => ({
         key: team.id,
         label: team.name,
         checked: !all && teamSelected(team.id),
-        sub: showSport ? team.sport : null,
-        onPick: () => (all ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
+        sub: team.archived ? "Past season" : showSport ? team.sport : null,
+        onPick: () => (all || team.archived || pastPicked() ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
       })),
     });
   }
@@ -13815,7 +13922,7 @@
   }
 
   function reportPlayers() {
-    return rep.data ? rep.data.players.filter((p) => teamSelected(p.team_id)) : [];
+    return rep.data ? rep.data.players.filter((p) => teamSelected(p.team_id) || snapshotSeasonFor(p)) : [];
   }
 
   function reportTeams() {
@@ -21890,7 +21997,7 @@
   function familyPlayersInView() {
     const q = fam.search.trim().toLowerCase();
     return (state.players || [])
-      .filter((p) => teamSelected(p.team_id))
+      .filter((p) => teamSelected(p.team_id) || snapshotSeasonFor(p))
       .filter((p) => {
         const contacts = contactsForPlayer(p.id);
         if (fam.missing && contacts.length) return false;
@@ -22032,7 +22139,7 @@
   function familiesTab(search) {
     const edit = canFamilyEdit();
     const players = familyPlayersInView();
-    const scoped = (state.players || []).filter((p) => teamSelected(p.team_id));
+    const scoped = (state.players || []).filter((p) => teamSelected(p.team_id) || snapshotSeasonFor(p));
     const covered = scoped.filter((p) => contactsForPlayer(p.id).length).length;
     const actions = [
       el("button", { type: "button", className: "btn", onClick: () => copyEmails(familyEmails(players)) }, shellIcon("copy", "ico"), "Copy emails"),
@@ -22055,8 +22162,9 @@
     );
     const byTeam = new Map();
     players.forEach((p) => {
-      if (!byTeam.has(p.team_id)) byTeam.set(p.team_id, []);
-      byTeam.get(p.team_id).push(p);
+      const key = teamSelected(p.team_id) ? p.team_id : snapshotSeasonFor(p) || p.team_id;
+      if (!byTeam.has(key)) byTeam.set(key, []);
+      byTeam.get(key).push(p);
     });
     const sections = shell.teams
       .filter((t) => byTeam.has(t.id))
@@ -22064,7 +22172,13 @@
         el(
           "section",
           { className: "family-team" },
-          el("h3", { className: "family-team-name" }, t.name, el("span", { className: "meta" }, ` ${t.sport} · ${plural(byTeam.get(t.id).length, "player")}`)),
+          el(
+            "h3",
+            { className: "family-team-name" },
+            t.name,
+            t.archived ? el("span", { className: "past-tag" }, "Past season") : null,
+            el("span", { className: "meta" }, ` ${t.sport} · ${plural(byTeam.get(t.id).length, "player")}`),
+          ),
           familyTeamTable(byTeam.get(t.id), edit),
         ),
       );
@@ -22114,7 +22228,7 @@
         name: p.name,
         role: [num, p.position].filter(Boolean).join(" · ") || "Player",
         org: "",
-        teamIds: p.team_id ? [p.team_id] : [],
+        teamIds: p.team_id ? [p.team_id, ...pastTeamIdsFor(p)] : pastTeamIdsFor(p),
         phone: "",
         email: "",
         notes: "",
@@ -22133,7 +22247,7 @@
             name: c.name,
             role: `${c.relationship || "Contact"} of ${kids.map((k) => k.name).join(", ")}`,
             org: "",
-            teamIds: [...new Set(kids.map((k) => k.team_id))],
+            teamIds: [...new Set(kids.flatMap((k) => [k.team_id, ...pastTeamIdsFor(k)]))],
             phone: c.phone,
             email: c.email,
             notes: c.notes,
@@ -22180,6 +22294,7 @@
     return out
       .filter((e) => fam.tab === "all" || e.group === fam.tab)
       .filter((e) => !e.teamIds.length || e.teamIds.some((id) => teamSelected(id)))
+      .map((e) => ({ ...e, past: e.teamIds.length > 0 && e.teamIds.filter((id) => teamSelected(id)).every((id) => (teamById(id) || {}).archived) }))
       .filter((e) => (fam.category ? e.group === "outside" && e.type === fam.category : true))
       .filter((e) => !q || [e.name, e.role, e.org, e.phone, fmtPhone(e.phone), e.email, e.notes].join(" ").toLowerCase().includes(q))
       .sort((a, b) => {
@@ -22236,10 +22351,11 @@
           "td",
           { className: "dir-name" },
           el("strong", {}, e.name),
+          e.past && (e.group === "players" || e.group === "families") ? el("span", { className: "past-tag" }, "Past season") : null,
         ),
         el("td", { className: "dir-type" }, el("span", { className: typeClass(e) }, e.group === "outside" ? "Outside" : e.type)),
         el("td", {}, e.role, e.org ? el("div", { className: "meta" }, e.org) : null),
-        showTeams ? el("td", { className: "meta" }, teamNames(e.teamIds)) : null,
+        showTeams ? el("td", { className: "meta" }, teamNames(e.teamIds.filter((id) => teamSelected(id)))) : null,
         el(
           "td",
           { className: digits ? "" : "dir-blank" },
@@ -22443,8 +22559,9 @@
     const root = document.getElementById("print-root");
     const byTeam = new Map();
     players.forEach((p) => {
-      if (!byTeam.has(p.team_id)) byTeam.set(p.team_id, []);
-      byTeam.get(p.team_id).push(p);
+      const key = teamSelected(p.team_id) ? p.team_id : snapshotSeasonFor(p) || p.team_id;
+      if (!byTeam.has(key)) byTeam.set(key, []);
+      byTeam.get(key).push(p);
     });
     const contactLine = (c) =>
       el(
