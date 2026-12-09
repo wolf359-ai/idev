@@ -2928,6 +2928,47 @@
       });
   }
 
+  // Families accept or decline from their email, so the open tryout reloads
+  // every 30 seconds and when the coach comes back to the tab. Only the
+  // Check-in and Results tabs refresh: Score and Setup hold unsaved edits.
+  // It waits while a window is open or someone is typing on the page.
+  const TRYOUT_REFRESH_MS = 30000;
+  const tryoutRefresh = { busy: false, last: 0 };
+
+  function tryoutRefreshBlocked() {
+    if (shell.view !== "tryouts" || !tryoutUi.id || document.hidden) return true;
+    const t = tryoutUi.detail;
+    if (!t || t.id !== tryoutUi.id || !["checkin", "board"].includes(tryoutUi.tab)) return true;
+    if (document.querySelector("dialog[open]")) return true;
+    const active = document.activeElement;
+    return Boolean(active && pageView.contains(active) && active.matches('input:not([readonly]):not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea:not([readonly]), [contenteditable]'));
+  }
+
+  function refreshOpenTryout() {
+    if (tryoutRefresh.busy || tryoutRefreshBlocked()) return;
+    const id = tryoutUi.id;
+    const before = JSON.stringify(tryoutUi.detail);
+    tryoutRefresh.busy = true;
+    tryoutRefresh.last = Date.now();
+    tryoutApi("GET", `/api/tryouts/${encodeURIComponent(id)}`)
+      .then((data) => {
+        if (tryoutUi.id !== id || tryoutRefreshBlocked() || JSON.stringify(data) === before) return;
+        tryoutUi.detail = data;
+        renderTryoutsPage();
+      })
+      .catch(() => {})
+      .finally(() => {
+        tryoutRefresh.busy = false;
+      });
+  }
+
+  window.setInterval(refreshOpenTryout, TRYOUT_REFRESH_MS);
+  const refreshTryoutOnReturn = () => {
+    if (!document.hidden && Date.now() - tryoutRefresh.last > 3000) refreshOpenTryout();
+  };
+  document.addEventListener("visibilitychange", refreshTryoutOnReturn);
+  window.addEventListener("focus", refreshTryoutOnReturn);
+
   function tryoutWrite(method, url, body, status) {
     return tryoutApi(method, url, body).then((result) => {
       tryoutUi.status = typeof status === "function" ? status(result) : status || "";
