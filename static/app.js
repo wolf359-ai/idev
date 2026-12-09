@@ -8468,6 +8468,7 @@
     appView.classList.add("hidden");
     appView.classList.remove("role-player", "no-admin", "collapsed", "menu-open");
     forgot.form.classList.add("hidden");
+    setupForm.classList.add("hidden");
     loginForm.classList.remove("hidden");
     loginView.classList.remove("hidden");
     loginFx.reset();
@@ -8486,7 +8487,30 @@
     }
   }
 
+  // A coach signed in with a one-time or old default password chooses their
+  // own before anything else; the server refuses every other request until then.
+  function showPasswordSetup(session) {
+    state.role = null;
+    state.csrf = session.csrf || null;
+    appView.classList.add("hidden");
+    loginView.classList.remove("hidden");
+    loginFx.embers(true);
+    loginError.textContent = "";
+    forgotStatus("");
+    loginForm.classList.add("hidden");
+    forgot.form.classList.add("hidden");
+    setupForm.reset();
+    setupForm.classList.remove("hidden");
+    loginFx.enter(setupForm);
+    document.getElementById("setup-password").focus();
+  }
+
   function applySession(session) {
+    if (session.password_setup) {
+      showPasswordSetup(session);
+      return;
+    }
+    setupForm.classList.add("hidden");
     state.role = session.role;
     state.csrf = session.csrf || null;
     state.player = session.player || null;
@@ -8942,6 +8966,44 @@
       event.preventDefault();
       if (forgot.sent) finishReset();
       else sendResetCode();
+    });
+  }
+
+  const setupForm = document.getElementById("setup-form");
+  if (setupForm) {
+    const setupPass = document.getElementById("setup-password");
+    const setupConfirm = document.getElementById("setup-confirm");
+    const setupSubmit = document.getElementById("setup-submit");
+    setupForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const short = setupPass.value.length < 8;
+      const mismatch = !short && setupPass.value !== setupConfirm.value;
+      loginFx.fieldError(setupPass, short ? "Use at least 8 characters." : "");
+      loginFx.fieldError(setupConfirm, mismatch ? "The two passwords don't match." : "");
+      if (short) return setupPass.focus();
+      if (mismatch) return setupConfirm.focus();
+      loginError.textContent = "";
+      loginFx.busy(setupSubmit, "Saving…");
+      try {
+        const session = await request("/api/password/setup", { method: "POST", body: JSON.stringify({ password: setupPass.value }) });
+        loginFx.idle(setupSubmit, "Save and continue");
+        clearViewHash();
+        loginFx.flash();
+        loginFx.toast("Password saved");
+        applySession(session);
+      } catch (error) {
+        loginFx.idle(setupSubmit, "Save and continue");
+        loginFx.fieldError(setupPass, error.message);
+        setupPass.select();
+      }
+    });
+    document.getElementById("setup-signout").addEventListener("click", async () => {
+      try {
+        await request("/api/logout", { method: "POST" });
+      } catch (_error) {
+        /* ignore */
+      }
+      showLogin();
     });
   }
 
@@ -13346,7 +13408,7 @@
         el("p", { className: "meta" }, "Gives this computer a temporary https address through a free Cloudflare quick tunnel, so phones on cellular data and families tapping Accept in an email can reach it. No Cloudflare account is needed."),
         pub.installed ? null : el("p", { className: "meta" }, "The first time, idev downloads Cloudflare's cloudflared program (about 40 MB) into its data folder."),
         pub.status === "error" ? el("p", { className: "error", role: "alert" }, pub.error) : null,
-        v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "With a public link anyone on the internet could try the default 123.") : null,
+        v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's set to 123 with IDEV_ADMIN_PASSWORD, and with a public link anyone on the internet could try it.") : null,
         el(
           "button",
           { type: "button", className: "btn btn-primary", disabled: busy || v.default_password, onClick: () => tunnelAction("start") },
@@ -13378,7 +13440,7 @@
     }
     const refresh = el("button", { type: "button", className: "btn btn-sm", onClick: () => { siteAdmin.phone = null; renderBranding(); } }, "Refresh");
     const warnings = [
-      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's still the default 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Set IDEV_ADMIN_PASSWORD when you start idev (see Coach login in the setup guide).") : null,
+      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "IDEV_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start idev (see Coach login in the setup guide).") : null,
       v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Phones can't reach idev right now. "), "It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start idev again.") : null,
     ];
     const many = v.addresses.length > 1;

@@ -128,15 +128,25 @@ Which account the credentials belong to decides what they can do:
 
 ### Coach login
 
-The **first** time you run `app.py`, idev sets a default coach password of
-`123` and prints the login once in the terminal:
+The **first** time you run `app.py`, idev makes a random one-time coach
+password and prints it in the terminal:
 
 ```
-First-time setup. Sign in with:
+First-time setup. Sign in with this one-time password:
     username: coach
-    password: 123
-Then set IDEV_ADMIN_PASSWORD to change it.
+    password: k7mp-x3qd-9wfa
+You'll choose your own password right after. Until you do,
+a new one-time password is printed each time idev starts.
 ```
+
+Sign in with it and idev asks you to choose your own coach password (at least
+8 characters, and not `123` or the username) before anything else opens. Until
+you do, every other page refuses the one-time password. If you lose the
+terminal window, start idev again for a fresh one.
+
+Copies of idev set up before this change used the default password `123`.
+They keep working, but the next sign-in with `123` goes straight to the same
+"Choose your password" step, and `123` can't be chosen again.
 
 The sign-in screen is a dark Alpha page set in
 Chakra Petch (served from `static/fonts` under the SIL Open Font License,
@@ -149,19 +159,17 @@ between them. **Remember me** keeps only the username in this browser (never the
 password), so the next visit fills it in. A wrong username or password shows a
 banner above the form, and a Caps Lock warning appears while typing the password.
 
-Sign in with username `coach` and password `123`. The password is stored only as
-a salted hash in `data.json`, never in plain text. The default `123` stays in
-effect until you choose your own by setting an environment variable before
-starting the app:
+The coach password is stored only as a salted hash in `data.json`, never in
+plain text. To set it from the command line instead (for example on a server,
+or if you forget it), start idev with an environment variable. This skips the
+setup step and replaces whatever password was there:
 
 ```bash
 IDEV_ADMIN_PASSWORD="your-own-password" python3 app.py
 ```
 
 The coach username defaults to `coach`; change it with `IDEV_ADMIN_USERNAME` if
-you like. `123` is a deliberately weak default that is convenient for local use.
-Change it with `IDEV_ADMIN_PASSWORD` before running idev anywhere others can
-reach it.
+you like.
 
 ### Giving a player a login
 
@@ -205,7 +213,7 @@ it is set where idev runs (see [Coach login](#coach-login)).
 Phones and tablets on the same Wi-Fi as the computer running idev can use it
 too. In **Site Admin → Use on your phone**, scan the QR code with the phone's
 camera (or type the address shown under it) and sign in as usual. The tab warns
-you if the coach password is still the default `123`, or if idev was started
+you if `IDEV_ADMIN_PASSWORD` sets the coach password to `123`, or if idev was started
 with `HOST=127.0.0.1`, which keeps it to this computer only. If the page won't
 open on the phone, the tab's help section explains how to let idev through
 the Mac or Windows firewall.
@@ -226,7 +234,7 @@ unless `cloudflared` is already installed (for example with
   so they open from anywhere. They stop working when the link is turned off or
   idev stops, and the address changes each time it starts, so use it for
   testing, not for real letters.
-- It won't start while the coach password is still the default `123`.
+- It won't start while the coach password is `123` or a one-time password.
 - For a permanent address, set up a named Cloudflare tunnel (or another proxy)
   yourself and start idev with `IDEV_PUBLIC_URL=https://your.address`. Links in
   emails and texts then always use that address.

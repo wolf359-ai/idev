@@ -633,10 +633,13 @@ COOKIE_SECURE = os.environ.get("IDEV_HTTPS", "").strip().lower() in {"1", "true"
 PBKDF2_ALGO = "pbkdf2_sha256"
 PBKDF2_ITERATIONS = 600_000
 GENERATED_ADMIN_BYTES = 12
-# Weak, well-known default coach password used only until the coach picks their
-# own (via IDEV_ADMIN_PASSWORD). Fine for a local, single-user app; change it
-# before exposing idev on a network.
+# Coach password older copies of idev shipped with. Installs still on it must
+# choose a new one at their next sign-in, and it can never be chosen again.
 DEFAULT_ADMIN_PASSWORD = "123"
+# A fresh install gets a random one-time coach password (printed at startup)
+# that only opens the "choose your password" step.
+ONE_TIME_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+MIN_ADMIN_PASSWORD = 8
 LOGIN_MAX_FAILURES = 10
 LOGIN_WINDOW_SECONDS = 5 * 60
 LOGIN_BLOCK_SECONDS = 5 * 60
@@ -3968,6 +3971,8 @@ def required_permission(method: str, path: str):
         return PERM_AUTHED  # a parent switching between their own players
     if method == "POST" and path == "/api/email/check":
         return PERM_AUTHED  # families check their own address in My family
+    if method == "POST" and path == "/api/password/setup":
+        return PERM_AUTHED  # only the coach, while a one-time password is in use (handler)
     if method in ("POST", "PUT", "DELETE") and (
         path == "/api/family" or re.fullmatch(rf"/api/family/{ID_RE}", path)
     ):
@@ -14932,26 +14937,63 @@ class Store:
     def ensure_admin_password(self, env_password: str | None = None) -> str | None:
         """Ensure a coach password hash exists.
 
-        If ``env_password`` is provided it always governs. Otherwise, if no
-        password has ever been set, the default password (``123``) is stored and
-        returned once (to print for first-time setup); only its hash is stored.
-        The default persists until the coach chooses their own via
-        ``IDEV_ADMIN_PASSWORD``. Returns the default plaintext when one was
-        created, else None. Never stores or returns an existing plaintext.
+        If ``env_password`` is provided it always governs. Otherwise a fresh
+        install, or one whose one-time password was never replaced, gets a new
+        random one-time password, returned so startup can print it; only its
+        hash is stored. An install still on the old default ``123`` keeps it
+        but must choose a new password at its next sign-in. Returns the
+        one-time plaintext when one was created, else None.
         """
         with self.lock:
             auth = self.data.setdefault("auth", {})
             if isinstance(env_password, str) and env_password:
                 record = auth.get("admin")
-                if not verify_password(env_password, record):
+                if not verify_password(env_password, record) or auth.get("admin_setup"):
                     auth["admin"] = hash_password(env_password)
+                    auth.pop("admin_setup", None)
+                    auth.pop("admin_one_time", None)
                     self._save()
                 return None
-            if isinstance(auth.get("admin"), dict):
+            record = auth.get("admin")
+            if isinstance(record, dict) and not auth.get("admin_one_time"):
+                if not auth.get("admin_setup") and verify_password(DEFAULT_ADMIN_PASSWORD, record):
+                    auth["admin_setup"] = True
+                    self._save()
                 return None
-            auth["admin"] = hash_password(DEFAULT_ADMIN_PASSWORD)
+            secret = "-".join("".join(secrets.choice(ONE_TIME_ALPHABET) for _ in range(4)) for _ in range(3))
+            auth["admin"] = hash_password(secret)
+            auth["admin_setup"] = True
+            auth["admin_one_time"] = True
             self._save()
-            return DEFAULT_ADMIN_PASSWORD
+            return secret
+
+    def admin_setup_needed(self) -> bool:
+        """True until the coach replaces a one-time or old default password."""
+        with self.lock:
+            return bool(self.data.get("auth", {}).get("admin_setup"))
+
+    def admin_password_weak(self) -> bool:
+        return self.admin_setup_needed() or self.verify_admin_password(DEFAULT_ADMIN_PASSWORD)
+
+    def finish_admin_setup(self, password: object) -> None:
+        """Replace the one-time or old default coach password with the coach's own."""
+        if not isinstance(password, str) or len(password) < MIN_ADMIN_PASSWORD:
+            raise ValueError(f"Use at least {MIN_ADMIN_PASSWORD} characters")
+        if len(password) > 128:
+            raise ValueError("Use 128 characters or fewer")
+        if password.strip().casefold() in (DEFAULT_ADMIN_PASSWORD, ADMIN_USERNAME.casefold()):
+            raise ValueError("Choose a password that's harder to guess")
+        with self.lock:
+            auth = self.data.setdefault("auth", {})
+            if not auth.get("admin_setup"):
+                raise PermissionError("The coach password is already set")
+            if verify_password(password, auth.get("admin")):
+                raise ValueError("Choose a new password, not the one you signed in with")
+            auth["admin"] = hash_password(password)
+            auth.pop("admin_setup", None)
+            auth.pop("admin_one_time", None)
+            self._save()
+        self.support.activity("Coach", "coach", "Chose the coach password")
 
     # -- forgot password -----------------------------------------------------
     def _reset_account_unlocked(self, username: object) -> dict | None:
@@ -15765,6 +15807,8 @@ class IdevHandler(BaseHTTPRequestHandler):
         if not session:
             return {"authenticated": False, "password_reset": self.store.password_reset_available()}
         payload = {"authenticated": True, "role": session["role"], "csrf": session["csrf"]}
+        if session["role"] == "coach" and self.store.admin_setup_needed():
+            payload["password_setup"] = True
         if session["role"] == "player" and session.get("player_id"):
             try:
                 player = self.store.get_player(session["player_id"])
@@ -15820,6 +15864,13 @@ class IdevHandler(BaseHTTPRequestHandler):
             return session, perm, True
         if session is None:
             self._reject(401, "Please sign in")
+            return session, perm, False
+        if (
+            session.get("role") == "coach"
+            and urlparse(self.path).path not in ("/api/logout", "/api/password/setup")
+            and self.store.admin_setup_needed()
+        ):
+            send_json(self, 403, {"error": "Choose a new coach password first", "password_setup": True})
             return session, perm, False
         if perm == PERM_AUTHED:
             return session, perm, True
@@ -15984,7 +16035,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, self._session_payload(session))
                 return
             if path == "/api/phone":
-                send_json(self, 200, phone_view(self.server.server_address[1], self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD), self.tunnel))
+                send_json(self, 200, phone_view(self.server.server_address[1], self.store.admin_password_weak(), self.tunnel))
                 return
             if path == "/api/health":
                 send_json(self, 200, {"ok": True, "app": "idev"})
@@ -16428,14 +16479,14 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise ValueError("The public link isn't available in this copy of idev")
         action = payload.get("action")
         if action == "start":
-            if self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD):
-                raise ValueError("Change the coach password from the default 123 first. With a public link, anyone on the internet could try it.")
+            if self.store.admin_password_weak():
+                raise ValueError("Choose your own coach password first. With a public link, anyone on the internet could try the old one.")
             self.tunnel.start()
         elif action == "stop":
             self.tunnel.stop()
         else:
             raise ValueError("Choose start or stop")
-        return phone_view(self.server.server_address[1], self.store.verify_admin_password(DEFAULT_ADMIN_PASSWORD), self.tunnel)
+        return phone_view(self.server.server_address[1], self.store.admin_password_weak(), self.tunnel)
 
     def _fee_family_ids(self, session: dict) -> list[str]:
         if session.get("role") != "player":
@@ -17124,6 +17175,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/email/check":
                 send_json(self, 200, check_email_payload(payload))
+                return
+            if path == "/api/password/setup":
+                if session.get("role") != "coach":
+                    raise PermissionError("Not allowed")
+                self.store.finish_admin_setup(payload.get("password"))
+                send_json(self, 200, self._session_payload(session))
                 return
             reply_match = re.fullmatch(rf"/api/messages/({ID_RE})/replies", path)
             if reply_match:
@@ -18083,10 +18140,16 @@ def main() -> None:
     print(f"Your data is saved in {DATA_PATH}", flush=True)
     if generated_password:
         print("", flush=True)
-        print("First-time setup. Sign in with:", flush=True)
+        print("First-time setup. Sign in with this one-time password:", flush=True)
         print(f"    username: {ADMIN_USERNAME}", flush=True)
         print(f"    password: {generated_password}", flush=True)
-        print("Then set IDEV_ADMIN_PASSWORD to change it.", flush=True)
+        print("You'll choose your own password right after. Until you do,", flush=True)
+        print("a new one-time password is printed each time idev starts.", flush=True)
+        print("", flush=True)
+    elif store.admin_setup_needed():
+        print("", flush=True)
+        print(f"The coach password is still the old default. Sign in as {ADMIN_USERNAME}", flush=True)
+        print("and you'll be asked to choose a new one.", flush=True)
         print("", flush=True)
     print("Press Ctrl+C to stop.", flush=True)
     try:
