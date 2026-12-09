@@ -3467,10 +3467,19 @@ body:has(.lp:not(.hidden)) {
 }
 
 .lp-made {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   color: var(--lp-muted);
   font-size: 12px;
   opacity: 0.8;
+}
+
+.lp-made-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 @media (max-width: 900px) and (max-height: 740px) {
@@ -6039,23 +6048,30 @@ html {
   margin-top: 1rem;
 }
 
-.help-maker img {
-  width: 180px;
-  height: auto;
+.help-maker-logo {
+  display: flex;
   flex: none;
+}
+
+.help-maker img {
+  width: 240px;
+  height: auto;
+}
+
+/* Each Cutnine logo comes in a white-text version for dark themes and a
+   dark-text version for light themes. */
+.logo-on-light,
+:root[data-mode="light"] .logo-on-dark {
+  display: none;
+}
+
+:root[data-mode="light"] .logo-on-light {
+  display: block;
 }
 
 .help-maker p {
   color: var(--muted);
   font-size: 0.86rem;
-}
-
-/* The logo's wordmark is white, so it needs a dark backing on light themes. */
-:root[data-mode="light"] .help-maker img,
-:root[data-mode="light"] .maker-badge {
-  padding: 0.4rem 0.55rem;
-  border-radius: 8px;
-  background: #0b0f16;
 }
 
 .maker-badge {
@@ -6069,10 +6085,14 @@ html {
     right: 18px;
     bottom: 14px;
     z-index: 2;
-    width: 88px;
-    height: auto;
+    width: 150px;
     opacity: 0.6;
     pointer-events: none;
+  }
+
+  .maker-badge img {
+    width: 100%;
+    height: auto;
   }
 
   .app-body > .view {
