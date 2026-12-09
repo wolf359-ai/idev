@@ -3317,7 +3317,7 @@
       cells.push(
         el(
           "tr",
-          { className: open ? "is-open" : "" },
+          { className: open ? "is-open" : "", onContextmenu: content ? (ev) => openTryoutSendMenu(t, e, ev.currentTarget, ev) : undefined },
           content ? el("td", {}, box) : null,
           el("td", { className: "num meta" }, e.overall == null ? "" : String(rank + 1)),
           el("td", { className: "num" }, e.bib ? el("strong", { className: "tryout-bib" }, String(e.bib)) : "—"),
@@ -3365,10 +3365,19 @@
       ? el(
           "div",
           { className: "tryout-bar" },
-          el("span", { className: "meta" }, picked.length ? `${picked.length} selected` : "Select players to send a letter or a message."),
-          el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !picked.length, onClick: () => openTryoutLetter(t, picked, "offer") }, "Send made-the-team letter"),
-          el("button", { type: "button", className: "btn btn-sm", disabled: !picked.length, onClick: () => openTryoutLetter(t, picked, "cut") }, "Send not-selected letter"),
-          el("button", { type: "button", className: "btn btn-sm", disabled: !picked.length, onClick: () => openTryoutOffer(t, picked, "message") }, "Send a message"),
+          el("span", { className: "meta" }, picked.length ? `${picked.length} selected. Right-click a player or use Send.` : "Right-click a player to send a letter or a message, or tick several and use Send."),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-sm btn-primary",
+              disabled: !picked.length,
+              "aria-haspopup": "menu",
+              onClick: (ev) => openTryoutSendMenu(t, null, ev.currentTarget, ev),
+            },
+            menuIcon("send"),
+            "Send",
+          ),
         )
       : null;
     return [
@@ -3392,6 +3401,41 @@
       ),
       tryoutSentLog(t),
     ];
+  }
+
+  // Right-clicking a ticked player sends to everyone ticked; right-clicking
+  // any other player sends to just that player.
+  function openTryoutSendMenu(t, entry, anchor, ev) {
+    const picked = t.entries.filter((x) => tryoutUi.picked.has(x.id));
+    const targets = entry && !tryoutUi.picked.has(entry.id) ? [entry] : picked;
+    if (!targets.length) return;
+    if (ev && ev.type === "contextmenu") ev.preventDefault();
+    let x = ev && ev.clientX;
+    let y = ev && ev.clientY;
+    if (!entry || !x) {
+      const box = anchor.getBoundingClientRect();
+      x = box.left;
+      y = box.bottom + 4;
+    }
+    const one = targets.length === 1;
+    showContextMenu({
+      title: one ? targets[0].name : `${targets.length} players`,
+      sub: one ? "" : "Everyone ticked on the board",
+      badge: one && targets[0].bib ? el("span", { className: "num-badge small" }, String(targets[0].bib)) : null,
+      groups: [
+        {
+          label: "Send",
+          items: [
+            { label: "Made-the-team letter", icon: "accept", action: () => openTryoutLetter(t, targets, "offer") },
+            { label: "Not-selected letter", icon: "decline", action: () => openTryoutLetter(t, targets, "cut") },
+            { label: "Message", icon: "sms", action: () => openTryoutOffer(t, targets, "message") },
+          ],
+        },
+      ],
+      row: anchor,
+      x,
+      y,
+    });
   }
 
   function openTryoutOffer(t, picked, kind) {
@@ -3489,27 +3533,31 @@
     );
   }
 
+  // Mail and text icons show how many times the family was reached (a number
+  // above the icon once it's more than one); the Sent log has the details.
   function tryoutNoticeLine(e) {
-    const sends = (e.history || []).filter((h) => TRYOUT_LETTER_KINDS[h.kind] || h.kind === "message");
+    const history = e.history || [];
+    const sends = history.filter((h) => TRYOUT_LETTER_KINDS[h.kind] || h.kind === "message");
+    const times = (channel) => sends.filter((h) => (h.deliveries || []).some((d) => d.channel === channel && d.status === "sent")).length;
+    const emails = times("email");
+    const texts = times("text");
     const last = sends[sends.length - 1];
-    const reply = (e.history || []).filter((h) => h.kind === "response").pop();
-    const team = e.offer && (e.offer.team_label || e.offer.team_name);
-    if (!last && !reply) return el("span", { className: "meta tryout-notice" }, "Not notified");
-    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    const parts = [];
-    const tips = [];
-    if (last) {
-      const ok = (last.deliveries || []).filter((d) => d.status === "sent").map((d) => (d.channel === "email" ? "Emailed" : "Texted"));
-      const failed = (last.deliveries || []).some((d) => d.status === "failed");
-      const label = last.skipped ? "Not notified" : ok.length ? ok.join(" & ") : failed ? "Send failed" : "Sending";
-      parts.push(el("span", { className: last.skipped || (failed && !ok.length) ? "tryout-warn" : "" }, `${label} ${day(last.at)}`));
-      tips.push(`${tryoutEventText(last)}${team && last.kind === "offer" ? ` for ${team}` : ""}, ${fmtWhen(last.at)} by ${last.by}. ${tryoutDeliveryText(last)}`);
-    }
-    if (reply) {
-      parts.push(el("span", {}, ` · Family ${reply.status} ${day(reply.at)}`));
-      tips.push(`Family ${reply.status} the offer ${fmtWhen(reply.at)}.`);
-    }
-    return el("span", { className: "meta tryout-notice", title: tips.join("\n") }, parts);
+    const lastFailed = last && (last.skipped || (last.deliveries || []).some((d) => d.status === "failed"));
+    const reply = history.filter((h) => h.kind === "response").pop();
+    const icon = (name, cls, label, count = 0) =>
+      el(
+        "span",
+        { className: `notice-ico ${cls}`, title: label, role: "img", "aria-label": label },
+        menuIcon(name),
+        count > 1 ? el("span", { className: "notice-count", "aria-hidden": "true" }, String(count)) : null,
+      );
+    const icons = [];
+    if (emails) icons.push(icon("mail", "notice-mail", emails === 1 ? "Emailed once" : `Emailed ${emails} times`, emails));
+    if (texts) icons.push(icon("sms", "notice-text", texts === 1 ? "Texted once" : `Texted ${texts} times`, texts));
+    if (lastFailed) icons.push(icon("alert", "notice-warn", last.skipped ? "Last send skipped: no email or phone that can be reached" : "Part of the last send failed. See the Sent log."));
+    if (reply) icons.push(reply.status === "accepted" ? icon("accept", "notice-accepted", "Family accepted the offer") : icon("decline", "notice-declined", "Family declined the offer"));
+    if (!icons.length) return el("span", { className: "meta tryout-notice", title: "Not notified yet" }, "\u2014");
+    return el("span", { className: "tryout-notice notice-icons" }, icons);
   }
 
   function tryoutHistoryList(history, withName, extraClass = "") {
@@ -7606,6 +7654,11 @@
 
   // Lucide icon outlines (24x24, stroked); static markup only.
   const MENU_ICONS = {
+    mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    sms: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    accept: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    decline: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
     edit: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
     view: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
     key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
