@@ -3512,11 +3512,11 @@
     return el("span", { className: "meta tryout-notice", title: tips.join("\n") }, parts);
   }
 
-  function tryoutHistoryList(history, withName) {
+  function tryoutHistoryList(history, withName, extraClass = "") {
     if (!history.length) return null;
     return el(
       "ul",
-      { className: "tryout-history" },
+      { className: "tryout-history" + (extraClass ? ` ${extraClass}` : "") },
       history
         .slice()
         .reverse()
@@ -3541,7 +3541,7 @@
       "section",
       { className: "card" },
       el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Sent log"), el("p", { className: "meta" }, "Every letter, message, status change and family reply for this tryout: who did it, when, and where it went."))),
-      tryoutHistoryList(all.slice(-200), true),
+      el("div", { className: "tryout-log-scroll", tabindex: "0", "aria-label": "Sent log, newest first" }, tryoutHistoryList(all.slice(-200), true, "tryout-sent-log")),
     );
   }
 
