@@ -9874,7 +9874,6 @@
       siteAdmin.loadDelivery = siteAdmin.tab === "delivery";
     }
     shell.view = view;
-    if (view === "messages") markBoardSeen();
     if (view === "fees" && fees.data) loadFees();
     closeEventPop();
     closeDrawer();
@@ -10516,7 +10515,6 @@
 
   // ----- Home: message board (staff-wide messages) -----
   const BOARD_MAX = 4;
-  const BOARD_SEEN_KEY = "idev.boardSeen";
   const board = { draft: "", error: "", posting: false };
 
   function boardAuthorMe() {
@@ -10548,8 +10546,36 @@
     return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   }
 
-  function markBoardSeen() {
-    writeStored(BOARD_SEEN_KEY, new Date().toISOString());
+  // Marks one board post read (or every one with no id) for this coach or
+  // staff member, then opens it on the Messages page under Staff board.
+  function openBoard(id = "") {
+    if (id) {
+      const view = msgView();
+      if (view.min.delete(id)) saveMsgView(view);
+    }
+    (state.messages || []).forEach((m) => {
+      if (m.audience === "staff" && (!id || m.id === id)) m.viewer_read = true;
+    });
+    msgUi.filter = "board";
+    msgUi.search = "";
+    msgUi.focusId = id;
+    msgUi.focusUntil = Date.now() + 2500;
+    msgUi.focusScroll = Boolean(id);
+    go("messages");
+    request(id ? `/api/messages/${encodeURIComponent(id)}/read` : "/api/messages/read", { method: "POST", body: "{}" })
+      .then(loadMessages)
+      .catch(() => {});
+  }
+
+  function boardReadLine(m) {
+    if (typeof m.recipient_count !== "number" || !m.recipient_count) return null;
+    const names = m.read_names || [];
+    const all = names.length >= m.recipient_count;
+    return el(
+      "span",
+      { className: "board-read" + (all ? " all" : ""), title: names.length ? `Read by ${names.join(", ")}` : "Nobody has opened it yet" },
+      all ? "Read by everyone" : `Read by ${names.length} of ${m.recipient_count}`,
+    );
   }
 
   async function postToBoard() {
@@ -10569,7 +10595,6 @@
   }
 
   function messageBoard() {
-    const seen = readStored(BOARD_SEEN_KEY, "");
     const me = boardAuthorMe();
     const posts = boardPosts();
     const list = posts.length
@@ -10579,7 +10604,7 @@
           posts.map((m) => {
             const author = m.created_by || "Coach";
             const tag = boardTeamTag(author);
-            const unread = author !== me && (!seen || String(m.created_at || "") > seen);
+            const unread = m.viewer_read === false;
             return el(
               "li",
               {},
@@ -10588,10 +10613,8 @@
                 {
                   type: "button",
                   className: "board-post" + (unread ? " unread" : ""),
-                  onClick: () => {
-                    markBoardSeen();
-                    go("messages");
-                  },
+                  title: "Open on the Messages page",
+                  onClick: () => openBoard(m.id),
                 },
                 el("span", { className: "board-ico", "aria-hidden": "true" }, shellIcon("users")),
                 el(
@@ -10602,10 +10625,11 @@
                     { className: "board-line" },
                     el("strong", { className: "board-author" }, author === me ? `${author} (you)` : author),
                     tag ? el("span", { className: "board-tag" }, tag) : null,
+                    unread ? el("span", { className: "board-new" }, "New") : null,
                     el("span", { className: "board-time" }, boardWhen(m.created_at)),
-                    unread ? el("span", { className: "board-dot", title: "New" }, el("span", { className: "sr-only" }, "New")) : null,
                   ),
                   el("span", { className: "board-text" }, m.body || ""),
+                  boardReadLine(m),
                 ),
               ),
             );
@@ -10645,7 +10669,7 @@
         "div",
         { className: "card-head" },
         el("div", {}, el("h2", {}, "Message board"), el("p", { className: "meta" }, "Latest from the coaches")),
-        el("button", { type: "button", className: "link-btn", onClick: () => { markBoardSeen(); go("messages"); } }, "Open messages", shellIcon("chevR", "ico ico-sm")),
+        el("button", { type: "button", className: "link-btn", onClick: () => openBoard() }, "Open messages", shellIcon("chevR", "ico ico-sm")),
       ),
       list,
       board.error ? el("p", { className: "form-error", role: "alert" }, board.error) : null,
@@ -22683,7 +22707,7 @@
   });
 
   // ----- Messages page -----
-  const msgUi = { search: "", filter: "all", audience: "team", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", draft: "", notify: false, status: "", error: "" };
+  const msgUi = { search: "", filter: "all", focusId: "", focusUntil: 0, focusScroll: false, audience: "team", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", draft: "", notify: false, status: "", error: "" };
 
   // Which sent messages are minimized and which family threads are open,
   // remembered per person on this browser.
@@ -22804,6 +22828,7 @@
       needs: active.filter(messageNeedsReply).length,
       replies: active.filter((m) => (m.replies || []).length).length,
       pinned: active.filter((m) => m.pinned).length,
+      board: active.filter((m) => m.audience === "staff").length,
       archived: all.length - active.length,
     };
     if (msgUi.filter === "archived" && !counts.archived) msgUi.filter = "all";
@@ -22812,6 +22837,7 @@
       if (msgUi.filter === "pinned" && !m.pinned) return false;
       if (msgUi.filter === "replies" && !(m.replies || []).length) return false;
       if (msgUi.filter === "needs" && !messageNeedsReply(m)) return false;
+      if (msgUi.filter === "board" && m.audience !== "staff") return false;
       return !q || [m.body, m.recipient_name, m.created_by, ...(m.replies || []).map((r) => `${r.body} ${r.by_name}`)].join(" ").toLowerCase().includes(q);
     });
     const view = msgView();
@@ -22835,7 +22861,7 @@
     const chips = el(
       "div",
       { className: "chips", role: "group", "aria-label": "Filter messages" },
-      [["all", "All"], ["needs", "Needs reply"], ["replies", "With replies"], ["pinned", "Pinned"], ["archived", "Archived"]]
+      [["all", "All"], ["board", "Staff board"], ["needs", "Needs reply"], ["replies", "With replies"], ["pinned", "Pinned"], ["archived", "Archived"]]
         .filter(([id]) => id !== "archived" || counts.archived)
         .map(([id, label]) =>
         el(
@@ -22874,9 +22900,17 @@
           : null,
         items.length
           ? el("div", { className: "msg-list" }, items.map((m) => staffMessageCard(m, content, view)))
-          : el("p", { className: "empty" }, msgUi.filter === "needs" ? "No families are waiting on a reply." : counts.all || counts.archived ? "No messages match." : "No messages yet."),
+          : el("p", { className: "empty" }, msgUi.filter === "needs" ? "No families are waiting on a reply." : msgUi.filter === "board" ? "Nothing on the staff board yet." : counts.all || counts.archived ? "No messages match." : "No messages yet."),
       ),
     );
+    if (msgUi.focusId && msgUi.focusScroll) {
+      msgUi.focusScroll = false;
+      const id = msgUi.focusId;
+      requestAnimationFrame(() => {
+        const target = pageView.querySelector(`[data-msg-id="${CSS.escape(id)}"]`);
+        if (target) target.scrollIntoView({ block: "center" });
+      });
+    }
   }
 
   function replySummary(pid, n) {
@@ -22940,10 +22974,12 @@
       m.staff_archived ? el("span", { className: "contact-tag" }, "Archived") : null,
       waiting ? el("span", { className: "contact-tag emergency" }, waiting === 1 ? "Needs reply" : `${waiting} need replies`) : null,
     ];
-    if (view.min.has(m.id)) {
+    const focused = msgUi.focusId === m.id && Date.now() < msgUi.focusUntil;
+    const cardAttrs = (cls) => ({ className: cls + (m.pinned ? " pinned" : "") + (focused ? " focused" : ""), dataset: { msgId: m.id } });
+    if (view.min.has(m.id) && !focused) {
       return el(
         "article",
-        { className: "msg-card collapsed" + (m.pinned ? " pinned" : "") },
+        cardAttrs("msg-card collapsed"),
         el(
           "div",
           { className: "msg-head" },
@@ -22957,6 +22993,7 @@
     }
     const stats = [];
     if (typeof m.recipient_count === "number") stats.push(`Read by ${m.read_count || 0} of ${m.recipient_count}`);
+    const readNames = Array.isArray(m.read_names) && m.read_names.length ? `Read by ${m.read_names.join(", ")}` : undefined;
     if (m.delivery) {
       const d = m.delivery;
       if (!d.done) stats.push("Sending emails and texts…");
@@ -22982,7 +23019,7 @@
     const anyOpen = threadInfo.some(threadOpen);
     return el(
       "article",
-      { className: "msg-card" + (m.pinned ? " pinned" : "") },
+      cardAttrs("msg-card"),
       el(
         "div",
         { className: "msg-head" },
@@ -22992,7 +23029,7 @@
       ),
       el("p", { className: "msg-body" }, m.body),
       messageAttachment(m),
-      stats.length ? el("p", { className: "meta msg-stats" }, stats.join(" · ")) : null,
+      stats.length ? el("p", { className: "meta msg-stats", title: readNames }, stats.join(" · ")) : null,
       threadInfo.length
         ? el(
             "div",
