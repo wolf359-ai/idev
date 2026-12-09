@@ -6456,6 +6456,34 @@ html {
   color: var(--muted);
 }
 
+.prior-seasons {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.prior-seasons > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.prior-seasons > summary::-webkit-details-marker {
+  display: none;
+}
+
+.prior-seasons > summary::before {
+  content: "\25B8";
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+.prior-seasons[open] > summary::before {
+  transform: rotate(90deg);
+}
+
 .team-row.past {
   opacity: 0.85;
   border-style: dashed;
