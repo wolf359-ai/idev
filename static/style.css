@@ -17107,6 +17107,63 @@ button.offer-ico:focus-visible {
   color: var(--orange);
 }
 
+.email-warn {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--orange) 10%, transparent);
+  font-size: 0.85rem;
+}
+
+.email-warn ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+#contact-email-warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  font-weight: 400;
+}
+
+#contact-email-warn.hidden {
+  display: none;
+}
+
+.email-warn .menu-icon,
+.delivery-warn .menu-icon {
+  color: var(--orange);
+}
+
+.delivery-warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0;
+  color: var(--orange);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.delivery-warn .meta {
+  font-weight: 400;
+}
+
+.tryout-send-failures {
+  margin: 0 0 0.6rem;
+}
+
+.letter-copy-chip.doubtful {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
 .rubric-edit {
   max-width: 860px;
 }
