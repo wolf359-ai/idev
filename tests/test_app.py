@@ -1440,17 +1440,41 @@ class StoreTests(unittest.TestCase):
         self.assertGreaterEqual(record["iterations"], 600_000)
         self.assertNotIn("s3cret-pass", json.dumps(record))
 
-    def test_default_admin_password_returned_once(self) -> None:
+    def test_first_start_makes_a_one_time_password(self) -> None:
         generated = self.store.ensure_admin_password(None)
-        self.assertEqual(generated, "123")
-        self.assertEqual(generated, app.DEFAULT_ADMIN_PASSWORD)
-        self.assertTrue(self.store.verify_admin_password("123"))
-        # Already set: the default is not re-created on later runs.
+        self.assertRegex(generated, r"^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$")
+        self.assertNotEqual(generated, app.DEFAULT_ADMIN_PASSWORD)
+        self.assertTrue(self.store.verify_admin_password(generated))
+        self.assertTrue(self.store.admin_setup_needed())
+        self.assertNotIn(generated, json.dumps(self.store.data["auth"]))
+        # Until the coach chooses one, each start prints a fresh one-time password.
+        again = self.store.ensure_admin_password(None)
+        self.assertNotEqual(again, generated)
+        self.assertFalse(self.store.verify_admin_password(generated))
+        self.store.finish_admin_setup("my-own-pass")
+        self.assertFalse(self.store.admin_setup_needed())
         self.assertIsNone(self.store.ensure_admin_password(None))
-        # A coach-chosen password still overrides the default.
-        self.assertIsNone(self.store.ensure_admin_password("my-own-pass"))
         self.assertTrue(self.store.verify_admin_password("my-own-pass"))
+
+    def test_old_default_password_must_be_replaced(self) -> None:
+        self.store.data["auth"] = {"admin": app.hash_password("123")}
+        self.assertIsNone(self.store.ensure_admin_password(None))
+        self.assertTrue(self.store.admin_setup_needed())
+        self.assertTrue(self.store.verify_admin_password("123"))
+        for bad in ("123", "short", app.ADMIN_USERNAME):
+            with self.assertRaises(ValueError):
+                self.store.finish_admin_setup(bad)
+        self.store.finish_admin_setup("brand-new-pass")
         self.assertFalse(self.store.verify_admin_password("123"))
+        with self.assertRaises(PermissionError):
+            self.store.finish_admin_setup("another-pass")
+
+    def test_env_password_skips_setup(self) -> None:
+        self.store.ensure_admin_password(None)
+        self.assertIsNone(self.store.ensure_admin_password("my-own-pass"))
+        self.assertFalse(self.store.admin_setup_needed())
+        self.assertTrue(self.store.verify_admin_password("my-own-pass"))
+        self.assertIsNone(self.store.ensure_admin_password(None))
 
     def test_player_login_roundtrip_and_not_leaked(self) -> None:
         player = self.store.add_player({"name": "Sam Lee", "position": "Catcher"})
@@ -1812,6 +1836,30 @@ class HttpTests(unittest.TestCase):
 
     def login_staff(self, name: str, password: str) -> tuple[int, object]:
         return self._login({"username": name, "password": password})
+
+    def test_one_time_password_only_opens_setup(self) -> None:
+        self.call("POST", "/api/logout")
+        self.cookie = self.csrf = None
+        self.store.data["auth"] = {}
+        one_time = self.store.ensure_admin_password(None)
+        status, session = self.login_coach(one_time)
+        self.assertEqual(status, 200, session)
+        self.assertTrue(session["password_setup"])
+        status, body = self.call("GET", "/api/players")
+        self.assertEqual(status, 403)
+        self.assertTrue(body["password_setup"])
+        status, again = self.call("GET", "/api/session")
+        self.assertTrue(again["password_setup"])
+        status, body = self.call("POST", "/api/password/setup", {"password": "123"})
+        self.assertEqual(status, 400, body)
+        status, body = self.call("POST", "/api/password/setup", {"password": "a-real-password"})
+        self.assertEqual(status, 200, body)
+        self.assertNotIn("password_setup", body)
+        self.assertEqual(self.call("GET", "/api/players")[0], 200)
+        self.assertEqual(self.call("POST", "/api/password/setup", {"password": "yet-another-one"})[0], 403)
+        self.call("POST", "/api/logout")
+        self.assertEqual(self.login_coach(one_time)[0], 401)
+        self.assertEqual(self.login_coach("a-real-password")[0], 200)
 
     def give_player_login(
         self, pid: str, username: str = "player1", password: str = "player-pass"

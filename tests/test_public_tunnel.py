@@ -91,11 +91,10 @@ class TunnelHttpTests(unittest.TestCase):
         self.assertEqual(app.public_link_origin(None), "")
 
     def test_wont_start_while_the_coach_password_is_the_default(self) -> None:
-        self.store.ensure_admin_password(app.DEFAULT_ADMIN_PASSWORD)
-        with mock.patch.object(self.store, "verify_admin_password", return_value=True):
+        with mock.patch.object(self.store, "admin_password_weak", return_value=True):
             status, body = self.call("POST", "/api/phone/tunnel", {"action": "start"})
         self.assertEqual(status, 400, body)
-        self.assertIn("default 123", body["error"])
+        self.assertIn("Choose your own coach password", body["error"])
         self.assertEqual(self.tunnel.actions, [])
 
     def test_login_limits_count_each_visitor_through_the_tunnel(self) -> None:

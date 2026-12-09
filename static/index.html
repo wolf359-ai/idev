@@ -86,6 +86,32 @@
         </div>
         <p class="lp-note">No email or phone on file, or no code after a few minutes? Ask your coach to reset your password. The main coach password is set where idev is installed (see Coach login in the setup guide).</p>
       </form>
+      <form id="setup-form" class="lp-form hidden" novalidate>
+        <h1 class="lp-title">Choose your password</h1>
+        <p class="lp-sub">You signed in with a one-time or old default password. Pick your own coach password to continue.</p>
+        <div class="lp-group">
+          <label for="setup-password">New password</label>
+          <div class="lp-field" data-field="setup-password"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <input id="setup-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters">
+            <button type="button" class="lp-eye" aria-label="Show password" aria-pressed="false"><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div></div>
+          <p class="lp-err" id="setup-password-err"></p>
+        </div>
+        <div class="lp-group">
+          <label for="setup-confirm">Confirm password</label>
+          <div class="lp-field" data-field="setup-confirm"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <input id="setup-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Same password again">
+            <button type="button" class="lp-eye" aria-label="Show password" aria-pressed="false"><svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div></div>
+          <p class="lp-err" id="setup-confirm-err"></p>
+        </div>
+        <button type="submit" class="lp-btn" id="setup-submit"><span>Save and continue</span></button>
+        <div class="lp-row lp-row-split">
+          <button type="button" id="setup-signout" class="lp-link">Sign out</button>
+        </div>
+      </form>
       <p id="forgot-status" class="lp-status hidden" role="status" aria-live="polite"></p>
       <p id="login-error" class="lp-err lp-err-main" role="alert" aria-live="polite"></p>
     </div>
