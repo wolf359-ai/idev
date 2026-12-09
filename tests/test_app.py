@@ -1814,7 +1814,7 @@ class HttpTests(unittest.TestCase):
         except json.JSONDecodeError:
             return response.status, data.decode("utf-8", errors="replace")
 
-    def _login(self, body: dict) -> tuple[int, object]:
+    def _login(self, body: dict, agree_terms: bool = True) -> tuple[int, object]:
         conn = HTTPConnection(self.host, self.port, timeout=5)
         payload = json.dumps(body).encode("utf-8")
         conn.request("POST", "/api/login", body=payload, headers={"Content-Type": "application/json"})
@@ -1826,6 +1826,10 @@ class HttpTests(unittest.TestCase):
         if response.status == 200 and set_cookie:
             self.cookie = set_cookie.split(";", 1)[0]
             self.csrf = parsed.get("csrf")
+            # Most tests aren't about the first-sign-in agreement step.
+            if agree_terms and parsed.get("terms_needed"):
+                status, parsed = self.call("POST", "/api/terms/accept", {})
+                assert status == 200, parsed
         return response.status, parsed
 
     def login_coach(self, password: str = COACH_PASSWORD) -> tuple[int, object]:

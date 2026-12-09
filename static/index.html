@@ -112,10 +112,25 @@
           <button type="button" id="setup-signout" class="lp-link">Sign out</button>
         </div>
       </form>
+      <form id="terms-form" class="lp-form hidden" novalidate>
+        <h1 class="lp-title">Before you continue</h1>
+        <p class="lp-sub">Please read how the club keeps player and family information, and the rules for using the app.</p>
+        <ul class="lp-terms-links">
+          <li><a href="/static/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></li>
+          <li><a href="/static/terms.html" target="_blank" rel="noopener">Terms of Use</a></li>
+        </ul>
+        <label class="lp-check lp-terms-check"><input type="checkbox" id="terms-agree"><span class="lp-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>I've read and agree to the Privacy Policy and Terms of Use</label>
+        <p class="lp-err" id="terms-agree-err"></p>
+        <button type="submit" class="lp-btn" id="terms-submit"><span>Agree and continue</span></button>
+        <div class="lp-row lp-row-split">
+          <button type="button" id="terms-signout" class="lp-link">Sign out</button>
+        </div>
+      </form>
       <p id="forgot-status" class="lp-status hidden" role="status" aria-live="polite"></p>
       <p id="login-error" class="lp-err lp-err-main" role="alert" aria-live="polite"></p>
     </div>
     <footer class="lp-legal">
+      <nav class="lp-legal-links" aria-label="Legal"><a href="/static/privacy.html" target="_blank" rel="noopener">Privacy</a><span aria-hidden="true">·</span><a href="/static/terms.html" target="_blank" rel="noopener">Terms</a></nav>
       <p class="lp-made"><img class="lp-made-mark" src="/static/cutnine-mark-dark.png" alt="" width="16" height="16">© 2026 Cutnine. All rights reserved.</p>
     </footer>
     </div></div></div>

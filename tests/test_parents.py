@@ -6,6 +6,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -191,6 +192,57 @@ class ParentHttpTests(unittest.TestCase):
     login_coach = test_app.HttpTests.login_coach
     login_player = test_app.HttpTests.login_player
     sign_out = test_app.HttpTests.sign_out
+
+    def test_families_agree_to_terms_on_first_sign_in(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        gold = teams["teams"][0]["id"]
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": gold})
+        _s, mom = self.call("POST", "/api/contacts", {"name": "Dana", "relationship": "Mom", "player_ids": [ava["id"]]})
+        self.call("PUT", f"/api/contacts/{mom['id']}/login", {"username": "dana", "password": "family-pass"})
+        self.call("PUT", f"/api/players/{ava['id']}/login", {"username": "ava", "password": "player-pass"})
+        self.sign_out()
+
+        status, session = self._login({"username": "dana", "password": "family-pass"}, agree_terms=False)
+        self.assertEqual(status, 200, session)
+        self.assertTrue(session["terms_needed"])
+        status, body = self.call("GET", "/api/messages")
+        self.assertEqual(status, 403)
+        self.assertTrue(body["terms_needed"])
+        self.assertTrue(self.call("GET", "/api/session")[1]["terms_needed"])
+        status, session = self.call("POST", "/api/terms/accept", {})
+        self.assertEqual(status, 200, session)
+        self.assertNotIn("terms_needed", session)
+        self.assertEqual(self.call("GET", "/api/messages")[0], 200)
+        self.sign_out()
+        # Agreeing once is enough, and the player's own login agrees separately.
+        status, session = self._login({"username": "dana", "password": "family-pass"}, agree_terms=False)
+        self.assertNotIn("terms_needed", session)
+        self.sign_out()
+        status, session = self._login({"username": "ava", "password": "player-pass"}, agree_terms=False)
+        self.assertTrue(session["terms_needed"])
+        self.call("POST", "/api/terms/accept", {})
+        self.sign_out()
+
+        self.login_coach()
+        self.assertEqual(self.call("POST", "/api/terms/accept", {})[0], 403)
+        _s, contacts = self.call("GET", "/api/contacts")
+        dana = next(c for c in contacts["contacts"] if c["id"] == mom["id"])
+        self.assertEqual(dana["terms_accepted"]["version"], app.TERMS_VERSION)
+        self.assertTrue(dana["terms_accepted"]["at"])
+        _s, player = self.call("GET", f"/api/players/{ava['id']}")
+        self.assertTrue(player["terms_accepted_at"])
+        # A new version of the terms asks again.
+        self.sign_out()
+        with mock.patch.object(app, "TERMS_VERSION", "2027-01-01"):
+            status, session = self._login({"username": "dana", "password": "family-pass"}, agree_terms=False)
+            self.assertTrue(session["terms_needed"])
+
+    def test_legal_pages_are_public(self) -> None:
+        self.sign_out()
+        for page in ("privacy", "terms"):
+            status, html = self.call("GET", f"/static/{page}.html")
+            self.assertEqual(status, 200)
+            self.assertIn("/static/legal.js", html)
 
     def test_parent_signs_in_switches_kids_and_replies(self) -> None:
         _s, teams = self.call("GET", "/api/teams")

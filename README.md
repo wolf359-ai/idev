@@ -171,6 +171,21 @@ IDEV_ADMIN_PASSWORD="your-own-password" python3 app.py
 The coach username defaults to `coach`; change it with `IDEV_ADMIN_USERNAME` if
 you like.
 
+### Privacy Policy and Terms
+
+The sign-in page links to a **Privacy Policy** (`static/privacy.html`) and
+**Terms of Use** (`static/terms.html`), with the club name from Branding filled
+in. The wording is a plain-language draft: have your league or a lawyer review
+it before families sign in, and edit the two files to match your club.
+
+The first time a player or parent signs in, they see a "Before you continue"
+step and must tick that they agree before anything else opens. The date is
+saved on their login. Coaches can see it in the login button's tooltip on Roster
+& Logins and in the parent login box in Contacts. When you change the wording,
+update the date on both pages and `TERMS_VERSION` in `app.py`, and every family
+is asked to agree again at their next sign-in. Coach and staff logins don't see
+this step.
+
 ### Giving a player a login
 
 1. Sign in as Coach, click **Roster & Logins** in the side menu, and open the

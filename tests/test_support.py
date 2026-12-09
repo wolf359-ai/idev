@@ -210,7 +210,7 @@ class SupportHttpTests(unittest.TestCase):
             ("Coach", "Signed in", ""),
         ])
         self.login_player("ava7", "player-pass")
-        self.assertEqual(self.actions()[0], ("Ava Stone", "Signed in", ""))
+        self.assertEqual(self.actions()[:2], [("Ava Stone", "Agreed to the Privacy Policy and Terms", ""), ("Ava Stone", "Signed in", "")])
 
     def test_admin_only_and_bundle_download(self) -> None:
         status, view = self.call("GET", "/api/support")

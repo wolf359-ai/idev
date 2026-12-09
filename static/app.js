@@ -7893,7 +7893,7 @@
       {
         type: "button",
         className: (player.has_login ? "status-pill on" : "status-pill") + " login-pill-btn",
-        title: player.has_login ? `Username: ${player.username || "—"}. Click to reset the login.` : `Give ${player.name} a username and password`,
+        title: player.has_login ? `Username: ${player.username || "—"}. ${termsLine(player.terms_accepted_at)} Click to reset the login.` : `Give ${player.name} a username and password`,
         "aria-label": player.has_login ? `Reset login for ${player.name}` : `Set login for ${player.name}`,
         onClick: (event) => {
           event.stopPropagation();
@@ -8482,6 +8482,7 @@
     appView.classList.remove("role-player", "no-admin", "collapsed", "menu-open");
     forgot.form.classList.add("hidden");
     setupForm.classList.add("hidden");
+    termsForm.classList.add("hidden");
     loginForm.classList.remove("hidden");
     loginView.classList.remove("hidden");
     loginFx.reset();
@@ -8500,9 +8501,10 @@
     }
   }
 
-  // A coach signed in with a one-time or old default password chooses their
-  // own before anything else; the server refuses every other request until then.
-  function showPasswordSetup(session) {
+  // Steps between signing in and the app: a coach on a one-time or old
+  // default password chooses their own, and family logins agree to the
+  // Privacy Policy and Terms. The server refuses other requests until then.
+  function showSignInStep(session, form) {
     state.role = null;
     state.csrf = session.csrf || null;
     appView.classList.add("hidden");
@@ -8510,12 +8512,19 @@
     loginFx.embers(true);
     loginError.textContent = "";
     forgotStatus("");
-    loginForm.classList.add("hidden");
-    forgot.form.classList.add("hidden");
-    setupForm.reset();
-    setupForm.classList.remove("hidden");
-    loginFx.enter(setupForm);
+    [loginForm, forgot.form, setupForm, termsForm].forEach((f) => f.classList.toggle("hidden", f !== form));
+    form.reset();
+    loginFx.enter(form);
+  }
+
+  function showPasswordSetup(session) {
+    showSignInStep(session, setupForm);
     document.getElementById("setup-password").focus();
+  }
+
+  function showTermsStep(session) {
+    showSignInStep(session, termsForm);
+    loginFx.fieldError(document.getElementById("terms-agree"), "");
   }
 
   function applySession(session) {
@@ -8523,7 +8532,12 @@
       showPasswordSetup(session);
       return;
     }
+    if (session.terms_needed) {
+      showTermsStep(session);
+      return;
+    }
     setupForm.classList.add("hidden");
+    termsForm.classList.add("hidden");
     state.role = session.role;
     state.csrf = session.csrf || null;
     state.player = session.player || null;
@@ -9011,6 +9025,38 @@
       }
     });
     document.getElementById("setup-signout").addEventListener("click", async () => {
+      try {
+        await request("/api/logout", { method: "POST" });
+      } catch (_error) {
+        /* ignore */
+      }
+      showLogin();
+    });
+  }
+
+  const termsForm = document.getElementById("terms-form");
+  if (termsForm) {
+    const agree = document.getElementById("terms-agree");
+    const termsSubmit = document.getElementById("terms-submit");
+    agree.addEventListener("change", () => loginFx.fieldError(agree, ""));
+    termsForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!agree.checked) {
+        loginFx.fieldError(agree, "Tick the box to agree, or sign out.");
+        return;
+      }
+      loginFx.busy(termsSubmit, "Saving…");
+      try {
+        const session = await request("/api/terms/accept", { method: "POST", body: "{}" });
+        loginFx.idle(termsSubmit, "Agree and continue");
+        clearViewHash();
+        applySession(session);
+      } catch (error) {
+        loginFx.idle(termsSubmit, "Agree and continue");
+        loginFx.fieldError(agree, error.message);
+      }
+    });
+    document.getElementById("terms-signout").addEventListener("click", async () => {
       try {
         await request("/api/logout", { method: "POST" });
       } catch (_error) {
@@ -21017,6 +21063,11 @@
     );
   }
 
+  function termsLine(at) {
+    if (!at) return "Hasn't agreed to the Privacy Policy and Terms yet.";
+    return `Agreed to the Privacy Policy and Terms on ${new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}.`;
+  }
+
   function fmtWhen(iso) {
     return new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   }
@@ -22177,7 +22228,7 @@
     if (c.primary) tags.push(el("span", { className: "contact-tag primary" }, "Primary"));
     if (c.emergency) tags.push(el("span", { className: "contact-tag emergency" }, "Emergency"));
     if (c.pickup) tags.push(el("span", { className: "contact-tag" }, "Pickup OK"));
-    if (c.has_login && !isPlayerView()) tags.push(el("span", { className: "contact-tag" }, "Has login"));
+    if (c.has_login && !isPlayerView()) tags.push(el("span", { className: "contact-tag", title: termsLine((c.terms_accepted || {}).at) }, "Has login"));
     if (c.notify_email || c.notify_text) tags.push(el("span", { className: "contact-tag" }, `Gets ${[c.notify_email ? "email" : "", c.notify_text ? "texts" : ""].filter(Boolean).join(" + ")}`));
     const digits = phoneDigits(c.phone);
     const actions = [];
@@ -23072,7 +23123,7 @@
     };
     fill(
       box,
-      el("p", { className: "meta" }, contact.has_login ? `Username: ${contact.username}. They see the same pages as their players' logins, for every child linked here.` : "Give this parent their own sign-in to see their players' schedule, messages and family info."),
+      el("p", { className: "meta" }, contact.has_login ? `Username: ${contact.username}. They see the same pages as their players' logins, for every child linked here. ${termsLine((contact.terms_accepted || {}).at)}` : "Give this parent their own sign-in to see their players' schedule, messages and family info."),
       el("div", { className: "row contact-login-row" }, user, pass, el("button", { type: "button", className: "btn btn-sm", onClick: save }, contact.has_login ? "Change" : "Set login"), contact.has_login ? el("button", { type: "button", className: "btn btn-sm btn-danger", onClick: remove }, "Remove") : null),
     );
   }
