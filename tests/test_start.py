@@ -10,7 +10,7 @@ MAIN = "a3ad524ee36d14d3e0ddcc7ad0d76085be62809b"
 OTHER = "e0eae24934ff72e3b0c2f1d9a8b7c6d5e4f3a2b1"
 ADVERTISEMENT = (
     b"001e# service=git-upload-pack\n"
-    b"0000015" + MAIN.encode() + b" HEAD\0multi_ack symref=HEAD:refs/heads/main agent=git/github\n"
+    b"00000159" + MAIN.encode() + b" HEAD\0multi_ack symref=HEAD:refs/heads/main agent=git/github\n"
     b"003f" + OTHER.encode() + b" refs/heads/cursor/some-branch\n"
     b"003d" + MAIN.encode() + b" refs/heads/main\n"
     b"0000"

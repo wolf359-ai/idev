@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -72,12 +73,12 @@ def fetch(url: str, timeout: float = 20) -> bytes:
 
 
 def parse_ref(advertisement: bytes, ref: str) -> str:
-    """The commit a branch points at, from Git's ref list (pkt-line lines of
-    "<sha> <ref>", the first one followed by a NUL and capabilities)."""
-    for line in advertisement.decode("utf-8", "replace").split("\n"):
-        entry = line[4:].split("\0", 1)[0]
-        sha, _, name = entry.partition(" ")
-        if name.strip() == ref and len(sha) == 40:
+    """The commit a branch points at, from Git's ref list: pkt-lines of
+    "<sha> <ref>", each behind a 4-digit length (sometimes after a "0000"
+    flush on the same line)."""
+    text = advertisement.decode("utf-8", "replace")
+    for sha, name in re.findall(r"([0-9a-f]{40}) ([^\s\0]+)", text):
+        if name == ref:
             return sha
     raise ValueError(f"{ref} not found")
 
