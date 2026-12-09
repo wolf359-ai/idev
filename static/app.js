@@ -7779,10 +7779,12 @@
     }
     if (!state.players.length) {
       managePlayerList.replaceChildren(el("p", { className: "meta manage-empty" }, "No players yet."));
+      fitManageListHeight();
       return;
     }
     if (!shownPlayers.length) {
       managePlayerList.replaceChildren(el("p", { className: "meta manage-empty" }, "No players match these filters."));
+      fitManageListHeight();
       return;
     }
     const head = el(
@@ -7874,9 +7876,30 @@
       );
       return row;
     });
-    managePlayerList.replaceChildren(
-      el("table", { className: "data-table manage-table" }, el("thead", {}, head), el("tbody", {}, rows)),
-    );
+    const table = el("table", { className: "data-table manage-table" }, el("thead", {}, head), el("tbody", {}, rows));
+    managePlayerList.replaceChildren(table);
+    manageListResize.disconnect();
+    manageListResize.observe(table);
+    fitManageListHeight();
+  }
+
+  // Long rosters scroll inside the table, which shows the header and the
+  // first MANAGE_VISIBLE_ROWS players before its scroll bar starts.
+  const MANAGE_VISIBLE_ROWS = 15;
+  const manageListResize = typeof ResizeObserver === "function" ? new ResizeObserver(() => fitManageListHeight()) : { observe() {}, disconnect() {} };
+
+  function fitManageListHeight() {
+    const rows = managePlayerList.querySelectorAll(".manage-table tbody tr");
+    managePlayerList.classList.toggle("scroll-rows", rows.length > MANAGE_VISIBLE_ROWS);
+    if (rows.length <= MANAGE_VISIBLE_ROWS) {
+      managePlayerList.style.maxHeight = "";
+      return;
+    }
+    const top = managePlayerList.getBoundingClientRect().top - managePlayerList.scrollTop + managePlayerList.clientTop;
+    const cut = rows[MANAGE_VISIBLE_ROWS].getBoundingClientRect().top - top;
+    if (cut <= 0) return;
+    const border = managePlayerList.offsetHeight - managePlayerList.clientHeight;
+    managePlayerList.style.maxHeight = `${Math.ceil(cut + border)}px`;
   }
 
   let playerMenu = null;
