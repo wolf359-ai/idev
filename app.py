@@ -111,6 +111,10 @@ MAX_RUBRIC_ITEMS = 20
 TRYOUT_ITEM_KINDS = ("score", "number")
 TRYOUT_OFFER_STATUSES = ("", "offered", "accepted", "declined", "not_selected")
 TRYOUT_SEND_KINDS = ("offer", "cut", "message")
+# Made-the-team and not-selected letters come from a head coach: the main
+# coach login, or staff whose role is one of these on the tryout's team.
+TRYOUT_LETTER_KINDS = ("offer", "cut")
+HEAD_COACH_ROLES = ("head coach", "co-head coach")
 TRYOUT_TEMPLATE_KINDS = ("offer", "cut", "general")
 TEMPLATE_KIND_LABELS = {"offer": "Tryouts: made the team", "cut": "Tryouts: did not make the team", "general": "Other club email"}
 DEFAULT_GREETING = "Dear {family},"
@@ -119,6 +123,7 @@ MAX_TRYOUT_TEMPLATE_LOG = 500
 MAX_TRYOUT_HISTORY = 50
 # Template fields: (key, label, max length, keeps line breaks).
 TRYOUT_TEMPLATE_FIELDS = (
+    ("team_name", "Team name", 120, False),
     ("subject", "Subject", 150, False),
     ("greeting", "Greeting", 120, False),
     ("body", "Letter", 5000, True),
@@ -137,7 +142,7 @@ TRYOUT_TEMPLATE_TOKENS = (
     ("{player}", "Player's first name"),
     ("{player_full}", "Player's full name"),
     ("{family}", "Parents' and player's first names, e.g. Alex, Sam and Jordan"),
-    ("{team}", "Team name you type when sending"),
+    ("{team}", "Team name saved with the template (you can change it when sending)"),
     ("{tryout}", "Tryout name"),
     ("{tryout_date}", "Tryout date"),
     ("{club}", "Club name"),
@@ -9928,6 +9933,22 @@ class Store:
         out.sort(key=lambda t: (t.get("date") or "", t.get("name") or ""), reverse=True)
         return out
 
+    def can_send_tryout_letters(self, session: dict | None, tryout_id: str) -> bool:
+        if not session:
+            return False
+        if session.get("role") == "coach":
+            return True
+        if session.get("role") != "staff" or not session_is_content(session):
+            return False
+        with self.lock:
+            member = next((m for m in self.data["staff"] if m.get("id") == session.get("staff_id")), None)
+            if member is None or str(member.get("role") or "").strip().lower() not in HEAD_COACH_ROLES:
+                return False
+            tryout = next((t for t in self._tryouts_unlocked() if t.get("id") == tryout_id), None)
+            mine = member.get("team_ids") if isinstance(member.get("team_ids"), list) else []
+            teams = (tryout or {}).get("team_ids") or []
+            return not mine or not teams or bool(set(mine) & set(teams))
+
     def list_tryouts(self, scope: set | None) -> dict:
         with self.lock:
             rows = [self._tryout_summary_unlocked(t) for t in self._tryouts_unlocked() if self._tryout_in_scope(t, scope)]
@@ -10436,7 +10457,7 @@ class Store:
             if payload.get("tryout_id"):
                 tryout = self._tryout_unlocked(str(payload["tryout_id"]), scope)
                 entry = next((e for e in self._tryout_entries_unlocked() if e.get("id") == payload.get("entry_id") and e.get("tryout_id") == tryout["id"]), None)
-            team_label = clean_optional_text(payload.get("team_label"), 120) or "Alpha 12U"
+            team_label = clean_optional_text(payload.get("team_label"), 120) or template.get("team_name") or "Alpha 12U"
             values = self._tryout_values_unlocked(tryout, entry, team_label, coach)
         logo = f"/api/branding/logo?v={brand['logo_version']}" if brand.get("logo_version") else "/static/logo.png"
         links = {"page": "#", "accept": "#", "decline": "#"} if kind == "offer" else None
@@ -10494,7 +10515,7 @@ class Store:
                 team_name = team.get("name", "")
             if kind == "offer" and templated and not team_name:
                 raise ValueError("Choose the team you're offering")
-            team_label = clean_optional_text(payload.get("team_label"), 120) or team_name
+            team_label = clean_optional_text(payload.get("team_label"), 120) or (template or {}).get("team_name") or team_name
             wanted = payload.get("entry_ids") or []
             if not isinstance(wanted, list) or not wanted:
                 raise ValueError("Choose who to send it to")
@@ -16197,7 +16218,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             tryout_get = re.fullmatch(rf"/api/tryouts/({ID_RE})", path)
             if tryout_get:
-                send_json(self, 200, self.store.tryout_detail(tryout_get.group(1), self.store.team_scope(session), self._viewer_key(session)))
+                detail = self.store.tryout_detail(tryout_get.group(1), self.store.team_scope(session), self._viewer_key(session))
+                send_json(self, 200, {**detail, **self._tryout_extras(session, detail)})
                 return
             goals_get = re.fullmatch(rf"/api/players/({ID_RE})/goals", path)
             if goals_get:
@@ -16444,6 +16466,19 @@ class IdevHandler(BaseHTTPRequestHandler):
             return [p["id"] for p in self.store.parent_players(session["parent_contact_id"])]
         return [session.get("player_id", "")]
 
+    def _tryout_extras(self, session: dict, detail: dict) -> dict:
+        """What the tryout page needs beyond the stored tryout: whether this
+        login may send letters, and the sign-up link a phone can open."""
+        origin = self._site_origin()
+        url = f"{origin}/static/tryout.html?t={quote(str(detail.get('signup_token') or ''), safe='')}"
+        host = urlparse(origin).hostname or ""
+        return {
+            "can_send_letters": self.store.can_send_tryout_letters(session, detail["id"]),
+            "signup_url": url,
+            "signup_qr": qr_rows(url),
+            "signup_local": host in ("127.0.0.1", "localhost", "::1"),
+        }
+
     def _site_origin(self) -> str:
         """The address to put in links that leave this computer (offer
         emails, payment pages)."""
@@ -16610,6 +16645,8 @@ class IdevHandler(BaseHTTPRequestHandler):
             self.store.delete_tryout(tid, scope)
             send_json(self, 200, {"ok": True})
         elif part == "offers" and not eid and method == "POST":
+            if payload.get("kind", "offer") in TRYOUT_LETTER_KINDS and not self.store.can_send_tryout_letters(session, tid):
+                raise PermissionError("Only the head coach can send made-the-team and not-selected letters")
             send_json(self, 200, self.store.send_tryout_offers(tid, payload, scope, by, self._site_origin()))
         elif part == "entries" and not eid and method == "POST":
             send_json(self, 201, self.store.add_tryout_entries(tid, payload, scope, by))

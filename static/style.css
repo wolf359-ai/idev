@@ -16917,6 +16917,24 @@ body {
   text-decoration: none;
 }
 
+.tryout-qr {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 0.75rem;
+}
+
+.tryout-qr .phone-qr {
+  width: 132px;
+  height: 132px;
+  border-radius: 6px;
+}
+
+.tryout-qr .meta {
+  margin: 0;
+  max-width: 36rem;
+}
+
 .tryout-search {
   margin-bottom: 0.6rem;
 }

@@ -3075,7 +3075,7 @@
   }
 
   function signupUrl(t) {
-    return `${location.origin}/static/tryout.html?t=${encodeURIComponent(t.signup_token)}`;
+    return t.signup_url || `${location.origin}/static/tryout.html?t=${encodeURIComponent(t.signup_token)}`;
   }
 
   function birthAge(year) {
@@ -3264,6 +3264,16 @@
         el("button", { type: "button", className: "btn btn-sm", onClick: () => navigator.clipboard.writeText(url).then(() => { tryoutUi.status = "Sign-up link copied."; renderTryoutsPage(); }).catch(() => showError("Couldn't copy; select the link and copy it.")) }, "Copy"),
         el("a", { className: "btn btn-sm", href: url, target: "_blank", rel: "noopener" }, "Preview"),
         content ? el("button", { type: "button", className: "btn btn-sm", onClick: () => tryoutWrite("PUT", `/api/tryouts/${t.id}`, { signup_open: !t.signup_open }, t.signup_open ? "Sign-ups closed." : "Sign-ups open.").catch((e) => showError(e.message)) }, t.signup_open ? "Close sign-ups" : "Open sign-ups") : null),
+      t.signup_qr && t.signup_qr.length
+        ? el(
+            "div",
+            { className: "tryout-qr" },
+            qrSvg(t.signup_qr, `QR code for ${url}`),
+            el("p", { className: "meta" }, t.signup_local
+              ? "Scan to open the sign-up page. This link only works on this computer; turn on the public link in Site Admin → Use on your phone so families' phones can open it."
+              : "Families can scan this with a phone camera to open the sign-up page."),
+          )
+        : null,
     );
     const q = tryoutUi.query.trim().toLowerCase();
     const rows = t.entries.filter((e) => !q || [e.name, e.parent_name, e.positions, e.bib].join(" ").toLowerCase().includes(q));
@@ -3517,18 +3527,19 @@
       y = box.bottom + 4;
     }
     const one = targets.length === 1;
+    const letters = Boolean(t.can_send_letters);
     showContextMenu({
       title: one ? targets[0].name : `${targets.length} players`,
-      sub: one ? "" : "Everyone ticked on the board",
+      sub: [one ? "" : "Everyone ticked on the board", letters ? "" : "Letters come from the head coach"].filter(Boolean).join(" · "),
       badge: one && targets[0].bib ? el("span", { className: "num-badge small" }, String(targets[0].bib)) : null,
       groups: [
         {
           label: "Send",
           items: [
-            { label: "Made-the-team letter", icon: "accept", action: () => openTryoutLetter(t, targets, "offer") },
-            { label: "Not-selected letter", icon: "decline", action: () => openTryoutLetter(t, targets, "cut") },
+            letters ? { label: "Made-the-team letter", icon: "accept", action: () => openTryoutLetter(t, targets, "offer") } : null,
+            letters ? { label: "Not-selected letter", icon: "decline", action: () => openTryoutLetter(t, targets, "cut") } : null,
             { label: "Message", icon: "sms", action: () => openTryoutOffer(t, targets, "message") },
-          ],
+          ].filter(Boolean),
         },
       ],
       row: anchor,
@@ -3821,13 +3832,14 @@
     const team = el("select", { "aria-label": "Team" }, [el("option", { value: "" }, "Choose a team")].concat((shell.teams || []).map((tm) => el("option", { value: tm.id, selected: (t.team_ids || []).length === 1 && t.team_ids[0] === tm.id }, tm.name))));
     const teamName = () => ((shell.teams || []).find((tm) => tm.id === team.value) || {}).name || "";
     const label = el("input", { type: "text", maxlength: "120", value: teamName(), placeholder: "e.g. Alpha, 1st Year 12U Fall Ball" });
-    team.addEventListener("change", () => { label.value = teamName(); });
+    team.addEventListener("change", () => { if (!(chosen() || {}).team_name) label.value = teamName(); });
     const subject = el("input", { type: "text", maxlength: "150", required: true });
     const body = el("textarea", { rows: "10", maxlength: "5000", required: true });
     const text = el("textarea", { rows: "3", maxlength: "280" });
     const chosen = () => templates.find((y) => y.id === pick.value) || null;
     const loadTemplate = () => {
       const x = chosen();
+      label.value = (x && x.team_name) || teamName();
       subject.value = x ? x.subject : "";
       body.value = x ? x.body : "";
       text.value = x ? x.text || "" : "";
@@ -3866,7 +3878,7 @@
       [
         el("div", { className: "letter-pick" }, goalField("Template", pick), el("button", { type: "button", className: "link-btn", onClick: () => { hideDialog(goalModal); openEmailTemplates(pick.value); } }, "Edit templates")),
         isOffer ? goalField("Team", team) : null,
-        goalField("Team name in the letter", label, "fills in {team}"),
+        goalField("Team name in the letter", label, "fills in {team}; starts from the template's team name"),
         goalField("Subject", subject),
         goalField("Letter", body, "{player} first name, {family} the greeting names, {team}, {tryout}. Changes here are for this send only."),
         goalField("Text message", text, isOffer ? "(the accept/decline link is added)" : ""),
@@ -4081,6 +4093,7 @@
       { className: "form letter-form" },
       make("name", "Template name", 60, false),
       goalField("Who it's for", kind),
+      field("team_name", "Fills in {team}, e.g. Alpha, 1st Year 12U Fall Ball. You can change it when sending."),
       field("subject"),
       tokens,
       field("greeting", "Leave blank for no greeting. Today's date is added above it."),
