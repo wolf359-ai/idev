@@ -952,6 +952,39 @@ class StoreTests(unittest.TestCase):
         self.store.delete_staff(lou["id"])
         self.assertEqual(self.store.list_messages(), [])
 
+    def test_staff_board_read_receipts(self) -> None:
+        kay = self.store.add_staff({"name": "Kay", "role": "Assistant", "access_level": "Full"})
+        lou = self.store.add_staff({"name": "Lou", "role": "Pitching", "access_level": "Full"})
+        kay_key, lou_key = f"staff:{kay['id']}", f"staff:{lou['id']}"
+        post = self.store.add_message({"body": "Practice plan #3", "audience": "staff"}, by="Kay", by_key=kay_key)
+        legacy = self.store.add_message({"body": "Old post", "audience": "staff"}, by="Coach")
+
+        def view(viewer: str, msg_id: str) -> dict:
+            return next(m for m in self.store.list_messages(viewer=viewer) if m["id"] == msg_id)
+
+        mine = view(kay_key, post["id"])
+        self.assertEqual((mine["read_count"], mine["recipient_count"], mine["read_names"]), (0, 2, []))
+        self.assertTrue(mine["mine"] and mine["viewer_read"])
+        self.assertNotIn("staff_reads", mine)
+        self.assertNotIn("created_by_key", mine)
+        self.assertFalse(view(lou_key, post["id"])["viewer_read"])
+
+        self.store.mark_staff_messages_read(lou_key, post["id"])
+        self.assertTrue(view(lou_key, post["id"])["viewer_read"])
+        self.assertFalse(view(lou_key, legacy["id"])["viewer_read"])
+        self.assertEqual(view(kay_key, post["id"])["read_names"], ["Lou"])
+
+        # Marking every post read; the coach wrote the older one, so it goes to the two staff.
+        self.store.mark_staff_messages_read("coach")
+        self.store.mark_staff_messages_read(kay_key)
+        self.assertEqual(view(kay_key, post["id"])["read_names"], ["Coach", "Lou"])
+        old = view("coach", legacy["id"])
+        self.assertTrue(old["mine"])
+        self.assertEqual((old["read_count"], old["recipient_count"]), (1, 2))
+        # Unknown viewers are ignored.
+        self.store.mark_staff_messages_read("staff:nobody")
+        self.assertEqual(view(kay_key, post["id"])["read_count"], 2)
+
     def test_archiving_sent_messages(self) -> None:
         player = self.store.add_player({"name": "Dee", "position": "Shortstop"})
         message = self.store.add_message({"body": "Go team", "audience": "team"})

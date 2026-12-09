@@ -13893,15 +13893,6 @@ body {
   color: var(--muted);
 }
 
-.board-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--cyan);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--cyan) 70%, transparent);
-}
-
 .board-text {
   display: -webkit-box;
   overflow: hidden;
@@ -13915,6 +13906,45 @@ body {
 }
 
 .board-post.unread .board-text { color: var(--ink-soft, var(--ink)); }
+
+.board-new {
+  flex: none;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cyan) 18%, transparent);
+  color: var(--cyan);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.board-read {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.board-read.all { color: var(--green); }
+
+.msg-card.focused {
+  animation: msg-focus 2.4s ease-out;
+}
+
+@keyframes msg-focus {
+  0%, 40% {
+    border-color: var(--orange);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 45%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-card.focused {
+    animation: none;
+    border-color: var(--orange);
+  }
+}
 
 .board-empty { margin: 1rem 0; }
 

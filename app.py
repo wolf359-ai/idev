@@ -10734,14 +10734,47 @@ class Store:
     def _message_recipients_unlocked(self, message: dict) -> list[str]:
         return [p.get("id") for p in self.data["players"] if self._message_targets_player(message, p.get("id"), p.get("team_id"))]
 
-    def list_messages(self, scope: set | None = None) -> list[dict]:
+    def _staff_board_readers_unlocked(self) -> dict:
+        """Everyone an "All staff" message goes to, by viewer key: the coach
+        account and every staff member."""
+        readers = {"coach": "Coach"}
+        for s in self.data["staff"]:
+            if s.get("id"):
+                readers[f"staff:{s['id']}"] = s.get("name") or "Staff"
+        return readers
+
+    def _message_author_key_unlocked(self, message: dict) -> str:
+        key = message.get("created_by_key")
+        if key:
+            return key
+        by = message.get("created_by") or ""
+        if by == "Coach":
+            return "coach"
+        member = next((s for s in self.data["staff"] if s.get("name") == by), None)
+        return f"staff:{member['id']}" if member and member.get("id") else ""
+
+    def list_messages(self, scope: set | None = None, viewer: str = "") -> list[dict]:
         """Every message, newest first (coach outbox view), with read counts.
-        Team-limited staff see staff messages and those sent to their teams."""
+        Team-limited staff see staff messages and those sent to their teams.
+        "All staff" messages also say who has read them and whether the
+        viewer has."""
         with self.lock:
             team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+            readers = self._staff_board_readers_unlocked()
             out = []
             for m in reversed(self.data["messages"]):
                 item = dict(m)
+                if m.get("audience") == "staff":
+                    author = self._message_author_key_unlocked(m)
+                    recipients = [k for k in readers if k != author]
+                    reads = set(m.get("staff_reads") or [])
+                    item["recipient_count"] = len(recipients)
+                    item["read_names"] = [readers[k] for k in recipients if k in reads]
+                    item["read_count"] = len(item["read_names"])
+                    item["mine"] = bool(viewer) and viewer == author
+                    item["viewer_read"] = item["mine"] or viewer in reads
+                item.pop("staff_reads", None)
+                item.pop("created_by_key", None)
                 if m.get("audience") in ("team", "player", "players"):
                     recipients = self._message_recipients_unlocked(m)
                     if scope is not None and m.get("audience") != "team" and not any(team_of.get(r) in scope for r in recipients):
@@ -10761,7 +10794,7 @@ class Store:
         out.sort(key=lambda m: not m.get("pinned"))
         return out
 
-    def add_message(self, payload: dict, scope: set | None = None, by: str = "", attachment: dict | None = None) -> dict:
+    def add_message(self, payload: dict, scope: set | None = None, by: str = "", attachment: dict | None = None, by_key: str = "") -> dict:
         body = clean_text_block(payload.get("body"), "Message", MAX_MESSAGE_LEN)
         audience = payload.get("audience")
         if audience not in MESSAGE_AUDIENCES:
@@ -10844,6 +10877,9 @@ class Store:
             }
             if recipient_ids:
                 message["recipient_ids"] = recipient_ids
+            if audience == "staff" and by_key:
+                message["created_by_key"] = by_key
+                message["staff_reads"] = []
             if payload.get("kind") == "report":
                 message["kind"] = "report"
                 message["report_days"] = parse_report_days(payload.get("report_days"))
@@ -11737,6 +11773,23 @@ class Store:
             reads = message.setdefault("reads", [])
             if player_id not in reads:
                 reads.append(player_id)
+                self._save()
+
+    def mark_staff_messages_read(self, viewer: str, message_id: str = "") -> None:
+        """Mark "All staff" messages read for a coach or staff viewer: one
+        message, or every one when no id is given."""
+        with self.lock:
+            if viewer not in self._staff_board_readers_unlocked():
+                return
+            changed = False
+            for message in self.data["messages"]:
+                if message.get("audience") != "staff" or (message_id and message.get("id") != message_id):
+                    continue
+                reads = message.setdefault("staff_reads", [])
+                if viewer not in reads:
+                    reads.append(viewer)
+                    changed = True
+            if changed:
                 self._save()
 
     def mark_all_messages_read(self, player_id: str) -> None:
@@ -16128,7 +16181,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                         self,
                         200,
                         {
-                            "messages": self.store.list_messages(self.store.team_scope(session)),
+                            "messages": self.store.list_messages(self.store.team_scope(session), self._viewer_key(session)),
                             "delivery": {
                                 "email": self.store.notifier.email_ready,
                                 "text": self.store.notifier.text_ready,
@@ -17237,7 +17290,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(
                     self,
                     201,
-                    self.store.add_message(payload, self.store.team_scope(session), self._actor(session)),
+                    self.store.add_message(payload, self.store.team_scope(session), self._actor(session), by_key=self._viewer_key(session)),
                 )
                 return
             if path == "/api/reports/saved":
@@ -17298,6 +17351,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 pid = session.get("player_id") if session else None
                 if pid:
                     self.store.mark_all_messages_read(pid)
+                elif session and session.get("role") != "player":
+                    self.store.mark_staff_messages_read(self._viewer_key(session))
                 send_json(self, 200, {"ok": True})
                 return
             if path == "/api/alarms/acks/seen":
@@ -17336,6 +17391,8 @@ class IdevHandler(BaseHTTPRequestHandler):
                 pid = session.get("player_id") if session else None
                 if pid:
                     self.store.mark_message_read(message_read.group(1), pid)
+                elif session and session.get("role") != "player":
+                    self.store.mark_staff_messages_read(self._viewer_key(session), message_read.group(1))
                 send_json(self, 200, {"ok": True})
                 return
             send_json(self, 404, {"error": "Not found"})
