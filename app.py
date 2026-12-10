@@ -1638,6 +1638,7 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
 
 MAX_EMAIL_CHECKS = 60
 MAX_DELIVERY_PROBLEMS = 20
+MAX_STORE_TEAMS = 60
 
 
 def check_email_payload(payload: object) -> dict:
@@ -5160,7 +5161,10 @@ class Store:
             for entry in self.data["store"]:
                 if entry.get("kind") != "fundraiser" or not self._store_visible_to_staff(entry, scope):
                     continue
-                fundraisers.append({k: entry.get(k) for k in ("id", "title", "team_id", "sport", "goal", "raised", "starts", "ends", "status")})
+                fundraisers.append({
+                    **{k: entry.get(k) for k in ("id", "title", "team_id", "sport", "goal", "raised", "starts", "ends", "status")},
+                    "team_ids": self._store_team_ids(entry),
+                })
             paperwork = []
             for item in self.data["resources"]:
                 if item.get("deleted_at") or item.get("category") not in ("waiver", "league") or item.get("shared") in (None, "", "none"):
@@ -5860,7 +5864,7 @@ class Store:
             yes += sum(1 for pid in player_ids if rsvps.get(pid) == "yes")
         raised = sum(
             float(f.get("raised") or 0) for f in self.data["store"]
-            if f.get("kind") == "fundraiser" and f.get("team_id") == team.get("id")
+            if f.get("kind") == "fundraiser" and team.get("id") in self._store_team_ids(f)
         )
         computed = compute_game_stats(stats)
         return {
@@ -13517,11 +13521,21 @@ class Store:
     def _team_sports_unlocked(self) -> dict:
         return {t.get("id"): t.get("sport") or DEFAULT_SPORT for t in self.data["teams"]}
 
+    @staticmethod
+    def _store_team_ids(entry: dict) -> list[str]:
+        """The teams an entry is for. Entries saved before several teams could
+        share one only have a single team_id."""
+        ids = entry.get("team_ids")
+        if isinstance(ids, list):
+            return [t for t in ids if isinstance(t, str) and t]
+        return [entry["team_id"]] if entry.get("team_id") else []
+
     def _store_reaches_player(self, entry: dict, player: dict, sports: dict) -> bool:
-        """Team entries reach that team; otherwise every team of the entry's
+        """Team entries reach those teams; otherwise every team of the entry's
         sport, or everyone when no sport is set."""
-        if entry.get("team_id"):
-            return entry.get("team_id") == player.get("team_id")
+        team_ids = self._store_team_ids(entry)
+        if team_ids:
+            return player.get("team_id") in team_ids
         sport = entry.get("sport")
         return not sport or sports.get(player.get("team_id")) == sport
 
@@ -13530,47 +13544,60 @@ class Store:
         return [p for p in self.data["players"] if self._store_reaches_player(entry, p, sports)]
 
     def _store_visible_to_staff(self, entry: dict, scope: set | None) -> bool:
-        if scope is None or not entry.get("team_id"):
+        """Staff see an entry when it's for any of their teams."""
+        team_ids = self._store_team_ids(entry)
+        if scope is None or not team_ids:
             return True
-        return entry.get("team_id") in scope
+        return any(t in scope for t in team_ids)
 
     def _store_entry_unlocked(self, entry_id: str, scope: set | None) -> dict:
         for entry in self.data["store"]:
             if entry.get("id") == entry_id:
                 if not self._store_visible_to_staff(entry, scope):
                     break
-                if scope is not None and not entry.get("team_id"):
+                team_ids = self._store_team_ids(entry)
+                if scope is not None and not team_ids:
                     raise PermissionError("Only a coach or full-access staff can change items for every team")
+                if scope is not None and any(t not in scope for t in team_ids):
+                    raise PermissionError("This is shared with teams you don't manage; ask the coach or full-access staff to change it")
                 return entry
         raise KeyError("Item not found")
 
-    def _store_audience_unlocked(self, payload: dict, scope: set | None, kind: str) -> tuple[str, str]:
-        team_id = str(payload.get("team_id") or "").strip()
-        if team_id:
-            team = self._team_unlocked(team_id)
-            if scope is not None and team_id not in scope:
+    def _store_audience_unlocked(self, payload: dict, scope: set | None, kind: str) -> tuple[list[str], str]:
+        wanted = payload.get("team_ids")
+        if wanted is None:
+            wanted = [payload.get("team_id")] if payload.get("team_id") else []
+        if not isinstance(wanted, list) or not all(isinstance(t, str) for t in wanted):
+            raise ValueError("Teams must be a list")
+        team_ids = list(dict.fromkeys(t.strip() for t in wanted if t.strip()))
+        if len(team_ids) > MAX_STORE_TEAMS:
+            raise ValueError(f"Choose at most {MAX_STORE_TEAMS} teams")
+        if team_ids:
+            teams = [self._team_unlocked(t) for t in team_ids]
+            if scope is not None and any(t not in scope for t in team_ids):
                 raise PermissionError("You can only post for your teams")
-            return team_id, team.get("sport") or DEFAULT_SPORT
+            return team_ids, teams[0].get("sport") or DEFAULT_SPORT
         if kind == "fundraiser":
-            raise ValueError("Choose the team this fundraiser is for")
+            raise ValueError("Choose at least one team for this fundraiser")
         if scope is not None:
             raise PermissionError("Choose one of your teams")
         sport = " ".join(str(payload.get("sport") or "").split())
         if not sport:
-            return "", ""
+            return [], ""
         for known in SPORTS:
             if sport.casefold() == known.casefold():
-                return "", known
+                return [], known
         raise ValueError("Choose softball, baseball, or every sport")
 
     def _store_fields_unlocked(self, payload: object, scope: set | None, kind: str) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Send the details in the request body")
-        team_id, sport = self._store_audience_unlocked(payload, scope, kind)
+        team_ids, sport = self._store_audience_unlocked(payload, scope, kind)
         fields = {
             "title": clean_text(payload.get("title"), "Title", MAX_RESOURCE_TITLE_LEN),
             "notes": parse_optional_notes(payload.get("notes"))[:MAX_RESOURCE_NOTES_LEN],
-            "team_id": team_id,
+            "team_id": team_ids[0] if team_ids else "",
+            "team_ids": team_ids,
             "sport": sport,
         }
         if kind == "item":
@@ -13601,9 +13628,16 @@ class Store:
         return fields
 
     def _store_audience_label_unlocked(self, entry: dict) -> str:
-        if entry.get("team_id"):
-            team = next((t for t in self.data["teams"] if t.get("id") == entry.get("team_id")), None)
-            return team.get("name", "Team") if team else "Team"
+        team_ids = self._store_team_ids(entry)
+        if team_ids:
+            by_id = {t.get("id"): t.get("name", "Team") for t in self.data["teams"]}
+            names = [by_id.get(t, "Team") for t in team_ids]
+            if len(names) == 1:
+                return names[0]
+            current = {t.get("id") for t in self.data["teams"] if not t.get("archived")}
+            if current and current <= set(team_ids):
+                return "Every team"
+            return ", ".join(names) if len(names) <= 3 else f"{len(names)} teams"
         return f"{entry['sport']} players" if entry.get("sport") else "Everyone"
 
     def _store_logo_view(self, entry: dict, view: dict) -> dict:
@@ -13621,6 +13655,7 @@ class Store:
         reached = {p.get("id") for p in players}
         seen = set(entry.get("seen_by") or [])
         view["audience"] = self._store_audience_label_unlocked(entry)
+        view["team_ids"] = self._store_team_ids(entry)
         view["audience_count"] = len(reached)
         view["seen_count"] = len(reached & seen)
         view["audience_players"] = sorted(
@@ -15215,7 +15250,7 @@ class Store:
         placed right after the original so a near-identical one is quick to make."""
         with self.lock:
             source = self._store_entry_unlocked(entry_id, scope)
-            if scope is not None and source.get("team_id") not in scope:
+            if scope is not None and any(t not in scope for t in self._store_team_ids(source)):
                 raise PermissionError("You can only post for your own teams")
             if len(self.data["store"]) >= MAX_STORE_ENTRIES:
                 raise ValueError(f"You can keep at most {MAX_STORE_ENTRIES} store items and fundraisers")

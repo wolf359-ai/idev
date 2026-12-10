@@ -14546,8 +14546,8 @@
     }
     if (id === "fundraising") {
       const rows = d.fundraisers
-        .filter((f) => !f.team_id || teamSelected(f.team_id))
-        .map((f) => ({ ...f, team: f.team_id ? teamShort(f.team_id) : f.sport ? `All ${f.sport.toLowerCase()}` : "Everyone", progress: f.goal ? (f.raised || 0) / f.goal : null, left: f.goal ? Math.max(0, f.goal - (f.raised || 0)) : null }));
+        .filter((f) => !(f.team_ids || []).length || f.team_ids.some(teamSelected))
+        .map((f) => ({ ...f, team: (f.team_ids || []).length ? (f.team_ids.length > 2 ? plural(f.team_ids.length, "team") : f.team_ids.map(teamShort).join(", ")) : f.sport ? `All ${f.sport.toLowerCase()}` : "Everyone", progress: f.goal ? (f.raised || 0) / f.goal : null, left: f.goal ? Math.max(0, f.goal - (f.raised || 0)) : null }));
       const goal = rows.reduce((s, r) => s + (r.goal || 0), 0);
       const raised = rows.reduce((s, r) => s + (r.raised || 0), 0);
       const today = new Date().toISOString().slice(0, 10);
@@ -21204,7 +21204,8 @@
   }
 
   function storeInScope(entry) {
-    return isPlayerView() || !entry.team_id || teamSelected(entry.team_id);
+    const ids = entry.team_ids || (entry.team_id ? [entry.team_id] : []);
+    return isPlayerView() || !ids.length || ids.some(teamSelected);
   }
 
   function money(n) {
@@ -21605,7 +21606,7 @@
           el(
             "div",
             { className: "card-head" },
-            el("div", {}, el("h2", {}, "Fundraisers"), el("p", { className: "meta" }, player ? "Fundraisers for your team." : "Each fundraiser is shown only to the players on its team.")),
+            el("div", {}, el("h2", {}, "Fundraisers"), el("p", { className: "meta" }, player ? "Fundraisers for your team." : "Each fundraiser is shown only to the players on its team or teams.")),
           ),
           player ? null : el("div", { className: "filters" }, teamChips(renderStore)),
           funds.length ? el("div", { className: "store-cards fund-cards" }, funds.map((e) => fundraiserCard(e, content, player))) : el("p", { className: "empty" }, fundEmpty),
@@ -24316,14 +24317,19 @@
   }
 
   function storeAudienceValue(entry) {
-    if (entry.team_id) return `team:${entry.team_id}`;
+    if ((entry.team_ids || []).length || entry.team_id) return "teams";
     return entry.sport ? `sport:${entry.sport}` : "";
+  }
+
+  function storePickedTeams() {
+    return Array.from(document.querySelectorAll("#store-teams input:checked")).map((i) => i.value);
   }
 
   function storeAudienceCount(value) {
     const sports = Object.fromEntries(shell.teams.map((t) => [t.id, t.sport]));
+    const picked = new Set(storePickedTeams());
     return state.players.filter((p) => {
-      if (value.startsWith("team:")) return p.team_id === value.slice(5);
+      if (value === "teams") return picked.has(p.team_id);
       if (value.startsWith("sport:")) return sports[p.team_id] === value.slice(6);
       return true;
     }).length;
@@ -24331,7 +24337,11 @@
 
   function updateStoreAudienceHint() {
     const value = document.getElementById("store-audience").value;
-    document.getElementById("store-audience-hint").textContent = `${plural(storeAudienceCount(value), "player")} will see this.`;
+    const boxes = Array.from(document.querySelectorAll("#store-teams input"));
+    document.getElementById("store-team-box").classList.toggle("hidden", value !== "teams");
+    document.getElementById("store-team-all").textContent = boxes.length && boxes.every((b) => b.checked) ? "Clear" : "Select all";
+    document.getElementById("store-audience-hint").textContent =
+      value === "teams" && !boxes.some((b) => b.checked) ? "Pick at least one team." : `${plural(storeAudienceCount(value), "player")} will see this.`;
   }
 
   function openStoreModal(entry, kind) {
@@ -24366,14 +24376,29 @@
     updateStoreTellHint();
 
     const limited = state.role === "staff" && !canAdmin();
-    const teams = shell.teams.filter((t) => !t.archived || (entry && entry.team_id === t.id));
+    const entryTeams = entry ? entry.team_ids || (entry.team_id ? [entry.team_id] : []) : [];
+    const teams = shell.teams.filter((t) => !t.archived || entryTeams.includes(t.id));
     const sports = [...new Set(shell.teams.map((t) => t.sport).filter(Boolean))];
     const audience = document.getElementById("store-audience");
     fill(
       audience,
       !fund && !limited ? el("option", { value: "" }, "Everyone in the organization") : null,
       !fund && !limited ? sports.map((sport) => el("option", { value: `sport:${sport}` }, `All ${sport.toLowerCase()} players`)) : null,
-      teams.length ? el("optgroup", { label: "One team" }, teams.map((t) => el("option", { value: `team:${t.id}` }, `${t.name} (${t.sport})`))) : null,
+      el("option", { value: "teams" }, fund ? "Teams" : "Choose teams…"),
+    );
+    audience.closest("label").classList.toggle("hidden", fund);
+    document.getElementById("store-team-label").textContent = fund ? "Teams that see this fundraiser" : "Teams";
+    const pickedNow = new Set(entry ? entryTeams : shell.teams.filter((t) => shell.teamSel.has(t.id)).map((t) => t.id));
+    fill(
+      document.getElementById("store-teams"),
+      teams.map((t) =>
+        el(
+          "label",
+          { className: "check-row" },
+          el("input", { type: "checkbox", value: t.id, checked: pickedNow.has(t.id), onChange: updateStoreAudienceHint }),
+          el("span", {}, t.name, el("span", { className: "meta" }, ` ${t.sport}${t.archived ? " · past season" : ""}`)),
+        ),
+      ),
     );
     if (entry) {
       document.getElementById("store-title").value = entry.title;
@@ -24392,7 +24417,7 @@
       }
     } else {
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
-      if (picked.length === 1) audience.value = `team:${picked[0].id}`;
+      if (fund || (limited && picked.length) || picked.length === 1) audience.value = "teams";
       else if (!fund && !limited && sports.length === 1) audience.value = `sport:${sports[0]}`;
       if (!audience.value && audience.options[0]) audience.value = audience.options[0].value;
       if (!fund && shop.cat !== "all") document.getElementById("store-category").value = shop.cat;
@@ -24519,6 +24544,12 @@
   }
 
   document.getElementById("store-audience").addEventListener("change", updateStoreAudienceHint);
+  document.getElementById("store-team-all").addEventListener("click", () => {
+    const boxes = Array.from(document.querySelectorAll("#store-teams input"));
+    const every = boxes.every((b) => b.checked);
+    boxes.forEach((b) => (b.checked = !every));
+    updateStoreAudienceHint();
+  });
   document.getElementById("cancel-store").addEventListener("click", () => hideDialog(storeModal));
 
   storeForm.addEventListener("submit", async (event) => {
@@ -24530,9 +24561,13 @@
       title: document.getElementById("store-title").value.trim(),
       url: document.getElementById("store-url").value.trim(),
       notes: document.getElementById("store-notes").value,
-      team_id: value.startsWith("team:") ? value.slice(5) : "",
+      team_ids: value === "teams" ? storePickedTeams() : [],
       sport: value.startsWith("sport:") ? value.slice(6) : "",
     };
+    if (value === "teams" && !body.team_ids.length) {
+      storeError(shop.kind === "fundraiser" ? "Pick at least one team for this fundraiser." : "Pick at least one team.");
+      return;
+    }
     if (shop.kind === "fundraiser") {
       Object.assign(body, {
         goal: document.getElementById("store-goal").value.trim(),

@@ -225,8 +225,67 @@ class TeamStoreTests(unittest.TestCase):
         self.assertEqual(listed["Gold jersey"]["sport"], "Softball")
         self.assertEqual(listed["Spirit hoodie"]["audience"], "Everyone")
 
+    def test_one_fundraiser_for_several_teams(self) -> None:
+        fund = self.store.add_store_entry(
+            {"kind": "fundraiser", "title": "Superbowl squares", "team_ids": [self.gold, self.blue, self.gold], "goal": "1000"},
+            None,
+            "Coach",
+        )
+        self.assertEqual(fund["team_ids"], [self.gold, self.blue])
+        self.assertEqual((fund["team_id"], fund["audience_count"]), (self.gold, 2))
+        self.assertEqual(self.titles(self.ava), {"Superbowl squares"})
+        self.assertEqual(self.titles(self.zoe), {"Superbowl squares"})
+        self.assertEqual(self.titles(self.max), set())
+        with self.assertRaisesRegex(ValueError, "at least one team"):
+            self.store.add_store_entry({"kind": "fundraiser", "title": "x", "team_ids": []}, None, "C")
+        with self.assertRaises(KeyError):
+            self.store.add_store_entry({"kind": "fundraiser", "title": "x", "team_ids": [self.gold, "team-nope"]}, None, "C")
+
+    def test_every_team_label_and_notice_reach_all_chosen_teams(self) -> None:
+        everyone = [t["id"] for t in self.store.list_teams() if not t.get("archived")]
+        fund = self.store.add_store_entry(
+            {"kind": "fundraiser", "title": "Car wash", "team_ids": everyone, "notify": True}, None, "Coach"
+        )
+        self.assertEqual(fund["audience"], "Every team")
+        self.assertEqual(fund["notified"], 3)
+        for pid in (self.ava, self.zoe, self.max):
+            self.assertIn("Car wash", self.titles(pid))
+        two = self.store.add_store_entry({"kind": "fundraiser", "title": "Raffle", "team_ids": [self.gold, self.blue]}, None, "C")
+        self.assertEqual(two["audience"], f"{self.store._team_unlocked(self.gold)['name']}, {self.store._team_unlocked(self.blue)['name']}")
+
+    def test_single_team_entries_saved_before_still_work(self) -> None:
+        fund = self.store.add_store_entry({"kind": "fundraiser", "title": "Old one", "team_id": self.blue}, None, "C")
+        with self.store.lock:
+            entry = next(e for e in self.store.data["store"] if e["id"] == fund["id"])
+            entry.pop("team_ids")
+        self.assertEqual(self.titles(self.zoe), {"Old one"})
+        self.assertEqual(self.titles(self.ava), set())
+        view = next(e for e in self.store.list_store({"role": "coach"}) if e["id"] == fund["id"])
+        self.assertEqual(view["team_ids"], [self.blue])
+        edited = self.store.update_store_entry(fund["id"], {"title": "Old one", "team_ids": [self.blue, self.gold]}, None)
+        self.assertEqual(edited["team_ids"], [self.blue, self.gold])
+        self.assertEqual(self.titles(self.ava), {"Old one"})
+
+    def test_staff_scope_for_shared_fundraisers(self) -> None:
+        fund = self.store.add_store_entry({"kind": "fundraiser", "title": "Shared", "team_ids": [self.gold, self.blue]}, None, "Coach")
+        with self.store.lock:
+            entry = next(e for e in self.store.data["store"] if e["id"] == fund["id"])
+            self.assertTrue(self.store._store_visible_to_staff(entry, {self.gold}))
+            self.assertTrue(self.store._store_visible_to_staff(entry, {self.blue}))
+            self.assertFalse(self.store._store_visible_to_staff(entry, {self.bats}))
+        with self.assertRaises(PermissionError):
+            self.store.update_store_entry(fund["id"], {"title": "Shared", "team_ids": [self.gold]}, {self.gold})
+        with self.assertRaises(PermissionError):
+            self.store.duplicate_store_entry(fund["id"], {self.gold}, "Staff")
+        with self.assertRaises(PermissionError):
+            self.store.add_store_entry({"kind": "fundraiser", "title": "x", "team_ids": [self.gold, self.blue]}, {self.gold}, "S")
+        both = self.store.update_store_entry(fund["id"], {"title": "Shared", "team_ids": [self.gold]}, None)
+        self.assertEqual(both["team_ids"], [self.gold])
+        copy = self.store.duplicate_store_entry(fund["id"], {self.gold}, "Staff")
+        self.assertEqual(copy["team_ids"], [self.gold])
+
     def test_validation(self) -> None:
-        with self.assertRaisesRegex(ValueError, "team this fundraiser"):
+        with self.assertRaisesRegex(ValueError, "at least one team"):
             self.store.add_store_entry({"kind": "fundraiser", "title": "Car wash"}, None, "Coach")
         with self.assertRaisesRegex(ValueError, "category"):
             self.item(category="snacks")

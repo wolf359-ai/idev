@@ -1161,11 +1161,20 @@
             <input id="store-ends" type="date">
           </label>
         </div>
-        <label>
-          Who sees it
-          <select id="store-audience"></select>
+        <div class="store-audience">
+          <label>
+            Who sees it
+            <select id="store-audience"></select>
+          </label>
+          <div id="store-team-box" class="hidden">
+            <div class="msg-label-row">
+              <span class="meta" id="store-team-label">Teams</span>
+              <button type="button" class="link-btn" id="store-team-all">Select all</button>
+            </div>
+            <div id="store-teams" class="contact-players" role="group" aria-labelledby="store-team-label"></div>
+          </div>
           <span class="meta" id="store-audience-hint"></span>
-        </label>
+        </div>
         <label>
           Details for players and families <span class="meta">(optional)</span>
           <textarea id="store-notes" rows="3" maxlength="1000" placeholder="Sizes, how to order, pickup, who to contact"></textarea>
