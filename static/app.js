@@ -23572,7 +23572,7 @@
   });
 
   // ----- Messages page -----
-  const msgUi = { search: "", filter: "all", focusId: "", focusUntil: 0, focusScroll: false, audience: "team", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", draft: "", notify: false, status: "", error: "", file: null, uploading: false, pickedRes: new Set(), resSearch: "", resItems: null, resOpen: false };
+  const msgUi = { search: "", filter: "all", focusId: "", focusUntil: 0, focusScroll: false, audience: "team", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", draft: "", notify: false, status: "", error: "", file: null, uploading: false, pickedRes: new Set(), resSearch: "", resItems: null, resOpen: false, editId: "", editText: "", editError: "", editBusy: false };
 
   // Which sent messages are minimized and which family threads are open,
   // remembered per person on this browser.
@@ -23838,6 +23838,74 @@
     }
   }
 
+  function editedMark(m) {
+    return m.edited_at ? `edited ${msgWhen(m.edited_at)}` : "";
+  }
+
+  function startMessageEdit(m) {
+    msgUi.editId = m.id;
+    msgUi.editText = m.body;
+    msgUi.editError = "";
+    renderMessagesPage();
+  }
+
+  function cancelMessageEdit() {
+    msgUi.editId = "";
+    msgUi.editError = "";
+    renderMessagesPage();
+  }
+
+  async function saveMessageEdit(m) {
+    const text = msgUi.editText.trim();
+    if (!text) {
+      msgUi.editError = "A message can't be empty.";
+      renderMessagesPage();
+      return;
+    }
+    msgUi.editBusy = true;
+    msgUi.editError = "";
+    renderMessagesPage();
+    try {
+      await request(`/api/messages/${encodeURIComponent(m.id)}`, { method: "PUT", body: JSON.stringify({ body: text }) });
+      msgUi.editId = "";
+      msgUi.editBusy = false;
+      await loadMessages();
+    } catch (error) {
+      msgUi.editBusy = false;
+      msgUi.editError = error.message;
+      renderMessagesPage();
+    }
+  }
+
+  function messageEditor(m) {
+    const input = el("textarea", {
+      rows: "3",
+      maxlength: "2000",
+      "aria-label": "Edit message",
+      disabled: msgUi.editBusy,
+      onInput: (e) => (msgUi.editText = e.target.value),
+    });
+    input.value = msgUi.editText;
+    setTimeout(() => {
+      if (document.activeElement !== input && !msgUi.editBusy) input.focus();
+    }, 0);
+    const d = m.delivery;
+    const sentOut = d && (d.email || d.text);
+    return el(
+      "div",
+      { className: "msg-edit" },
+      input,
+      el("p", { className: "meta" }, sentOut ? "Everyone sees the new text with an edited mark. Emails and texts already sent aren't changed." : "Everyone who can see this message sees the new text with an edited mark."),
+      msgUi.editError ? el("p", { className: "form-error", role: "alert" }, msgUi.editError) : null,
+      el(
+        "div",
+        { className: "row" },
+        el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: msgUi.editBusy, onClick: () => saveMessageEdit(m) }, msgUi.editBusy ? "Saving…" : "Save changes"),
+        el("button", { type: "button", className: "btn btn-sm", disabled: msgUi.editBusy, onClick: cancelMessageEdit }, "Cancel"),
+      ),
+    );
+  }
+
   function staffMessageTools(m, content, minimized) {
     const tool = (icon, label, onClick, extra = {}) => el("button", { type: "button", className: "icon-btn msg-tool", title: label, "aria-label": label, onClick, ...extra }, shellIcon(icon, "ico ico-sm"));
     return el(
@@ -23851,6 +23919,7 @@
           ? tool("inbox", "Move back to sent messages", () => messageFlag(m, "archive", false))
           : tool("archive", "Archive", () => messageFlag(m, "archive", true))
         : null,
+      content && !minimized && !m.staff_archived && m.can_edit && msgUi.editId !== m.id ? tool("edit", "Edit message", () => startMessageEdit(m)) : null,
       content && !minimized ? el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": "Delete message", onClick: () => removeMessage(m.id) }, menuIcon("delete")) : null,
       tool(minimized ? "chevD" : "chevU", minimized ? "Expand message" : "Minimize message", () => toggleStaffMessage(m), { "aria-expanded": String(!minimized) }),
     );
@@ -23875,7 +23944,7 @@
           "div",
           { className: "msg-head" },
           badges,
-          el("span", { className: "meta msg-line" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`].filter(Boolean).join(" · ")),
+          el("span", { className: "meta msg-line" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`, m.edited_at ? "edited" : ""].filter(Boolean).join(" · ")),
           m.attachment || (m.resource_links || []).length ? el("span", { className: "msg-clip", title: "Has an attachment" }, shellIcon("paperclip", "ico ico-sm")) : null,
           el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleStaffMessage(m) }, m.body),
           typeof m.recipient_count === "number" && m.recipient_count ? el("span", { className: "meta msg-reply-count", title: "Read by" }, `Read ${m.read_count || 0}/${m.recipient_count}`) : null,
@@ -23916,10 +23985,10 @@
         "div",
         { className: "msg-head" },
         badges,
-        el("span", { className: "meta" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`].filter(Boolean).join(" · ")),
+        el("span", { className: "meta" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`, editedMark(m)].filter(Boolean).join(" · ")),
         staffMessageTools(m, content, false),
       ),
-      el("p", { className: "msg-body" }, m.body),
+      msgUi.editId === m.id ? messageEditor(m) : el("p", { className: "msg-body" }, m.body),
       messageAttachment(m),
       messageResourceLinks(m),
       stats.length ? el("p", { className: "meta msg-stats", title: readNames }, stats.join(" · ")) : null,
@@ -24380,7 +24449,7 @@
                     { className: "msg-head" },
                     m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
                     m.read === false ? el("span", { className: "contact-tag emergency" }, "New") : null,
-                    el("span", { className: "meta" }, [msgWhen(m.created_at), m.audience === "player" ? "Just for you" : "Team message"].join(" · ")),
+                    el("span", { className: "meta" }, [msgWhen(m.created_at), m.audience === "player" ? "Just for you" : "Team message", editedMark(m)].filter(Boolean).join(" · ")),
                     inboxTools(m, false),
                   ),
                   el("p", { className: "msg-body" }, m.body),
