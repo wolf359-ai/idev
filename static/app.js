@@ -11045,7 +11045,9 @@
   function openBoard(id = "") {
     if (id) {
       const view = msgView();
-      if (view.min.delete(id)) saveMsgView(view);
+      view.min.delete(id);
+      view.open.add(id);
+      saveMsgView(view);
     }
     (state.messages || []).forEach((m) => {
       if (m.audience === "staff" && (!id || m.id === id)) m.viewer_read = true;
@@ -23537,16 +23539,30 @@
       const saved = JSON.parse(readStored(msgViewKey(), "{}"));
       return {
         min: new Set(Array.isArray(saved.min) ? saved.min : []),
+        open: new Set(Array.isArray(saved.open) ? saved.open : []),
         threads: saved.threads && typeof saved.threads === "object" ? saved.threads : {},
       };
     } catch (_error) {
-      return { min: new Set(), threads: {} };
+      return { min: new Set(), open: new Set(), threads: {} };
     }
   }
 
   function saveMsgView(view) {
     const threads = Object.entries(view.threads).slice(-1000);
-    writeStored(msgViewKey(), JSON.stringify({ min: [...view.min].slice(-1000), threads: Object.fromEntries(threads) }));
+    writeStored(msgViewKey(), JSON.stringify({ min: [...view.min].slice(-1000), open: [...view.open].slice(-1000), threads: Object.fromEntries(threads) }));
+  }
+
+  // A message starts as a one-line row unless it needs attention: a family
+  // is waiting on a reply, or it's a staff board post this person hasn't read.
+  // Opening or minimizing one by hand is remembered and wins over that.
+  function messageStartsOpen(m) {
+    return !m.staff_archived && (messageNeedsReply(m) || (m.audience === "staff" && m.viewer_read === false));
+  }
+
+  function messageMinimized(m, view) {
+    if (view.min.has(m.id)) return true;
+    if (view.open.has(m.id)) return false;
+    return !messageStartsOpen(m);
   }
 
   function messageThreads(m) {
@@ -23661,7 +23677,7 @@
     const search = el("input", {
       type: "search",
       className: "family-search",
-      placeholder: "Search messages and replies",
+      placeholder: "Search messages",
       "aria-label": "Search messages",
       value: msgUi.search,
       onInput: (e) => {
@@ -23704,17 +23720,21 @@
       el(
         "section",
         { className: "card store-section" },
-        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Sent messages"), el("p", { className: "meta" }, "Families reply privately; only coaches and staff see the replies."))),
-        el("div", { className: "filters" }, chips, search),
-        items.length
-          ? el(
-              "div",
-              { className: "row msg-bulk" },
-              el("span", { className: "meta" }, `${items.length} ${items.length === 1 ? "message" : "messages"}`),
-              el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, true) }, shellIcon("chevU", "ico ico-sm"), "Minimize all"),
-              el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, false) }, shellIcon("chevD", "ico ico-sm"), "Expand all"),
-            )
-          : null,
+        el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "Sent messages"), el("p", { className: "meta" }, `Families reply privately; only coaches and staff see the replies. ${items.length} ${items.length === 1 ? "message" : "messages"} shown.`))),
+        el(
+          "div",
+          { className: "msg-toolbar" },
+          chips,
+          search,
+          items.length
+            ? el(
+                "div",
+                { className: "msg-bulk" },
+                el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, true) }, shellIcon("chevU", "ico ico-sm"), "Minimize all"),
+                el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, false) }, shellIcon("chevD", "ico ico-sm"), "Expand all"),
+              )
+            : null,
+        ),
         items.length
           ? el("div", { className: "msg-list" }, items.map((m) => staffMessageCard(m, content, view)))
           : el("p", { className: "empty" }, msgUi.filter === "needs" ? "No families are waiting on a reply." : msgUi.filter === "board" ? "Nothing on the staff board yet." : counts.all || counts.archived ? "No messages match." : "No messages yet."),
@@ -23737,9 +23757,12 @@
   function setAllMessagesMinimized(items, minimized) {
     const view = msgView();
     items.forEach((m) => {
-      if (minimized) view.min.add(m.id);
-      else {
+      if (minimized) {
+        view.min.add(m.id);
+        view.open.delete(m.id);
+      } else {
         view.min.delete(m.id);
+        view.open.add(m.id);
         messageThreads(m).forEach((t) => (view.threads[`${m.id}:${t.pid}`] = true));
       }
     });
@@ -23747,10 +23770,15 @@
     renderMessagesPage();
   }
 
-  function toggleStaffMessage(id) {
+  function toggleStaffMessage(m) {
     const view = msgView();
-    if (view.min.has(id)) view.min.delete(id);
-    else view.min.add(id);
+    if (messageMinimized(m, view)) {
+      view.min.delete(m.id);
+      view.open.add(m.id);
+    } else {
+      view.open.delete(m.id);
+      view.min.add(m.id);
+    }
     saveMsgView(view);
     renderMessagesPage();
   }
@@ -23778,7 +23806,7 @@
           : tool("archive", "Archive", () => messageFlag(m, "archive", true))
         : null,
       content && !minimized ? el("button", { type: "button", className: "btn btn-sm btn-danger", "aria-label": "Delete message", onClick: () => removeMessage(m.id) }, menuIcon("delete")) : null,
-      tool(minimized ? "chevD" : "chevU", minimized ? "Expand message" : "Minimize message", () => toggleStaffMessage(m.id), { "aria-expanded": String(!minimized) }),
+      tool(minimized ? "chevD" : "chevU", minimized ? "Expand message" : "Minimize message", () => toggleStaffMessage(m), { "aria-expanded": String(!minimized) }),
     );
   }
 
@@ -23793,7 +23821,7 @@
     ];
     const focused = msgUi.focusId === m.id && Date.now() < msgUi.focusUntil;
     const cardAttrs = (cls) => ({ className: cls + (m.pinned ? " pinned" : "") + (focused ? " focused" : ""), dataset: { msgId: m.id } });
-    if (view.min.has(m.id) && !focused) {
+    if (messageMinimized(m, view) && !focused) {
       return el(
         "article",
         cardAttrs("msg-card collapsed"),
@@ -23801,8 +23829,9 @@
           "div",
           { className: "msg-head" },
           badges,
-          el("span", { className: "meta" }, [msgWhen(m.created_at), `To: ${messageAudienceLabel(m)}`].join(" · ")),
-          el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleStaffMessage(m.id) }, m.body),
+          el("span", { className: "meta msg-line" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`].filter(Boolean).join(" · ")),
+          el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleStaffMessage(m) }, m.body),
+          typeof m.recipient_count === "number" && m.recipient_count ? el("span", { className: "meta msg-reply-count", title: "Read by" }, `Read ${m.read_count || 0}/${m.recipient_count}`) : null,
           replyCount ? el("span", { className: "meta msg-reply-count" }, replyCount === 1 ? "1 reply" : `${replyCount} replies`) : null,
           staffMessageTools(m, content, true),
         ),

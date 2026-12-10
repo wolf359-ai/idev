@@ -9279,18 +9279,32 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 /* ----- Messages page ----- */
+.msg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.msg-toolbar .family-search {
+  flex: 1 1 200px;
+  margin-left: 0;
+}
+
 .msg-list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
 .msg-card {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.85rem 0.95rem;
+  gap: 0.35rem;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.86rem;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel-2);
@@ -9314,17 +9328,35 @@ input::-webkit-calendar-picker-indicator:hover {
 .msg-tools {
   margin-left: auto;
   display: flex;
+  align-items: center;
   gap: 0.35rem;
+}
+
+.msg-tools > * {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.9rem;
+  margin: 0;
+}
+
+.msg-tools > .btn {
+  padding: 0 0.65rem;
+}
+
+.msg-tools > .btn-danger {
+  width: 1.9rem;
+  padding: 0;
 }
 
 .msg-tool {
   width: 1.9rem;
-  height: 1.9rem;
 }
 
 .msg-card.collapsed {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
 }
 
 .msg-card.collapsed .msg-head {
@@ -9333,6 +9365,15 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .msg-card.collapsed .meta {
   flex: none;
+}
+
+.msg-card.collapsed .msg-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .msg-preview {
@@ -9344,7 +9385,7 @@ input::-webkit-calendar-picker-indicator:hover {
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9357,9 +9398,10 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .msg-body {
   margin: 0;
+  font-size: 0.86rem;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
 .msg-stats {
@@ -9433,14 +9475,10 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .msg-bulk {
-  justify-content: flex-end;
+  display: flex;
   align-items: center;
   gap: 0.4rem;
-  margin-top: 0.6rem;
-}
-
-.msg-bulk .meta {
-  margin-right: auto;
+  margin-left: auto;
 }
 
 .msg-bulk .btn {
@@ -9469,7 +9507,8 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .msg-reply {
   max-width: 85%;
-  padding: 0.45rem 0.65rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.84rem;
   border-radius: 10px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -9494,6 +9533,8 @@ input::-webkit-calendar-picker-indicator:hover {
 .msg-reply-box textarea {
   flex: 1;
   min-width: 0;
+  min-height: 2.6rem;
+  font-size: 0.86rem;
   resize: vertical;
 }
 
@@ -12498,8 +12539,8 @@ input::-webkit-calendar-picker-indicator:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 0.7rem;
+  gap: 0.4rem;
+  padding: 0.35rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
@@ -12511,7 +12552,7 @@ input::-webkit-calendar-picker-indicator:hover {
   align-items: center;
   gap: 0.4rem;
   min-width: 12rem;
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
