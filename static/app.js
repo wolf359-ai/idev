@@ -5085,7 +5085,7 @@
     // (matching the "Add drill" tile).
     if (opts.foot) {
       const footClass = opts.notes ? "tile-foot tile-foot-inline" : "tile-foot";
-      children.push(el("div", { className: footClass }, opts.foot));
+      children.push(el("div", { className: footClass, title: opts.foot }, opts.foot));
     }
     if (opts.notes) {
       children.push(notesBlock(opts.notes));
@@ -5510,8 +5510,8 @@
       "section",
       { className: "card hero-id" },
       el("div", { className: "hero-num" }, jersey(player) || "—"),
-      el("div", { className: "hero-name" }, player.name),
-      el("div", { className: "hero-sub" }, positionLabel(player) || "Athlete"),
+      el("div", { className: "hero-name", title: player.name }, player.name),
+      el("div", { className: "hero-sub", title: positionLabel(player) || "" }, positionLabel(player) || "Athlete"),
       el("div", { className: "tags" }, tags),
       !isPlayerView() && canFamilyView()
         ? el(
