@@ -27,7 +27,7 @@ class FakeNotifier:
         self.sent: list[tuple[str, str, str]] = []
         self.fail_for: set[str] = set()
 
-    def send_email(self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (), cc: tuple = (), bcc: tuple = ()) -> None:
+    def send_email(self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (), cc: tuple = (), bcc: tuple = (), message_id: str = "") -> None:
         if to in self.fail_for:
             raise OSError("bounce")
         self.sent.append(("email", to, subject))

@@ -794,6 +794,18 @@ You can instead set these before starting idev (settings saved in Site Admin win
 Texts need a mobile number with 10 digits (US) or a `+` country code. The sent
 message shows how many emails and texts went out and any that failed.
 
+**Bounced email.** A typo on a real domain (say `chirs@gmail.com`) is accepted
+when it's sent and only comes back later as a "couldn't deliver" email. Once
+an hour idev reads the sending mailbox with the same app password (Gmail,
+Yahoo, iCloud and AOL; not Outlook or Microsoft 365 yet) and matches each bounce
+to the email it answers. It only reads: bounces stay in the mailbox, unread.
+That email then shows as failed on the message, reminder, fee notice or tryout
+letter, with the reason. When the mailbox doesn't exist, the contact's email
+gets a **Bounced** tag and idev stops sending to it until the address is changed
+on the contact or **Allow again** is pressed. **Site Admin → Email & texting →
+Bounced email** shows the last check, recent bounces and the skipped addresses,
+with a **Check now** button.
+
 ## Team store and Fundraising
 
 Two pages in the sidebar:

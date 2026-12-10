@@ -10689,6 +10689,54 @@ input::-webkit-calendar-picker-indicator:hover {
   color: var(--red);
 }
 
+.bounce-head {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 0.82rem;
+}
+
+.bounce-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.bounce-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.bounce-main {
+  display: grid;
+  min-width: 0;
+}
+
+.bounce-main > * {
+  overflow-wrap: anywhere;
+}
+
+.bounce-when {
+  flex: none;
+}
+
+.contact-bounced {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--red);
+  border: 1px solid currentColor;
+  vertical-align: middle;
+}
+
 .delivery-link {
   margin-left: 0.3rem;
   color: var(--cyan);
