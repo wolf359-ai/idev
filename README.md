@@ -161,8 +161,10 @@ The first launch creates two sample players so you can click around. Your change
 idev has a single sign-in page: everyone enters a **username and password**.
 Which account the credentials belong to decides what they can do:
 
-- **Coach** — full access to the roster, ratings, stats, and notes.
-- **Staff** — access depends on their level (Full, Manager, or view-only).
+- **Coach** — full access to the roster, ratings, stats, and notes. The main
+  coach login is always a **Site admin** (see [Roles and access levels](#roles-and-access-levels)).
+- **Staff** — access depends on their level (Full, Manager, Assistant or
+  Read-only), plus the optional **Site admin** role.
 - **Player** — read-only access to just their own development.
 
 ### Coach login
@@ -293,6 +295,50 @@ unless `cloudflared` is already installed (for example with
   yourself and start idev with `IDEV_PUBLIC_URL=https://your.address`. Links in
   emails and texts then always use that address.
 
+### Roles and access levels
+
+| Who | Site Admin | Roster & Logins, Team & Staff | Ratings, notes, messages | Family contacts | Browse players |
+| --- | --- | --- | --- | --- | --- |
+| **Main coach login** (always a Site admin) | Change | Yes | Yes | See and edit | Yes |
+| **Site admin** (Full staff with the role) | Change | Yes | Yes | See and edit | Yes |
+| **Full** | View only | Yes | Yes | See and edit | Yes |
+| **Manager** | — | — | Yes | See | Yes |
+| **Assistant** | — | — | — | See | Yes |
+| **Read-only** | — | — | — | — | Yes |
+
+**Site admin** is a role on top of Full access. Only Site admins change the
+settings that affect how idev runs: everything in **Site Admin** (email and
+texting, test sends and bounce handling, organization payment settings and
+whether families see Fees, calendar sync, backups and restores, the public
+link, branding). Backup files can only be downloaded by Site admins, because a
+backup holds every password hash and key.
+
+- **The main coach login is always a Site admin** and can't lose the role, so
+  the club can't lock itself out.
+- **Full staff without the role** still open Site Admin, but read-only: every
+  tab shows a "View only" banner naming the Site admins, and nothing can be
+  changed (the server refuses too). Private calendar links and the Twilio
+  Account SID are shortened to their last four characters; passwords, tokens
+  and keys are never shown to anyone.
+- **Giving the role.** On **Team & Staff → Staff**, a Site admin ticks **Site
+  admin** in a staff member's form (or right-clicks the row → **Make Site
+  admin**). It needs Full access. For someone who only looks after the site,
+  add them as staff with Full access and Site admin and leave every team
+  unticked; they reach every team. Rows show a **Site admin** tag.
+- **Only Site admins** give or remove the role, and only they can edit, reset
+  the password of, or remove a Site admin staff member. Changing a Site admin's
+  access below Full removes the role (the form asks first). Every grant and
+  removal is recorded in **Site Admin → Support → Activity**.
+- **Upgrading:** staff who had Full access before this role existed are not
+  Site admins. They keep everything else and see Site Admin read-only until the
+  coach gives them the role.
+
+Turning Fees on or off for families needs the Site admin role. Changing the
+other payment settings (payment apps, card payments, reminders, receipts, the
+sibling discount) needs the Site admin role and **Manage** fee access; the main
+coach login has both. Adding fees, recording payments and choosing what staff
+see keep following the fee access set on the Fees page.
+
 ### Admin pages
 
 Coaches and Full-access staff see three extra pages in the side menu:
@@ -309,7 +355,8 @@ Coaches and Full-access staff see three extra pages in the side menu:
   health checks and logs, **Email & texting** connects email and Twilio for family messages,
   **Calendar sync** manages every team's GameChanger calendars, **Backups**
   makes and restores full backups, and **Branding** sets the club name, logos,
-  colors and background.
+  colors and background. Only Site admins change these; other Full staff see
+  them read-only.
 
 ### Adding a staff member
 
@@ -345,6 +392,10 @@ use the row's **⋯** button). The menu lets a Full-access user:
   **Revoke sign-in access**, which clears their password and signs them out
   everywhere.
 - **Remove from staff**, which also signs them out.
+- **Make Site admin** or **Remove Site admin role** (Site admins only, for Full
+  staff).
+
+A Site admin's row is view-only for Full staff who aren't Site admins.
 
 Clearing the username in the form reverts them to name-based login.
 
@@ -913,7 +964,7 @@ message to family contacts who opted in (**By email** and **By text** on each
 contact; only tick texts if the family agreed to get them). Progress reports
 sent from **Reports** use the same email and texting.
 
-Set them up in **Site Admin → Email & texting** (admins only):
+Set them up in **Site Admin → Email & texting** (Site admins only):
 
 - **Email.** Pick your provider, enter the email address and password, and
   click **Send test email**. Gmail needs an *app password*: turn on 2-Step

@@ -349,14 +349,22 @@ class FeeTests(unittest.TestCase):
         self.assertEqual(status, 200, data)
         self.assertEqual(data["items"][0]["paid"], 2000)
 
-    def test_full_staff_can_hide_fees_from_families(self) -> None:
+    def test_site_admin_staff_can_hide_fees_from_families(self) -> None:
         self.seed()
-        self.make_staff("Tom", "Full", "tom-pass-1")
+        tom = self.make_staff("Tom", "Full", "tom-pass-1")
         self.make_staff("Dee", "Manager", "dee-pass-1")
         self.sign_out()
         self.login_staff("Tom", "tom-pass-1")
         status, data = self.call("GET", "/api/fees")
         self.assertEqual((status, data["access"], data["settings"]["family_visible"]), (200, "view", True))
+        # Full access alone only looks at payment settings.
+        status, _ = self.call("PUT", "/api/fees/settings", {"family_visible": False})
+        self.assertEqual(status, 403)
+        self.sign_out()
+        self.login_coach()
+        self.assertEqual(self.call("PUT", f"/api/staff/{tom}", {"site_admin": True})[0], 200)
+        self.sign_out()
+        self.login_staff("Tom", "tom-pass-1")
         status, data = self.call("PUT", "/api/fees/settings", {"family_visible": False})
         self.assertEqual((status, data), (200, {"family_visible": False}))
         status, _ = self.call("PUT", "/api/fees/settings", {"family_visible": True, "receipts": False})

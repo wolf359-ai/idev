@@ -101,12 +101,23 @@
     player: null,
     csrf: null,
     accessLevel: "",
-    can: { admin: false, content: false, view_all: false, family_view: false, family_edit: false },
+    can: { site_admin: false, admin: false, content: false, view_all: false, family_view: false, family_edit: false },
+    siteAdmins: [],
   };
 
   // Full site access: coach or "Full" staff.
   function canAdmin() {
     return Boolean(state.can && state.can.admin);
+  }
+
+  // Changing Site Admin settings: the main coach login, or Full staff with the
+  // Site admin role. Other Full staff see Site Admin read-only.
+  function canSiteAdmin() {
+    return Boolean(state.can && state.can.site_admin);
+  }
+
+  function siteAdminReadOnly() {
+    return canAdmin() && !canSiteAdmin();
   }
 
   // Ratings, notes, drills, alarms, and messages: admin or "Manager" staff.
@@ -421,7 +432,12 @@
         extra ? el("td", {}, extra.cell(member, index)) : null,
         el("td", { className: "staff-contact" }, member.email || member.phone ? [member.email ? el("div", {}, member.email) : null, member.phone ? el("div", {}, fmtPhone(member.phone)) : null] : "—"),
         el("td", { className: member.username || member.has_password ? "" : "meta" }, staffLoginText(member)),
-        el("td", {}, member.access_level ? el("span", { className: "staff-access" }, member.access_level) : "—"),
+        el(
+          "td",
+          { className: "staff-access-cell" },
+          member.access_level ? el("span", { className: "staff-access" }, member.access_level) : "—",
+          member.site_admin ? el("span", { className: "staff-site-admin", title: "Can change Site Admin settings" }, "Site admin") : null,
+        ),
         el(
           "td",
           {},
@@ -451,6 +467,22 @@
 
   function staffMenu(member, row, x, y) {
     const login = Boolean(member.has_password);
+    const sub = [member.role, member.username ? `Login: ${member.username}` : login ? "Login: their name" : "No login"].filter(Boolean).join(" · ");
+    if (member.site_admin && !canSiteAdmin()) {
+      const copies = [
+        member.email ? { label: "Copy email", icon: "copy", action: () => copyText(member.email) } : null,
+        member.phone ? { label: "Copy phone", icon: "copy", action: () => copyText(member.phone) } : null,
+      ].filter(Boolean);
+      showContextMenu({
+        title: member.name,
+        sub: `${sub} · Site admin. Only a Site admin can change them.`,
+        groups: [{ label: "Details", items: [{ label: "View details", icon: "edit", action: () => openStaffModal(member) }, ...copies] }],
+        row,
+        x,
+        y,
+      });
+      return;
+    }
     const groups = [
       {
         label: "Details",
@@ -468,6 +500,16 @@
           action: () => updateStaffAccess(member, level),
         })),
       },
+      canSiteAdmin() && member.access_level === "Full"
+        ? {
+            label: "Site admin",
+            items: [
+              member.site_admin
+                ? { label: "Remove Site admin role", icon: "key", danger: true, action: () => setStaffSiteAdmin(member, false) }
+                : { label: "Make Site admin", icon: "key", action: () => setStaffSiteAdmin(member, true) },
+            ],
+          }
+        : null,
       {
         label: "Sign-in",
         items: login
@@ -478,9 +520,33 @@
           : [{ label: "Give sign-in access", icon: "key", action: () => openStaffModal(member, member.username ? "staff-password" : "staff-username") }],
       },
       { label: "Remove", items: [{ label: "Remove from staff", icon: "delete", danger: true, action: () => removeStaff(member) }] },
-    ];
-    const sub = [member.role, member.username ? `Login: ${member.username}` : login ? "Login: their name" : "No login"].filter(Boolean).join(" · ");
+    ].filter(Boolean);
     showContextMenu({ title: member.name, sub, groups, row, x, y });
+  }
+
+  async function setStaffSiteAdmin(member, on) {
+    const ask = on
+      ? `Make ${member.name} a Site admin? They'll be able to change email and texting, payments, backups, calendar sync and branding.`
+      : `Remove ${member.name}'s Site admin role? They keep Full access and see Site Admin read-only.`;
+    if (!window.confirm(ask)) return;
+    try {
+      await request(`/api/staff/${encodeURIComponent(member.id)}`, { method: "PUT", body: JSON.stringify({ site_admin: on }) });
+      await loadStaff();
+      if (member.id === state.staffId) await refreshSiteAdminRole();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  // After a Site admin changes their own role, pick up the new capabilities.
+  async function refreshSiteAdminRole() {
+    const session = await request("/api/session");
+    state.can = session.can || state.can;
+    state.siteAdmins = session.site_admins || [];
+    state.accessLevel = session.access_level || "";
+    sessionLabel.textContent = `${session.staff_name || "Staff"}${state.accessLevel ? ` (${state.accessLevel})` : ""}${canSiteAdmin() ? " · Site admin" : ""}`;
+    appView.classList.toggle("no-admin", !canAdmin());
+    if (shell.view === "site-admin") renderBranding();
   }
 
   function staffGroup(title, tag, members, emptyText) {
@@ -522,7 +588,7 @@
     const here = state.staff.filter((member) => !pastOnly(member));
     if (currentTeams.length < 2) {
       const team = currentTeams[0];
-      staffList.replaceChildren(staffGroup(team ? team.name : "Staff", team ? team.sport : "", [...here].sort(byName), ""), pastSection);
+      staffList.replaceChildren(staffGroup(team ? team.name : "Staff", team ? team.sport : "", [...here].sort(byName), ""), ...(pastSection ? [pastSection] : []));
       return;
     }
     const groups = currentTeams.map((team) =>
@@ -535,7 +601,7 @@
     );
     const everyTeam = state.staff.filter((member) => !teamIds(member).length).sort(byName);
     if (everyTeam.length) groups.push(staffGroup("All teams", "", everyTeam, ""));
-    staffList.replaceChildren(...groups, pastSection);
+    staffList.replaceChildren(...groups, ...(pastSection ? [pastSection] : []));
   }
 
   // Who was on staff for each past season, in one table kept minimized at the
@@ -588,12 +654,16 @@
     if (level === member.access_level) {
       return;
     }
+    if (member.site_admin && level !== "Full" && !window.confirm(`Site admins need Full access. Changing ${member.name} to ${level} also removes their Site admin role.`)) {
+      return;
+    }
     try {
       await request(`/api/staff/${encodeURIComponent(member.id)}`, {
         method: "PUT",
         body: JSON.stringify({ access_level: level }),
       });
       await loadStaff();
+      if (member.id === state.staffId) await refreshSiteAdminRole();
     } catch (error) {
       showError(error.message);
     }
@@ -8642,7 +8712,9 @@
     state.parent = session.parent || null;
     state.accessLevel = session.access_level || "";
     state.can = session.can || { admin: false, content: false, view_all: false };
+    state.siteAdmins = session.site_admins || [];
     state.staffName = session.staff_name || "";
+    state.staffId = session.staff_id || "";
     loginError.textContent = "";
     loginView.classList.add("hidden");
     loginFx.embers(false);
@@ -8667,9 +8739,9 @@
       appView.classList.remove("role-player");
       if (state.role === "staff") {
         const lvl = state.accessLevel ? ` (${state.accessLevel})` : "";
-        sessionLabel.textContent = `${session.staff_name || "Staff"}${lvl}`;
+        sessionLabel.textContent = `${session.staff_name || "Staff"}${lvl}${canSiteAdmin() ? " · Site admin" : ""}`;
       } else {
-        sessionLabel.textContent = "Signed in as Coach";
+        sessionLabel.textContent = "Signed in as Coach · Site admin";
       }
       loadPlayers().catch((error) => showError(error.message));
       loadStaff().catch((error) => showError(error.message));
@@ -9299,6 +9371,16 @@
     if (staffRolePick.value === "other") staffRoleInput.focus();
   });
 
+  // The Site admin role only goes with Full access; the server drops it otherwise.
+  function syncStaffSiteAdmin() {
+    const box = document.getElementById("staff-site-admin");
+    const full = document.getElementById("staff-access").value === "Full";
+    if (!full) box.checked = false;
+    box.disabled = !full;
+  }
+
+  document.getElementById("staff-access").addEventListener("change", syncStaffSiteAdmin);
+
   function staffRoleValue() {
     return staffRolePick.value === "other" ? staffRoleInput.value.trim() : staffRolePick.value;
   }
@@ -9323,6 +9405,15 @@
       document.getElementById("staff-username").value = member.username || "";
       document.getElementById("staff-family-contact").checked = Boolean(member.family_contact);
     }
+    document.getElementById("staff-site-admin-row").classList.toggle("hidden", !canSiteAdmin());
+    document.getElementById("staff-site-admin").checked = Boolean(editing && member.site_admin);
+    const locked = editing && member.site_admin && !canSiteAdmin();
+    staffForm.querySelectorAll("input, select").forEach((field) => {
+      field.disabled = locked;
+    });
+    if (!locked) syncStaffSiteAdmin();
+    document.getElementById("staff-save").classList.toggle("hidden", locked);
+    if (locked) document.getElementById("staff-modal-note").textContent = `${member.name} is a Site admin. Only a Site admin can change their details or login.`;
     setStaffRole(editing ? member.role : "");
     renderStaffTeamChecks(staffTeamsBox, editing && Array.isArray(member.team_ids) ? member.team_ids : []);
     if (typeof staffModal.showModal === "function") {
@@ -9562,15 +9653,18 @@
       team_ids: form.getAll("team_ids"),
       family_contact: form.get("family_contact") === "on",
     };
+    if (canSiteAdmin()) body.site_admin = document.getElementById("staff-site-admin").checked;
     const username = (form.get("username") || "").trim();
     const password = (form.get("password") || "").trim();
     if (staffEditing) {
       const id = encodeURIComponent(staffEditing.id);
       try {
+        const self = staffEditing.id === state.staffId;
         await request(`/api/staff/${id}`, { method: "PUT", body: JSON.stringify({ ...body, username }) });
         if (password) await request(`/api/staff/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
         closeStaffModal();
         await loadStaff();
+        if (self) await refreshSiteAdminRole();
       } catch (error) {
         showError(error.message);
       }
@@ -12538,6 +12632,7 @@
             {
               type: "button",
               className: "th-sort",
+              dataset: { roOk: "1" },
               onClick: () => {
                 siteAdmin.activitySort = { key: c.key, dir: active ? -sort.dir : c.key === "at" ? -1 : 1 };
                 renderBranding();
@@ -12609,8 +12704,8 @@
     const actions = el(
       "div",
       { className: "row sup-actions" },
-      el("button", { type: "button", className: "btn", onclick: loadSupport, disabled: siteAdmin.busy }, siteAdmin.busy ? "Refreshing…" : "Refresh"),
-      el("button", { type: "button", className: "btn", onclick: copyVersionInfo }, "Copy version info"),
+      el("button", { type: "button", className: "btn", dataset: { roOk: "1" }, onclick: loadSupport, disabled: siteAdmin.busy }, siteAdmin.busy ? "Refreshing…" : "Refresh"),
+      el("button", { type: "button", className: "btn", dataset: { roOk: "1" }, onclick: copyVersionInfo }, "Copy version info"),
       el("a", { className: "btn btn-primary", href: "/api/support/bundle", download: "" }, "Download support bundle"),
     );
     const checks = supportTable(
@@ -12668,7 +12763,7 @@
           s.activity.length > ACTIVITY_RECENT
             ? el(
                 "button",
-                { type: "button", className: "link-btn", onclick: () => { siteAdmin.allActivity = !siteAdmin.allActivity; renderBranding(); } },
+                { type: "button", className: "link-btn", dataset: { roOk: "1" }, onclick: () => { siteAdmin.allActivity = !siteAdmin.allActivity; renderBranding(); } },
                 siteAdmin.allActivity ? `Show latest ${ACTIVITY_RECENT}` : `Show all ${s.activity.length}`,
               )
             : null,
@@ -13559,7 +13654,7 @@
     if (!pub.available) return null;
     const link = pub.fixed_url || pub.url;
     const busy = siteAdmin.tunnelBusy || pub.status === "installing" || pub.status === "starting";
-    const copy = (url) => el("button", { type: "button", className: "btn btn-sm", onClick: async () => {
+    const copy = (url) => el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: async () => {
       siteAdmin.phoneCopied = (await copyText(url)) ? url : "";
       renderBranding();
     } }, menuIcon("copy"), siteAdmin.phoneCopied === url ? "Copied" : "Copy");
@@ -13608,7 +13703,7 @@
       fill(pageView, pageTop("Site Admin", []), head, siteAdmin.phoneError ? el("p", { className: "error", role: "alert" }, siteAdmin.phoneError) : el("p", { className: "meta" }, "Loading…"));
       return;
     }
-    const refresh = el("button", { type: "button", className: "btn btn-sm", onClick: () => { siteAdmin.phone = null; renderBranding(); } }, "Refresh");
+    const refresh = el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: () => { siteAdmin.phone = null; renderBranding(); } }, "Refresh");
     const warnings = [
       v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), `IDEV_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start ${APP_NAME} (see Coach login in the setup guide).`) : null,
       v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, `Phones can't reach ${APP_NAME} right now. `), `It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start ${APP_NAME} again.`) : null,
@@ -13634,7 +13729,7 @@
             "div",
             { className: "phone-url" },
             el("code", {}, a.url),
-            el("button", { type: "button", className: "btn btn-sm", onClick: async () => {
+            el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: async () => {
               siteAdmin.phoneCopied = (await copyText(a.url)) ? a.url : "";
               renderBranding();
             } }, menuIcon("copy"), siteAdmin.phoneCopied === a.url ? "Copied" : "Copy"),
@@ -13828,8 +13923,8 @@
 
   function renderFeesAdminTab() {
     const s = (fees.data && fees.data.settings) || null;
-    const manage = canManageFees();
-    const canToggle = manage || canAdmin();
+    const canToggle = canSiteAdmin();
+    const manage = canManageFees() && canToggle;
     let body;
     if (!s) {
       body = el("section", { className: "card" }, el("p", { className: "meta" }, fees.error || "Loading payment settings…"));
@@ -13857,19 +13952,21 @@
               : "Hidden: Fees is gone from the menu for everyone, including player and parent logins, and automatic reminders and receipts are paused. Your fees and payments stay; use Go to Fees below to record payments.",
           ),
           siteAdmin.feeNote ? el("p", { className: "store-note", role: "status" }, siteAdmin.feeNote) : null,
-          canToggle ? null : el("p", { className: "meta" }, "Only site admins and people who manage fees can change this."),
+          canToggle ? null : el("p", { className: "meta" }, "Only a Site admin can change this."),
         ),
         el(
           "section",
           { className: "card fee-admin-card" },
           el("div", { className: "card-head" }, el("h2", {}, "Payment settings")),
-          manage ? el("p", { className: "meta" }, summary) : el("p", { className: "meta" }, "Changing these needs Manage fee access. Give it on the Fees page under Fee access."),
+          manage
+            ? el("p", { className: "meta" }, summary)
+            : el("p", { className: "meta" }, canToggle ? "Changing these needs Manage fee access. Give it on the Fees page under Fee access." : `${"receipts" in s ? `${summary}. ` : ""}Only a Site admin with Manage fee access can change these.`),
           el("p", { className: "meta" }, "Payment apps, card payments, reminders, receipts and the sibling discount."),
           el(
             "div",
             { className: "row" },
             manage ? el("button", { type: "button", className: "btn btn-primary", onClick: openFeeSettings }, "Open payment settings") : null,
-            el("button", { type: "button", className: "btn", onClick: () => go("fees") }, "Go to Fees"),
+            el("button", { type: "button", className: "btn", dataset: { roOk: "1" }, onClick: () => go("fees") }, "Go to Fees"),
           ),
         ),
       ];
@@ -13878,6 +13975,46 @@
     if (!s && !fees.data && !fees.loading && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderBranding());
     fill(pageView, pageTop("Site Admin", []), head, body);
   }
+
+  function siteAdminNames() {
+    const names = state.siteAdmins.filter(Boolean);
+    if (names.length < 2) return names.join("");
+    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  }
+
+  // Full staff without the Site admin role see every Site Admin tab but can't
+  // change anything (the server refuses too). Tabs re-render often and some
+  // parts render later, so new controls are locked as they appear.
+  function lockSiteAdmin() {
+    if (shell.view !== "site-admin") return;
+    if (!siteAdminReadOnly()) {
+      pageView.querySelectorAll("[data-ro-locked]").forEach((c) => {
+        c.disabled = false;
+        delete c.dataset.roLocked;
+      });
+      return;
+    }
+    if (!pageView.querySelector(".site-admin-ro")) {
+      const names = siteAdminNames();
+      const banner = el(
+        "div",
+        { className: "site-admin-ro", role: "note" },
+        menuIcon("key"),
+        el("p", {}, el("strong", {}, "View only. "), "Only a Site admin can change these settings.", names ? ` Site admins: ${names}.` : ""),
+      );
+      const head = pageView.querySelector(".site-admin-head");
+      if (head) head.after(banner);
+      else pageView.prepend(banner);
+    }
+    pageView.querySelectorAll("input, select, textarea, button").forEach((c) => {
+      if (c.disabled || c.dataset.roOk || c.closest(".site-admin-tabs")) return;
+      c.disabled = true;
+      c.dataset.roLocked = "1";
+    });
+    pageView.querySelectorAll('a[href^="/api/backups/"]').forEach((a) => a.remove());
+  }
+
+  new MutationObserver(lockSiteAdmin).observe(pageView, { childList: true, subtree: true });
 
   function renderBranding() {
     if (shell.view !== "site-admin") return;
@@ -27039,7 +27176,7 @@
         manage
           ? [
               el("button", { type: "button", className: "btn", onClick: openFeeAccess }, "Fee access"),
-              el("button", { type: "button", className: "btn", onClick: openFeeSettings }, "Payment settings"),
+              canSiteAdmin() ? el("button", { type: "button", className: "btn", onClick: openFeeSettings }, "Payment settings") : null,
               el("button", { type: "button", className: "btn btn-primary", onClick: () => openFeeEditor(null) }, "New fee"),
             ]
           : [],
@@ -27059,7 +27196,7 @@
         feeStat("Outstanding", cents(t.outstanding)),
         feeStat("Overdue", t.overdue ? `${cents(t.overdue)} · ${t.overdue_players} player${t.overdue_players === 1 ? "" : "s"}` : "None", t.overdue ? "bad" : ""),
       ),
-      ways.length || !manage ? null : el("p", { className: "meta fee-setup-note" }, "Families can't pay online yet. ", el("button", { type: "button", className: "link-btn", onClick: openFeeSettings }, "Add Venmo, Zelle, PayPal, Cash App, Zeffy or card payments"), "."),
+      ways.length || !manage ? null : el("p", { className: "meta fee-setup-note" }, "Families can't pay online yet. ", canSiteAdmin() ? [el("button", { type: "button", className: "link-btn", onClick: openFeeSettings }, "Add Venmo, Zelle, PayPal, Cash App, Zeffy or card payments"), "."] : "A Site admin can add payment apps or card payments."),
       data.to_confirm.length
         ? el(
             "section",

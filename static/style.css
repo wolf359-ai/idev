@@ -8352,14 +8352,14 @@ input::-webkit-calendar-picker-indicator:hover {
   text-overflow: ellipsis;
 }
 
-.staff-table th:nth-child(1) { width: 22%; }
-.staff-table th:nth-child(2) { width: 18%; }
-.staff-table th:nth-child(3) { width: 28%; }
+.staff-table th:nth-child(1) { width: 21%; }
+.staff-table th:nth-child(2) { width: 17%; }
+.staff-table th:nth-child(3) { width: 26%; }
 .staff-table th:nth-child(4) { width: 13%; }
 
 .staff-table th:nth-child(5),
 .staff-table td:nth-child(5) {
-  width: 11%;
+  width: 15%;
   text-align: right;
 }
 
@@ -14123,6 +14123,60 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .site-admin-tabs {
   margin-bottom: 0.35rem;
+}
+
+/* Full staff without the Site admin role: every tab is view only. */
+.site-admin-ro {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: -0.3rem 0 0.9rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--blue) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.site-admin-ro p {
+  margin: 0;
+}
+
+.site-admin-ro .menu-icon {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.1rem;
+  color: var(--blue);
+}
+
+#page-view:has(.site-admin-ro) :is(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.staff-table td.staff-access-cell {
+  white-space: normal;
+  text-overflow: clip;
+}
+
+#staff-modal .check-row.hidden {
+  display: none !important;
+}
+
+.staff-site-admin {
+  display: inline-block;
+  margin: 0.15rem 0 0.15rem 0.3rem;
+  white-space: nowrap;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--blue);
+  border: 1px solid color-mix(in srgb, var(--blue) 45%, transparent);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
 }
 
 /* ----- Site Admin: Support ----- */
