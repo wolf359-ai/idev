@@ -160,7 +160,7 @@ class BrandedEmailTests(unittest.TestCase):
         class Recorder:
             email_ready = text_ready = True
 
-            def send_email(self, to, subject, body, html_body="", images=()):
+            def send_email(self, to, subject, body, html_body="", images=(), message_id=""):
                 sent.append((subject, "River Hawks" in html_body, len(images)))
 
             def send_text(self, to, body):

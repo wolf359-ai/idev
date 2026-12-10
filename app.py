@@ -11,6 +11,8 @@ Then open http://127.0.0.1:8765 in your browser.
 from __future__ import annotations
 
 import base64
+import email.utils
+import imaplib
 import csv
 import functools
 import hashlib
@@ -44,6 +46,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse
 import urllib.error
 import urllib.request
 
+import bounce_check
 import drill_library
 import email_check
 import instance_config
@@ -421,6 +424,8 @@ MAX_REPORT_SUMMARIES = 5000
 AI_MODEL_RE = re.compile(r"[A-Za-z0-9._:/-]{1,100}")
 MAX_STORE_REMINDERS = 10
 STORE_SCHEDULER_SECONDS = 60
+BOUNCE_SCHEDULER_SECONDS = 300
+BOUNCE_CHECK_HOURS = 1
 # Deleted resources sit in "Recently deleted" this long before they (and their
 # files) are removed for good.
 RESOURCE_RETENTION_DAYS = 30
@@ -1391,11 +1396,12 @@ class Notifier:
 
     def send_email(
         self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (),
-        cc: tuple = (), bcc: tuple = (),
+        cc: tuple = (), bcc: tuple = (), message_id: str = "",
     ) -> list[str]:
         """Send a plain-text email, with an HTML version when `html_body` is
         given. `images` are (data, subtype, content_id) shown inline. `bcc`
-        addresses get the message without appearing in its headers. Returns
+        addresses get the message without appearing in its headers.
+        `message_id` tags the email so a bounce can be matched to it. Returns
         the addresses the server refused while still accepting others (it
         raises when it refuses every one)."""
         msg = EmailMessage()
@@ -1407,6 +1413,8 @@ class Notifier:
             # smtplib sends to Bcc addresses and strips the header before sending.
             msg["Bcc"] = ", ".join(bcc)
         msg["Subject"] = subject
+        if message_id:
+            msg["Message-ID"] = message_id
         msg.set_content(body)
         if html_body:
             msg.add_alternative(html_body, subtype="html")
@@ -1643,6 +1651,16 @@ def check_email_payload(payload: object) -> dict:
 
 
 REFUSED_TEXT = "the mail server refused that address"
+# Every email sent is remembered (address, Message-ID, what it was) long enough
+# for a bounce to come back and be matched to it.
+SENT_MAIL_KEEP = 3000
+SENT_MAIL_DAYS = 30
+BOUNCE_GUESS_DAYS = 3
+MAX_BOUNCES_SHOWN = 50
+
+
+class BouncedAddressError(Exception):
+    """An email wasn't sent because an earlier one to the address bounced."""
 
 
 def refused_addresses(value: object) -> list[str]:
@@ -1670,6 +1688,22 @@ def delivery_error_text(exc: Exception) -> str:
         return "secure connection failed; try port 587, or 465 for servers that need SSL"
     text = str(exc).strip()
     return text[:200] or exc.__class__.__name__
+
+
+def bounce_error_text(exc: Exception, host: str) -> str:
+    """A short, plain reason the mailbox couldn't be read."""
+    if isinstance(exc, imaplib.IMAP4.error):
+        text = str(exc)
+        if re.search(r"auth|login|credentials|password|invalid", text, re.I):
+            return f"{host} didn't accept the username or app password"
+        return f"{host} said: {text[:160]}"
+    if isinstance(exc, (socket.gaierror, ConnectionRefusedError)):
+        return f"couldn't reach {host}"
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return f"{host} took too long to answer"
+    if isinstance(exc, ssl.SSLError):
+        return f"secure connection to {host} failed"
+    return (str(exc).strip() or exc.__class__.__name__)[:200]
 
 
 def new_id(prefix: str) -> str:
@@ -3631,6 +3665,8 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
     ("PUT", r"/api/delivery", "Changed email and text settings"),
     ("POST", r"/api/delivery/test", "Sent a test email or text"),
+    ("POST", r"/api/delivery/bounces/check", "Checked for bounced email"),
+    ("POST", r"/api/delivery/bounces/allow", "Allowed a bounced email address again"),
     ("PUT", r"/api/backups", "Changed backup settings"),
     ("POST", r"/api/backups/locations", "Added a backup location"),
     ("DELETE", r"/api/backups/locations/[^/]+", "Removed a backup location"),
@@ -4114,6 +4150,8 @@ class Store:
         self.backup_lock = threading.Lock()
         self.calendar_lock = threading.Lock()
         self.report_lock = threading.Lock()
+        self.bounce_lock = threading.Lock()
+        self.imap_connect = None
         self.cloud_finder = site_backup.cloud_folders
         for leftover in self.path.parent.glob(".*-*.tmp") if self.path.parent.is_dir() else []:
             if re.fullmatch(r"\.(?:backup|download|restore|upload)-[0-9a-f]+(?:\.zip)?\.tmp", leftover.name):
@@ -4832,9 +4870,11 @@ class Store:
     def _contact_kind(contact: dict) -> str:
         return contact.get("kind") or "family"
 
-    @staticmethod
-    def _contact_public(contact: dict) -> dict:
+    def _contact_public(self, contact: dict) -> dict:
         view = {k: v for k, v in contact.items() if k != "password_hash"}
+        hit = self._bounced_unlocked(contact.get("email", "")) if contact.get("email") else None
+        if hit:
+            view["email_bounced"] = {"at": hit.get("at", ""), "reason": hit.get("reason", "")}
         if (contact.get("kind") or "family") == "family":
             view["has_login"] = bool(contact.get("password_hash"))
         return view
@@ -10608,6 +10648,8 @@ class Store:
         return {"sent": sent_to, "skipped": skipped}
 
     def _run_tryout_deliveries(self, entry_id: str, event_id: str, jobs: list) -> None:
+        ref = {"kind": "tryout", "id": entry_id, "event": event_id}
+
         def work() -> None:
             results = []
             refused_copies: dict[str, str] = {}
@@ -10617,9 +10659,9 @@ class Store:
                     if channel == "text":
                         self.notifier.send_text(address, body)
                     elif html_body is None:
-                        refused = self.send_branded_email(address, subject, body, copies)
+                        refused = self.send_branded_email(address, subject, body, copies, ref)
                     else:
-                        refused = refused_addresses(self.notifier.send_email(address, subject, body, html_body, images, **copies))
+                        refused = self._send_email(address, subject, body, html_body, images, copies, ref)
                     folded = {r.casefold() for r in refused}
                     if address.casefold() in folded:
                         results.append(("failed", REFUSED_TEXT))
@@ -11533,6 +11575,7 @@ class Store:
                 "has_token": bool(getattr(n, "twilio_token", "")),
                 "saved": bool(text.get("sid")),
             },
+            "bounces": self.bounce_status(),
         }
 
     def update_delivery_settings(self, payload: object) -> dict:
@@ -11648,9 +11691,224 @@ class Store:
             data = b""
         return (data, subtype) if data else None
 
-    def send_branded_email(self, to: str, subject: str, body: str, copies: dict | None = None) -> list[str]:
+    def send_branded_email(self, to: str, subject: str, body: str, copies: dict | None = None, ref: dict | None = None) -> list[str]:
         html_body, images = self._branded_email(body)
-        return refused_addresses(self.notifier.send_email(to, subject, body, html_body, images, **(copies or {})))
+        return self._send_email(to, subject, body, html_body, images, copies, ref)
+
+    def _send_email(
+        self, to: str, subject: str, body: str, html_body: str, images: tuple,
+        copies: dict | None = None, ref: dict | None = None,
+    ) -> list[str]:
+        """Send one email, tagged so a bounce can be traced back to it.
+        Addresses that bounced before are skipped until they're changed or
+        allowed again in Site Admin."""
+        with self.lock:
+            hit = self._bounced_unlocked(to)
+            copies = {
+                kind: tuple(a for a in (copies or {}).get(kind, ()) if not self._bounced_unlocked(a))
+                for kind in ("cc", "bcc") if (copies or {}).get(kind)
+            }
+        if hit:
+            raise BouncedAddressError(
+                f"skipped: an earlier email to this address bounced ({hit.get('reason') or 'no such mailbox'}). "
+                "Fix the address, or allow it again in Site Admin → Email & texting"
+            )
+        domain = (getattr(self.notifier, "smtp_from", "") or "").rpartition("@")[2].strip(" >") or "idev.local"
+        message_id = email.utils.make_msgid(APP_NAME, domain=domain)
+        copies = {k: v for k, v in copies.items() if v}
+        refused = refused_addresses(self.notifier.send_email(to, subject, body, html_body, images, message_id=message_id, **copies))
+        with self.lock:
+            self._remember_sent_unlocked(message_id, [to, *copies.get("cc", ()), *copies.get("bcc", ())], subject, ref)
+        return refused
+
+    def _bounced_unlocked(self, address: str) -> dict | None:
+        return (self.data.get("bounced_emails") or {}).get(str(address or "").strip().casefold())
+
+    def _remember_sent_unlocked(self, message_id: str, to: list[str], subject: str, ref: dict | None) -> None:
+        """Kept in memory and written with the next save, so sending a batch
+        doesn't rewrite the data file once per email."""
+        log = self.data.setdefault("sent_mail", [])
+        log.append({
+            "id": message_id, "to": [a.strip().casefold() for a in to if a], "at": utc_now(),
+            "subject": subject[:160], **({"ref": ref} if ref else {}),
+        })
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=SENT_MAIL_DAYS)).isoformat()
+        if len(log) > SENT_MAIL_KEEP or (log and log[0].get("at", "") < cutoff):
+            self.data["sent_mail"] = [e for e in log if e.get("at", "") >= cutoff][-SENT_MAIL_KEEP:]
+
+    def _bounce_state_unlocked(self) -> dict:
+        state = self.data.get("bounce_check")
+        if not isinstance(state, dict):
+            state = self.data["bounce_check"] = {}
+        return state
+
+    def bounce_status(self) -> dict:
+        n = self.notifier
+        host = bounce_check.imap_host_for(getattr(n, "smtp_host", ""))
+        with self.lock:
+            state = dict(self._bounce_state_unlocked())
+            skipping = sorted((self.data.get("bounced_emails") or {}).values(), key=lambda b: b.get("at", ""), reverse=True)
+            tracked = len(self.data.get("sent_mail") or [])
+        ready = bool(n.email_ready and getattr(n, "smtp_user", "") and getattr(n, "smtp_password", ""))
+        return {
+            "ready": ready,
+            "supported": bool(host),
+            "host": host or "",
+            "every_hours": BOUNCE_CHECK_HOURS,
+            "checked_at": state.get("checked_at", ""),
+            "error": state.get("error", ""),
+            "found": list(state.get("found") or []),
+            "skipping": [dict(b) for b in skipping],
+            "tracked": tracked,
+        }
+
+    def run_due_bounce_check(self) -> dict | None:
+        n = self.notifier
+        if not (n.email_ready and getattr(n, "smtp_user", "") and getattr(n, "smtp_password", "")):
+            return None
+        if not bounce_check.imap_host_for(getattr(n, "smtp_host", "")):
+            return None
+        with self.lock:
+            if not self.data.get("sent_mail"):
+                return None
+            last = self._bounce_state_unlocked().get("checked_at", "")
+        if last:
+            try:
+                if datetime.now(timezone.utc) - datetime.fromisoformat(last) < timedelta(hours=BOUNCE_CHECK_HOURS):
+                    return None
+            except ValueError:
+                pass
+        try:
+            return self.check_bounces()
+        except ValueError:
+            return None  # recorded in the status Site Admin shows
+
+    def check_bounces(self) -> dict:
+        """Read new bounce reports from the sending mailbox (read-only) and
+        apply them. Raises ValueError with a plain reason when it can't."""
+        n = self.notifier
+        user, password = getattr(n, "smtp_user", ""), getattr(n, "smtp_password", "")
+        if not (n.email_ready and user and password):
+            raise ValueError("Save the email settings, with the app password, first")
+        host = bounce_check.imap_host_for(getattr(n, "smtp_host", ""))
+        if not host:
+            raise ValueError("Reading bounces from Outlook or Microsoft 365 isn't available yet")
+        if not self.bounce_lock.acquire(blocking=False):
+            raise ValueError("A bounce check is already running")
+        try:
+            with self.lock:
+                state = dict(self._bounce_state_unlocked())
+                sent = self.data.get("sent_mail") or []
+                first = sent[0].get("at", "") if sent else ""
+            try:
+                since = datetime.fromisoformat(first).date() if first else datetime.now(timezone.utc).date()
+            except ValueError:
+                since = datetime.now(timezone.utc).date()
+            since -= timedelta(days=1)
+            try:
+                result = bounce_check.fetch_bounces(
+                    host, user, password, int(state.get("last_uid") or 0), str(state.get("uidvalidity") or ""),
+                    since, connect=self.imap_connect,
+                )
+            except (OSError, imaplib.IMAP4.error, ssl.SSLError) as exc:
+                reason = bounce_error_text(exc, host)
+                with self.lock:
+                    live = self._bounce_state_unlocked()
+                    live.update(checked_at=utc_now(), error=reason)
+                    self._save()
+                self.support.error("Email", f"Couldn't check for bounced email: {reason}")
+                raise ValueError(f"Couldn't check for bounced email: {reason}") from exc
+            applied = []
+            with self.lock:
+                for _uid, raw in result["reports"]:
+                    try:
+                        bounces = bounce_check.parse_bounce(raw)
+                    except Exception:  # noqa: BLE001 - one odd message must not stop the rest
+                        continue
+                    for bounce in bounces:
+                        found = self._apply_bounce_unlocked(bounce)
+                        if found:
+                            applied.append(found)
+                live = self._bounce_state_unlocked()
+                live.update(
+                    checked_at=utc_now(), error="", host=host,
+                    last_uid=result["last_uid"], uidvalidity=result["uidvalidity"],
+                )
+                self._save()
+            for found in applied:
+                self.support.error("Email", f"Email to {found['to']} bounced: {found['reason']}")
+            return {"found": len(applied), "status": self.bounce_status()}
+        finally:
+            self.bounce_lock.release()
+
+    def _apply_bounce_unlocked(self, bounce: bounce_check.Bounce) -> dict | None:
+        """Match a bounce to the email it answers and record it. Bounces for
+        mail idev didn't send (the mailbox may be someone's own) are ignored."""
+        ids = set(bounce.message_ids)
+        recipient = bounce.recipient.casefold()
+        guess_after = (datetime.now(timezone.utc) - timedelta(days=BOUNCE_GUESS_DAYS)).isoformat()
+        record = None
+        for entry in reversed(self.data.get("sent_mail") or []):
+            if recipient not in entry.get("to", []):
+                continue
+            if (ids and entry.get("id") in ids) or (not ids and entry.get("at", "") >= guess_after):
+                record = entry
+                break
+        if record is None or recipient in record.get("bounced", []):
+            return None
+        record.setdefault("bounced", []).append(recipient)
+        now = utc_now()
+        reason = bounce.reason
+        self._mark_bounced_delivery_unlocked(record.get("ref") or {}, recipient, f"bounced: {reason}")
+        found = {
+            "at": now, "to": recipient, "reason": reason, "status": bounce.status,
+            "subject": record.get("subject", ""), "sent_at": record.get("at", ""), "permanent": bounce.permanent,
+        }
+        state = self._bounce_state_unlocked()
+        state["found"] = [found, *(state.get("found") or [])][:MAX_BOUNCES_SHOWN]
+        if bounce.permanent:
+            self.data.setdefault("bounced_emails", {})[recipient] = {
+                "address": recipient, "at": now, "reason": reason, "status": bounce.status, "subject": record.get("subject", ""),
+            }
+        return found
+
+    def _mark_bounced_delivery_unlocked(self, ref: dict, recipient: str, reason: str) -> None:
+        """Turn a "sent" into "failed" on the message, reminder, fee or tryout
+        letter the bounced email belonged to."""
+        kind, item_id = ref.get("kind"), ref.get("id")
+        if kind in ("messages", "alarms", "payments"):
+            item = next((m for m in self.data.get(kind) or [] if m.get("id") == item_id), None)
+            delivery = item.get("delivery") if item else None
+            if isinstance(delivery, dict):
+                delivery["sent"] = max(0, int(delivery.get("sent") or 0) - 1)
+                delivery["failed"] = int(delivery.get("failed") or 0) + 1
+                problems = delivery.setdefault("problems", [])
+                if len(problems) < MAX_DELIVERY_PROBLEMS:
+                    problems.append({"channel": "email", "to": recipient, "error": reason})
+        elif kind == "tryout":
+            entry = next((e for e in self._tryout_entries_unlocked() if e.get("id") == item_id), None)
+            if entry is None:
+                return
+            event = next((h for h in entry.get("history") or [] if h.get("id") == ref.get("event")), None)
+            row = next((
+                r for r in (event or {}).get("deliveries") or []
+                if r.get("channel") == "email" and str(r.get("to", "")).casefold() == recipient and r.get("status") != "failed"
+            ), None)
+            if row is None:
+                return
+            row.update(status="failed", error=reason)
+            delivery = entry.get("delivery")
+            if isinstance(delivery, dict) and not row.get("copy"):
+                delivery["sent"] = max(0, int(delivery.get("sent") or 0) - 1)
+                delivery["failed"] = int(delivery.get("failed") or 0) + 1
+
+    def allow_bounced_address(self, payload: object) -> dict:
+        address = str((payload or {}).get("address") or "").strip().casefold() if isinstance(payload, dict) else ""
+        with self.lock:
+            if not (self.data.get("bounced_emails") or {}).pop(address, None):
+                raise KeyError("That address isn't being skipped")
+            self._save()
+        return self.bounce_status()
 
     def _family_delivery_jobs_unlocked(self, message: dict) -> list[tuple[str, str, str, str]]:
         """(channel, address, subject, body) for each opted-in family contact
@@ -11696,7 +11954,8 @@ class Store:
             for channel, address, subject, body in jobs:
                 try:
                     if channel == "email":
-                        if address.casefold() in {r.casefold() for r in self.send_branded_email(address, subject, body)}:
+                        refused = self.send_branded_email(address, subject, body, ref={"kind": collection, "id": message_id})
+                        if address.casefold() in {r.casefold() for r in refused}:
                             raise smtplib.SMTPRecipientsRefused({address: (550, b"refused")})
                     else:
                         self.notifier.send_text(address, body)
@@ -17592,6 +17851,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/delivery/test":
                 send_json(self, 200, self.store.test_delivery(payload, self._actor(session)))
                 return
+            if path == "/api/delivery/bounces/check":
+                send_json(self, 200, self.store.check_bounces())
+                return
+            if path == "/api/delivery/bounces/allow":
+                send_json(self, 200, self.store.allow_bounced_address(payload))
+                return
             if path == "/api/phone/tunnel":
                 send_json(self, 200, self._tunnel_action(payload))
                 return
@@ -18263,6 +18528,22 @@ def start_calendar_sync(store: Store, seconds: float = CALENDAR_SCHEDULER_SECOND
     return thread
 
 
+def start_bounce_checker(store: Store, seconds: float = BOUNCE_SCHEDULER_SECONDS) -> threading.Thread:
+    """Read bounce reports from the sending mailbox once an hour."""
+
+    def loop() -> None:
+        while True:
+            try:
+                store.run_due_bounce_check()
+            except Exception as exc:  # keep the loop alive; the next pass retries
+                store.support.error("Email", f"Bounce check: {exc}", traceback.format_exc())
+            time.sleep(seconds)
+
+    thread = threading.Thread(target=loop, name="bounce-checker", daemon=True)
+    thread.start()
+    return thread
+
+
 def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS) -> threading.Thread:
     """Send scheduled Team store notices and reminders when they come due."""
 
@@ -18318,6 +18599,7 @@ def main() -> None:
     start_store_scheduler(store)
     start_backup_scheduler(store)
     start_report_scheduler(store)
+    start_bounce_checker(store)
     running = f"{APP_NAME} for {INSTANCE_NAME}" if INSTANCE_NAME else APP_NAME
     print(f"{running} is running at http://127.0.0.1:{PORT}", flush=True)
     print(f"Your data is saved in {DATA_PATH}", flush=True)

@@ -17349,6 +17349,96 @@
     deliveryField("delivery-text-clear").classList.toggle("hidden", !s.text.saved);
     deliveryField("delivery-password").placeholder = s.email.has_password ? "Saved. Leave blank to keep it" : "";
     deliveryField("delivery-token").placeholder = s.text.has_token ? "Saved. Leave blank to keep it" : "";
+    renderBounces(s.bounces);
+  }
+
+  function renderBounces(b, result) {
+    const box = deliveryField("delivery-bounces");
+    const state = deliveryField("delivery-bounce-state");
+    if (!box || !b) return;
+    const on = b.ready && b.supported;
+    state.textContent = on ? `· checked every hour` : "· off";
+    state.className = "delivery-state" + (on ? " on" : "");
+    let intro;
+    if (!b.supported && b.ready) {
+      intro = "Reading bounces from Outlook or Microsoft 365 isn't available yet. Bounced mail still lands in that mailbox.";
+    } else if (!b.ready) {
+      intro = "Once email is set up with an app password, idev reads the sending mailbox every hour for “couldn't deliver” replies.";
+    } else {
+      intro = `Every hour idev reads ${b.host} for “couldn't deliver” replies to the email it sent, using the same app password. It only reads: bounces stay in the mailbox, unread. An address that bounces is skipped on later sends until it's changed on the contact or allowed again here.`;
+    }
+    const status = b.error
+      ? el("p", { className: "meta delivery-result bad" }, `Last check ${formatSyncTime(b.checked_at)}: ${b.error}`)
+      : el("p", { className: "meta" }, b.checked_at ? `Last checked ${formatSyncTime(b.checked_at)}.` : on ? "Not checked yet." : "");
+    const checkResult = el("p", { className: "meta delivery-result", role: "status" }, result || "");
+    const checkBtn = el("button", { type: "button", className: "btn btn-sm", disabled: !on }, "Check now");
+    checkBtn.addEventListener("click", async () => {
+      checkBtn.disabled = true;
+      checkResult.className = "meta delivery-result";
+      checkResult.textContent = "Checking…";
+      try {
+        const out = await request("/api/delivery/bounces/check", { method: "POST", body: "{}" });
+        deliverySettings.bounces = out.status;
+        renderBounces(out.status, out.found ? `Found ${plural(out.found, "new bounce")}.` : "No new bounces.");
+        if (out.found) loadMessages();
+      } catch (error) {
+        checkResult.className = "meta delivery-result bad";
+        checkResult.textContent = error.message;
+        checkBtn.disabled = false;
+      }
+    });
+    const parts = [el("p", { className: "meta" }, intro), status, el("div", { className: "delivery-test" }, checkBtn), checkResult];
+    if (b.skipping.length) {
+      parts.push(
+        el("h4", { className: "bounce-head" }, `Not sending to (${b.skipping.length})`),
+        el(
+          "ul",
+          { className: "bounce-list" },
+          ...b.skipping.map((row) => {
+            const allow = el("button", { type: "button", className: "btn btn-sm" }, "Allow again");
+            allow.addEventListener("click", async () => {
+              if (!window.confirm(`Send to ${row.address} again? Only do this if you've checked the address is right.`)) return;
+              try {
+                const s = await request("/api/delivery/bounces/allow", { method: "POST", body: JSON.stringify({ address: row.address }) });
+                deliverySettings.bounces = s;
+                renderBounces(s);
+              } catch (error) {
+                window.alert(error.message);
+              }
+            });
+            return el(
+              "li",
+              { className: "bounce-row" },
+              el("div", { className: "bounce-main" }, el("strong", {}, row.address), el("span", { className: "meta" }, `${row.reason} · bounced ${formatSyncTime(row.at)}`)),
+              allow,
+            );
+          }),
+        ),
+      );
+    }
+    if (b.found.length) {
+      parts.push(
+        el("h4", { className: "bounce-head" }, "Recent bounces"),
+        el(
+          "ul",
+          { className: "bounce-list" },
+          ...b.found.slice(0, 10).map((row) =>
+            el(
+              "li",
+              { className: "bounce-row" },
+              el(
+                "div",
+                { className: "bounce-main" },
+                el("strong", {}, row.to),
+                el("span", { className: "meta" }, `${row.subject ? `“${row.subject}” · ` : ""}${row.reason}`),
+              ),
+              el("span", { className: "meta bounce-when", title: row.permanent ? "Skipped on later sends" : "Temporary; later sends still go" }, `${formatSyncTime(row.at)}${row.permanent ? "" : " · temporary"}`),
+            ),
+          ),
+        ),
+      );
+    }
+    fill(box, ...parts);
   }
 
   function openCalendarSync() {
@@ -22416,7 +22506,7 @@
       actions.push(el("a", { className: "contact-link", href: `tel:${digits}`, "aria-label": `Call ${c.name}` }, shellIcon("phone", "ico ico-sm"), fmtPhone(c.phone)));
       actions.push(el("a", { className: "contact-link", href: `sms:${digits}`, "aria-label": `Text ${c.name}` }, shellIcon("chat", "ico ico-sm"), "Text"));
     }
-    if (c.email) actions.push(el("a", { className: "contact-link", href: `mailto:${c.email}`, "aria-label": `Email ${c.name}` }, shellIcon("mail", "ico ico-sm"), c.email));
+    if (c.email) actions.push(el("a", { className: "contact-link", href: `mailto:${c.email}`, "aria-label": `Email ${c.name}` }, shellIcon("mail", "ico ico-sm"), c.email, bouncedTag(c)));
     const others = opts.showPlayers
       ? (c.player_ids || []).filter((id) => id !== opts.playerId).map((id) => (playerById(id) || {}).name).filter(Boolean)
       : [];
@@ -22821,7 +22911,7 @@
               )
             : el("span", { className: "meta" }, "—"),
         ),
-        el("td", { className: e.email ? "" : "dir-blank" }, e.email ? el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email) : el("span", { className: "meta" }, "—")),
+        el("td", { className: e.email ? "" : "dir-blank" }, e.email ? [el("a", { className: "contact-link", href: `mailto:${e.email}` }, shellIcon("mail", "ico ico-sm"), e.email), e.contact ? bouncedTag(e.contact) : null] : el("span", { className: "meta" }, "—")),
         el("td", { className: "dir-actions" }, e.edit ? el("button", { type: "button", className: "btn btn-sm", "aria-label": `Edit ${e.name}`, onClick: e.edit }, menuIcon("edit"), "Edit") : null),
       );
     });
@@ -22951,7 +23041,7 @@
                 )
               : none.cloneNode(true),
           ),
-          el("td", {}, c.email ? el("a", { className: "contact-link", href: `mailto:${c.email}`, "aria-label": `Email ${c.name}` }, shellIcon("mail", "ico ico-sm"), c.email) : none.cloneNode(true)),
+          el("td", {}, c.email ? [el("a", { className: "contact-link", href: `mailto:${c.email}`, "aria-label": `Email ${c.name}` }, shellIcon("mail", "ico ico-sm"), c.email), bouncedTag(c)] : none.cloneNode(true)),
           el("td", { className: "meta family-notes" }, extra || updated ? [extra, updated ? el("div", { className: "contact-family-edit" }, updated) : null] : "—"),
           el(
             "td",
@@ -23214,6 +23304,16 @@
 
   document.getElementById("contact-player-search").addEventListener("input", drawContactPlayers);
 
+  function bouncedTag(c) {
+    const b = c.email_bounced;
+    if (!b) return null;
+    return el(
+      "span",
+      { className: "contact-bounced", title: `Email to this address bounced${b.at ? ` on ${formatWhen(b.at)}` : ""}: ${b.reason}. It's skipped on later sends until the address is changed or allowed again in Site Admin → Email & texting.` },
+      "Bounced",
+    );
+  }
+
   function openContactModal(contact, opts) {
     fam.editing = contact || null;
     fam.mode = opts.mode;
@@ -23223,6 +23323,10 @@
     const emailWarn = document.getElementById("contact-email-warn");
     emailWarn.classList.add("hidden");
     delete emailWarn.dataset.warned;
+    if (contact && contact.email_bounced) {
+      fill(emailWarn, menuIcon("alert"), `Email to this address bounced: ${contact.email_bounced.reason}. Fix the address, and later emails will go to the new one.`);
+      emailWarn.classList.remove("hidden");
+    }
     const family = opts.mode === "family";
     const outside = opts.mode === "outside";
     contactForm.classList.toggle("is-outside", outside);

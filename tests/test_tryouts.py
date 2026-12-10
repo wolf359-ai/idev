@@ -190,7 +190,7 @@ class TryoutTests(unittest.TestCase):
     def test_letters_update_the_board_and_record_who_sent_them(self) -> None:
         fake = test_parents.FakeNotifier()
         html_sent = []
-        fake.send_email = lambda to, subject, body, html_body="", images=(): (fake.sent.append(("email", to, subject)), html_sent.append((body, html_body)))
+        fake.send_email = lambda to, subject, body, html_body="", images=(), **_kw: (fake.sent.append(("email", to, subject)), html_sent.append((body, html_body)))
         self.store.notifier = fake
         self.store.notify_async = False
         tryout = self.make_tryout()
