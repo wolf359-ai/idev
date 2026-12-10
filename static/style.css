@@ -87,6 +87,12 @@
   --btn-bg: #ffffff;
   --btn-hover: #f1f4f8;
   --shade: rgba(15, 23, 42, 0.035);
+  /* Field edges at 3:1 on white, softer edges for buttons and chips, and the
+     primary color darkened until white text on it (or it as text) passes 4.5:1. */
+  --line-field: #7f8b9b;
+  --line-mid: #aab4c1;
+  --line-chip: #c5cdd8;
+  --primary-ink: color-mix(in srgb, var(--cyan) 75%, #0b1220);
   color-scheme: light;
 }
 
@@ -14154,6 +14160,187 @@ input::-webkit-calendar-picker-indicator:hover {
 #page-view:has(.site-admin-ro) :is(button, input, select, textarea):disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+/* ----- Site Admin and Branding on a light background ----- */
+:root[data-mode="light"] .site-admin-tabs .contact-tab.on {
+  color: var(--primary-ink);
+}
+
+:root[data-mode="light"] .site-admin-tabs .contact-tab:not(.on):hover {
+  color: var(--ink-strong);
+  border-bottom-color: var(--line-mid);
+}
+
+:root[data-mode="light"] .site-admin-tabs .contact-tab:focus-visible {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+:root[data-mode="light"] .site-admin-tabs .tab-tag {
+  border-color: color-mix(in srgb, var(--orange) 60%, var(--panel));
+  color: color-mix(in srgb, var(--orange) 62%, #0b1220);
+}
+
+:root[data-mode="light"] .site-admin-ro {
+  border-color: color-mix(in srgb, var(--blue) 75%, transparent);
+  background: color-mix(in srgb, var(--blue) 8%, var(--panel));
+}
+
+:root[data-mode="light"] .site-admin-ro strong {
+  color: #1e3a8a;
+}
+
+:root[data-mode="light"] :is(.brand-col + .brand-col, .brand-cols > .brand-col.brand-col-colors, .brand-foot) {
+  border-color: var(--line);
+}
+
+:root[data-mode="light"] .brand-page :is(button, input[type="color"]):focus-visible {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
+}
+
+:root[data-mode="light"] .brand-page input[type="text"] {
+  border-color: var(--line-field);
+}
+
+:root[data-mode="light"] .brand-page input[type="text"]::placeholder {
+  color: var(--muted);
+}
+
+:root[data-mode="light"] .brand-page input[type="text"]:focus {
+  border-color: var(--primary-ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 22%, transparent);
+}
+
+:root[data-mode="light"] .brand-page .btn {
+  border-color: var(--line-mid);
+}
+
+:root[data-mode="light"] .brand-page .btn:not(.btn-primary):not(:disabled):hover {
+  border-color: var(--primary-ink);
+  background: color-mix(in srgb, var(--cyan) 7%, var(--panel));
+  color: var(--ink-strong);
+}
+
+:root[data-mode="light"] .brand-page .btn-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--primary-ink), color-mix(in srgb, var(--cyan) 66%, #0b1220));
+  color: #fff;
+}
+
+:root[data-mode="light"] .brand-page .btn-primary:not(:disabled):hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 80%, #0b1220), color-mix(in srgb, var(--cyan) 72%, #0b1220));
+}
+
+:root[data-mode="light"] .brand-page .btn:disabled {
+  border-color: var(--line);
+  background: var(--panel-3);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+:root[data-mode="light"] .brand-logo-slot {
+  border-color: var(--line-mid);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+:root[data-mode="light"] .brand-logo-slot:has(.btn:not(:disabled):hover) {
+  border-color: var(--primary-ink);
+  background: color-mix(in srgb, var(--cyan) 6%, var(--panel-2));
+}
+
+:root[data-mode="light"] .brand-icon-empty {
+  border: 1px dashed var(--line-mid);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+:root[data-mode="light"] .brand-mode {
+  border-color: var(--line-field);
+  background: var(--panel-3);
+}
+
+:root[data-mode="light"] .brand-mode .seg-btn:not(.on):not(:disabled):hover {
+  background: rgba(var(--tint), 0.07);
+  color: var(--ink-strong);
+}
+
+:root[data-mode="light"] .brand-mode .seg-btn.on {
+  background: color-mix(in srgb, var(--cyan) 14%, var(--panel));
+  color: var(--primary-ink);
+  box-shadow: inset 0 0 0 1px var(--primary-ink);
+}
+
+:root[data-mode="light"] .brand-preset {
+  border-color: var(--line-chip);
+  background: var(--panel);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+:root[data-mode="light"] .brand-preset:not(.on):not(:disabled):hover {
+  border-color: var(--line-field);
+  background: var(--panel-2);
+}
+
+:root[data-mode="light"] .brand-preset.on {
+  border-color: var(--primary-ink);
+  background: color-mix(in srgb, var(--cyan) 9%, var(--panel));
+  box-shadow: inset 0 0 0 1px var(--primary-ink);
+}
+
+:root[data-mode="light"] .brand-dots i {
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.2);
+}
+
+:root[data-mode="light"] .brand-swatch {
+  border-color: rgba(15, 23, 42, 0.3);
+  transition: border-color 0.15s;
+}
+
+:root[data-mode="light"] .brand-swatch:not(.on):not(:disabled):hover {
+  border-color: rgba(15, 23, 42, 0.65);
+}
+
+:root[data-mode="light"] .brand-swatch.on {
+  border-color: var(--ink-strong);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink-strong);
+}
+
+:root[data-mode="light"] .brand-page .brand-swatch:focus-visible {
+  outline-offset: 5px;
+}
+
+:root[data-mode="light"] .brand-color {
+  border-color: var(--line);
+  background: var(--panel);
+}
+
+:root[data-mode="light"] .brand-color-inputs input[type="color"] {
+  border-color: var(--line-field);
+}
+
+:root[data-mode="light"] .brand-color-inputs input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.2);
+}
+
+/* View only: fading every control would misstate the colors, so values stay
+   at full strength and the controls read as locked instead. */
+:root[data-mode="light"] #page-view:has(.site-admin-ro) .brand-page :disabled {
+  opacity: 1;
+}
+
+:root[data-mode="light"] .brand-page input[type="text"]:disabled {
+  border-color: var(--line);
+  background: var(--panel-3);
+  color: var(--ink-soft);
+}
+
+:root[data-mode="light"] .brand-page :is(.brand-preset, .seg-btn:not(.on)):disabled {
+  color: var(--ink-soft);
 }
 
 .staff-table td.staff-access-cell {
