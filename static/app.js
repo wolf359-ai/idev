@@ -23919,7 +23919,7 @@
   }
 
   function inboxClose() {
-    msgUi.focusKeep = msgUi.sel ? `row:${selKey(msgUi.sel)}` : "";
+    msgUi.focusKeep = msgUi.sel ? `row:${msgUi.sel.pid ? selKey(msgUi.sel) : msgUi.sel.id}` : "";
     msgUi.sel = null;
     msgUi.composing = false;
     renderMessagesPage();
