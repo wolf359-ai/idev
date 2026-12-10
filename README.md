@@ -356,7 +356,8 @@ Coaches and Full-access staff see three extra pages in the side menu:
   **Calendar sync** manages every team's GameChanger calendars, **Backups**
   makes and restores full backups, and **Branding** sets the club name, logos,
   colors and background. Only Site admins change these; other Full staff see
-  them read-only.
+  them read-only. The light background's neutral palette follows TailGrids
+  (MIT License, `static/vendor/TAILGRIDS-LICENSE.md`).
 
 ### Adding a staff member
 
