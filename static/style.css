@@ -1015,8 +1015,19 @@ h1, h2, h3, p {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   line-height: 1.05;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   text-wrap: balance;
+}
+
+/* Long names and position lists stop at two lines ("…", full text on hover)
+   so the ID card is the same size from player to player. */
+.hero-name,
+.hero-sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .hero-sub {
@@ -1024,6 +1035,71 @@ h1, h2, h3, p {
   font-size: 0.82rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+.hero-id .hero-family {
+  margin-top: auto;
+}
+
+/* The top row keeps one size from player to player: the ID card reserves room
+   for its longest case (two-line name and positions, every tag), and the notes
+   and drills lists in the tiles take a fixed share and scroll instead of
+   stretching the row. */
+.hero-id {
+  min-height: 23rem;
+}
+
+.hero .tile .note-list,
+.hero .tile .drill-list,
+.hero .tile .note-empty,
+.hero .tile .drill-empty {
+  flex: 1 1 5rem;
+  min-height: 5rem;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.hero .tile .tile-foot-inline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Without a height the trend chart grows as tall as the tile is wide, and only
+   players with a rating trend have one. */
+.hero .tile .trend-spark {
+  flex: 1 1 42px;
+  height: 42px;
+}
+
+@media (min-width: 1361px) {
+  .hero-id {
+    min-height: 19rem;
+  }
+}
+
+/* Stacked layouts: the ID card spans the width, so it needs less room, and the
+   tiles share one minimum height whether or not a player has a trend yet. */
+@media (max-width: 1180px) {
+  .hero-id {
+    min-height: 16.5rem;
+  }
+
+  .hero .tile {
+    min-height: 11.5rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero-id {
+    min-height: 17.5rem;
+  }
+
+  .hero .tiles > .tile:nth-child(-n + 2) {
+    min-height: 13rem;
+  }
 }
 
 .tags {
