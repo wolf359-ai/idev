@@ -91,6 +91,42 @@ For a complete copy you can keep somewhere else, open **Site Admin → Backups**
   idev is replaced with the backup, except the backup settings. The data from
   just before is saved to `data_backups/before-restore-….zip` first.
 
+## More than one organization on one computer
+
+Each organization (for example Alpha and Foothill) runs from its own program
+folder, with its own data, port and web address. A program folder without the
+settings file below runs exactly as described above, on port 8765 with
+`Documents/idev data`.
+
+To add an organization:
+
+1. Download and unzip a fresh copy (see **Get it onto your computer**) and
+   rename the folder, for example `idev Foothill`. Start from a fresh download
+   rather than copying another organization's folder.
+2. In that folder, create a file named `instance.json`:
+
+   ```json
+   {
+     "name": "Foothill",
+     "port": 8766,
+     "public_url": "https://foothill.cutnine.app"
+   }
+   ```
+
+   - `name` (required): letters, numbers, spaces and `. & ' _ -`, up to 60.
+   - `port`: a different number for each organization (8766, 8767, …).
+   - `data_folder` (optional): where its data lives. Without it, the data goes
+     in `Documents/idev data - Foothill`.
+   - `public_url` (optional): the address families use, for links in emails,
+     letters and QR codes.
+3. Double-click that folder's `Start idev` launcher. The window says
+   "Starting Foothill on port 8766" and prints its own one-time coach password.
+
+Updates never replace `instance.json`. Each folder updates itself when you
+start it. If two organizations are set to the same port or the same data
+folder, the second one stops with a message instead of mixing up their data.
+Give each organization its own folder in Site Admin → Backups as well.
+
 ## Run it from a terminal (optional)
 
 `python3 start.py` does the same as the launcher. To start without checking
