@@ -9679,6 +9679,7 @@
     target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
     gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+    paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
     book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -16615,18 +16616,57 @@
     );
   }
 
+  function attachmentKind(a) {
+    if (a.type === "application/pdf" || !a.type) return "PDF";
+    return String(a.type).startsWith("image/") ? "Photo" : "File";
+  }
+
   function messageAttachment(m) {
     const a = m.attachment;
     if (!a) return null;
     const url = `/api/messages/${encodeURIComponent(m.id)}/attachment`;
-    const size = a.size ? ` · ${Math.max(1, Math.round(a.size / 1024))} KB` : "";
+    const size = a.size ? ` · ${a.size >= 1048576 ? `${(a.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(a.size / 1024))} KB`}` : "";
+    const card = a.kind !== "file";
     return el(
       "div",
       { className: "msg-attachment" },
-      el("span", { className: "msg-file" }, shellIcon("clipboard", "ico ico-sm"), el("span", {}, a.name || "Attachment", el("span", { className: "meta" }, ` PDF${size}`))),
+      el("span", { className: "msg-file" }, shellIcon(card ? "clipboard" : "paperclip", "ico ico-sm"), el("span", {}, a.name || "Attachment", el("span", { className: "meta" }, ` ${attachmentKind(a)}${size}`))),
       el("button", { type: "button", className: "btn btn-sm", onClick: () => previewAttachment(m) }, shellIcon("eye", "ico ico-sm"), "Preview"),
-      el("a", { className: "btn btn-sm", href: `${url}?download=1`, download: a.name || "" }, shellIcon("download", "ico ico-sm"), "Download PDF"),
-      el("a", { className: "btn btn-sm", href: url, target: "_blank", rel: "noopener" }, shellIcon("printer", "ico ico-sm"), "Open to print"),
+      el("a", { className: "btn btn-sm", href: `${url}?download=1`, download: a.name || "" }, shellIcon("download", "ico ico-sm"), card ? "Download PDF" : "Download"),
+      card ? el("a", { className: "btn btn-sm", href: url, target: "_blank", rel: "noopener" }, shellIcon("printer", "ico ico-sm"), "Open to print") : null,
+    );
+  }
+
+  function previewMessageResource(link) {
+    if (isPlayerView() && !link.seen) {
+      link.seen = true;
+      request(`/api/resources/${encodeURIComponent(link.id)}/seen`, { method: "POST", body: "{}" }).catch(() => {});
+    }
+    previewResource(link);
+  }
+
+  function messageResourceLinks(m) {
+    const links = m.resource_links;
+    if (!links || !links.length) return null;
+    const player = ["team", "player", "players"].includes(m.audience);
+    return el(
+      "div",
+      { className: "msg-attachment msg-links" },
+      el("span", { className: "msg-file" }, shellIcon("book", "ico ico-sm"), el("span", {}, links.length === 1 ? "Resource" : "Resources")),
+      links.map((link) => {
+        const unshared = !isPlayerView() && player && link.shared === "none";
+        return el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-sm msg-link",
+            title: unshared ? "Not shared with players yet. Share it from Resources so families can open it." : link.title,
+            onClick: () => previewMessageResource(link),
+          },
+          link.title,
+          unshared ? el("span", { className: "meta" }, " (not shared yet)") : null,
+        );
+      }),
     );
   }
 
@@ -18268,17 +18308,23 @@
     previewing = null;
     previewingFile = { url, download: `${url}?download=1` };
     const name = a.name || "Attachment";
-    fill(document.getElementById("resource-preview-badge"), resourceBadge({ kind: "file", file_ext: "pdf", category: "league" }));
+    const kind = attachmentKind(a);
+    fill(document.getElementById("resource-preview-badge"), resourceBadge({ kind: "file", file_ext: kind === "Photo" ? "img" : "pdf", category: "league" }));
     document.getElementById("resource-preview-title").textContent = name;
     document.getElementById("resource-preview-meta").textContent = [
-      "PDF",
+      kind,
       a.size ? `${Math.max(1, Math.round(a.size / 1024))} KB` : "",
       m.created_by ? `From ${m.created_by}` : "",
     ].filter(Boolean).join(" · ");
     document.getElementById("resource-preview-notes").classList.add("hidden");
-    document.getElementById("resource-preview-open").textContent = "Open to print";
+    document.getElementById("resource-preview-open").textContent = a.kind === "file" ? "Open in new window" : "Open to print";
     document.getElementById("resource-preview-download").classList.remove("hidden");
-    fill(resourcePreviewBody, el("iframe", { className: "preview-frame preview-doc", src: url, title: `Preview of ${name}` }));
+    fill(
+      resourcePreviewBody,
+      kind === "Photo"
+        ? el("img", { className: "preview-image", src: url, alt: name })
+        : el("iframe", { className: "preview-frame preview-doc", src: url, title: `Preview of ${name}` }),
+    );
     showDialog(resourcePreviewModal);
     document.getElementById("resource-preview-close").focus();
   }
@@ -23526,7 +23572,7 @@
   });
 
   // ----- Messages page -----
-  const msgUi = { search: "", filter: "all", focusId: "", focusUntil: 0, focusScroll: false, audience: "team", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", draft: "", notify: false, status: "", error: "" };
+  const msgUi = { search: "", filter: "all", focusId: "", focusUntil: 0, focusScroll: false, audience: "team", teamId: "", picked: new Set(), pickSearch: "", pickedStaff: new Set(), staffSearch: "", draft: "", notify: false, status: "", error: "", file: null, uploading: false, pickedRes: new Set(), resSearch: "", resItems: null, resOpen: false };
 
   // Which sent messages are minimized and which family threads are open,
   // remembered per person on this browser.
@@ -23830,6 +23876,7 @@
           { className: "msg-head" },
           badges,
           el("span", { className: "meta msg-line" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`].filter(Boolean).join(" · ")),
+          m.attachment || (m.resource_links || []).length ? el("span", { className: "msg-clip", title: "Has an attachment" }, shellIcon("paperclip", "ico ico-sm")) : null,
           el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleStaffMessage(m) }, m.body),
           typeof m.recipient_count === "number" && m.recipient_count ? el("span", { className: "meta msg-reply-count", title: "Read by" }, `Read ${m.read_count || 0}/${m.recipient_count}`) : null,
           replyCount ? el("span", { className: "meta msg-reply-count" }, replyCount === 1 ? "1 reply" : `${replyCount} replies`) : null,
@@ -23874,6 +23921,7 @@
       ),
       el("p", { className: "msg-body" }, m.body),
       messageAttachment(m),
+      messageResourceLinks(m),
       stats.length ? el("p", { className: "meta msg-stats", title: readNames }, stats.join(" · ")) : null,
       deliveryWarning(m.delivery),
       threadInfo.length
@@ -23913,7 +23961,7 @@
     );
   }
 
-  function recipientPicker({ label, items, picked, searchKey, sub, empty, ui = msgUi, rerender = renderMessagesPage }) {
+  function recipientPicker({ label, items, picked, searchKey, sub, empty, noAll = false, ui = msgUi, rerender = renderMessagesPage }) {
     const q = ui[searchKey].trim().toLowerCase();
     const list = items
       .filter((p) => picked.has(p.id) || !q || p.name.toLowerCase().includes(q))
@@ -23952,7 +24000,7 @@
     return el(
       "div",
       { className: "msg-picker" },
-      el("div", { className: "msg-label-row" }, el("span", {}, label), el("span", { className: "msg-pick-tools" }, counter, list.length ? allBtn : null)),
+      el("div", { className: "msg-label-row" }, el("span", {}, label), el("span", { className: "msg-pick-tools" }, counter, list.length && !noAll ? allBtn : null)),
       el("input", {
         type: "search",
         placeholder: `Search ${label.toLowerCase()}`,
@@ -23970,6 +24018,125 @@
         },
       }),
       rows.length ? el("div", { className: "contact-players" }, rows) : el("p", { className: "meta" }, empty || "No matches."),
+    );
+  }
+
+  const MESSAGE_FILE_EXTS = ["pdf", "jpg", "jpeg", "png", "gif", "webp"];
+  const MESSAGE_FILE_MAX = 10 * 1024 * 1024;
+
+  function uploadMessageFile(file) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/messages/upload");
+      xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
+      xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.addEventListener("load", () => {
+        let payload = {};
+        try {
+          payload = JSON.parse(xhr.responseText || "{}");
+        } catch (_error) {
+          payload = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The file didn't upload. Try again."));
+      });
+      xhr.addEventListener("error", () => reject(new Error("The upload was interrupted. Check the connection and try again.")));
+      xhr.send(file);
+    });
+  }
+
+  async function attachMessageFile(file) {
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!MESSAGE_FILE_EXTS.includes(ext)) {
+      msgUi.error = "Attach a PDF or a photo (JPG, PNG, GIF or WebP).";
+    } else if (file.size > MESSAGE_FILE_MAX) {
+      msgUi.error = "Attachments can be at most 10 MB.";
+    } else {
+      msgUi.uploading = true;
+      msgUi.error = "";
+      renderMessagesPage();
+      try {
+        const held = await uploadMessageFile(file);
+        msgUi.file = { token: held.token, name: held.name, size: held.size, type: held.type };
+      } catch (error) {
+        msgUi.error = error.message;
+      }
+      msgUi.uploading = false;
+    }
+    renderMessagesPage();
+  }
+
+  async function openResourcePicker() {
+    msgUi.resOpen = !msgUi.resOpen;
+    if (msgUi.resOpen) {
+      try {
+        const data = await request("/api/resources?library=resources");
+        msgUi.resItems = (data.resources || []).map((r) => ({ id: r.id, name: r.title, shared: r.shared || "none", category: r.category }));
+      } catch (error) {
+        msgUi.resOpen = false;
+        msgUi.error = error.message;
+      }
+    }
+    renderMessagesPage();
+  }
+
+  function messageAttachControls(playerAudience) {
+    const fileInput = el("input", {
+      type: "file",
+      className: "sr-only",
+      tabindex: "-1",
+      "aria-hidden": "true",
+      accept: ".pdf,.jpg,.jpeg,.png,.gif,.webp,application/pdf,image/jpeg,image/png,image/gif,image/webp",
+      onChange: (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (file) attachMessageFile(file);
+      },
+    });
+    const chips = [];
+    if (msgUi.file) {
+      const kb = msgUi.file.size >= 1048576 ? `${(msgUi.file.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(msgUi.file.size / 1024))} KB`;
+      chips.push(
+        el("span", { className: "msg-chip" }, shellIcon("paperclip", "ico ico-sm"), `${msgUi.file.name} · ${kb}`,
+          el("button", { type: "button", className: "icon-btn", title: "Remove the file", "aria-label": `Remove ${msgUi.file.name}`, onClick: () => { msgUi.file = null; renderMessagesPage(); } }, shellIcon("x", "ico ico-sm"))),
+      );
+    }
+    const items = msgUi.resItems || [];
+    for (const id of msgUi.pickedRes) {
+      const item = items.find((r) => r.id === id);
+      if (!item) continue;
+      chips.push(
+        el("span", { className: "msg-chip" }, shellIcon("book", "ico ico-sm"), item.name,
+          el("button", { type: "button", className: "icon-btn", title: "Remove the link", "aria-label": `Remove ${item.name}`, onClick: () => { msgUi.pickedRes.delete(id); renderMessagesPage(); } }, shellIcon("x", "ico ico-sm"))),
+      );
+    }
+    const unshared = playerAudience ? items.filter((r) => msgUi.pickedRes.has(r.id) && r.shared === "none") : [];
+    return el(
+      "div",
+      { className: "msg-attach" },
+      el(
+        "div",
+        { className: "msg-attach-row" },
+        fileInput,
+        el("button", { type: "button", className: "btn btn-sm", disabled: msgUi.uploading, onClick: () => fileInput.click() }, shellIcon("paperclip", "ico ico-sm"), msgUi.uploading ? "Uploading…" : msgUi.file ? "Replace file" : "Attach a photo or PDF"),
+        el("button", { type: "button", className: "btn btn-sm", "aria-expanded": String(msgUi.resOpen), onClick: openResourcePicker }, shellIcon("book", "ico ico-sm"), msgUi.pickedRes.size ? `Resources (${msgUi.pickedRes.size})` : "Add from Resources"),
+      ),
+      chips.length ? el("div", { className: "msg-chips" }, chips) : null,
+      msgUi.resOpen && msgUi.resItems
+        ? recipientPicker({
+            label: "Resources",
+            items: msgUi.resItems,
+            picked: msgUi.pickedRes,
+            searchKey: "resSearch",
+            noAll: true,
+            sub: (r) => (r.shared === "none" ? "not shared with players yet" : ""),
+            empty: "No resources yet. Add some on the Resources page.",
+          })
+        : null,
+      unshared.length
+        ? el("p", { className: "meta msg-attach-note" }, `${unshared.length === 1 ? "One linked resource isn't" : `${unshared.length} linked resources aren't`} shared with players yet, so families won't see ${unshared.length === 1 ? "it" : "them"}. Share from the Resources page.`)
+        : null,
     );
   }
 
@@ -24069,9 +24236,25 @@
         Object.assign(payload, { audience: "staff_members", recipient_ids: [...msgUi.pickedStaff] });
       }
       if (playerAudience && notify.checked) payload.notify_family = true;
+      if (msgUi.uploading) {
+        msgUi.error = "Wait for the file to finish uploading.";
+        renderMessagesPage();
+        return;
+      }
+      if (msgUi.file) Object.assign(payload, { attachment_token: msgUi.file.token, attachment_name: msgUi.file.name });
+      if (msgUi.pickedRes.size > 5) {
+        msgUi.error = "Link at most 5 resources to a message.";
+        renderMessagesPage();
+        return;
+      }
+      if (msgUi.pickedRes.size) payload.resource_ids = [...msgUi.pickedRes];
       try {
         const sent = await request("/api/messages", { method: "POST", body: JSON.stringify(payload) });
         msgUi.draft = "";
+        msgUi.file = null;
+        msgUi.pickedRes = new Set();
+        msgUi.resOpen = false;
+        msgUi.resSearch = "";
         msgUi.picked = new Set();
         msgUi.pickedStaff = new Set();
         const d = sent.delivery;
@@ -24080,6 +24263,7 @@
         if (d && !d.done) setTimeout(loadMessages, 4000);
       } catch (error) {
         msgUi.error = error.message;
+        if (/attach it again/.test(error.message)) msgUi.file = null;
         renderMessagesPage();
       }
     };
@@ -24092,6 +24276,7 @@
         el("label", {}, "Send to", audienceSelect),
         extra,
         el("label", {}, el("span", { className: "msg-label-row" }, "Message", el("span", { className: "meta msg-count" }, `${msgUi.draft.length} / 2000`)), body),
+        messageAttachControls(playerAudience),
         playerAudience
           ? el("label", { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", el("span", { className: "meta msg-notify-note" }, channelNote, anyChannel ? null : deliverySetupLink())))
           : null,
@@ -24200,6 +24385,7 @@
                   ),
                   el("p", { className: "msg-body" }, m.body),
                   messageAttachment(m),
+                  messageResourceLinks(m),
                   m.kind === "report"
                     ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
                         rep.days = m.report_days || 30;
