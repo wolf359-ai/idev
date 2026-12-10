@@ -12883,6 +12883,12 @@ input::-webkit-calendar-picker-indicator:hover {
   font-size: 1.15rem;
 }
 
+.sup-stat-sub {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .sup-stat.good {
   border-top-color: var(--good);
 }
