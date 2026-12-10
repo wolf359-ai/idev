@@ -779,11 +779,28 @@ message is selected so you can see its read count. Staff without permission to
 send see the same inbox without the reply box, **New message** and the edit
 tools.
 
-**Players and parents** see the same page as an inbox. Only the newest message
-starts open; older ones are minimized to one line, and opening or minimizing
-one by hand is remembered on that browser. **Archive** and **Delete** are in
-the **⋯** menu on each message (or right-click its top line); they only change
-that family's inbox, and coaches keep their copy.
+**Layout for players and parents.** Families get the same two-pane inbox, with
+three folders:
+
+- **Messages** has team announcements, messages sent just to that player, and
+  the conversations the family started with a coach. The newest activity is at
+  the top (a coach's answer moves a conversation up), pinned messages first.
+- **Notices** holds the automatic messages (progress reports, player cards,
+  store and fundraiser notices, shared resources and practice plans), each with
+  its own icon.
+- **Archived** appears when the family has archived something.
+
+Unread messages are bold with a dot, the folders show how many are unread, and
+the Messages icon counts them. Opening a message marks it read (a coach's
+answer makes it unread again); **Mark all read** clears them all. Open a
+message to see its text, attachment and linked resources, **Open full report**
+on a progress report, and the family's private replies as chat bubbles (the
+family's on the right, the coaches' on the left), with a reply box pinned at the
+bottom (**Ctrl+Enter** sends; unsent text is kept for each message).
+**Archive** and **Delete** are at the top of an open message (or right-click a
+row). They only change that family's inbox, and coaches keep their copy. A
+parent with more than one player sees only the player picked in the switcher at
+the top.
 
 **Attachments.** Under the message box, **Attach a photo or PDF** adds one file
 (JPG, PNG, GIF, WebP or PDF, up to 10 MB), and **Add from Resources** links up to
@@ -806,7 +823,9 @@ families. Coaches answer in the same thread, which marks it new again for that
 family.
 
 **Families can start a conversation.** On a player's or parent's login, **Write to
-a coach** (at the top of Messages) sends a private message. It goes to the head
+a coach** (top right of Messages) opens a composer in the right-hand pane and
+sends a private message; after sending, the new conversation is selected with a
+*Sent.* note. It goes to the head
 coach by default: the main coach login and any staff whose role is Head Coach
 or Co-Head Coach on that player's team. To let families write to someone else,
 the head coach ticks **Families can message this person directly** when adding
@@ -814,7 +833,7 @@ or editing that person under **Team & Staff → Staff** (they need a login so th
 can answer); families then choose who to write to. Only the main coach and the
 person it was sent to see the conversation, not the rest of the staff. It shows
 up on the Messages page as **From a family** with **Needs reply**, and the
-answer appears in the family's inbox, and the family's reply box appears under it once a coach has answered. Each player can start up to 10 a day.
+answer appears in the family's inbox, and the family's reply box appears under it once a coach has answered (until then the row says **Waiting for an answer**). Each player can start up to 10 a day.
 
 **New-reply badges.** When a family replies or starts a conversation, a number
 appears on the Messages icon (top bar and menu) and a yellow **N new** tag on
