@@ -18431,9 +18431,8 @@
         "div",
         { className: "res-actions" },
         el("button", { type: "button", className: "btn btn-sm", onClick: () => previewResource(item) }, "Preview"),
-        el("button", { type: "button", className: "btn btn-sm", onClick: () => openResource(item) }, item.kind === "link" ? "Open link" : "Open"),
-        canContent()
-          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openShareModal(item) }, menuIcon("send"), "Send")
+        player
+          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openResource(item) }, item.kind === "link" ? "Open link" : "Open")
           : null,
         el(
           "button",
