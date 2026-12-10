@@ -8,6 +8,7 @@ import time
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
@@ -127,6 +128,12 @@ class BackupStoreTests(unittest.TestCase):
         local = self.store.backup_view()["locations"][0]["id"]
         self.store.add_backup_location({"kind": "onedrive"})
         self.store.remove_backup_location(local)
+
+    def test_each_organization_gets_its_own_backup_folders(self) -> None:
+        with mock.patch.object(app, "BACKUP_FOLDER_NAME", "idev backups - Foothill"):
+            self.store.add_backup_location({"kind": "onedrive"})
+            paths = [l["path"] for l in self.store.backup_view()["locations"]]
+        self.assertEqual(paths, [str(self.root / "idev backups - Foothill"), str(self.onedrive / "idev backups - Foothill")])
 
     def test_view_and_locations(self) -> None:
         view = self.store.backup_view()

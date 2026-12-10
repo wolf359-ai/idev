@@ -603,6 +603,11 @@ INSTANCE_NAME = os.environ.get("IDEV_INSTANCE", "").strip()
 HOST = os.environ.get("IDEV_HOST", "0.0.0.0")
 PORT = int(os.environ.get("IDEV_PORT", "8765"))
 DATA_DIR_NAME = "idev data"
+# The ready-made backup folders (this computer, OneDrive, Google Drive) are
+# per organization too, so two copies never share one restore list.
+BACKUP_FOLDER_NAME = (
+    f"{site_backup.BACKUP_FOLDER_NAME} - {INSTANCE_NAME}" if INSTANCE_NAME else site_backup.BACKUP_FOLDER_NAME
+)
 # Where data lived before it moved out of the program folder; moved on first run.
 LEGACY_DATA_PATH = ROOT / "data.json"
 
@@ -13497,8 +13502,8 @@ class Store:
     def _backup_locations(self) -> dict:
         """Folder per kind of location; None when that cloud app isn't on this computer."""
         found = self.cloud_finder()
-        cloud = {key: (Path(found[key]) / site_backup.BACKUP_FOLDER_NAME if found.get(key) else None) for key in ("onedrive", "google")}
-        return {"local": self.path.parent.parent / site_backup.BACKUP_FOLDER_NAME, **cloud, "_roots": found}
+        cloud = {key: (Path(found[key]) / BACKUP_FOLDER_NAME if found.get(key) else None) for key in ("onedrive", "google")}
+        return {"local": self.path.parent.parent / BACKUP_FOLDER_NAME, **cloud, "_roots": found}
 
     def _backup_location_records_unlocked(self) -> list[dict]:
         """The places backups go. Settings from before there could be more

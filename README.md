@@ -125,7 +125,10 @@ To add an organization:
 Updates never replace `instance.json`. Each folder updates itself when you
 start it. If two organizations are set to the same port or the same data
 folder, the second one stops with a message instead of mixing up their data.
-Give each organization its own folder in Site Admin → Backups as well.
+Its ready-made backup folders are its own too (`Documents/idev backups - Foothill`,
+and the same name in OneDrive and Google Drive), so restore lists never mix.
+If you add another folder, such as a USB drive, pick a different one for each
+organization.
 
 ## Run it from a terminal (optional)
 
