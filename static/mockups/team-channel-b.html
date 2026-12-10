@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mockup B: Team channel as posts with replies</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/mockups/team-channel.css">
+  <link rel="icon" href="/static/logo.png">
+</head>
+<!--
+  Mockup B: a team board. Posts on the left (pinned first, then latest activity),
+  the open post and its replies on the right.
+  Views: ?view=staff (coach, post menu open), ?view=family, ?view=family-muted.
+  Add &menu=off to hide the open menu, &pane=list to show the phone list pane.
+-->
+<body>
+
+<template data-view="staff" data-role="staff" data-badge="7">
+  <div class="inbox has-detail">
+    <div class="contact-tabs inbox-tabs" role="tablist" aria-label="Message folders">
+      <button type="button" role="tab" class="contact-tab" aria-selected="false">Conversations<span class="inbox-count attn">2<span class="sr-only"> need a reply</span></span></button>
+      <button type="button" role="tab" class="contact-tab on" aria-selected="true">Team<span class="inbox-count attn">3<span class="sr-only"> unread</span></span></button>
+      <button type="button" role="tab" class="contact-tab" aria-selected="false">Announcements<span class="inbox-count">4</span></button>
+      <button type="button" role="tab" class="contact-tab" aria-selected="false">Staff<span class="inbox-count">1</span></button>
+      <button type="button" role="tab" class="contact-tab" aria-selected="false">Notices<span class="inbox-count">6</span></button>
+    </div>
+    <div class="inbox-panes" role="tabpanel">
+      <section class="inbox-list-pane" aria-label="Team posts">
+        <div class="chan-list-head">
+          <button type="button" class="btn btn-sm chan-team-switch" aria-haspopup="menu" title="Switch team"><span>Thunder 12U</span><span class="inbox-count attn" title="14U Lightning has 3 new">3<span class="sr-only"> new in your other team</span></span><i data-ico="chevD" class="ico ico-sm"></i></button>
+          <button type="button" class="btn btn-sm btn-primary"><i data-ico="plus" class="ico ico-sm"></i>New post</button>
+        </div>
+        <div class="inbox-toolbar"><input type="search" class="inbox-search" placeholder="Search team posts" aria-label="Search team posts"></div>
+        <ul class="inbox-list" role="list">
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar staff" aria-hidden="true">CH</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Uniform pickup Thursday 6pm</span><time class="inbox-row-when">Dec 8</time></span>
+              <span class="inbox-row-sub">Coach Harrop<span class="chan-role coach">Coach</span></span>
+              <span class="inbox-row-snip">Field 3 concession stand. Bring $40 for socks and visor.</span>
+              <span class="inbox-row-tags"><span class="inbox-pin" title="Pinned"><i data-ico="pin"></i><span class="sr-only">Pinned</span></span><span class="inbox-stats">3 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row fresh">
+            <span class="inbox-avatar family" aria-hidden="true">KD</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-dot"><span class="sr-only">Unread: </span></span><span class="inbox-row-title wrap">Photos from Sunday's doubleheader</span><time class="inbox-row-when">5:02 PM</time></span>
+              <span class="inbox-row-sub">Kara Diaz<span class="chan-role">Parent of Ava #21</span></span>
+              <span class="inbox-row-snip"><i data-ico="image"></i> 12 photos · Ava's diving catch in the 5th is in there</span>
+              <span class="inbox-row-tags"><span class="contact-tag fresh">New post</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row fresh">
+            <span class="inbox-avatar family" aria-hidden="true">TN</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-dot"><span class="sr-only">Unread: </span></span><span class="inbox-row-title wrap">Rain-out on Saturday?</span><time class="inbox-row-when">4:40 PM</time></span>
+              <span class="inbox-row-sub">Tom Nguyen<span class="chan-role">Parent of Sophie #3</span></span>
+              <span class="inbox-row-snip">Lisa: The tournament director decides by 6 AM Saturday.</span>
+              <span class="inbox-row-tags"><span class="contact-tag fresh">1 new</span><span class="inbox-stats">2 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row on" aria-current="true">
+            <span class="inbox-avatar family" aria-hidden="true">JC</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Carpool to the Winter Classic Saturday</span><time class="inbox-row-when">4:12 PM</time></span>
+              <span class="inbox-row-sub">Jen Carter<span class="chan-role">Parent of Maddie #12</span></span>
+              <span class="inbox-row-snip">Jen: Yes! Last seat is Sophie's.</span>
+              <span class="inbox-row-tags"><span class="inbox-stats">5 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar family" aria-hidden="true">MC</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Black or white socks Saturday?</span><time class="inbox-row-when">3:55 PM</time></span>
+              <span class="inbox-row-sub">Maddie Carter<span class="chan-role player">Player</span></span>
+              <span class="inbox-row-snip">You: Black socks, white pants. Bring both jerseys.</span>
+              <span class="inbox-row-tags"><span class="inbox-stats">1 reply</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar staff" aria-hidden="true">LM</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Snack schedule for Saturday</span><time class="inbox-row-when">Dec 8</time></span>
+              <span class="inbox-row-sub">Lisa Moreno<span class="chan-role staff">Staff · Manager</span></span>
+              <span class="inbox-row-snip">Carters have the morning, Riveras the afternoon.</span>
+              <span class="inbox-row-tags"><span class="inbox-stats">2 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar staff" aria-hidden="true">CH</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Great practice tonight</span><time class="inbox-row-when">Dec 8</time></span>
+              <span class="inbox-row-sub">You<span class="chan-role coach">Coach</span></span>
+              <span class="inbox-row-snip">Bunt coverage is finally clicking, keep it up.</span>
+              <span class="inbox-row-tags"><span class="inbox-stats">4 replies</span></span>
+            </span>
+          </button></li>
+        </ul>
+      </section>
+
+      <section class="inbox-detail" aria-label="Team post">
+        <header class="inbox-head">
+          <button type="button" class="btn btn-sm inbox-back" aria-label="Back to team posts"><i data-ico="chevL" class="ico ico-sm"></i>Team</button>
+          <div class="inbox-head-top chan-post-actions chan-post-head">
+            <span class="inbox-avatar family" aria-hidden="true">JC</span>
+            <div class="inbox-titles">
+              <h2>Carpool to the Winter Classic Saturday</h2>
+              <p class="meta">Jen Carter<span class="chan-role">Parent of Maddie #12</span> · Today 2:10 PM · Thunder 12U</p>
+            </div>
+            <button type="button" class="btn btn-sm chan-icon-btn" aria-label="Post actions" aria-haspopup="menu" aria-expanded="true"><i data-ico="more"></i></button>
+            <div class="context-menu mock-menu chan-post-menu" role="menu" aria-label="Post by Jen Carter">
+              <div class="context-menu-head">
+                <span class="inbox-avatar family small" aria-hidden="true">JC</span>
+                <div class="context-menu-who">
+                  <div class="context-menu-name">Jen Carter</div>
+                  <div class="context-menu-sub">Parent of Maddie #12 · Today 2:10 PM</div>
+                </div>
+              </div>
+              <div class="menu-group-label" aria-hidden="true">Post</div>
+              <button type="button" role="menuitem" class="menu-item"><i data-ico="pin"></i>Pin to top</button>
+              <button type="button" role="menuitem" class="menu-item"><i data-ico="chat" class="menu-icon"></i>Reply privately</button>
+              <button type="button" role="menuitem" class="menu-item danger"><i data-ico="delete"></i>Delete post and replies</button>
+              <div class="menu-sep" role="separator"></div>
+              <div class="menu-group-label" aria-hidden="true">Carter family</div>
+              <button type="button" role="menuitem" class="menu-item danger"><i data-ico="ban"></i>Turn off posting for this family</button>
+            </div>
+          </div>
+        </header>
+        <div class="inbox-body" data-type="thread">
+          <div class="chan-post-body">We're driving up from the south side Saturday and have 2 open seats. Leaving the Publix on 98 at 7:00 sharp so the girls are there by 7:45.
+
+Reply here if you want a spot!</div>
+
+          <div class="chan-replies">
+            <h3>5 replies</h3>
+            <div class="chan-group theirs">
+              <span class="inbox-avatar family small" aria-hidden="true">AR</span>
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble theirs">
+                  <p class="inbox-bubble-meta"><strong>Amy Rivera</strong><span class="chan-role">Parent of Alex #7</span> <span class="chan-time">· 2:18 PM</span></p>
+                  <p class="msg-body">Yes please! Alex needs a ride, I'm working until noon.</p>
+                </div>
+              </div>
+            </div>
+            <div class="chan-group theirs">
+              <span class="inbox-avatar family small" aria-hidden="true">JC</span>
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble theirs">
+                  <p class="inbox-bubble-meta"><strong>Jen Carter</strong><span class="chan-role">Parent of Maddie #12</span> <span class="chan-time">· 2:20 PM</span></p>
+                  <p class="msg-body">Got her. One seat left.</p>
+                </div>
+              </div>
+            </div>
+            <div class="chan-group mine">
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble mine">
+                  <p class="inbox-bubble-meta"><strong>You</strong> · 2:31 PM</p>
+                  <p class="msg-body">Thank you Jen. Reminder for everyone: players at the field by 7:45, full uniform.</p>
+                </div>
+              </div>
+            </div>
+            <div class="inbox-divider" role="separator"><span>New</span></div>
+            <div class="chan-group theirs">
+              <span class="inbox-avatar family small" aria-hidden="true">TN</span>
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble theirs">
+                  <p class="inbox-bubble-meta"><strong>Tom Nguyen</strong><span class="chan-role">Parent of Sophie #3</span> <span class="chan-time">· 4:05 PM</span></p>
+                  <p class="msg-body">Is that last seat still open? Sophie could use it.</p>
+                </div>
+              </div>
+            </div>
+            <div class="chan-group theirs">
+              <span class="inbox-avatar family small" aria-hidden="true">JC</span>
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble theirs">
+                  <p class="inbox-bubble-meta"><strong>Jen Carter</strong><span class="chan-role">Parent of Maddie #12</span> <span class="chan-time">· 4:12 PM</span></p>
+                  <p class="msg-body">Yes! Last seat is Sophie's.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <footer class="inbox-foot chan-composer">
+          <div class="inbox-reply">
+            <button type="button" class="btn chan-attach" aria-label="Attach a photo or file"><i data-ico="paperclip" class="ico"></i></button>
+            <textarea rows="2" maxlength="1000" class="inbox-reply-input" placeholder="Reply to this post" aria-label="Reply to this post"></textarea>
+            <button type="button" class="btn btn-primary"><i data-ico="send"></i>Reply</button>
+          </div>
+          <p class="meta inbox-hint">Everyone on Thunder 12U sees replies: families, players, coaches and staff. Press Ctrl+Enter to send.</p>
+        </footer>
+      </section>
+    </div>
+  </div>
+</template>
+
+<template data-view="family" data-role="family" data-badge="4">
+  <div class="inbox has-detail">
+    <div class="contact-tabs inbox-tabs" role="tablist" aria-label="Message folders">
+      <button type="button" role="tab" class="contact-tab" aria-selected="false">Messages<span class="inbox-count attn">1<span class="sr-only"> unread</span></span></button>
+      <button type="button" role="tab" class="contact-tab on" aria-selected="true">Team<span class="inbox-count attn">3<span class="sr-only"> unread</span></span></button>
+      <button type="button" role="tab" class="contact-tab" aria-selected="false">Notices<span class="inbox-count">2</span></button>
+    </div>
+    <div class="inbox-panes" role="tabpanel">
+      <section class="inbox-list-pane" aria-label="Team posts">
+        <div class="inbox-toolbar">
+          <input type="search" class="inbox-search" placeholder="Search team posts" aria-label="Search team posts">
+          <button type="button" class="btn btn-sm btn-primary" data-only="normal"><i data-ico="plus" class="ico ico-sm"></i>New post</button>
+          <button type="button" class="btn btn-sm" disabled title="Posting is turned off for your family" data-only="muted"><i data-ico="ban"></i>New post</button>
+        </div>
+        <ul class="inbox-list" role="list">
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar staff" aria-hidden="true">CH</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Uniform pickup Thursday 6pm</span><time class="inbox-row-when">Dec 8</time></span>
+              <span class="inbox-row-sub">Coach Harrop<span class="chan-role coach">Coach</span></span>
+              <span class="inbox-row-snip">Field 3 concession stand. Bring $40 for socks and visor.</span>
+              <span class="inbox-row-tags"><span class="inbox-pin" title="Pinned"><i data-ico="pin"></i><span class="sr-only">Pinned</span></span><span class="inbox-stats">3 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row fresh">
+            <span class="inbox-avatar family" aria-hidden="true">KD</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-dot"><span class="sr-only">Unread: </span></span><span class="inbox-row-title wrap">Photos from Sunday's doubleheader</span><time class="inbox-row-when">5:02 PM</time></span>
+              <span class="inbox-row-sub">Kara Diaz<span class="chan-role">Parent of Ava #21</span></span>
+              <span class="inbox-row-snip"><i data-ico="image"></i> 12 photos · Ava's diving catch in the 5th is in there</span>
+              <span class="inbox-row-tags"><span class="contact-tag fresh">New post</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row fresh">
+            <span class="inbox-avatar family" aria-hidden="true">TN</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-dot"><span class="sr-only">Unread: </span></span><span class="inbox-row-title wrap">Rain-out on Saturday?</span><time class="inbox-row-when">4:40 PM</time></span>
+              <span class="inbox-row-sub">Tom Nguyen<span class="chan-role">Parent of Sophie #3</span></span>
+              <span class="inbox-row-snip">Lisa: The tournament director decides by 6 AM Saturday.</span>
+              <span class="inbox-row-tags"><span class="contact-tag fresh">1 new</span><span class="inbox-stats">2 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row on fresh" aria-current="true">
+            <span class="inbox-avatar family" aria-hidden="true">JC</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-dot"><span class="sr-only">Unread: </span></span><span class="inbox-row-title wrap">Carpool to the Winter Classic Saturday</span><time class="inbox-row-when">4:12 PM</time></span>
+              <span class="inbox-row-sub">You</span>
+              <span class="inbox-row-snip">Tom: Is that last seat still open? Sophie could use it.</span>
+              <span class="inbox-row-tags"><span class="contact-tag fresh">1 new</span><span class="inbox-stats">5 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar family" aria-hidden="true">MC</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Black or white socks Saturday?</span><time class="inbox-row-when">3:55 PM</time></span>
+              <span class="inbox-row-sub">Maddie Carter<span class="chan-role player">Player</span></span>
+              <span class="inbox-row-snip">Coach Harrop: Black socks, white pants. Bring both jerseys.</span>
+              <span class="inbox-row-tags"><span class="inbox-stats">1 reply</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar staff" aria-hidden="true">LM</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Snack schedule for Saturday</span><time class="inbox-row-when">Dec 8</time></span>
+              <span class="inbox-row-sub">Lisa Moreno<span class="chan-role staff">Staff · Manager</span></span>
+              <span class="inbox-row-snip">Carters have the morning, Riveras the afternoon.</span>
+              <span class="inbox-row-tags"><span class="inbox-stats">2 replies</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="inbox-row">
+            <span class="inbox-avatar staff" aria-hidden="true">CH</span>
+            <span class="inbox-row-main">
+              <span class="inbox-row-top"><span class="inbox-row-title wrap">Great practice tonight</span><time class="inbox-row-when">Dec 8</time></span>
+              <span class="inbox-row-sub">Coach Harrop<span class="chan-role coach">Coach</span></span>
+              <span class="inbox-row-snip">Bunt coverage is finally clicking, keep it up.</span>
+              <span class="inbox-row-tags"><span class="inbox-stats">4 replies</span></span>
+            </span>
+          </button></li>
+        </ul>
+      </section>
+
+      <section class="inbox-detail" aria-label="Team post">
+        <header class="inbox-head">
+          <button type="button" class="btn btn-sm inbox-back" aria-label="Back to team posts"><i data-ico="chevL" class="ico ico-sm"></i>Team</button>
+          <div class="inbox-head-top chan-post-head">
+            <span class="inbox-avatar family" aria-hidden="true">JC</span>
+            <div class="inbox-titles">
+              <h2>Carpool to the Winter Classic Saturday</h2>
+              <p class="meta">You · Today 2:10 PM · Thunder 12U</p>
+            </div>
+            <button type="button" class="btn btn-sm chan-icon-btn" aria-label="Post actions" aria-haspopup="menu"><i data-ico="more"></i></button>
+          </div>
+        </header>
+        <div class="inbox-body" data-type="thread">
+          <div class="chan-post-body">We're driving up from the south side Saturday and have 2 open seats. Leaving the Publix on 98 at 7:00 sharp so the girls are there by 7:45.
+
+Reply here if you want a spot!</div>
+
+          <div class="chan-replies">
+            <h3>5 replies</h3>
+            <div class="chan-group theirs">
+              <span class="inbox-avatar family small" aria-hidden="true">AR</span>
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble theirs">
+                  <p class="inbox-bubble-meta"><strong>Amy Rivera</strong><span class="chan-role">Parent of Alex #7</span> <span class="chan-time">· 2:18 PM</span></p>
+                  <p class="msg-body">Yes please! Alex needs a ride, I'm working until noon.</p>
+                </div>
+              </div>
+            </div>
+            <div class="chan-group mine">
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble mine">
+                  <p class="inbox-bubble-meta"><strong>You</strong> · 2:20 PM</p>
+                  <p class="msg-body">Got her. One seat left.</p>
+                </div>
+              </div>
+            </div>
+            <div class="chan-group theirs staffish">
+              <span class="inbox-avatar staff small" aria-hidden="true">CH</span>
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble theirs">
+                  <p class="inbox-bubble-meta"><strong>Coach Harrop</strong><span class="chan-role coach">Coach</span> <span class="chan-time">· 2:31 PM</span></p>
+                  <p class="msg-body">Thank you Jen. Reminder for everyone: players at the field by 7:45, full uniform.</p>
+                </div>
+              </div>
+            </div>
+            <div class="inbox-divider" role="separator"><span>New</span></div>
+            <div class="chan-group theirs">
+              <span class="inbox-avatar family small" aria-hidden="true">TN</span>
+              <div class="chan-group-msgs">
+                <div class="inbox-bubble theirs">
+                  <p class="inbox-bubble-meta"><strong>Tom Nguyen</strong><span class="chan-role">Parent of Sophie #3</span> <span class="chan-time">· 4:05 PM</span></p>
+                  <p class="msg-body">Is that last seat still open? Sophie could use it.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <footer class="inbox-foot chan-composer" data-only="normal">
+          <div class="inbox-reply">
+            <button type="button" class="btn chan-attach" aria-label="Attach a photo or file"><i data-ico="paperclip" class="ico"></i></button>
+            <textarea rows="2" maxlength="1000" class="inbox-reply-input" placeholder="Reply to this post" aria-label="Reply to this post"></textarea>
+            <button type="button" class="btn btn-primary"><i data-ico="send"></i>Reply</button>
+          </div>
+          <p class="meta inbox-hint">Everyone on Thunder 12U sees replies: families, players, coaches and staff. Press Ctrl+Enter to send.</p>
+        </footer>
+        <div class="inbox-note chan-muted" data-only="muted" role="status">
+          <i data-ico="ban"></i>
+          <span class="chan-muted-text"><strong>Posting is turned off for your family by the coach</strong>You can still read team posts and replies. To talk it over, message a coach privately.</span>
+          <button type="button" class="btn btn-sm"><i data-ico="chat" class="ico ico-sm"></i>Write to a coach</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<template data-view="family-muted" data-base="family" data-state="muted" data-role="family" data-badge="4"></template>
+
+<script src="/static/mockups/team-channel-shell.js"></script>
+</body>
+</html>

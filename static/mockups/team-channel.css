@@ -1,0 +1,587 @@
+/* Mockup-only styles for the Team channel. Everything else comes from
+   /static/style.css so the mockups match the real inbox. */
+
+.inbox-tabs .contact-tab .tab-ico {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+/* Role tags next to author names */
+.chan-role {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.chan-role.coach {
+  border-color: color-mix(in srgb, var(--cyan) 45%, transparent);
+  color: var(--cyan);
+}
+
+.chan-role.staff {
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+  color: var(--green);
+}
+
+.chan-role.player {
+  border-color: color-mix(in srgb, var(--orange) 45%, transparent);
+  color: var(--orange);
+}
+
+/* Channel header bits */
+.chan-head .inbox-head-top {
+  flex-wrap: wrap;
+}
+
+.chan-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.chan-head-tools .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.chan-team-switch {
+  position: relative;
+  font-weight: 700;
+}
+
+.chan-team-switch .chan-switch-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.chan-icon-btn {
+  padding-inline: 0.5rem;
+}
+
+.chan-pinned {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--orange) 30%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--orange) 7%, var(--panel-2));
+  font-size: 0.84rem;
+}
+
+.chan-pinned .menu-icon {
+  color: var(--orange);
+}
+
+.chan-pinned-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chan-pinned-text strong {
+  color: var(--ink);
+}
+
+.chan-pinned .link-btn {
+  flex: none;
+}
+
+/* Stream (Mockup A) */
+.chan-panes {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chan-stream {
+  gap: 0.2rem;
+  padding-inline: 1.25rem;
+}
+
+.chan-day {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.9rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chan-day::before,
+.chan-day::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line-soft);
+}
+
+.chan-stream .inbox-divider {
+  margin: 0.6rem 0 0.3rem;
+}
+
+.chan-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.55rem;
+  margin: 0.35rem 0;
+}
+
+.chan-group > .inbox-avatar {
+  margin-bottom: 0.1rem;
+}
+
+.chan-group-msgs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.chan-group.mine {
+  justify-content: flex-end;
+}
+
+.chan-group.mine .chan-group-msgs {
+  align-items: flex-end;
+}
+
+.chan-group .inbox-bubble {
+  position: relative;
+  max-width: min(36rem, 78%);
+}
+
+.chan-group .inbox-bubble .msg-body {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.chan-group.theirs .inbox-bubble + .inbox-bubble {
+  border-top-left-radius: 6px;
+}
+
+.chan-group.theirs .inbox-bubble:not(:last-child) {
+  border-bottom-left-radius: 6px;
+}
+
+.chan-group.mine .inbox-bubble + .inbox-bubble {
+  border-top-right-radius: 6px;
+}
+
+.chan-group.mine .inbox-bubble:not(:last-child) {
+  border-bottom-right-radius: 6px;
+}
+
+.chan-group.staffish .inbox-bubble.theirs {
+  border-color: color-mix(in srgb, var(--cyan) 28%, var(--line));
+}
+
+/* Coach hover toolbar on a message */
+.chan-hover {
+  position: absolute;
+  top: -0.85rem;
+  right: -0.4rem;
+  display: none;
+  gap: 0.1rem;
+  padding: 0.15rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8);
+}
+
+.chan-hover button {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 6px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.chan-hover button.on,
+.chan-hover button:hover {
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
+  color: var(--ink);
+}
+
+.chan-hover .menu-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.inbox-bubble:hover .chan-hover,
+.inbox-bubble.chan-hovering .chan-hover {
+  display: flex;
+}
+
+.inbox-bubble.chan-hovering {
+  outline: 1px solid color-mix(in srgb, var(--cyan) 50%, transparent);
+  outline-offset: 2px;
+}
+
+/* A context menu drawn in place for the screenshot */
+.mock-menu.context-menu {
+  position: absolute;
+  z-index: 5;
+  width: 17.5rem;
+}
+
+.mock-menu .menu-item {
+  font-size: 0.86rem;
+}
+
+/* Staff-only moderation line in the stream */
+.chan-system {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.chan-system .menu-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--red);
+}
+
+.chan-system .link-btn {
+  font-size: 0.76rem;
+}
+
+/* Photo attachments */
+.chan-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 7.5rem));
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.chan-photo {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 70% 30%, rgba(253, 203, 14, 0.55) 0 9%, transparent 10%),
+    linear-gradient(160deg, #2b6b3f 0%, #1d4a2c 55%, #8a5a2b 56%, #6b4220 100%);
+}
+
+.chan-photo.p2 {
+  background:
+    radial-gradient(circle at 35% 40%, rgba(255, 255, 255, 0.85) 0 7%, transparent 8%),
+    linear-gradient(200deg, #3a78b8 0%, #24527f 50%, #2e6b3d 51%, #1f4a2a 100%);
+}
+
+.chan-photo.p3 {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(140deg, #3a2d1f, #1c1610);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.chan-photo.p3::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 60% 55%, rgba(247, 147, 30, 0.6) 0 12%, transparent 13%),
+    linear-gradient(180deg, #4a3a28, #241b12);
+  opacity: 0.55;
+}
+
+.chan-photo.p3 span {
+  position: relative;
+}
+
+/* Composer */
+.chan-composer .inbox-reply {
+  align-items: flex-end;
+}
+
+.chan-attach {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  padding: 0;
+}
+
+.chan-attach .ico {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* Muted family */
+.chan-muted {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  color: var(--ink-soft);
+}
+
+.chan-muted > .menu-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--red);
+}
+
+.chan-muted-text {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.chan-muted-text strong {
+  display: block;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.chan-muted .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Forum (Mockup B) */
+.chan-list-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.6rem 0;
+}
+
+.chan-list-head .chan-team-switch {
+  flex: 1;
+  justify-content: space-between;
+}
+
+.chan-list-head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.inbox-row .chan-role {
+  margin-left: 0.25rem;
+  vertical-align: 0;
+}
+
+.chan-post-body {
+  max-width: 46rem;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.chan-post-body p {
+  margin: 0 0 0.6rem;
+}
+
+.chan-replies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.6rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.chan-replies > h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.chan-post-actions {
+  position: relative;
+}
+
+.chan-muted-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.chan-muted-chip .menu-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+@media (max-width: 860px) {
+  .inbox.chan-mode .inbox-tabs,
+  .inbox.chan-mode .inbox-detail {
+    display: flex;
+  }
+
+  .inbox.chan-mode .inbox-back {
+    display: none;
+  }
+
+  .chan-stream {
+    padding-inline: 0.7rem;
+  }
+
+  .chan-group .inbox-bubble {
+    max-width: 86%;
+  }
+
+  .chan-head-tools .chan-label {
+    display: none;
+  }
+
+  .chan-photos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .mock-menu.context-menu {
+    width: 16rem;
+  }
+
+  .chan-muted {
+    align-items: flex-start;
+  }
+
+  .chan-muted-text {
+    flex: 1 1 calc(100% - 2rem);
+    min-width: 0;
+  }
+
+  .chan-muted .btn {
+    margin-left: 1.85rem;
+  }
+
+  .chan-head .inbox-head-top > .inbox-avatar {
+    display: none;
+  }
+
+  .chan-head .inbox-titles .meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chan-head {
+    gap: 0.45rem;
+  }
+
+  .chan-pinned {
+    padding: 0.4rem 0.6rem;
+  }
+}
+
+.chan-menu-host {
+  position: relative;
+}
+
+.chan-menu-host > .mock-menu {
+  top: -1.2rem;
+  left: min(39rem, calc(100% - 17.5rem));
+}
+
+.chan-title-switch {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  cursor: pointer;
+}
+
+.chan-title-switch:hover {
+  color: var(--cyan);
+}
+
+.chan-title-switch:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.chan-title-switch .ico {
+  flex: none;
+  color: var(--muted);
+}
+
+.chan-pin-btn {
+  display: none !important;
+}
+
+.chan-pin-btn .menu-icon {
+  color: var(--orange);
+}
+
+@media (max-width: 860px) {
+  .chan-pinned {
+    display: none;
+  }
+
+  .chan-pin-btn {
+    display: inline-flex !important;
+  }
+}
+
+.chan-post-actions {
+  position: relative;
+}
+
+.chan-post-actions > .mock-menu {
+  top: calc(100% + 0.35rem);
+  right: 0;
+}
+
+.inbox-row-snip .menu-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+  vertical-align: -1px;
+}
+
+.chan-team-switch .inbox-count {
+  margin-left: auto;
+}
+
+.inbox-toolbar .btn[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.chan-time {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .chan-post-head .inbox-titles h2 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
