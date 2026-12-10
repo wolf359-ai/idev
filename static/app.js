@@ -12101,13 +12101,17 @@
     return brand.icon_version ? `/api/branding/icon?v=${encodeURIComponent(brand.icon_version)}` : "";
   }
 
+  // Colors also color text and icons, so a shade that would be unreadable
+  // on the background is nudged until it reads.
+  function brandShown(hex, mode) {
+    return contrastRatio(hex, BRAND_SURFACE[mode]) < 3 ? readableShade(hex, mode) : hex;
+  }
+
   function applyBranding(view) {
     if (view) brand = { ...BRAND_DEFAULT, ...view };
     const root = document.documentElement;
     const mode = brand.mode === "light" ? "light" : "dark";
-    // Colors also color text and icons, so a shade that would be unreadable
-    // on this background is nudged until it reads.
-    const shown = (hex) => (contrastRatio(hex, BRAND_SURFACE[mode]) < 3 ? readableShade(hex, mode) : hex);
+    const shown = (hex) => brandShown(hex, mode);
     const primary = shown(brand.primary);
     const secondary = shown(brand.secondary);
     const accent = shown(brand.accent);
@@ -12429,10 +12433,12 @@
         ),
       ),
     );
-    root.style.setProperty("--bp-p", d.primary);
-    root.style.setProperty("--bp-s", d.secondary);
-    root.style.setProperty("--bp-a", d.accent);
-    root.style.setProperty("--bp-on-p", luminance(d.primary) > 0.4 ? "#081018" : "#ffffff");
+    const mode = d.mode === "light" ? "light" : "dark";
+    const primary = brandShown(d.primary, mode);
+    root.style.setProperty("--bp-p", primary);
+    root.style.setProperty("--bp-s", brandShown(d.secondary, mode));
+    root.style.setProperty("--bp-a", brandShown(d.accent, mode));
+    root.style.setProperty("--bp-on-p", luminance(primary) > 0.4 ? "#081018" : "#ffffff");
     return root;
   }
 
