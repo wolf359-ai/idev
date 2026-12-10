@@ -51,12 +51,10 @@
   color-scheme: dark;
 }
 
-/* Light palette after TailGrids (MIT, see static/vendor/TAILGRIDS-LICENSE.md).
-   White cards sit on a gray-50 page so they read as surfaces; gray-100 is kept
+/* White cards sit on a gray-50 page so they read as surfaces; gray-100 is kept
    for insets and chips inside cards. Status text uses the 700 step of each
-   TailGrids hue because the base success, warning and info shades fall under
-   4.5:1 on white; muted text is two steps darker than TailGrids' #6a7282 so it
-   still passes on gray-100. */
+   hue because the base success, warning and info shades fall under 4.5:1 on
+   white; muted text is darkened a little so it still passes on gray-100. */
 :root[data-mode="light"] {
   --bg: #f9fafb;
   --bg-2: #f3f4f6;
