@@ -800,7 +800,8 @@ bottom (**Ctrl+Enter** sends; unsent text is kept for each message).
 **Archive** and **Delete** are at the top of an open message (or right-click a
 row). They only change that family's inbox, and coaches keep their copy. A
 parent with more than one player sees only the player picked in the switcher at
-the top.
+the top. The inbox checks for new messages and coach answers every minute while
+the page is open, and waits while you're typing.
 
 **Attachments.** Under the message box, **Attach a photo or PDF** adds one file
 (JPG, PNG, GIF, WebP or PDF, up to 10 MB), and **Add from Resources** links up to

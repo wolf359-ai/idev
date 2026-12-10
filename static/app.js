@@ -718,8 +718,8 @@
     else if (shell.view === "home" && !isPlayerView() && !board.posting && !(document.activeElement && document.activeElement.classList.contains("board-input"))) renderHome();
   }
 
-  // A quiet refresh for staff: update the badges, and the Messages page only
-  // when nobody is typing in it.
+  // A quiet refresh: update the badges, and the Messages page only when nobody
+  // is typing in it.
   async function pollMessages() {
     const data = await request("/api/messages");
     state.messages = data.messages || [];
@@ -8666,11 +8666,14 @@
     loadAlarms().catch(() => {});
     loadMessages().catch(() => {});
     if (state.role !== "player") loadGoalsPage();
-    if (state.role !== "player" && !alarmPoll) {
+    // One timer for the whole page: the role is checked on each tick because a
+    // different account can sign in without a reload.
+    if (!alarmPoll) {
       alarmPoll = window.setInterval(() => {
-        if (state.role && state.role !== "player" && !document.hidden) {
+        if (!state.role || document.hidden) return;
+        pollMessages().catch(() => {});
+        if (state.role !== "player") {
           loadAlarms().catch(() => {});
-          pollMessages().catch(() => {});
           if (shell.view !== "goals") loadGoalsPage();
         }
       }, 60000);
