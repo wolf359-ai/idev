@@ -130,14 +130,60 @@ class ResourceStoreTests(unittest.TestCase):
             self.store.add_resource_category({"label": "x" * 41}, "Coach")
         drills = self.store.add_resource_category({"library": "drills", "label": "Baserunning"}, "Coach")
         self.assertEqual([c["id"] for c in drills["categories"]], ["x-baserunning"])
-        self.assertEqual(self.store.list_resource_categories("resources"), [added["category"]])
+        self.assertEqual(self.store.list_resource_categories("resources"), [{**added["category"], "count": 0}])
 
         doc = self.upload(category="x-tournament-info")
         self.assertEqual(doc["category"], "x-tournament-info")
         with self.assertRaises(ValueError):
             self.upload(category="x-baserunning")
         reloaded = app.Store(Path(self.tmp.name) / "data.json")
-        self.assertEqual(reloaded.list_resource_categories("drills"), [{"id": "x-baserunning", "label": "Baserunning"}])
+        self.assertEqual(reloaded.list_resource_categories("drills"), [{"id": "x-baserunning", "label": "Baserunning", "count": 0}])
+
+    def test_rename_custom_category(self) -> None:
+        cat = self.store.add_resource_category({"label": "Tournament info"}, "Coach")["category"]
+        self.store.add_resource_category({"label": "Travel"}, "Coach")
+        doc = self.upload(category=cat["id"])
+        renamed = self.store.rename_resource_category(cat["id"], {"library": "resources", "label": "  Tournaments "})
+        self.assertEqual((renamed["category"], renamed["old_label"]), ({"id": cat["id"], "label": "Tournaments"}, "Tournament info"))
+        self.assertEqual(self.store.list_resources({"role": "coach"})[0]["category"], doc["category"])
+        self.assertEqual(self.store.list_resource_categories()[0], {"id": cat["id"], "label": "Tournaments", "count": 1})
+        self.store.rename_resource_category(cat["id"], {"label": "TOURNAMENTS"})
+        for label in ("travel", "Rule book", " "):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                self.store.rename_resource_category(cat["id"], {"label": label})
+        with self.assertRaises(KeyError):
+            self.store.rename_resource_category("x-missing", {"label": "Anything"})
+        with self.assertRaises(KeyError):
+            self.store.rename_resource_category(cat["id"], {"library": "drills", "label": "Anything"})
+
+    def test_delete_custom_category_moves_its_resources(self) -> None:
+        cat = self.store.add_resource_category({"label": "Tournament info"}, "Coach")["category"]
+        other = self.store.add_resource_category({"label": "Travel"}, "Coach")["category"]
+        keep = self.upload(category=cat["id"], name="Bracket.pdf")
+        binned = self.upload(category=cat["id"], name="Old bracket.pdf")
+        self.store.delete_resource(binned["id"], None, "Coach")
+        self.assertEqual(self.store.list_resource_categories()[0]["count"], 2)
+        for move_to in ("", cat["id"], "x-missing", "hitting"):
+            with self.subTest(move_to=move_to), self.assertRaises(ValueError):
+                self.store.delete_resource_category(cat["id"], {"move_to": move_to})
+        result = self.store.delete_resource_category(cat["id"], {"move_to": other["id"]})
+        self.assertEqual((result["deleted"], result["moved"], result["moved_to"]), ("Tournament info", 2, other["id"]))
+        self.assertEqual([c["id"] for c in result["categories"]], [other["id"]])
+        self.assertEqual(self.store.list_resources({"role": "coach"})[0]["id"], keep["id"])
+        self.assertEqual({r["category"] for r in self.store.data["resources"] if r["id"] in (keep["id"], binned["id"])}, {other["id"]})
+        empty = self.store.delete_resource_category(other["id"], {"move_to": "other"})
+        self.assertEqual(empty["moved"], 2)
+        lonely = self.store.add_resource_category({"label": "Empty"}, "Coach")["category"]
+        self.assertEqual(self.store.delete_resource_category(lonely["id"], {})["moved"], 0)
+        self.assertEqual(self.store.list_resource_categories(), [])
+
+    def test_deleted_drill_category_cant_move_drills_into_plans(self) -> None:
+        cat = self.store.add_resource_category({"library": "drills", "label": "Bunting"}, "Coach")["category"]
+        self.store.add_resource_link({"library": "drills", "title": "Bunt ladder", "category": cat["id"], "url": "https://x.org/b"}, None, "Coach")
+        for plan in app.PLAN_CATEGORIES:
+            with self.subTest(plan=plan), self.assertRaises(ValueError):
+                self.store.delete_resource_category(cat["id"], {"library": "drills", "move_to": plan})
+        self.assertEqual(self.store.delete_resource_category(cat["id"], {"library": "drills", "move_to": "hitting"})["moved"], 1)
 
     def test_custom_category_limit_and_unique_ids(self) -> None:
         first = self.store.add_resource_category({"label": "Team info!"}, "Coach")["category"]
@@ -236,6 +282,34 @@ class ResourceHttpTests(unittest.TestCase):
     make_staff = test_app.HttpTests.make_staff
     sign_out = test_app.HttpTests.sign_out
 
+    def test_rename_and_delete_categories_over_http(self) -> None:
+        _s, added = self.call("POST", "/api/resources/categories", {"label": "Tournament info"})
+        cat = added["category"]["id"]
+        status, renamed = self.call("PUT", f"/api/resources/categories/{cat}", {"label": "Tournaments"})
+        self.assertEqual((status, renamed["category"]["label"]), (200, "Tournaments"))
+        status, missing = self.call("PUT", "/api/resources/categories/x-nope", {"label": "Anything"})
+        self.assertEqual(status, 404, missing)
+        status, listing = self.call("GET", "/api/resources")
+        self.assertEqual(listing["categories"], [{"id": cat, "label": "Tournaments", "count": 0}])
+        status, gone = self.call("POST", f"/api/resources/categories/{cat}/delete", {})
+        self.assertEqual((status, gone["deleted"]), (200, "Tournaments"))
+        status, overview = self.call("GET", "/api/support")
+        actions = [(e.get("action"), e.get("subject")) for e in overview["activity"]]
+        self.assertIn(("Renamed a resource category", "Tournament info → Tournaments"), actions)
+        self.assertIn(("Deleted a resource category", "Tournaments"), actions)
+
+        _s, teams = self.call("GET", "/api/teams")
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
+        _s, again = self.call("POST", "/api/resources/categories", {"label": "Travel"})
+        self.give_player_login(ava["id"], "ava7", "player-pass")
+        self.sign_out()
+        self.login_player("ava7", "player-pass")
+        travel = again["category"]["id"]
+        status, _ = self.call("PUT", f"/api/resources/categories/{travel}", {"label": "Mine"})
+        self.assertEqual(status, 403)
+        status, _ = self.call("POST", f"/api/resources/categories/{travel}/delete", {})
+        self.assertEqual(status, 403)
+
     def test_upload_share_download_and_permissions(self) -> None:
         _s, teams = self.call("GET", "/api/teams")
         team = teams["teams"][0]["id"]
@@ -307,7 +381,7 @@ class ResourceHttpTests(unittest.TestCase):
         status, doc = self.call("POST", "/api/resources", {"title": "Hotel list", "category": "x-travel", "url": "https://x.org"})
         self.assertEqual(status, 201, doc)
         status, listing = self.call("GET", "/api/resources")
-        self.assertEqual(listing["categories"], [{"id": "x-travel", "label": "Travel"}])
+        self.assertEqual(listing["categories"], [{"id": "x-travel", "label": "Travel", "count": 1}])
 
         _s, teams = self.call("GET", "/api/teams")
         _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
