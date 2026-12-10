@@ -77,6 +77,23 @@ class ReplyBadgeStoreTests(unittest.TestCase):
         self.assertEqual(self.new("coach", sent["id"]), 1)  # the staff reply itself isn't counted
         self.assertEqual(self.new(self.sam, sent["id"]), 2)
 
+    def test_threads_are_counted_and_cleared_one_family_at_a_time(self) -> None:
+        sent = self.store.add_message({"audience": "team", "body": "Practice at 5"}, None, "Coach")
+        self.family_reply(sent["id"], self.ava)
+        self.family_reply(sent["id"], self.ava)
+        self.family_reply(sent["id"], self.zoe)
+        listed = next(m for m in self.store.list_messages(None, "coach") if m["id"] == sent["id"])
+        self.assertEqual((listed["new_replies"], listed["new_by_thread"]), (3, {self.ava: 2, self.zoe: 1}))
+        self.assertNotIn("staff_thread_seen", listed)
+        self.assertEqual(self.store.mark_replies_seen("coach", None, None, [{"id": sent["id"], "player_id": self.ava}]), 1)
+        listed = next(m for m in self.store.list_messages(None, "coach") if m["id"] == sent["id"])
+        self.assertEqual((listed["new_replies"], listed["new_by_thread"]), (1, {self.zoe: 1}))
+        self.assertEqual(self.new(self.sam, sent["id"]), 3)
+        self.store.add_message_reply(sent["id"], {"body": "See you", "player_id": self.zoe}, {"role": "coach"}, "Coach")
+        self.assertEqual(self.new("coach", sent["id"]), 0)
+        with self.assertRaises(ValueError):
+            self.store.mark_replies_seen("coach", None, None, [{"id": sent["id"]}])
+
     def test_replies_from_before_the_feature_never_count(self) -> None:
         sent = self.store.add_message({"audience": "team", "body": "Old news"}, None, "Coach")
         self.family_reply(sent["id"], self.ava)
@@ -141,6 +158,15 @@ class ReplyBadgeHttpTests(unittest.TestCase):
         _s, listed = self.call("GET", "/api/messages")
         self.assertNotIn("new_replies", listed["messages"][0])
         self.assertEqual(self.call("POST", "/api/messages/seen", {"ids": "nope"})[0], 400)
+        self.sign_out()
+        self.login_player("ava", "player-pass")
+        self.call("POST", f"/api/messages/{sent['id']}/replies", {"body": "One more thing"})
+        self.sign_out()
+        self.login_coach()
+        thread = {"threads": [{"id": sent["id"], "player_id": ava["id"]}]}
+        self.assertEqual(self.call("POST", "/api/messages/seen", thread)[1]["marked"], 1)
+        _s, listed = self.call("GET", "/api/messages")
+        self.assertNotIn("new_by_thread", listed["messages"][0])
 
 
 if __name__ == "__main__":

@@ -745,18 +745,39 @@ staff can send a message to:
 - **Hand-picked players** (search and tick any players across teams),
 - **All staff** or **Hand-picked staff** (tick one or more staff members).
 
-Sent messages show how many recipients have read them. **Pin** keeps a message
-at the top for everyone. **Archive** moves a message out of the list for all
-coaches and staff (families keep it); find it again under **Archived**. Use
-**Needs reply** (a family wrote last), **With replies**, **Pinned** and the
-search box to find older messages.
+**Layout for coaches and staff.** Messages is a two-pane inbox. The folders run
+across the top and the list is on the left; the open message or conversation is
+on the right. On a phone you see the list first, then the conversation full
+width with a **Messages** back button. The folder you last used is remembered
+per person on that browser, and the arrow keys move between rows.
 
-To keep the list short, the arrow on a message minimizes it to one line, and
-**Minimize all** / **Expand all** do every message shown. Each family's reply
-thread can be collapsed on its own, or all at once with **Collapse all
-threads**. A message's threads start open when there are only one or two, or
-when a family is waiting on a reply. idev remembers what you minimized on that
-browser.
+- **Conversations** has one row per family thread, with families waiting on a
+  reply first (**Needs reply**, and the folder shows how many), then the most
+  recent. A thread is a family's reply to something you sent, or a conversation
+  the family started. Open one to see what you sent (as a quote you can **Show
+  all** of, with **View original**), the replies as chat bubbles (yours on the
+  right), and a reply box pinned at the bottom (**Ctrl+Enter** sends; unsent
+  text is kept for each thread). A **New** line marks the replies you hadn't
+  seen yet.
+- **Announcements** is what you sent to teams or players, each with *Read 3/11*
+  and its reply count. Open one for **Pin**, **Edit**, **Archive**, **Delete**,
+  the attachment and linked resources, email and text results, and a list of
+  the families who replied (click one to open that conversation).
+- **Staff** is the staff board and messages to staff; the folder shows how many
+  you haven't read, and opening one marks it read for you.
+- **Notices** holds the automatic messages (progress reports, player and
+  baseball cards, store and fundraiser notices, shared resources and practice
+  plans) so they stay out of the main list. They are still searchable.
+- **Archived** appears when something is archived. **Archive** moves a message
+  out of the list for all coaches and staff (families keep it); **Move back**
+  restores it.
+
+The search box looks through the folder you're in, and the folder counts show
+how many matches each one has. **New message** (top right of the page) opens the
+composer in the right-hand pane instead of a pop-up; after you send, the new
+message is selected so you can see its read count. Staff without permission to
+send see the same inbox without the reply box, **New message** and the edit
+tools.
 
 **Players and parents** see the same page as an inbox. Only the newest message
 starts open; older ones are minimized to one line, and opening or minimizing
@@ -767,13 +788,12 @@ that family's inbox, and coaches keep their copy.
 **Attachments.** Under the message box, **Attach a photo or PDF** adds one file
 (JPG, PNG, GIF, WebP or PDF, up to 10 MB), and **Add from Resources** links up to
 five items from the Resources page. Families open both from the message
-(Preview, Download, or the resource's own preview), and a paperclip shows on a
-minimized message that has one. A linked resource is only shown to families it
+(Preview, Download, or the resource's own preview). A linked resource is only shown to families it
 is shared with, so share it from Resources first; the composer marks the ones
 that aren't shared yet. Emails and texts never carry the file: they name it and
 say to sign in to the team app to open it. Deleting a message deletes its file.
 
-**Editing a sent message.** The pencil on an open message changes its text. The
+**Editing a sent message.** **Edit** on an open message changes its text. The
 coach can edit any message; other staff can edit the ones they sent. Everyone who
 can see the message gets the new text with an *edited* time next to the date.
 Emails and texts already sent are not resent or changed, and who has read the
@@ -798,10 +818,16 @@ answer appears in the family's inbox, and the family's reply box appears under i
 
 **New-reply badges.** When a family replies or starts a conversation, a number
 appears on the Messages icon (top bar and menu) and a yellow **N new** tag on
-that message, for each coach and staff member separately. The tags stay while
-you read; a few seconds after a message has been open they clear, so the next
-visit starts clean. **Mark all read** clears them at once. Your own replies
-never count, and replies from before this feature was added don't show up.
+that conversation, for each coach and staff member separately. Each family's
+thread clears on its own when you open it (the **New** line in the conversation
+stays while it's open); other threads on the same announcement keep their tags.
+**Mark all read** clears every tag at once. Your own replies never count, and
+replies from before this feature was added don't show up.
+
+**Waiting on a reply.** While any family conversation has a family message as
+its latest word, the Messages icon in the top bar turns red and shows how many
+are waiting. Opening the thread doesn't clear it; a coach or staff reply does.
+Read-only staff, who can't reply, keep the new-reply count instead.
 
 ### Email and text notifications
 
