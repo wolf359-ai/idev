@@ -750,6 +750,15 @@ threads**. A message's threads start open when there are only one or two, or
 when a family is waiting on a reply. idev remembers what you minimized on that
 browser.
 
+**Attachments.** Under the message box, **Attach a photo or PDF** adds one file
+(JPG, PNG, GIF, WebP or PDF, up to 10 MB), and **Add from Resources** links up to
+five items from the Resources page. Families open both from the message
+(Preview, Download, or the resource's own preview), and a paperclip shows on a
+minimized message that has one. A linked resource is only shown to families it
+is shared with, so share it from Resources first; the composer marks the ones
+that aren't shared yet. Emails and texts never carry the file: they name it and
+say to sign in to the team app to open it. Deleting a message deletes its file.
+
 **Families can reply.** On a player's (or parent's) login, each message has a
 reply box. Replies are private: only coaches and staff see them, never other
 families. Coaches answer in the same thread, which marks it new again for that

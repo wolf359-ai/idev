@@ -220,6 +220,18 @@ DEFAULT_TRYOUT_RUBRIC = (
     {"name": "60 yard time", "kind": "number", "unit": "s", "higher_better": False},
 )
 MAX_MESSAGE_LEN = 2000
+MAX_MESSAGE_FILE_BYTES = 10 * 1024 * 1024
+MAX_MESSAGE_RESOURCES = 5
+MESSAGE_FILE_TYPES = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+MESSAGE_UPLOAD_TOKEN_RE = re.compile(r"[0-9a-f]{32}\.(?:pdf|jpg|jpeg|png|gif|webp)")
+MESSAGE_UPLOAD_KEEP_HOURS = 24
 MAX_BROADCASTS = 500
 # Reports compare each player's ratings now with where they stood at the start
 # of the chosen period. A player not rated for this long needs attention.
@@ -4104,7 +4116,7 @@ def required_permission(method: str, path: str):
         if path == "/api/practice-plans" or re.fullmatch(rf"/api/practice-plans/{ID_RE}/(?:player-notes|template)", path):
             return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
-        if path in ("/api/skills", "/api/alarms", "/api/messages"):
+        if path in ("/api/skills", "/api/alarms", "/api/messages", "/api/messages/upload"):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/alarms/{ID_RE}/(?:nudge|send)", path):
             return PERM_CONTENT
@@ -10933,6 +10945,10 @@ class Store:
                     item["attachment"] = {k: v for k, v in item["attachment"].items() if k != "file"}
                 item.pop("archived_by", None)
                 item.pop("deleted_by", None)
+                item.pop("resource_ids", None)
+                links = self._message_resource_links_unlocked(m, scope=scope)
+                if links:
+                    item["resource_links"] = links
                 item["replies"] = [dict(r) for r in m.get("replies") or []]
                 out.append(item)
         out.sort(key=lambda m: m.get("created_at", ""), reverse=True)
@@ -11008,6 +11024,8 @@ class Store:
                     recipient_ids = picked
                     names = [by_id[sid].get("name", "") for sid in picked]
                     recipient_name = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+            resource_ids = self._message_resource_ids_unlocked(payload.get("resource_ids"), scope)
+            upload = None if attachment else self._claim_message_upload_check(payload)
             message = {
                 "id": new_id("msg"),
                 "body": body,
@@ -11036,6 +11054,10 @@ class Store:
                 message["team_id"] = team_id
             if attachment:
                 message["attachment"] = dict(attachment)
+            if resource_ids:
+                message["resource_ids"] = resource_ids
+            if upload:
+                message["attachment"] = self._claim_message_upload(upload)
             jobs = []
             if payload.get("notify_family") and audience in ("team", "player", "players"):
                 jobs = self._family_delivery_jobs_unlocked(message)
@@ -11054,6 +11076,10 @@ class Store:
             self._save()
             view = self._message_public(message)
             view.pop("reads", None)
+            view.pop("resource_ids", None)
+            links = self._message_resource_links_unlocked(message, scope=scope)
+            if links:
+                view["resource_links"] = links
         self._remove_message_files(dropped)
         if jobs:
             self._run_deliveries(message["id"], jobs)
@@ -11062,6 +11088,108 @@ class Store:
     @property
     def message_file_dir(self) -> Path:
         return self.path.parent / "message_files"
+
+    @property
+    def message_upload_dir(self) -> Path:
+        return self.message_file_dir / "pending"
+
+    def save_message_upload(self, file_name: str, stream, length: int) -> dict:
+        """Hold a photo or PDF for a message that is still being written. The
+        returned token goes in the message's attachment_token."""
+        name = re.sub(r"\s+", " ", Path(str(file_name or "")).name).strip()
+        ext = Path(name).suffix.lower()
+        if not name or ext not in MESSAGE_FILE_TYPES:
+            raise ValueError("Attach a PDF or a photo (JPG, PNG, GIF or WebP)")
+        if length <= 0:
+            raise ValueError("The file is empty")
+        if length > MAX_MESSAGE_FILE_BYTES:
+            raise ValueError(f"Attachments can be at most {MAX_MESSAGE_FILE_BYTES // (1024 * 1024)} MB")
+        data = stream.read(length)
+        if len(data) < length:
+            raise ValueError("The upload was interrupted; try again")
+        kind = MESSAGE_FILE_TYPES[ext]
+        if kind == "application/pdf":
+            if not data.lstrip()[:5] == b"%PDF-":
+                raise ValueError("That file doesn't look like a PDF")
+        elif sniff_image_type(data[:16]) != kind:
+            raise ValueError("That file isn't the kind of photo its name says")
+        folder = self.message_upload_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        cutoff = time.time() - MESSAGE_UPLOAD_KEEP_HOURS * 3600
+        for old in folder.iterdir():
+            try:
+                if old.is_file() and old.stat().st_mtime < cutoff:
+                    old.unlink()
+            except OSError:
+                pass
+        token = f"{uuid.uuid4().hex}{ext}"
+        tmp = folder / f"{token}.part"
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, folder / token)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        return {"token": token, "name": name[:120], "type": kind, "size": length}
+
+    def _claim_message_upload_check(self, payload: dict) -> dict | None:
+        token = payload.get("attachment_token")
+        if not token:
+            return None
+        if not isinstance(token, str) or not MESSAGE_UPLOAD_TOKEN_RE.fullmatch(token):
+            raise ValueError("The attached file expired; attach it again")
+        path = self.message_upload_dir / token
+        if not path.is_file():
+            raise ValueError("The attached file expired; attach it again")
+        name = re.sub(r"\s+", " ", Path(str(payload.get("attachment_name") or "")).name).strip()[:120]
+        ext = "." + token.rsplit(".", 1)[1]
+        return {"token": token, "path": path, "name": name or f"attachment{ext}", "type": MESSAGE_FILE_TYPES[ext]}
+
+    def _claim_message_upload(self, upload: dict) -> dict:
+        self.message_file_dir.mkdir(parents=True, exist_ok=True)
+        stored = upload["token"]
+        os.replace(upload["path"], self.message_file_dir / stored)
+        return {
+            "file": stored,
+            "name": upload["name"],
+            "type": upload["type"],
+            "size": (self.message_file_dir / stored).stat().st_size,
+            "kind": "file",
+        }
+
+    def _message_resource_ids_unlocked(self, value: object, scope: set | None) -> list[str]:
+        if value in (None, "", []):
+            return []
+        if not isinstance(value, list) or len(value) > MAX_MESSAGE_RESOURCES:
+            raise ValueError(f"Link at most {MAX_MESSAGE_RESOURCES} resources to a message")
+        picked: list[str] = []
+        for rid in value:
+            try:
+                item = self._resource_unlocked(str(rid), scope)
+            except KeyError:
+                raise ValueError("One of the linked resources is gone; pick it again") from None
+            if item["id"] not in picked:
+                picked.append(item["id"])
+        return picked
+
+    def _message_resource_links_unlocked(self, message: dict, player: dict | None = None, scope: set | None = None) -> list[dict]:
+        """The Resources items a message links to, as each viewer may see them:
+        a family sees only those shared with that player."""
+        keep = ("id", "library", "title", "category", "kind", "url", "file_name", "file_ext", "file_size", "notes", "team_id")
+        links = []
+        for rid in message.get("resource_ids") or []:
+            item = next((r for r in self.data["resources"] if r.get("id") == rid and not r.get("deleted_at")), None)
+            if not item:
+                continue
+            if player is not None and not self._resource_reaches_player(item, player):
+                continue
+            if scope is not None and item.get("team_id") and item.get("team_id") not in scope:
+                continue
+            link = {k: item.get(k) for k in keep if k in item}
+            if player is None:
+                link["shared"] = item.get("shared") or "none"
+            links.append(link)
+        return links
 
     @staticmethod
     def _message_public(message: dict) -> dict:
@@ -11931,6 +12059,18 @@ class Store:
         footer = f"\n\nFrom {sender}, {self._branding_name_unlocked()}. Sign in to the team app to reply."
         subject = f"{team_name}: message from {sender}"
         text = f"{team_name}: {message['body']}"
+        titles = [link.get("title") or "Resource" for link in self._message_resource_links_unlocked(message)]
+        attached = message.get("attachment") or {}
+        file_name = attached.get("name") if attached.get("kind") == "file" else ""
+        lines = []
+        if file_name:
+            lines.append(f"Attached: {file_name}")
+        if titles:
+            lines.append("Resources: " + ", ".join(titles))
+        if lines:
+            many = (1 if file_name else 0) + len(titles) > 1
+            footer = "\n\n" + "\n".join(lines) + f"\nSign in to the team app to open {'them' if many else 'it'}." + footer
+            text += " (" + ("file and resources" if file_name and titles else "file" if file_name else "resources") + " in the app)"
         if len(text) > MAX_TEXT_LEN:
             text = text[: MAX_TEXT_LEN - 20].rstrip() + "… (more in the app)"
         jobs: list[tuple[str, str, str, str]] = []
@@ -12094,6 +12234,10 @@ class Store:
                 item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by", "staff_archived")}
                 item["read"] = player_id in (message.get("reads") or [])
                 item["archived"] = player_id in (message.get("archived_by") or [])
+                item.pop("resource_ids", None)
+                links = self._message_resource_links_unlocked(message, player=self._player_unlocked(player_id))
+                if links:
+                    item["resource_links"] = links
                 if isinstance(item.get("attachment"), dict):
                     item["attachment"] = {k: v for k, v in item["attachment"].items() if k != "file"}
                 item["replies"] = [dict(r) for r in message.get("replies") or [] if r.get("player_id") == player_id]
@@ -17373,13 +17517,29 @@ class IdevHandler(BaseHTTPRequestHandler):
             self._actor(session),
         ))
 
+    def _handle_message_upload(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_MESSAGE_FILE_BYTES:
+            self.close_connection = True
+            raise ValueError(f"Attachments can be at most {MAX_MESSAGE_FILE_BYTES // (1024 * 1024)} MB")
+        try:
+            result = self.store.save_message_upload(unquote(self.headers.get("X-File-Name", "")), self.rfile, length)
+        except ValueError:
+            self.close_connection = True
+            raise
+        send_json(self, 201, result)
+
     def _send_message_attachment(self, session: dict | None, message_id: str, download: bool) -> None:
         path, entry = self.store.message_attachment(message_id, session, self.store.team_scope(session))
         name = re.sub(r'[^A-Za-z0-9._-]', "_", entry.get("name") or "attachment.pdf")
+        content_type = entry.get("type") if entry.get("type") in MESSAGE_FILE_TYPES.values() else "application/octet-stream"
         self.send_response(200)
-        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(path.stat().st_size))
-        self.send_header("Content-Disposition", f'{"attachment" if download else "inline"}; filename="{name}"')
+        self.send_header("Content-Disposition", f'{"attachment" if download or content_type == "application/octet-stream" else "inline"}; filename="{name}"')
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "private, no-cache")
         self.end_headers()
@@ -17555,6 +17715,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/resources/upload":
                 self._handle_resource_upload(session, parsed.query)
+                return
+            if path == "/api/messages/upload":
+                self._handle_message_upload()
                 return
             if path == "/api/tryout-templates/import-file":
                 self._handle_template_import(parsed.query)

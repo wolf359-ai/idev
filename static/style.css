@@ -12569,6 +12569,60 @@ input::-webkit-calendar-picker-indicator:hover {
   color: var(--orange);
 }
 
+.msg-links .msg-link {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.msg-clip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted);
+}
+
+.msg-attach {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.msg-attach-row,
+.msg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.msg-attach .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.msg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.15rem 0.2rem 0.15rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.msg-chip .ico:first-child {
+  flex: none;
+  color: var(--orange);
+}
+
+.msg-attach-note {
+  margin: 0;
+}
+
 .bb-send {
   display: grid;
   gap: 0.7rem;
