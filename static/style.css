@@ -12620,6 +12620,10 @@ input::-webkit-calendar-picker-indicator:hover {
   margin: 0 0 0.6rem;
 }
 
+.msg-family-start .btn .menu-icon {
+  margin-right: 0.45rem;
+}
+
 .msg-family-form {
   margin: 0 0 0.8rem;
 }
