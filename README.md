@@ -794,7 +794,7 @@ or editing that person under **Team & Staff → Staff** (they need a login so th
 can answer); families then choose who to write to. Only the main coach and the
 person it was sent to see the conversation, not the rest of the staff. It shows
 up on the Messages page as **From a family** with **Needs reply**, and the
-answer appears in the family's inbox. Each player can start up to 10 a day.
+answer appears in the family's inbox, and the family's reply box appears under it once a coach has answered. Each player can start up to 10 a day.
 
 **New-reply badges.** When a family replies or starts a conversation, a number
 appears on the Messages icon (top bar and menu) and a yellow **N new** tag on
