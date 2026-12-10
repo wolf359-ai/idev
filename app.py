@@ -3676,6 +3676,7 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/players/import", "Imported players"),
     ("POST", r"/api/messages", "Sent a message"),
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
+    ("PUT", r"/api/messages/[^/]+", "Edited a message"),
     ("PUT", r"/api/delivery", "Changed email and text settings"),
     ("POST", r"/api/delivery/test", "Sent a test email or text"),
     ("POST", r"/api/delivery/bounces/check", "Checked for bounced email"),
@@ -4142,7 +4143,7 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/social/{ID_RE}(?:/image)?", path):
             return PERM_CONTENT
         return PERM_ADMIN
-    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social|programs|practice-plans)/{ID_RE}", path):
+    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social|programs|practice-plans|messages)/{ID_RE}", path):
         return PERM_CONTENT
     if method == "PUT" and re.fullmatch(rf"/api/practice-plans/{ID_RE}/review", path):
         return PERM_CONTENT
@@ -10945,6 +10946,7 @@ class Store:
                     item["attachment"] = {k: v for k, v in item["attachment"].items() if k != "file"}
                 item.pop("archived_by", None)
                 item.pop("deleted_by", None)
+                item["can_edit"] = self._viewer_can_edit_message_unlocked(m, viewer)
                 item.pop("resource_ids", None)
                 links = self._message_resource_links_unlocked(m, scope=scope)
                 if links:
@@ -12176,6 +12178,45 @@ class Store:
             view.pop("reads", None)
             return view
 
+    def _viewer_can_edit_message_unlocked(self, message: dict, viewer: str) -> bool:
+        if not viewer or message.get("kind") == "report":
+            return False
+        return viewer == "coach" or viewer == self._message_author_key_unlocked(message)
+
+    def _message_in_scope_unlocked(self, message: dict, scope: set | None) -> bool:
+        if scope is None or message.get("audience") == "staff":
+            return True
+        if message.get("audience") == "team":
+            return not message.get("team_id") or message.get("team_id") in scope
+        team_of = {p.get("id"): p.get("team_id") for p in self.data["players"]}
+        return any(team_of.get(r) in scope for r in self._message_recipients_unlocked(message))
+
+    def edit_message(self, message_id: str, payload: object, scope: set | None, by: str, viewer: str) -> dict:
+        """Change the text of a sent message. Everyone who can see it gets the
+        new text with an "edited" mark; emails and texts already sent stay as
+        they were. The coach can edit any message, other staff their own."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the new text in the request body")
+        body = clean_text_block(payload.get("body"), "Message", MAX_MESSAGE_LEN)
+        with self.lock:
+            message = next((m for m in self.data["messages"] if m.get("id") == message_id), None)
+            if not message or not self._message_in_scope_unlocked(message, scope):
+                raise KeyError("Message not found")
+            if message.get("kind") == "report":
+                raise ValueError("Progress report messages can't be edited")
+            if not self._viewer_can_edit_message_unlocked(message, viewer):
+                raise PermissionError("You can only edit messages you sent")
+            if body != message.get("body"):
+                message["body"] = body
+                message["edited_at"] = utc_now()
+                message["edited_by"] = by
+                self._save()
+            view = self._message_public(message)
+            view.pop("reads", None)
+            view.pop("resource_ids", None)
+            view["can_edit"] = True
+            return view
+
     def set_message_archived(self, message_id: str, archived: object) -> dict:
         """Archive a sent message for every coach and staff member. Families'
         inboxes are not affected."""
@@ -12231,7 +12272,7 @@ class Store:
                     continue
                 if player_id in (message.get("deleted_by") or []):
                     continue
-                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by", "staff_archived")}
+                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by", "staff_archived", "edited_by")}
                 item["read"] = player_id in (message.get("reads") or [])
                 item["archived"] = player_id in (message.get("archived_by") or [])
                 item.pop("resource_ids", None)
@@ -18174,6 +18215,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             schedule_match = re.fullmatch(rf"/api/reports/schedules/({ID_RE})", path)
             if schedule_match:
                 send_json(self, 200, self.store.update_report_schedule(schedule_match.group(1), payload, self.store.team_scope(session)))
+                return
+            edit_match = re.fullmatch(rf"/api/messages/({ID_RE})", path)
+            if edit_match:
+                send_json(self, 200, self.store.edit_message(
+                    edit_match.group(1), payload, self.store.team_scope(session), self._actor(session), self._viewer_key(session)))
                 return
             pin_match = re.fullmatch(rf"/api/messages/({ID_RE})/pin", path)
             if pin_match:

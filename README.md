@@ -759,6 +759,13 @@ is shared with, so share it from Resources first; the composer marks the ones
 that aren't shared yet. Emails and texts never carry the file: they name it and
 say to sign in to the team app to open it. Deleting a message deletes its file.
 
+**Editing a sent message.** The pencil on an open message changes its text. The
+coach can edit any message; other staff can edit the ones they sent. Everyone who
+can see the message gets the new text with an *edited* time next to the date.
+Emails and texts already sent are not resent or changed, and who has read the
+message stays as it was. Progress report messages can't be edited, and the
+audience and attachments stay as sent (send a new message to change those).
+
 **Families can reply.** On a player's (or parent's) login, each message has a
 reply box. Replies are private: only coaches and staff see them, never other
 families. Coaches answer in the same thread, which marks it new again for that

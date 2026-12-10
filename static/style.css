@@ -12575,6 +12575,21 @@ input::-webkit-calendar-picker-indicator:hover {
   text-align: left;
 }
 
+.msg-edit {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+
+.msg-edit textarea {
+  min-height: 3.6rem;
+}
+
+.msg-edit .meta,
+.msg-edit .form-error {
+  margin: 0;
+}
+
 .msg-clip {
   display: inline-flex;
   flex: none;
