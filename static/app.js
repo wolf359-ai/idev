@@ -3250,7 +3250,7 @@
   }
 
   function tryoutTabs(t) {
-    const tabs = [["checkin", `Players & check-in (${t.entries.length})`], ["score", "Score"], ["board", "Results board"], ["setup", "Setup"]];
+    const tabs = [["checkin", `Players & check-in (${t.entries.length})`], ["setup", "Setup"], ["score", "Score"], ["board", "Results board"]];
     return el(
       "div",
       { className: "contact-tabs", role: "tablist", "aria-label": "Tryout sections" },
