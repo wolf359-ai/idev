@@ -18472,3 +18472,8 @@ button.offer-ico:focus-visible {
 .legal-doc li + li {
   margin-top: 0.35rem;
 }
+
+.store-audience {
+  display: grid;
+  gap: 0.4rem;
+}

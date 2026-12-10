@@ -819,12 +819,17 @@ Two pages in the sidebar:
   link.
 
 Choose **Who sees it** for every entry: everyone in the organization, all
-softball (or baseball) players, or one team. Fundraisers always belong to one
-team. Players only see entries for their own sport and team, and new ones show a
-*New* badge. Tick **Notify** when adding, or use **Notify** on a card later, to
-send a note to the Messages inbox of exactly those players, so families who
-sign in with the player's login see it too. Staff limited to some teams can
-post only for their teams.
+softball (or baseball) players, or the teams you tick (**Choose teams…**).
+Fundraisers always go to the teams you tick, so one fundraiser, such as
+Superbowl Squares, can be shared by several teams instead of being made once
+per team. **Select all** ticks every team. A shared fundraiser has one goal and
+one *Raised so far* total for everyone, and **Notify** and reminders go to the
+players on every ticked team. Players only see entries for their own sport and
+team, and new ones show a *New* badge. Tick **Notify** when adding, or use
+**Notify** on a card later, to send a note to the Messages inbox of exactly
+those players, so families who sign in with the player's login see it too. Staff
+limited to some teams can post only for their teams, and can see a shared
+entry but only change one whose teams are all theirs.
 
 **Notify one player.** When someone joins mid-season, choose **Notify one
 player** from a card's right-click (or ⋯) menu, or pick **One player** under
