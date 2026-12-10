@@ -29,6 +29,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
+import instance_config
 from app_identity import APP_NAME
 
 REPO = "wolf359-ai/idev"
@@ -48,11 +49,19 @@ KEEP = {
     "data_backups",
     "support_log.json",
     ".idev_version",
+    instance_config.FILE_NAME,
     ".git",
     "__pycache__",
     ".venv",
     "venv",
 }
+try:
+    INSTANCE = instance_config.load(ROOT)
+    instance_config.apply(INSTANCE)
+    INSTANCE_ERROR = ""
+except instance_config.InstanceError as exc:
+    INSTANCE, INSTANCE_ERROR = {}, str(exc)
+INSTANCE_NAME = os.environ.get("IDEV_INSTANCE", "").strip()
 PORT = int(os.environ.get("IDEV_PORT", "8765"))
 URL = f"http://127.0.0.1:{PORT}"
 
@@ -165,8 +174,36 @@ def already_running() -> bool:
         return sock.connect_ex(("127.0.0.1", PORT)) == 0
 
 
+def running_instance() -> str | None:
+    """Which organization's copy answers on PORT ("" for a single copy), or
+    None if something else is using the port."""
+    try:
+        with urllib.request.urlopen(f"{URL}/api/health", timeout=3) as response:
+            health = json.loads(response.read())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(health, dict) or health.get("app") != "idev":
+        return None
+    return str(health.get("instance") or "")
+
+
 def main() -> int:
+    if INSTANCE_ERROR:
+        print(INSTANCE_ERROR)
+        print("Fix instance.json, then start again.")
+        return 1
+    if INSTANCE_NAME:
+        print(f"Starting {INSTANCE_NAME} on port {PORT}.", flush=True)
     if already_running():
+        other = running_instance()
+        if other != INSTANCE_NAME:
+            if other is None:
+                who = "another program"
+            else:
+                who = f"the {other} copy of {APP_NAME}" if other else f"another copy of {APP_NAME}"
+            print(f"Port {PORT} is already used by {who}.")
+            print('Give each organization its own "port" in instance.json, then start again.')
+            return 1
         print(f"{APP_NAME} is already running in another window. Opening it in your browser.")
         print(f"To get updates, close that window first, then start {APP_NAME} again.")
         webbrowser.open(URL)

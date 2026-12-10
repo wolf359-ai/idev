@@ -12,5 +12,6 @@ venv/
 *.egg-info/
 .DS_Store
 .idev_version
+instance.json
 data.json.moved
 store_files/

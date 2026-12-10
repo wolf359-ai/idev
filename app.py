@@ -46,6 +46,7 @@ import urllib.request
 
 import drill_library
 import email_check
+import instance_config
 import letter_import
 import public_tunnel
 import qr_code
@@ -593,21 +594,34 @@ BACKUP_FREQUENCY_LABELS = {"daily": "Every day", "weekly": "Every week", "monthl
 BACKUP_RETRY = timedelta(hours=1)
 BACKUP_HISTORY = 30
 BEFORE_RESTORE_KEEP = 3
+try:
+    instance_config.apply(instance_config.load(ROOT))
+except instance_config.InstanceError as exc:
+    raise SystemExit(str(exc)) from exc
+# Which organization this copy is for (from instance.json); "" for a single copy.
+INSTANCE_NAME = os.environ.get("IDEV_INSTANCE", "").strip()
 HOST = os.environ.get("IDEV_HOST", "0.0.0.0")
 PORT = int(os.environ.get("IDEV_PORT", "8765"))
 DATA_DIR_NAME = "idev data"
+# The ready-made backup folders (this computer, OneDrive, Google Drive) are
+# per organization too, so two copies never share one restore list.
+BACKUP_FOLDER_NAME = (
+    f"{site_backup.BACKUP_FOLDER_NAME} - {INSTANCE_NAME}" if INSTANCE_NAME else site_backup.BACKUP_FOLDER_NAME
+)
 # Where data lived before it moved out of the program folder; moved on first run.
 LEGACY_DATA_PATH = ROOT / "data.json"
 
 
-def default_data_path(home: Path | None = None) -> Path:
+def default_data_path(home: Path | None = None, instance: str = "") -> Path:
     """The coach's data lives outside the program folder so updates or a fresh
-    download never touch it. Windows often redirects Documents into OneDrive."""
+    download never touch it. Windows often redirects Documents into OneDrive.
+    Each organization's copy gets its own folder."""
     home = home or Path.home()
+    folder = f"{DATA_DIR_NAME} - {instance}" if instance else DATA_DIR_NAME
     for documents in (home / "Documents", home / "OneDrive" / "Documents"):
         if documents.is_dir():
-            return documents / DATA_DIR_NAME / "data.json"
-    return home / DATA_DIR_NAME / "data.json"
+            return documents / folder / "data.json"
+    return home / folder / "data.json"
 
 
 def migrate_legacy_data(target: Path, legacy: Path = LEGACY_DATA_PATH) -> bool:
@@ -625,7 +639,7 @@ def migrate_legacy_data(target: Path, legacy: Path = LEGACY_DATA_PATH) -> bool:
 
 
 DATA_FROM_ENV = bool(os.environ.get("IDEV_DATA"))
-DATA_PATH = Path(os.environ["IDEV_DATA"]) if DATA_FROM_ENV else default_data_path()
+DATA_PATH = Path(os.environ["IDEV_DATA"]) if DATA_FROM_ENV else default_data_path(instance=INSTANCE_NAME)
 
 # --- Authentication / session configuration --------------------------------
 # The session cookie is not marked Secure by default because idev is served
@@ -13488,8 +13502,8 @@ class Store:
     def _backup_locations(self) -> dict:
         """Folder per kind of location; None when that cloud app isn't on this computer."""
         found = self.cloud_finder()
-        cloud = {key: (Path(found[key]) / site_backup.BACKUP_FOLDER_NAME if found.get(key) else None) for key in ("onedrive", "google")}
-        return {"local": self.path.parent.parent / site_backup.BACKUP_FOLDER_NAME, **cloud, "_roots": found}
+        cloud = {key: (Path(found[key]) / BACKUP_FOLDER_NAME if found.get(key) else None) for key in ("onedrive", "google")}
+        return {"local": self.path.parent.parent / BACKUP_FOLDER_NAME, **cloud, "_roots": found}
 
     def _backup_location_records_unlocked(self) -> list[dict]:
         """The places backups go. Settings from before there could be more
@@ -16100,7 +16114,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, phone_view(self.server.server_address[1], self.store.admin_password_weak(), self.tunnel))
                 return
             if path == "/api/health":
-                send_json(self, 200, {"ok": True, "app": "idev"})
+                send_json(self, 200, {"ok": True, "app": "idev", "instance": INSTANCE_NAME})
                 return
             if path == "/api/public/tryout":
                 token = parse_qs(parsed.query).get("t", [""])[0]
@@ -18206,6 +18220,12 @@ def main() -> None:
             f"Note: ignoring {LEGACY_DATA_PATH} because your data is already in {DATA_PATH.parent}",
             flush=True,
         )
+    data_lock = instance_config.lock_data_folder(DATA_PATH.parent)
+    if data_lock is None:
+        raise SystemExit(
+            f"Another copy of {APP_NAME} is already using {DATA_PATH.parent}. "
+            "Give each organization its own data_folder in instance.json."
+        )
     store = Store(DATA_PATH)
     store.seed_demo_if_empty()
     store.seed_starter_resources()
@@ -18218,7 +18238,8 @@ def main() -> None:
     start_store_scheduler(store)
     start_backup_scheduler(store)
     start_report_scheduler(store)
-    print(f"{APP_NAME} is running at http://127.0.0.1:{PORT}", flush=True)
+    running = f"{APP_NAME} for {INSTANCE_NAME}" if INSTANCE_NAME else APP_NAME
+    print(f"{running} is running at http://127.0.0.1:{PORT}", flush=True)
     print(f"Your data is saved in {DATA_PATH}", flush=True)
     if generated_password:
         print("", flush=True)
@@ -18241,6 +18262,7 @@ def main() -> None:
     finally:
         tunnel.stop()
         server.server_close()
+        data_lock.close()
 
 
 if __name__ == "__main__":
