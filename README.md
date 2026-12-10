@@ -759,6 +759,8 @@ per person on that browser, and the arrow keys move between rows.
   right), and a reply box pinned at the bottom (**Ctrl+Enter** sends; unsent
   text is kept for each thread). A **New** line marks the replies you hadn't
   seen yet.
+- **Team** is the team channel, a group chat for everyone on the team (see
+  [Team channel](#team-channel) below).
 - **Announcements** is what you sent to teams or players, each with *Read 3/11*
   and its reply count. Open one for **Pin**, **Edit**, **Archive**, **Delete**,
   the attachment and linked resources, email and text results, and a list of
@@ -780,11 +782,13 @@ send see the same inbox without the reply box, **New message** and the edit
 tools.
 
 **Layout for players and parents.** Families get the same two-pane inbox, with
-three folders:
+these folders:
 
 - **Messages** has team announcements, messages sent just to that player, and
   the conversations the family started with a coach. The newest activity is at
   the top (a coach's answer moves a conversation up), pinned messages first.
+- **Team** is the team channel for the player's team (for a parent, the player
+  picked in the switcher).
 - **Notices** holds the automatic messages (progress reports, player cards,
   store and fundraiser notices, shared resources and practice plans), each with
   its own icon.
@@ -847,6 +851,60 @@ replies from before this feature was added don't show up.
 its latest word, the Messages icon in the top bar turns red and shows how many
 are waiting. Opening the thread doesn't clear it; a coach or staff reply does.
 Read-only staff, who can't reply, keep the new-reply count instead.
+
+### Team channel
+
+**Messages → Team** (the second tab, for staff and families) is one group chat
+per team: families, players (on their own logins), the coach and the staff who
+cover that team all see it and can post. It's in-app only; nothing is emailed or
+texted.
+
+- **The stream.** Newest at the bottom and grouped by day. A run of posts from
+  the same person within a few minutes shares one name line, which shows a tag:
+  **Coach** (the coach login and staff whose role has "coach" in it),
+  **Staff · Manager** (other staff, with their access level), **Parent of Ava
+  #21** or **Player**. Your own posts are on the right in orange. On this tab
+  the list pane goes away and the stream uses the full width; on a phone the
+  folder tabs stay visible.
+- **Posting.** Type in the box at the bottom (**Ctrl+Enter** sends, up to 2,000
+  characters) and use the paperclip for one photo or PDF (up to 10 MB, the same
+  upload as messages). The line under the box reminds you that everyone on the
+  team sees it. Each person can post 20 times in 10 minutes. Read-only staff can
+  read but not post or moderate.
+- **Each post** shows a small toolbar on hover (tap a post on a phone): **Copy
+  text** and **…** for more: **Reply privately** (staff open a new message to
+  that family; families open **Write to a coach**), **Edit** your own post,
+  **Pin to the top** and **Delete for everyone**. Anyone can delete their own
+  posts. Right-click works too.
+- **Moderation.** The coach and *Full* or *Manager* staff on the team can
+  delete any post, pin one post (shown in a banner under the header, with
+  **View** to jump to it; a pin button on phones) and **Turn off posting for
+  this family** from a family's post. A muted family still reads the channel;
+  their box is replaced by *Posting is turned off for your family by the coach*
+  and a **Write to a coach** button. Staff see a **1 muted** button in the
+  header (click it to turn posting back on) and a staff-only line in the stream
+  for each deletion and mute, with **Turn back on**. The server enforces all of
+  this, and posting, edits, deletions, mutes and pins are recorded in Site
+  Admin → Support → Activity.
+- **Unread.** Each person's place in each channel is saved on the server. The
+  Team tab shows the unread count in red and a **New** line marks the first
+  post you hadn't seen; opening the tab marks it read. For families the
+  Messages icon also counts unread channel posts. For coaches and staff the
+  Messages icon keeps showing only conversations waiting on a reply (or new
+  family replies), so team chatter never looks urgent; the channel's count is
+  on the Team tab.
+- **Several teams.** Staff who cover more than one team (and the coach) pick
+  the team from the channel name (**Thunder 12U ▾**), which shows how many new
+  posts the other teams have. A parent of players on different teams sees the
+  team of the player picked in the switcher.
+- **Seasons.** A team is one season, so a new season (Team & Staff → **New
+  season**) starts with an empty channel; the past season's channel is
+  kept and read-only for its families, and **Undo new season** moves posts back.
+  Each team keeps its latest 1,000 posts. Channel posts live in the data file
+  (and its backups) with their files in `message_files`, like messages.
+- **Refresh.** The page checks for new posts every minute (for families too),
+  without jumping: it only scrolls to the bottom if you were already there or
+  just posted, and waits while you are typing.
 
 ### Email and text notifications
 
