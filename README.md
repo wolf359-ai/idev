@@ -324,6 +324,14 @@ Pick their **Role** from the list (Head Coach, Co-Head Coach, Assistant Coach,
 Director, Manager, Administrator and other common roles), or choose **Other…**
 to type one in. Head Coaches and Co-Head Coaches are named on their teams' progress reports.
 
+**Past season staff.** Staff assigned to a team that has moved to a new season
+are listed in **Past Season Staff**, a minimized section at the bottom of the
+Staff tab. Open it to see one table with each person's past season (team name,
+season and year) next to their role and contact; the same actions work there.
+Someone who was copied to the new season appears in both places, and someone
+who was only on the old team appears only in the past season table. Whether
+the section is open is remembered on that device.
+
 To manage someone later, right-click their row in **Team & Staff → Staff** (or
 use the row's **⋯** button). The menu lets a Full-access user:
 

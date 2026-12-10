@@ -8316,6 +8316,26 @@ input::-webkit-calendar-picker-indicator:hover {
   vertical-align: middle;
 }
 
+.staff-past > .table-wrap {
+  margin-top: 0.75rem;
+}
+.staff-past .staff-table th:nth-child(1) { width: 18%; }
+.staff-past .staff-table th:nth-child(2) { width: 15%; }
+.staff-past .staff-table th:nth-child(3) { width: 21%; }
+.staff-past .staff-table th:nth-child(4) { width: 25%; }
+.staff-past .staff-table th:nth-child(5) { width: 10%; }
+.staff-past .staff-table th:nth-child(6) { width: 11%; }
+
+.staff-past .staff-table th:nth-child(5),
+.staff-past .staff-table td:nth-child(5) {
+  text-align: left;
+}
+
+.staff-past .staff-table th:nth-child(6),
+.staff-past .staff-table td:nth-child(6) {
+  text-align: right;
+}
+
 .staff-table {
   table-layout: fixed;
   min-width: 640px;

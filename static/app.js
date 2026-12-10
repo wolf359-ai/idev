@@ -385,14 +385,16 @@
     return member.has_password ? "Their name" : "No login";
   }
 
-  function staffTable(members) {
+  // `extra` adds one column after Role: { label, cell(member, index) }.
+  function staffTable(members, extra) {
+    const labels = ["Name", "Role", extra ? extra.label : null, "Contact", "Login", "Access"].filter(Boolean);
     const head = el(
       "tr",
       {},
-      ["Name", "Role", "Contact", "Login", "Access"].map((label) => el("th", { scope: "col" }, label)),
+      labels.map((label) => el("th", { scope: "col" }, label)),
       el("th", { scope: "col" }, el("span", { className: "sr-only" }, "Actions")),
     );
-    const rows = members.map((member) => {
+    const rows = members.map((member, index) => {
       const row = el(
         "tr",
         {
@@ -416,6 +418,7 @@
         },
         el("td", { className: "staff-name" }, el("strong", {}, member.name)),
         el("td", {}, member.role || "—"),
+        extra ? el("td", {}, extra.cell(member, index)) : null,
         el("td", { className: "staff-contact" }, member.email || member.phone ? [member.email ? el("div", {}, member.email) : null, member.phone ? el("div", {}, fmtPhone(member.phone)) : null] : "—"),
         el("td", { className: member.username || member.has_password ? "" : "meta" }, staffLoginText(member)),
         el("td", {}, member.access_level ? el("span", { className: "staff-access" }, member.access_level) : "—"),
@@ -507,12 +510,22 @@
     }
     const byName = (a, b) => String(a.name).localeCompare(String(b.name));
     const teamIds = (member) => (Array.isArray(member.team_ids) ? member.team_ids : []).filter((id) => teamById(id));
-    if (shell.teams.length < 2) {
-      const team = shell.teams[0];
-      staffList.replaceChildren(staffGroup(team ? team.name : "Staff", team ? team.sport : "", [...state.staff].sort(byName), ""));
+    const currentTeams = shell.teams.filter((t) => !t.archived);
+    const pastTeams = shell.teams
+      .filter((t) => t.archived)
+      .sort((a, b) => String(b.promoted_at || "").localeCompare(String(a.promoted_at || "")));
+    const pastOnly = (member) => {
+      const ids = teamIds(member);
+      return ids.length > 0 && ids.every((id) => teamById(id).archived);
+    };
+    const pastSection = pastSeasonStaff(pastTeams, teamIds, byName);
+    const here = state.staff.filter((member) => !pastOnly(member));
+    if (currentTeams.length < 2) {
+      const team = currentTeams[0];
+      staffList.replaceChildren(staffGroup(team ? team.name : "Staff", team ? team.sport : "", [...here].sort(byName), ""), pastSection);
       return;
     }
-    const groups = shell.teams.map((team) =>
+    const groups = currentTeams.map((team) =>
       staffGroup(
         team.name,
         team.sport,
@@ -522,7 +535,41 @@
     );
     const everyTeam = state.staff.filter((member) => !teamIds(member).length).sort(byName);
     if (everyTeam.length) groups.push(staffGroup("All teams", "", everyTeam, ""));
-    staffList.replaceChildren(...groups);
+    staffList.replaceChildren(...groups, pastSection);
+  }
+
+  // Who was on staff for each past season, in one table kept minimized at the
+  // bottom of the panel. Opening or closing it is remembered on this device.
+  function pastSeasonStaff(pastTeams, teamIds, byName) {
+    const entries = [];
+    pastTeams.forEach((team) => {
+      state.staff
+        .filter((member) => teamIds(member).includes(team.id))
+        .sort(byName)
+        .forEach((member) => entries.push({ member, team }));
+    });
+    if (!entries.length) return null;
+    const seasonCell = (member, index) => {
+      const team = entries[index].team;
+      const when = [team.season, team.year].filter(Boolean).join(" ");
+      return el("div", {}, el("strong", {}, team.name), when ? el("div", { className: "meta" }, when) : null);
+    };
+    return el(
+      "details",
+      {
+        className: "prior-seasons staff-past",
+        open: readStored("idev.pastStaffOpen", "0") === "1",
+        onToggle: (e) => writeStored("idev.pastStaffOpen", e.currentTarget.open ? "1" : "0"),
+      },
+      el(
+        "summary",
+        {},
+        el("h4", {}, "Past Season Staff"),
+        el("span", { className: "past-tag" }, "Past season"),
+        el("span", { className: "meta" }, `${plural(entries.length, "listing")} across ${plural(new Set(entries.map((e) => e.team.id)).size, "past season")}`),
+      ),
+      staffTable(entries.map((e) => e.member), { label: "Past season", cell: seasonCell }),
+    );
   }
 
   async function removeStaff(member) {
