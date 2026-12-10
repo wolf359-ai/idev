@@ -603,14 +603,19 @@
     return (state.alarms || []).reduce((sum, alarm) => sum + (alarm.acks || []).filter((ack) => ack.new).length, 0);
   }
 
-  // Players have an unread inbox; coaches see new reminder acknowledgements on the bell.
+  function staffNewReplyCount() {
+    return (state.messages || []).reduce((sum, m) => sum + (m.staff_archived ? 0 : Number(m.new_replies) || 0), 0);
+  }
+
+  // Players have an unread inbox; coaches see new reminder acknowledgements on the bell
+  // and new family replies on the Messages icon.
   function renderCommBadges() {
     if (state.role === "player") {
       setBadge(alarmBadge, unreadCount(state.alarms));
       setBadge(messageBadge, unreadCount(state.messages));
     } else {
       setBadge(alarmBadge, newAckCount());
-      setBadge(messageBadge, 0);
+      setBadge(messageBadge, staffNewReplyCount());
     }
     if (state.role) {
       renderSide();
@@ -651,6 +656,17 @@
     renderCommBadges();
     if (shell.view === "messages") renderMessagesPage();
     else if (shell.view === "home" && !isPlayerView() && !board.posting && !(document.activeElement && document.activeElement.classList.contains("board-input"))) renderHome();
+  }
+
+  // A quiet refresh for staff: update the badges, and the Messages page only
+  // when nobody is typing in it.
+  async function pollMessages() {
+    const data = await request("/api/messages");
+    state.messages = data.messages || [];
+    state.messageContacts = data.contacts || [];
+    renderCommBadges();
+    const typing = pageView.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (shell.view === "messages" && !typing) renderMessagesPage();
   }
 
   const ALARM_TEMPLATES = [
@@ -8592,6 +8608,7 @@
       alarmPoll = window.setInterval(() => {
         if (state.role && state.role !== "player" && !document.hidden) {
           loadAlarms().catch(() => {});
+          pollMessages().catch(() => {});
           if (shell.view !== "goals") loadGoalsPage();
         }
       }, 60000);
@@ -10047,7 +10064,7 @@
 
   // ----- sidebar -----
   function navGroups() {
-    const messagesBadge = isPlayerView() ? unreadCount(state.messages) : 0;
+    const messagesBadge = isPlayerView() ? unreadCount(state.messages) : staffNewReplyCount();
     const alarmsBadge = isPlayerView() ? unreadCount(state.alarms) : newAckCount();
     if (isPlayerView()) {
       return [
@@ -10080,7 +10097,7 @@
     manage.push({ id: "tryouts", label: "Tryouts", icon: "star" });
     manage.push({ id: "contacts", label: "Contacts", icon: "contact" });
     manage.push(
-      { id: "messages", label: "Messages", icon: "mail" },
+      { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge },
       { id: "alarms", label: "Reminders", icon: "bell", badge: alarmsBadge },
     );
     if (canAdmin()) manage.push({ id: "site-admin", label: "Site Admin", icon: "settings" });
@@ -23780,6 +23797,7 @@
             ? el(
                 "div",
                 { className: "msg-bulk" },
+                staffNewReplyCount() ? el("button", { type: "button", className: "btn btn-sm", onClick: markAllRepliesSeen }, shellIcon("check", "ico ico-sm"), "Mark all read") : null,
                 el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, true) }, shellIcon("chevU", "ico ico-sm"), "Minimize all"),
                 el("button", { type: "button", className: "btn btn-sm", onClick: () => setAllMessagesMinimized(items, false) }, shellIcon("chevD", "ico ico-sm"), "Expand all"),
               )
@@ -23790,6 +23808,7 @@
           : el("p", { className: "empty" }, msgUi.filter === "needs" ? "No families are waiting on a reply." : msgUi.filter === "board" ? "Nothing on the staff board yet." : counts.all || counts.archived ? "No messages match." : "No messages yet."),
       ),
     );
+    scheduleRepliesSeen();
     if (msgUi.focusId && msgUi.focusScroll) {
       msgUi.focusScroll = false;
       const id = msgUi.focusId;
@@ -23798,6 +23817,39 @@
         if (target) target.scrollIntoView({ block: "center" });
       });
     }
+  }
+
+  async function markRepliesSeen(ids) {
+    await request("/api/messages/seen", { method: "POST", body: JSON.stringify({ ids }) });
+    const done = new Set(ids);
+    state.messages = (state.messages || []).map((m) => (done.has(m.id) ? { ...m, new_replies: 0 } : m));
+    renderCommBadges();
+  }
+
+  async function markAllRepliesSeen() {
+    const ids = (state.messages || []).filter((m) => m.new_replies).map((m) => m.id);
+    if (!ids.length) return;
+    try {
+      await markRepliesSeen(ids);
+      renderMessagesPage();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  let repliesSeenTimer = 0;
+
+  // The "N new" tags stay on screen while you read, then clear a moment after
+  // you've had the message open, so the next visit starts clean.
+  function scheduleRepliesSeen() {
+    window.clearTimeout(repliesSeenTimer);
+    if (isPlayerView()) return;
+    const fresh = new Set((state.messages || []).filter((m) => m.new_replies).map((m) => m.id));
+    const ids = [...pageView.querySelectorAll(".msg-card:not(.collapsed)[data-msg-id]")].map((card) => card.dataset.msgId).filter((id) => fresh.has(id));
+    if (!ids.length) return;
+    repliesSeenTimer = window.setTimeout(() => {
+      if (shell.view === "messages" && !document.hidden) markRepliesSeen(ids).catch(() => {});
+    }, 3000);
   }
 
   function replySummary(pid, n) {
@@ -23935,6 +23987,7 @@
     const replyCount = (m.replies || []).length;
     const badges = [
       m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+      m.new_replies ? el("span", { className: "contact-tag fresh" }, m.new_replies === 1 ? "1 new" : `${m.new_replies} new`) : null,
       m.from_family ? el("span", { className: "contact-tag" }, "From a family") : null,
       m.staff_archived ? el("span", { className: "contact-tag" }, "Archived") : null,
       waiting ? el("span", { className: "contact-tag emergency" }, waiting === 1 ? "Needs reply" : `${waiting} need replies`) : null,
