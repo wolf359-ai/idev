@@ -10970,10 +10970,12 @@ class Store:
                 item.pop("archived_by", None)
                 item.pop("deleted_by", None)
                 item["can_edit"] = self._viewer_can_edit_message_unlocked(m, viewer)
-                new = self._new_family_entries_unlocked(m, viewer)
-                if new:
-                    item["new_replies"] = new
+                by_thread = self._new_by_thread_unlocked(m, viewer)
+                if by_thread:
+                    item["new_replies"] = sum(by_thread.values())
+                    item["new_by_thread"] = by_thread
                 item.pop("staff_reply_seen", None)
+                item.pop("staff_thread_seen", None)
                 item.pop("resource_ids", None)
                 links = self._message_resource_links_unlocked(m, scope=scope)
                 if links:
@@ -12189,7 +12191,7 @@ class Store:
             }
             replies.append(reply)
             if by_role == "staff":
-                message.setdefault("staff_reply_seen", {})[viewer_key_of(session)] = reply["created_at"]
+                message.setdefault("staff_thread_seen", {}).setdefault(viewer_key_of(session), {})[reply["player_id"]] = reply["created_at"]
                 message["reads"] = [r for r in message.get("reads") or [] if r != player_id]
                 # A new coach reply brings an archived or deleted thread back to that family's inbox.
                 for key in ("archived_by", "deleted_by"):
@@ -12295,35 +12297,60 @@ class Store:
         self._remove_message_files(dropped)
         return next(m for m in self.messages_for_player(player_id) if m["id"] == message["id"])
 
-    def _new_family_entries_unlocked(self, message: dict, viewer: str) -> int:
+    def _new_by_thread_unlocked(self, message: dict, viewer: str) -> dict:
         """Family replies (and a family-started message) this staff viewer
-        hasn't looked at yet. Anything from before the feature began, or
-        before the viewer last opened the message, doesn't count."""
+        hasn't looked at yet, counted per family thread (player id).
+        Anything from before the feature began, or before the viewer last
+        opened the message or that thread, doesn't count."""
         if not viewer:
-            return 0
+            return {}
         seen = (message.get("staff_reply_seen") or {}).get(viewer) or ""
-        mark = max(seen, self.data.get("reply_badges_since") or "")
-        times = [r.get("created_at") or "" for r in message.get("replies") or [] if r.get("by_role") != "staff"]
+        base = max(seen, self.data.get("reply_badges_since") or "")
+        threads = (message.get("staff_thread_seen") or {}).get(viewer) or {}
+        entries = [(r.get("player_id"), r.get("created_at") or "") for r in message.get("replies") or [] if r.get("by_role") != "staff"]
         if message.get("from_family"):
-            times.append(message.get("created_at") or "")
-        return sum(1 for t in times if t > mark)
+            entries.append((message.get("recipient_id"), message.get("created_at") or ""))
+        out: dict = {}
+        for pid, at in entries:
+            if at > max(base, threads.get(pid) or ""):
+                out[pid] = out.get(pid, 0) + 1
+        return out
 
-    def mark_replies_seen(self, viewer: str, ids: object, scope: set | None) -> int:
-        """The viewer has looked at these messages; clear their new-reply badges."""
+    def _new_family_entries_unlocked(self, message: dict, viewer: str) -> int:
+        return sum(self._new_by_thread_unlocked(message, viewer).values())
+
+    def mark_replies_seen(self, viewer: str, ids: object, scope: set | None, threads: object = None) -> int:
+        """The viewer has looked at these messages (every family thread) or at
+        these threads ({"id", "player_id"}); clear their new-reply badges."""
         if not viewer:
             raise PermissionError("Not allowed")
+        ids = [] if ids is None and threads is not None else ids
         if not isinstance(ids, list) or len(ids) > 500 or not all(isinstance(i, str) for i in ids):
             raise ValueError("Send the message ids")
+        threads = threads or []
+        if (
+            not isinstance(threads, list)
+            or len(threads) > 500
+            or not all(isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("player_id"), str) for t in threads)
+        ):
+            raise ValueError("Send each thread as a message id and a player id")
         wanted = set(ids)
+        wanted_threads: dict = {}
+        for t in threads:
+            wanted_threads.setdefault(t["id"], set()).add(t["player_id"])
         now = utc_now()
         marked = 0
         with self.lock:
             for message in self.data["messages"]:
-                if message.get("id") not in wanted or not self._message_in_scope_unlocked(message, scope):
+                mid = message.get("id")
+                if (mid not in wanted and mid not in wanted_threads) or not self._message_in_scope_unlocked(message, scope):
                     continue
                 if message.get("from_family") and not self._family_thread_visible_unlocked(message, viewer):
                     continue
-                message.setdefault("staff_reply_seen", {})[viewer] = now
+                if mid in wanted:
+                    message.setdefault("staff_reply_seen", {})[viewer] = now
+                for pid in wanted_threads.get(mid, ()):
+                    message.setdefault("staff_thread_seen", {}).setdefault(viewer, {})[pid] = now
                 marked += 1
             if marked:
                 self._save()
@@ -18219,7 +18246,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 if not session or session.get("role") == "player":
                     raise PermissionError("Not allowed")
                 send_json(self, 200, {"marked": self.store.mark_replies_seen(
-                    self._viewer_key(session), payload.get("ids"), self.store.team_scope(session))})
+                    self._viewer_key(session), payload.get("ids"), self.store.team_scope(session), payload.get("threads"))})
                 return
             if path == "/api/messages":
                 send_json(
