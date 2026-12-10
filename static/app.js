@@ -12381,8 +12381,14 @@
     renderBranding();
   }
 
-  function supportStat(label, value, tone) {
-    return el("div", { className: `sup-stat${tone ? ` ${tone}` : ""}` }, el("span", {}, label), el("strong", {}, value));
+  function supportStat(label, value, tone, sub) {
+    return el(
+      "div",
+      { className: `sup-stat${tone ? ` ${tone}` : ""}` },
+      el("span", {}, label),
+      el("strong", {}, value),
+      sub ? el("small", { className: "sup-stat-sub" }, sub) : null,
+    );
   }
 
   function supportTable(headers, rows, empty, cls) {
@@ -12534,7 +12540,7 @@
         el(
           "div",
           { className: "sup-stats" },
-          supportStat("App version", s.app.version || "Unknown"),
+          supportStat("App version", s.app.version || "Unknown", "", s.app.commit ? `Build ${s.app.commit}` : "Build unknown"),
           supportStat("Last updated", supportDay(s.app.updated_at)),
           supportStat("Errors in last 7 days", String(s.errors_7d), s.errors_7d ? "warn" : "good"),
           supportStat("Last backup", s.last_backup ? supportWhen(s.last_backup) : "None yet", s.last_backup ? "good" : "warn"),
