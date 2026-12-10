@@ -222,6 +222,7 @@ DEFAULT_TRYOUT_RUBRIC = (
 MAX_MESSAGE_LEN = 2000
 MAX_MESSAGE_FILE_BYTES = 10 * 1024 * 1024
 MAX_MESSAGE_RESOURCES = 5
+MAX_FAMILY_STARTS_PER_DAY = 10
 MESSAGE_FILE_TYPES = {
     ".pdf": "application/pdf",
     ".jpg": "image/jpeg",
@@ -3425,6 +3426,13 @@ def public_player(player: dict) -> dict:
     return view
 
 
+def viewer_key_of(session: dict | None) -> str:
+    """Who is looking: "coach" for the main login, "staff:<id>" for staff."""
+    if session and session.get("role") == "staff" and session.get("staff_id"):
+        return f"staff:{session['staff_id']}"
+    return "coach"
+
+
 PUBLIC_STAFF_FIELDS = (
     "id",
     "team_ids",
@@ -3433,6 +3441,7 @@ PUBLIC_STAFF_FIELDS = (
     "role",
     "contact",
     "access_level",
+    "family_contact",
     "created_at",
 )
 
@@ -3677,6 +3686,7 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/messages", "Sent a message"),
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
     ("PUT", r"/api/messages/[^/]+", "Edited a message"),
+    ("POST", r"/api/messages/family", "Started a message to a coach"),
     ("PUT", r"/api/delivery", "Changed email and text settings"),
     ("POST", r"/api/delivery/test", "Sent a test email or text"),
     ("POST", r"/api/delivery/bounces/check", "Checked for bounced email"),
@@ -4095,6 +4105,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED
         if re.fullmatch(rf"/api/messages/{ID_RE}/family", path):
             return PERM_AUTHED  # a family archives or deletes its own copy (checked in the handler)
+        if path == "/api/messages/family":
+            return PERM_AUTHED  # a family starts a conversation (checked in the store)
         # Players answer "I'll be there / can't make it" for their own team.
         if re.fullmatch(rf"/api/events/{ID_RE}/rsvp", path):
             return PERM_AUTHED
@@ -7796,6 +7808,8 @@ class Store:
     def add_staff(self, payload: dict) -> dict:
         fields = parse_staff(payload)
         member = {"id": new_id("staff"), **fields, "created_at": utc_now()}
+        if isinstance(payload, dict) and payload.get("family_contact") is True:
+            member["family_contact"] = True
         # Optionally set a sign-in login at creation time. Staff sign in with
         # this username (grouped with the password in the form). A password with
         # no username keeps the legacy name-based login working.
@@ -7858,6 +7872,8 @@ class Store:
             updates["access_level"] = level
         if any(k in payload for k in ("contact", "email", "phone")):
             updates.update(staff_contact_fields(payload))
+        if "family_contact" in payload:
+            updates["family_contact"] = payload.get("family_contact") is True
         change_username = "username" in payload
         new_username = ""
         if change_username:
@@ -10921,6 +10937,8 @@ class Store:
             readers = self._staff_board_readers_unlocked()
             out = []
             for m in reversed(self.data["messages"]):
+                if m.get("from_family") and not self._family_thread_visible_unlocked(m, viewer):
+                    continue
                 item = dict(m)
                 if m.get("audience") == "staff":
                     author = self._message_author_key_unlocked(m)
@@ -12142,8 +12160,11 @@ class Store:
             else:
                 if not session_is_content(session):
                     raise PermissionError("Not allowed")
+                if message.get("from_family") and not self._family_thread_visible_unlocked(message, viewer_key_of(session)):
+                    raise KeyError("Message not found")
                 player_id = payload.get("player_id")
-                if not any(r.get("player_id") == player_id for r in message.get("replies") or []):
+                started = message.get("from_family") and player_id == message.get("recipient_id")
+                if not started and not any(r.get("player_id") == player_id for r in message.get("replies") or []):
                     raise ValueError("Reply to a family's message thread")
                 by_role = "staff"
             replies = message.setdefault("replies", [])
@@ -12178,8 +12199,94 @@ class Store:
             view.pop("reads", None)
             return view
 
+    @staticmethod
+    def _staff_covers_team(member: dict, team_id: str | None) -> bool:
+        ids = member.get("team_ids")
+        return not isinstance(ids, list) or not ids or team_id in ids
+
+    def _head_coaches_unlocked(self, team_id: str | None) -> list[dict]:
+        return [
+            m for m in self.data["staff"]
+            if str(m.get("role") or "").strip().lower() in HEAD_COACH_ROLES
+            and m.get("password_hash") and self._staff_covers_team(m, team_id)
+        ]
+
+    def _family_thread_visible_unlocked(self, message: dict, viewer: str) -> bool:
+        """A conversation a family started is seen by the main coach and by
+        whoever it was addressed to, not by the rest of the staff."""
+        if viewer in ("", "coach"):
+            return True
+        if message.get("to") == viewer:
+            return True
+        if message.get("to") != "head":
+            return False
+        team_id = self._player_team_unlocked(message.get("recipient_id") or "")
+        return any(f"staff:{m.get('id')}" == viewer for m in self._head_coaches_unlocked(team_id))
+
+    def family_message_contacts(self, player_id: str) -> list[dict]:
+        """Who this player's family can start a conversation with: the head
+        coach, plus any staff member the head coach has opened up."""
+        with self.lock:
+            team_id = self._player_team_unlocked(player_id)
+            heads = self._head_coaches_unlocked(team_id)
+            out = [{"key": "head", "name": "Head coach", "detail": ", ".join(m.get("name", "") for m in heads)}]
+            for member in self.data["staff"]:
+                if member in heads:
+                    continue
+                if member.get("family_contact") and member.get("password_hash") and self._staff_covers_team(member, team_id):
+                    out.append({"key": f"staff:{member['id']}", "name": member.get("name") or "Staff", "detail": member.get("role") or ""})
+            return out
+
+    def add_family_message(self, session: dict, payload: object) -> dict:
+        """A player or parent starts a private conversation with a coach."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the message in the request body")
+        if not session or session.get("role") != "player":
+            raise PermissionError("Only players and parents can start a conversation here")
+        player_id = session.get("player_id", "")
+        body = clean_text_block(payload.get("body"), "Message", MAX_REPLY_LEN)
+        contacts = {c["key"]: c for c in self.family_message_contacts(player_id)}
+        to = str(payload.get("to") or "head")
+        if to not in contacts:
+            raise ValueError("Choose who to write to")
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+            recent = sum(
+                1 for m in self.data["messages"]
+                if m.get("from_family") and m.get("recipient_id") == player_id and (m.get("created_at") or "") >= since
+            )
+            if recent >= MAX_FAMILY_STARTS_PER_DAY:
+                raise ValueError("You've started several conversations today. Reply in one of them, or try again tomorrow.")
+            by_role = "parent" if session.get("parent_contact_id") else "player"
+            sender = (session.get("parent_name") if by_role == "parent" else "") or player.get("name") or "Family"
+            message = {
+                "id": new_id("msg"),
+                "body": body,
+                "audience": "player",
+                "recipient_id": player_id,
+                "recipient_name": player.get("name", ""),
+                "created_at": utc_now(),
+                "created_by": sender,
+                "from_family": True,
+                "family_role": by_role,
+                "to": to,
+                "to_name": contacts[to]["name"],
+                "reads": [player_id],
+                "replies": [],
+                "pinned": False,
+            }
+            self.data["messages"].append(message)
+            dropped = []
+            if len(self.data["messages"]) > MAX_BROADCASTS:
+                dropped = self.data["messages"][:-MAX_BROADCASTS]
+                self.data["messages"] = self.data["messages"][-MAX_BROADCASTS:]
+            self._save()
+        self._remove_message_files(dropped)
+        return next(m for m in self.messages_for_player(player_id) if m["id"] == message["id"])
+
     def _viewer_can_edit_message_unlocked(self, message: dict, viewer: str) -> bool:
-        if not viewer or message.get("kind") == "report":
+        if not viewer or message.get("kind") == "report" or message.get("from_family"):
             return False
         return viewer == "coach" or viewer == self._message_author_key_unlocked(message)
 
@@ -16899,7 +17006,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self.store.deliver_due_store_notices()
                 if session and session.get("role") == "player":
                     pid = session.get("player_id", "")
-                    send_json(self, 200, {"messages": self.store.messages_for_player(pid)})
+                    send_json(self, 200, {"messages": self.store.messages_for_player(pid), "contacts": self.store.family_message_contacts(pid)})
                 else:
                     send_json(
                         self,
@@ -17067,9 +17174,7 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _viewer_key(session: dict | None) -> str:
-        if session and session.get("role") == "staff" and session.get("staff_id"):
-            return f"staff:{session['staff_id']}"
-        return "coach"
+        return viewer_key_of(session)
 
     def send_response(self, code: int, message: str | None = None) -> None:
         self._status = code
@@ -18062,6 +18167,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                     send_json(self, 200, self.store.nudge_alarm(alarm_id, scope, self._actor(session)))
                 else:
                     send_json(self, 200, self.store.send_alarm_now(alarm_id, scope))
+                return
+            if path == "/api/messages/family":
+                send_json(self, 201, self.store.add_family_message(session, payload))
                 return
             if path == "/api/messages":
                 send_json(

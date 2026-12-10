@@ -643,6 +643,7 @@
     try {
       const data = await request("/api/messages");
       state.messages = data.messages || [];
+      state.messageContacts = data.contacts || [];
       state.delivery = data.delivery || { email: false, text: false };
     } catch (_error) {
       state.messages = [];
@@ -1195,7 +1196,7 @@
       case "staff":
         return "All staff";
       default:
-        return message.recipient_name || "";
+        return message.from_family ? message.to_name || "Head coach" : message.recipient_name || "";
     }
   }
 
@@ -9223,6 +9224,7 @@
       document.getElementById("staff-phone").value = member.phone || "";
       document.getElementById("staff-access").value = member.access_level || "";
       document.getElementById("staff-username").value = member.username || "";
+      document.getElementById("staff-family-contact").checked = Boolean(member.family_contact);
     }
     setStaffRole(editing ? member.role : "");
     renderStaffTeamChecks(staffTeamsBox, editing && Array.isArray(member.team_ids) ? member.team_ids : []);
@@ -9461,6 +9463,7 @@
       phone: (form.get("phone") || "").trim(),
       access_level: form.get("access_level"),
       team_ids: form.getAll("team_ids"),
+      family_contact: form.get("family_contact") === "on",
     };
     const username = (form.get("username") || "").trim();
     const password = (form.get("password") || "").trim();
@@ -23613,9 +23616,10 @@
 
   function messageThreads(m) {
     const ids = [...new Set((m.replies || []).map((r) => r.player_id))];
+    if (m.from_family && m.recipient_id && !ids.includes(m.recipient_id)) ids.push(m.recipient_id);
     return ids.map((pid) => {
       const replies = (m.replies || []).filter((r) => r.player_id === pid);
-      const last = replies[replies.length - 1] || {};
+      const last = replies[replies.length - 1] || (m.from_family ? { by_role: m.family_role || "parent", created_at: m.created_at } : {});
       return { pid, count: replies.length, last, needsReply: last.by_role !== "staff" };
     });
   }
@@ -23797,7 +23801,7 @@
   }
 
   function replySummary(pid, n) {
-    return `${(playerById(pid) || {}).name || "A player"}'s family · ${n === 1 ? "1 reply" : `${n} replies`}`;
+    return `${(playerById(pid) || {}).name || "A player"}'s family · ${n === 0 ? "no replies yet" : n === 1 ? "1 reply" : `${n} replies`}`;
   }
 
   function setAllMessagesMinimized(items, minimized) {
@@ -23931,6 +23935,7 @@
     const replyCount = (m.replies || []).length;
     const badges = [
       m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+      m.from_family ? el("span", { className: "contact-tag" }, "From a family") : null,
       m.staff_archived ? el("span", { className: "contact-tag" }, "Archived") : null,
       waiting ? el("span", { className: "contact-tag emergency" }, waiting === 1 ? "Needs reply" : `${waiting} need replies`) : null,
     ];
@@ -23947,14 +23952,14 @@
           el("span", { className: "meta msg-line" }, [msgWhen(m.created_at), m.created_by ? `from ${m.created_by}` : "", `To: ${messageAudienceLabel(m)}`, m.edited_at ? "edited" : ""].filter(Boolean).join(" · ")),
           m.attachment || (m.resource_links || []).length ? el("span", { className: "msg-clip", title: "Has an attachment" }, shellIcon("paperclip", "ico ico-sm")) : null,
           el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleStaffMessage(m) }, m.body),
-          typeof m.recipient_count === "number" && m.recipient_count ? el("span", { className: "meta msg-reply-count", title: "Read by" }, `Read ${m.read_count || 0}/${m.recipient_count}`) : null,
+          typeof m.recipient_count === "number" && m.recipient_count && !m.from_family ? el("span", { className: "meta msg-reply-count", title: "Read by" }, `Read ${m.read_count || 0}/${m.recipient_count}`) : null,
           replyCount ? el("span", { className: "meta msg-reply-count" }, replyCount === 1 ? "1 reply" : `${replyCount} replies`) : null,
           staffMessageTools(m, content, true),
         ),
       );
     }
     const stats = [];
-    if (typeof m.recipient_count === "number") stats.push(`Read by ${m.read_count || 0} of ${m.recipient_count}`);
+    if (typeof m.recipient_count === "number" && !m.from_family) stats.push(`Read by ${m.read_count || 0} of ${m.recipient_count}`);
     const readNames = Array.isArray(m.read_names) && m.read_names.length ? `Read by ${m.read_names.join(", ")}` : undefined;
     if (m.delivery) {
       const d = m.delivery;
@@ -24355,7 +24360,63 @@
     );
   }
 
-  const inboxUi = { tab: "inbox" };
+  const inboxUi = { tab: "inbox", compose: false, to: "head", text: "", busy: false, error: "", status: "" };
+
+  async function sendFamilyMessage(contacts) {
+    const body = inboxUi.text.trim();
+    if (!body) {
+      inboxUi.error = "Write your message first.";
+      renderInboxPage();
+      return;
+    }
+    inboxUi.busy = true;
+    inboxUi.error = "";
+    renderInboxPage();
+    try {
+      const sent = await request("/api/messages/family", { method: "POST", body: JSON.stringify({ body, to: inboxUi.to }) });
+      const who = (contacts.find((c) => c.key === inboxUi.to) || {}).name || "your coach";
+      inboxUi.compose = false;
+      inboxUi.text = "";
+      inboxUi.status = `Sent to ${who.toLowerCase() === "head coach" ? "the head coach" : who}. Their answer will show up here.`;
+      inboxUi.busy = false;
+      state.messages = [sent, ...(state.messages || [])];
+      renderInboxPage();
+      loadMessages();
+    } catch (error) {
+      inboxUi.busy = false;
+      inboxUi.error = error.message;
+      renderInboxPage();
+    }
+  }
+
+  function familyComposer() {
+    const contacts = state.messageContacts || [];
+    if (!contacts.length) return null;
+    if (!contacts.some((c) => c.key === inboxUi.to)) inboxUi.to = contacts[0].key;
+    const status = inboxUi.status ? el("p", { className: "meta store-note", role: "status" }, inboxUi.status) : null;
+    if (!inboxUi.compose) {
+      return el("div", { className: "row msg-family-start" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => { inboxUi.compose = true; inboxUi.status = ""; renderInboxPage(); } }, menuIcon("send"), "Write to a coach"), status);
+    }
+    const input = el("textarea", { rows: "3", maxlength: "1000", placeholder: "Write your question or note", "aria-label": "Message to a coach", disabled: inboxUi.busy, onInput: (e) => (inboxUi.text = e.target.value) });
+    input.value = inboxUi.text;
+    const choice = contacts.length > 1
+      ? el("label", {}, "To", el("select", { disabled: inboxUi.busy, onChange: (e) => (inboxUi.to = e.target.value) }, contacts.map((c) => el("option", { value: c.key, selected: c.key === inboxUi.to }, c.detail ? `${c.name} (${c.detail})` : c.name))))
+      : el("p", { className: "meta" }, `To: ${contacts[0].name}${contacts[0].detail ? ` (${contacts[0].detail})` : ""}`);
+    return el(
+      "div",
+      { className: "form msg-family-form" },
+      choice,
+      el("label", {}, "Message", input),
+      el("p", { className: "meta" }, "Only the coach you pick (and the head coach) can read this. Their answer shows up here."),
+      inboxUi.error ? el("p", { className: "form-error", role: "alert" }, inboxUi.error) : null,
+      el(
+        "div",
+        { className: "row" },
+        el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: inboxUi.busy, onClick: () => sendFamilyMessage(contacts) }, menuIcon("send"), inboxUi.busy ? "Sending…" : "Send"),
+        el("button", { type: "button", className: "btn btn-sm", disabled: inboxUi.busy, onClick: () => { inboxUi.compose = false; inboxUi.error = ""; renderInboxPage(); } }, "Cancel"),
+      ),
+    );
+  }
 
   function collapsedKey() {
     return `idev.msgCollapsed.${state.player ? state.player.id : ""}`;
@@ -24424,6 +24485,7 @@
         "section",
         { className: "card store-section" },
         el("div", { className: "card-head" }, el("div", {}, el("h2", {}, "From your coaches"), el("p", { className: "meta" }, "Replies go only to your coaches and team staff. Archiving or deleting only changes your inbox."))),
+        familyComposer(),
         el("div", { className: "filters" }, tabs),
         items.length
           ? el(
@@ -24449,7 +24511,7 @@
                     { className: "msg-head" },
                     m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
                     m.read === false ? el("span", { className: "contact-tag emergency" }, "New") : null,
-                    el("span", { className: "meta" }, [msgWhen(m.created_at), m.audience === "player" ? "Just for you" : "Team message", editedMark(m)].filter(Boolean).join(" · ")),
+                    el("span", { className: "meta" }, [msgWhen(m.created_at), m.from_family ? `You wrote to ${m.to_name || "your coach"}` : m.audience === "player" ? "Just for you" : "Team message", editedMark(m)].filter(Boolean).join(" · ")),
                     inboxTools(m, false),
                   ),
                   el("p", { className: "msg-body" }, m.body),
