@@ -10638,7 +10638,7 @@
 
   // Phone-sized checklist pop-up. Options stay open while picking; the page
   // re-renders on each pick, so focus is restored to the same option.
-  function pickMenu({ key, icon, title, summary, active, label, allOption, options }) {
+  function pickMenu({ key, icon, title, summary, active, label, allOption, options, footer }) {
     const open = pickMenuOpen === key;
     const refocus = (optKey) => {
       const target = document.querySelector(`.pick-menu.open [data-pick="${optKey}"]`);
@@ -10693,6 +10693,7 @@
         option(allOption),
         el("div", { className: "pick-menu-sep" }),
         options.map(option),
+        footer ? [el("div", { className: "pick-menu-sep" }), footer] : null,
         el("button", { type: "button", className: "btn btn-sm pick-menu-done", onClick: closePickMenus }, "Done"),
       ),
     );
@@ -17955,7 +17956,7 @@
   // Coach-added categories sit before "Other", which stays last.
   function setCustomCats(library, list) {
     const base = BASE_CATS[library];
-    const custom = (list || []).map((c) => ({ id: c.id, label: c.label, one: c.label, custom: true }));
+    const custom = (list || []).map((c) => ({ id: c.id, label: c.label, one: c.label, custom: true, count: c.count || 0 }));
     LIBRARIES[library].cats = [...base.filter((c) => c.id !== "other"), ...custom, ...base.filter((c) => c.id === "other")];
   }
 
@@ -18468,6 +18469,21 @@
               }]
             : [],
         ),
+        footer: content
+          ? el(
+              "button",
+              {
+                type: "button",
+                className: "pick-menu-action",
+                onClick: () => {
+                  closePickMenus();
+                  openCategoryManager();
+                },
+              },
+              menuIcon("edit"),
+              "Manage categories…",
+            )
+          : null,
       }),
     );
 
@@ -18786,6 +18802,160 @@
     writeStored(`idev.resGroups.${res.library}`, [...collapsed].join(","));
     renderResources();
   }
+
+  // Manage categories: rename or delete the ones coaches added. Built-in
+  // categories stay fixed.
+  const categoryModal = document.getElementById("category-modal");
+  const categoryUi = { library: "resources", editing: "", deleting: "", moveTo: "", error: "", busy: false };
+
+  function openCategoryManager() {
+    Object.assign(categoryUi, { library: res.library, editing: "", deleting: "", moveTo: "", error: "", busy: false });
+    renderCategoryManager();
+    showDialog(categoryModal);
+  }
+
+  function categoryMoveTargets(cat) {
+    const plans = categoryUi.library === "drills" ? ["practice", "workout", "program"] : [];
+    return LIBRARIES[categoryUi.library].cats.filter((c) => c.id !== cat.id && !plans.includes(c.id));
+  }
+
+  async function categoryRequest(method, url, body, done) {
+    categoryUi.busy = true;
+    categoryUi.error = "";
+    renderCategoryManager();
+    try {
+      const out = await request(url, { method, body: JSON.stringify({ library: categoryUi.library, ...body }) });
+      setCustomCats(categoryUi.library, out.categories);
+      if (done) done(out);
+      Object.assign(categoryUi, { editing: "", deleting: "", moveTo: "" });
+    } catch (error) {
+      categoryUi.error = error.message;
+    }
+    categoryUi.busy = false;
+    renderCategoryManager();
+    if (shell.view === categoryUi.library) renderResources();
+  }
+
+  function forgetCategory(library, id) {
+    const st = libraries[library];
+    st.cats.delete(id);
+    const key = `idev.resGroups.${library}`;
+    const collapsed = readStored(key, "").split(",").filter((k) => k && k !== id);
+    writeStored(key, collapsed.join(","));
+  }
+
+  function renderCategoryManager() {
+    const library = categoryUi.library;
+    const custom = LIBRARIES[library].cats.filter((c) => c.custom);
+    const noun = LIBRARIES[library].noun;
+    const row = (cat) => {
+      const where = plural(cat.count, noun);
+      if (categoryUi.editing === cat.id) {
+        const input = el("input", { type: "text", className: "cat-rename-input", value: cat.label, maxLength: 40, "aria-label": `New name for ${cat.label}` });
+        const save = () => {
+          const label = input.value.trim();
+          if (!label || label === cat.label) {
+            categoryUi.editing = "";
+            renderCategoryManager();
+            return;
+          }
+          categoryRequest("PUT", `/api/resources/categories/${encodeURIComponent(cat.id)}`, { label });
+        };
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            save();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            categoryUi.editing = "";
+            renderCategoryManager();
+          }
+        });
+        setTimeout(() => input.select(), 0);
+        return el(
+          "li",
+          { className: "cat-row editing" },
+          input,
+          el("div", { className: "cat-row-actions" },
+            el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: categoryUi.busy, onClick: save }, "Save"),
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => { categoryUi.editing = ""; renderCategoryManager(); } }, "Cancel"),
+          ),
+        );
+      }
+      if (categoryUi.deleting === cat.id) {
+        const targets = categoryMoveTargets(cat);
+        const picked = categoryUi.moveTo || "other";
+        const select = el(
+          "select",
+          { "aria-label": "Move to", onChange: (e) => { categoryUi.moveTo = e.target.value; } },
+          targets.map((c) => el("option", { value: c.id, selected: c.id === picked }, c.label)),
+        );
+        return el(
+          "li",
+          { className: "cat-row deleting" },
+          el("div", { className: "cat-row-main" },
+            el("strong", {}, `Delete "${cat.label}"?`),
+            cat.count
+              ? el("label", { className: "cat-move" }, `Move its ${where} (including any in Recently deleted) to`, select)
+              : el("span", { className: "meta" }, "Nothing is filed under it."),
+          ),
+          el("div", { className: "cat-row-actions" },
+            el("button", {
+              type: "button",
+              className: "btn btn-sm btn-danger",
+              disabled: categoryUi.busy,
+              onClick: () =>
+                categoryRequest(
+                  "POST",
+                  `/api/resources/categories/${encodeURIComponent(cat.id)}/delete`,
+                  cat.count ? { move_to: select.value } : {},
+                  async (out) => {
+                    forgetCategory(library, cat.id);
+                    if (out.moved) await loadResources(library);
+                  },
+                ),
+            }, "Delete"),
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => { categoryUi.deleting = ""; renderCategoryManager(); } }, "Cancel"),
+          ),
+        );
+      }
+      return el(
+        "li",
+        { className: "cat-row" },
+        el("span", { className: `type-dot c-${cat.id}` }),
+        el("div", { className: "cat-row-main" }, el("strong", {}, cat.label), el("span", { className: "meta" }, cat.count ? where : "Empty")),
+        el("div", { className: "cat-row-actions" },
+          el("button", { type: "button", className: "btn btn-sm", onClick: () => { Object.assign(categoryUi, { editing: cat.id, deleting: "", error: "" }); renderCategoryManager(); } }, menuIcon("edit"), "Rename"),
+          el("button", { type: "button", className: "btn btn-sm", onClick: () => { Object.assign(categoryUi, { deleting: cat.id, editing: "", moveTo: "other", error: "" }); renderCategoryManager(); } }, menuIcon("delete"), "Delete"),
+        ),
+      );
+    };
+    const addInput = el("input", { type: "text", maxLength: 40, placeholder: "New category name", "aria-label": "New category name" });
+    const add = () => {
+      const label = addInput.value.trim();
+      if (label) categoryRequest("POST", "/api/resources/categories", { label });
+    };
+    addInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        add();
+      }
+    });
+    const builtIn = LIBRARIES[library].cats.filter((c) => !c.custom).map((c) => c.label).join(", ");
+    fill(
+      document.getElementById("category-modal-body"),
+      el("p", { className: "meta" }, `Rename or delete the categories your staff added to ${LIBRARIES[library].title}. Everything filed under a category stays with it when it's renamed.`),
+      custom.length
+        ? el("ul", { className: "cat-list" }, custom.map(row))
+        : el("p", { className: "cat-empty" }, "No added categories yet."),
+      categoryUi.error ? el("p", { className: "form-error", role: "alert" }, categoryUi.error) : null,
+      el("div", { className: "cat-add" }, addInput, el("button", { type: "button", className: "btn btn-sm", disabled: categoryUi.busy, onClick: add }, "Add category")),
+      el("p", { className: "meta cat-builtin" }, `Built in, can't be changed: ${builtIn}.`),
+    );
+  }
+
+  document.getElementById("close-category-modal").addEventListener("click", () => hideDialog(categoryModal));
 
   // Add / edit dialog
   function setResourceKind(kind) {

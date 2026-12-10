@@ -260,6 +260,10 @@ MAX_RESOURCES = 500
 # with "x-" so they can never collide with a built-in category.
 MAX_CUSTOM_CATEGORIES = 30
 MAX_CATEGORY_LABEL_LEN = 40
+CATEGORY_ID_RE = r"x-[a-z0-9-]{1,40}"
+# Drills & Plans keeps plans in these built-in categories; drills from a
+# deleted category can't be moved into them.
+PLAN_CATEGORIES = ("practice", "workout", "program")
 # Drills & Plans reuses the resource machinery as a second library with its
 # own categories, plus programs: ordered bundles of its files.
 RESOURCE_LIBRARIES = {"resources": RESOURCE_CATEGORIES, "drills": DRILL_CATEGORIES}
@@ -3655,6 +3659,8 @@ SUPPORT_ACTIONS = (
     (None, r"/api/staff/[^/]+/password", "Changed a staff password"),
     (None, r"/api/events/[^/]+/rsvp", "Answered an event RSVP"),
     ("POST", r"/api/resources/categories", "Added a resource category"),
+    ("PUT", r"/api/resources/categories/[^/]+", "Renamed a resource category"),
+    ("POST", r"/api/resources/categories/[^/]+/delete", "Deleted a resource category"),
     ("POST", r"/api/resources/[^/]+/restore", "Restored a resource"),
     ("DELETE", r"/api/resources/[^/]+/permanent", "Deleted a resource for good"),
     ("POST", r"/api/players/[^/]+/report-summary/generate", "Wrote a report summary with AI"),
@@ -4053,6 +4059,8 @@ def required_permission(method: str, path: str):
         if path in ("/api/resources", "/api/resources/upload", "/api/resources/categories") or re.fullmatch(
             rf"/api/resources/{ID_RE}/(?:share|flag|pin|restore)", path
         ):
+            return PERM_CONTENT
+        if re.fullmatch(rf"/api/resources/categories/{CATEGORY_ID_RE}(?:/delete)?", path):
             return PERM_CONTENT
         if path == "/api/programs" or re.fullmatch(rf"/api/programs/{ID_RE}/(?:share|duplicate)", path):
             return PERM_CONTENT
@@ -12032,8 +12040,68 @@ class Store:
         return [{"id": c["id"], "label": c["label"]} for c in cats]
 
     def list_resource_categories(self, library: str = "resources") -> list[dict]:
+        """Coach-added categories, each with how many resources use it
+        (Recently deleted included, since restoring one brings it back)."""
         with self.lock:
-            return self._category_views(self._custom_categories_unlocked(library))
+            return self._category_list_unlocked(library)
+
+    def _category_list_unlocked(self, library: str) -> list[dict]:
+        views = self._category_views(self._custom_categories_unlocked(library))
+        for view in views:
+            view["count"] = self._category_use_unlocked(library, view["id"])
+        return views
+
+    def _category_use_unlocked(self, library: str, cat_id: str) -> int:
+        return sum(1 for r in self.data["resources"] if resource_library(r) == library and r.get("category") == cat_id)
+
+    def _custom_category_unlocked(self, library: str, cat_id: str) -> tuple[list[dict], dict]:
+        custom = self._custom_categories_unlocked(library)
+        found = next((c for c in custom if c["id"] == cat_id), None)
+        if found is None:
+            raise KeyError("Category not found")
+        return custom, found
+
+    def rename_resource_category(self, cat_id: str, payload: dict) -> dict:
+        """Rename a coach-added category. Resources keep the category id, so
+        every resource in it follows the new name."""
+        library = parse_library(payload.get("library"))
+        label = clean_text(payload.get("label"), "Category name", MAX_CATEGORY_LABEL_LEN)
+        builtin = DRILL_CATEGORY_LABELS if library == "drills" else RESOURCE_CATEGORY_LABELS
+        if any(label.casefold() == str(name).casefold() for name in builtin.values()):
+            raise ValueError(f'"{label}" is already a category')
+        with self.lock:
+            custom, found = self._custom_category_unlocked(library, cat_id)
+            if any(c is not found and c["label"].casefold() == label.casefold() for c in custom):
+                raise ValueError(f'"{label}" is already a category')
+            old = found["label"]
+            found["label"] = label
+            self._save()
+            return {"category": {"id": cat_id, "label": label}, "old_label": old,
+                    "categories": self._category_list_unlocked(library)}
+
+    def delete_resource_category(self, cat_id: str, payload: dict) -> dict:
+        """Delete a coach-added category. Resources still in it (Recently
+        deleted included) move to `move_to` first: a built-in or another
+        coach-added category."""
+        library = parse_library(payload.get("library"))
+        with self.lock:
+            custom, found = self._custom_category_unlocked(library, cat_id)
+            in_use = [r for r in self.data["resources"] if resource_library(r) == library and r.get("category") == cat_id]
+            target = str(payload.get("move_to") or "").strip().casefold()
+            if in_use:
+                allowed = [c for c in RESOURCE_LIBRARIES[library] if not (library == "drills" and c in PLAN_CATEGORIES)]
+                allowed += [c["id"] for c in custom if c["id"] != cat_id]
+                if not target:
+                    raise ValueError("Choose where to move its resources first")
+                if target not in allowed:
+                    raise ValueError("Choose another category to move its resources to")
+                for item in in_use:
+                    item["category"] = target
+            cats = self.data["resource_categories"]
+            cats[library] = [c for c in custom if c["id"] != cat_id]
+            self._save()
+            return {"deleted": found["label"], "moved": len(in_use), "moved_to": target if in_use else "",
+                    "categories": self._category_list_unlocked(library)}
 
     def add_resource_category(self, payload: dict, by: str) -> dict:
         """Add a coach-defined category, or return the existing one with the same name."""
@@ -12046,7 +12114,7 @@ class Store:
             custom = self._custom_categories_unlocked(library)
             same = next((c for c in custom if c["label"].casefold() == label.casefold()), None)
             if same:
-                return {"category": {"id": same["id"], "label": same["label"]}, "categories": self._category_views(custom)}
+                return {"category": {"id": same["id"], "label": same["label"]}, "categories": self._category_list_unlocked(library)}
             if len(custom) >= MAX_CUSTOM_CATEGORIES:
                 raise ValueError(f"You can add at most {MAX_CUSTOM_CATEGORIES} categories")
             slug = re.sub(r"[^a-z0-9]+", "-", label.casefold()).strip("-")[:24] or "category"
@@ -12062,7 +12130,7 @@ class Store:
                 cats = self.data["resource_categories"] = {}
             cats[library] = [*custom, entry]
             self._save()
-            return {"category": {"id": cat_id, "label": label}, "categories": self._category_views(cats[library])}
+            return {"category": {"id": cat_id, "label": label}, "categories": self._category_list_unlocked(library)}
 
     def list_resources(self, session: dict | None, library: str = "resources") -> list[dict]:
         if not session or session.get("role") != "player":
@@ -16548,7 +16616,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         if not action or path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/terms/accept"):
             return
         match = re.match(rf"/api/players/({ID_RE})(?:/|$)", path)
-        subject = self.store.support_player_name(match.group(1)) if match else ""
+        subject = self.__dict__.pop("_log_subject", "") or (self.store.support_player_name(match.group(1)) if match else "")
         self.store.support.activity(*self._support_who(session), action, subject)
 
     def _tunnel_action(self, payload: dict) -> dict:
@@ -17307,6 +17375,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources/categories":
                 send_json(self, 201, self.store.add_resource_category(payload, self._actor(session)))
                 return
+            cat_delete = re.fullmatch(rf"/api/resources/categories/({CATEGORY_ID_RE})/delete", path)
+            if cat_delete:
+                result = self.store.delete_resource_category(cat_delete.group(1), payload)
+                self._log_subject = result["deleted"]
+                send_json(self, 200, result)
+                return
             if path == "/api/store":
                 send_json(self, 201, self.store.add_store_entry(payload, self.store.team_scope(session), self._actor(session)))
                 return
@@ -17778,6 +17852,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self, 200,
                     self.store.update_store_entry(shop_match.group(1), payload, self.store.team_scope(session), self._actor(session)),
                 )
+                return
+            cat_match = re.fullmatch(rf"/api/resources/categories/({CATEGORY_ID_RE})", path)
+            if cat_match:
+                result = self.store.rename_resource_category(cat_match.group(1), payload)
+                self._log_subject = f"{result['old_label']} → {result['category']['label']}"
+                send_json(self, 200, result)
                 return
             res_match = re.fullmatch(rf"/api/resources/({ID_RE})", path)
             if res_match:

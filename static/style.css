@@ -5373,6 +5373,119 @@ html {
   margin: 0.25rem 0.25rem 0.15rem;
 }
 
+.pick-menu-action {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick-menu-action:hover,
+.pick-menu-action:focus-visible {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+
+/* Manage categories */
+.modal-category {
+  width: min(560px, 94vw);
+}
+
+#category-modal-body {
+  display: grid;
+  gap: 0.8rem;
+}
+
+#category-modal-body > p {
+  margin: 0;
+}
+
+.cat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.cat-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.cat-row.deleting {
+  flex-wrap: wrap;
+  border-color: color-mix(in srgb, var(--red) 45%, var(--line));
+}
+
+.cat-row-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.cat-row-main strong {
+  overflow-wrap: anywhere;
+}
+
+.cat-row-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.cat-rename-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cat-move {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.cat-empty {
+  padding: 0.8rem;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.cat-add {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cat-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cat-builtin {
+  font-size: 0.78rem;
+}
+
 /* Event type colors */
 
 .t-practice { --tc: var(--t-practice); }

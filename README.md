@@ -605,6 +605,12 @@ place. Coaches and Manager-level staff can:
   type a name and choose **Add category**. New categories (up to 30 per page)
   appear in the list, the **Categories** pop-up and the grouped view for
   everyone. Drills & Plans keeps its own list.
+- **Manage categories…** at the bottom of the **Categories** pop-up renames or
+  deletes the categories your staff added (the built-in ones stay as they are).
+  Renaming keeps everything filed under it. Deleting one that still has items
+  (Recently deleted included) asks where to move them first, for example to
+  **Other**; drills can't be moved into the plan categories. Renames and deletes
+  show in Site Admin → Support → Activity.
 - **Preview** an item without leaving the page: click its title, its
   **Preview** button, or select the row and press Space. PDFs, text files,
   photos, videos, audio and YouTube or Vimeo links show in the preview; other
