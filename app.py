@@ -17151,6 +17151,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         if session["role"] == "staff":
             payload["access_level"] = session.get("access_level", "")
             payload["staff_name"] = session.get("staff_name", "")
+            payload["staff_id"] = session.get("staff_id", "")
         # Capability flags let the UI hide controls the role cannot use.
         if session_is_admin(session) and not session_is_site_admin(session):
             payload["site_admins"] = self.store.site_admin_names()
