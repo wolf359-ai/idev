@@ -650,6 +650,12 @@
     return (state.alarms || []).reduce((sum, alarm) => sum + (alarm.acks || []).filter((ack) => ack.new).length, 0);
   }
 
+  // Team channel chatter is never urgent: families see it on the Messages
+  // badge, staff only on the Team tab (their badge stays "needs a reply").
+  function channelUnread() {
+    return (state.channel && state.channel.unread) || 0;
+  }
+
   function staffNewReplyCount() {
     return (state.messages || []).reduce((sum, m) => sum + (m.staff_archived ? 0 : Number(m.new_replies) || 0), 0);
   }
@@ -665,7 +671,7 @@
     let waiting = 0;
     if (state.role === "player") {
       setBadge(alarmBadge, unreadCount(state.alarms));
-      setBadge(messageBadge, unreadCount(state.messages));
+      setBadge(messageBadge, unreadCount(state.messages) + channelUnread());
     } else {
       setBadge(alarmBadge, newAckCount());
       waiting = isReadOnly() ? 0 : staffWaitingCount();
@@ -709,6 +715,7 @@
       const data = await request("/api/messages");
       state.messages = data.messages || [];
       state.messageContacts = data.contacts || [];
+      state.channel = data.channel || { teams: [], unread: 0 };
       state.delivery = data.delivery || { email: false, text: false };
     } catch (_error) {
       state.messages = [];
@@ -718,15 +725,18 @@
     else if (shell.view === "home" && !isPlayerView() && !board.posting && !(document.activeElement && document.activeElement.classList.contains("board-input"))) renderHome();
   }
 
-  // A quiet refresh for staff: update the badges, and the Messages page only
-  // when nobody is typing in it.
+  // A quiet refresh: update the badges, and the Messages page only when nobody
+  // is typing in it.
   async function pollMessages() {
     const data = await request("/api/messages");
     state.messages = data.messages || [];
     state.messageContacts = data.contacts || [];
+    state.channel = data.channel || { teams: [], unread: 0 };
     renderCommBadges();
     const typing = pageView.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-    if (shell.view === "messages" && !typing) renderMessagesPage();
+    if (shell.view !== "messages" || typing) return;
+    if (msgUi.folder === "team") await loadChannel();
+    renderMessagesPage();
   }
 
   const ALARM_TEMPLATES = [
@@ -8555,6 +8565,11 @@
     state.team = {};
     state.alarms = [];
     state.messages = [];
+    state.channel = { teams: [], unread: 0 };
+    chan.data = null;
+    chan.teamId = "";
+    chan.drafts = {};
+    chan.dividers = {};
     state.staffName = "";
     stopShell();
     renderBrandTeam();
@@ -8666,11 +8681,14 @@
     loadAlarms().catch(() => {});
     loadMessages().catch(() => {});
     if (state.role !== "player") loadGoalsPage();
-    if (state.role !== "player" && !alarmPoll) {
+    // One timer for the whole page: the role is checked on each tick because a
+    // different account can sign in without a reload.
+    if (!alarmPoll) {
       alarmPoll = window.setInterval(() => {
-        if (state.role && state.role !== "player" && !document.hidden) {
+        if (!state.role || document.hidden) return;
+        pollMessages().catch(() => {});
+        if (state.role !== "player") {
           loadAlarms().catch(() => {});
-          pollMessages().catch(() => {});
           if (shell.view !== "goals") loadGoalsPage();
         }
       }, 60000);
@@ -10126,7 +10144,7 @@
 
   // ----- sidebar -----
   function navGroups() {
-    const messagesBadge = isPlayerView() ? unreadCount(state.messages) : staffNewReplyCount();
+    const messagesBadge = isPlayerView() ? unreadCount(state.messages) + channelUnread() : staffNewReplyCount();
     const alarmsBadge = isPlayerView() ? unreadCount(state.alarms) : newAckCount();
     if (isPlayerView()) {
       return [
@@ -23690,6 +23708,7 @@
 
   const INBOX_FOLDERS = [
     ["conversations", "Conversations"],
+    ["team", "Team"],
     ["announcements", "Announcements"],
     ["staff", "Staff"],
     ["notices", "Notices"],
@@ -23698,6 +23717,7 @@
 
   const FAMILY_FOLDERS = [
     ["messages", "Messages"],
+    ["team", "Team"],
     ["notices", "Notices"],
     ["archived", "Archived"],
   ];
@@ -24024,6 +24044,7 @@
   }
 
   function inboxCompose() {
+    if (msgUi.folder === "team") setInboxFolder(inboxFolders()[0][0]);
     msgUi.composing = true;
     msgUi.sel = null;
     msgUi.status = "";
@@ -24094,6 +24115,8 @@
       msgUi.folder = folders.some(([id]) => id === stored) ? stored : home;
     }
     if (msgUi.folder === "archived" && !archivedTotal) msgUi.folder = home;
+    if (msgUi.folder === "team" && !channelTeams().length) msgUi.folder = home;
+    if (msgUi.folder === "team" && (msgUi.sel || msgUi.composing)) msgUi.folder = home;
     const model = fam ? familyInboxModel(msgUi.search) : inboxModel(msgUi.search);
     const entries = msgUi.folder === "conversations" ? model.threads : model.folders[msgUi.folder] || [];
 
@@ -24125,9 +24148,9 @@
     const tabs = el(
       "div",
       { className: "contact-tabs inbox-tabs", role: "tablist", "aria-label": "Message folders" },
-      folders.filter(([id]) => id !== "archived" || archivedTotal).map(([id, label]) => {
-        const list = id === "conversations" ? model.threads : model.folders[id];
-        const unread = fam ? (id === "archived" ? 0 : list.filter((e) => e.m.read === false).length) : id === "staff" ? staffUnreadCount(list) : id === "conversations" ? needsReply : 0;
+      folders.filter(([id]) => (id !== "archived" || archivedTotal) && (id !== "team" || channelTeams().length)).map(([id, label]) => {
+        const list = id === "conversations" ? model.threads : id === "team" ? [] : model.folders[id];
+        const unread = id === "team" ? channelUnread() : fam ? (id === "archived" ? 0 : list.filter((e) => e.m.read === false).length) : id === "staff" ? staffUnreadCount(list) : id === "conversations" ? needsReply : 0;
         const count = unread || list.length;
         return el(
           "button",
@@ -24136,6 +24159,7 @@
             role: "tab",
             className: "contact-tab" + (msgUi.folder === id ? " on" : ""),
             "aria-selected": String(msgUi.folder === id),
+            dataset: { tab: id },
             onClick: () => {
               setInboxFolder(id);
               msgUi.sel = null;
@@ -24144,10 +24168,15 @@
             },
           },
           label,
-          count ? el("span", { className: "inbox-count" + (unread ? " attn" : "") }, String(count), unread ? el("span", { className: "sr-only" }, fam || id === "staff" ? " unread" : " need a reply") : null) : null,
+          count ? el("span", { className: "inbox-count" + (unread ? " attn" : "") }, count > 99 ? "99+" : String(count), unread ? el("span", { className: "sr-only" }, fam || id === "staff" || id === "team" ? " unread" : " need a reply") : null) : null,
         );
       }),
     );
+
+    if (msgUi.folder === "team") {
+      renderChannelPage(tabs, focusKey, caret);
+      return;
+    }
 
     const search = el("input", {
       type: "search",
@@ -24680,10 +24709,10 @@
   const MESSAGE_FILE_EXTS = ["pdf", "jpg", "jpeg", "png", "gif", "webp"];
   const MESSAGE_FILE_MAX = 10 * 1024 * 1024;
 
-  function uploadMessageFile(file) {
+  function uploadMessageFile(file, url = "/api/messages/upload") {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", "/api/messages/upload");
+      xhr.open("POST", url);
       xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
       xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
@@ -25178,6 +25207,667 @@
       await loadMessages();
     } catch (error) {
       showError(error.message);
+    }
+  }
+
+  // ----- Messages → Team: one group chat per team, newest at the bottom -----
+  const chan = {
+    data: null,
+    teamId: "",
+    loading: false,
+    loadError: "",
+    drafts: {},
+    dividers: {},
+    file: null,
+    uploading: false,
+    error: "",
+    sending: false,
+    editId: "",
+    editText: "",
+    searchOpen: false,
+    search: "",
+    toBottom: false,
+    flash: "",
+  };
+
+  function channelTeams() {
+    return (state.channel && state.channel.teams) || [];
+  }
+
+  function channelTeamId() {
+    const teams = channelTeams();
+    if (!teams.some((t) => t.id === chan.teamId)) {
+      const stored = readStored(`${inboxFolderKey()}.team`, "");
+      chan.teamId = (teams.find((t) => t.id === stored) || teams[0] || {}).id || "";
+    }
+    return chan.teamId;
+  }
+
+  function openChannelTab() {
+    chan.dividers = {};
+    chan.toBottom = true;
+    chan.data = null;
+  }
+
+  async function loadChannel() {
+    const team = channelTeamId();
+    if (!team) return;
+    chan.loading = true;
+    try {
+      const data = await request(`/api/channel?team=${encodeURIComponent(team)}`);
+      if (data.team && data.team.id === channelTeamId()) {
+        chan.data = data;
+        chan.loadError = "";
+        if (!(data.team.id in chan.dividers)) chan.dividers[data.team.id] = data.last_seen || "";
+        state.channel.teams = data.teams || state.channel.teams;
+      }
+    } catch (error) {
+      chan.loadError = error.message;
+    }
+    chan.loading = false;
+  }
+
+  function switchChannelTeam(id) {
+    chan.teamId = id;
+    writeStored(`${inboxFolderKey()}.team`, id);
+    chan.data = null;
+    chan.file = null;
+    chan.editId = "";
+    chan.error = "";
+    chan.toBottom = true;
+    delete chan.dividers[id];
+    renderMessagesPage();
+  }
+
+  function markChannelSeen(data) {
+    const posts = data.posts || [];
+    const newest = posts[posts.length - 1];
+    const team = channelTeams().find((t) => t.id === data.team.id);
+    if (!newest || !team || !team.unread || document.hidden) return;
+    state.channel.unread = Math.max(0, (state.channel.unread || 0) - team.unread);
+    team.unread = 0;
+    renderCommBadges();
+    const left = state.channel.unread;
+    const count = pageView.querySelector('.inbox-tabs [data-tab="team"] .inbox-count');
+    if (count && left) fill(count, String(left), el("span", { className: "sr-only" }, " unread"));
+    else if (count) count.remove();
+    request("/api/channel/seen", { method: "POST", body: JSON.stringify({ team_id: data.team.id, at: newest.created_at }) }).catch(() => {});
+  }
+
+  function chanDayLabel(iso) {
+    const d = new Date(iso);
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return "Today";
+    if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+    const opts = { weekday: "long", month: "short", day: "numeric" };
+    if (d.getFullYear() !== today.getFullYear()) opts.year = "numeric";
+    return d.toLocaleDateString(undefined, opts);
+  }
+
+  function chanTime(iso) {
+    return iso ? new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
+  }
+
+  function chanAuthor(p) {
+    return `${p.by_role}:${p.by_name}:${p.player_id || ""}:${p.mine ? 1 : 0}`;
+  }
+
+  function chanIsStaff(p) {
+    return p.by_role === "coach" || p.by_role === "staff";
+  }
+
+  function chanWriteToCoach() {
+    if (!(state.messageContacts || []).length) return;
+    setInboxFolder("messages");
+    inboxCompose();
+  }
+
+  function chanReplyPrivately(p) {
+    if (isPlayerView()) {
+      chanWriteToCoach();
+      return;
+    }
+    msgUi.audience = "players";
+    msgUi.picked = new Set([p.player_id]);
+    setInboxFolder("conversations");
+    inboxCompose();
+  }
+
+  async function chanAction(fn) {
+    try {
+      await fn();
+      await loadChannel();
+      renderMessagesPage();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function chanDelete(p) {
+    const whose = p.mine ? "your post" : `${p.by_name}'s post`;
+    if (!window.confirm(`Delete ${whose} for everyone on the team?`)) return;
+    chanAction(() => request(`/api/channel/posts/${encodeURIComponent(p.id)}`, { method: "DELETE" }));
+  }
+
+  function chanMute(playerId, muted) {
+    const team = chan.data.team.id;
+    chanAction(() => request(`/api/channel/${muted ? "mute" : "unmute"}`, { method: "POST", body: JSON.stringify({ team_id: team, player_id: playerId }) }));
+  }
+
+  function chanPin(p, pinned) {
+    const team = chan.data.team.id;
+    chanAction(() => request(`/api/channel/${pinned ? "pin" : "unpin"}`, { method: "POST", body: JSON.stringify(pinned ? { post_id: p.id } : { team_id: team }) }));
+  }
+
+  function chanScrollTo(id) {
+    const node = pageView.querySelector(`[data-post="${CSS.escape(id)}"]`);
+    if (!node) return;
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    chan.flash = id;
+    node.classList.add("chan-flash");
+    setTimeout(() => {
+      node.classList.remove("chan-flash");
+      if (chan.flash === id) chan.flash = "";
+    }, 1800);
+  }
+
+  function chanCopy(text) {
+    if (!navigator.clipboard) return showError("Couldn't copy; select the text and copy it.");
+    navigator.clipboard.writeText(text).catch(() => showError("Couldn't copy; select the text and copy it."));
+  }
+
+  function chanFamilyName(p) {
+    const mute = (chan.data.mutes || []).find((m) => m.player_id === p.player_id);
+    return mute ? mute.family : `${String(p.by_name || "").trim().split(/\s+/).pop()} family`;
+  }
+
+  function chanMenu(p, row, x, y) {
+    const d = chan.data;
+    const mod = d.can.moderate;
+    const items = p.body ? [{ label: "Copy text", icon: "copy", action: () => chanCopy(p.body) }] : [];
+    if (!p.mine && (isPlayerView() ? (state.messageContacts || []).length : p.player_id && canContent())) {
+      items.push({ label: "Reply privately", icon: "sms", action: () => chanReplyPrivately(p) });
+    }
+    if (p.can_edit) items.push({ label: "Edit", icon: "edit", action: () => { chan.editId = p.id; chan.editText = p.body || ""; renderMessagesPage(); } });
+    if (mod) items.push({ label: p.pinned ? "Unpin" : "Pin to the top", icon: "pin", action: () => chanPin(p, !p.pinned) });
+    if (p.can_delete) items.push({ label: "Delete for everyone", icon: "delete", danger: true, action: () => chanDelete(p) });
+    const groups = [{ label: "Message", items }];
+    if (mod && p.player_id) {
+      const muted = (d.mutes || []).some((m) => m.player_id === p.player_id);
+      groups.push({
+        label: chanFamilyName(p),
+        items: [muted
+          ? { label: "Turn posting back on", icon: "check", action: () => chanMute(p.player_id, false) }
+          : { label: "Turn off posting for this family", icon: "ban", danger: true, action: () => chanMute(p.player_id, true) }],
+      });
+    }
+    showContextMenu({
+      title: p.mine ? "You" : p.by_name,
+      sub: [p.mine ? "" : p.role_label, chanTime(p.created_at)].filter(Boolean).join(" · "),
+      badge: inboxAvatar({ name: p.by_name, tone: chanIsStaff(p) ? "staff" : "family" }, true),
+      groups,
+      row,
+      x,
+      y,
+    });
+  }
+
+  function chanTeamMenu(btn) {
+    const box = btn.getBoundingClientRect();
+    showContextMenu({
+      title: "Team channels",
+      sub: "Switch team",
+      groups: [{
+        label: "Teams",
+        items: channelTeams().map((t) => ({ label: t.unread ? `${t.name} (${t.unread} new)` : t.name, icon: t.id === chan.teamId ? "check" : "inbox", action: () => switchChannelTeam(t.id) })),
+      }],
+      row: btn,
+      x: box.left,
+      y: box.bottom + 6,
+    });
+  }
+
+  function chanMutedMenu(btn) {
+    const d = chan.data;
+    const box = btn.getBoundingClientRect();
+    showContextMenu({
+      title: "Can't post",
+      sub: "They can still read the channel",
+      groups: [{
+        label: "Families",
+        items: (d.mutes || []).map((m) => ({ label: `Turn back on: ${m.family}${m.player_name ? ` (${m.player_name})` : ""}`, icon: "check", action: () => chanMute(m.player_id, false) })),
+      }],
+      row: btn,
+      x: Math.max(8, box.right - 280),
+      y: box.bottom + 6,
+    });
+  }
+
+  function chanAttachment(p) {
+    const a = p.attachment;
+    if (!a) return null;
+    const url = `/api/channel/posts/${encodeURIComponent(p.id)}/attachment`;
+    if (String(a.type || "").startsWith("image/")) {
+      return el("div", { className: "chan-photos" }, el("a", { className: "chan-photo", href: url, target: "_blank", rel: "noopener", title: a.name || "Photo" }, el("img", { src: url, alt: a.name || "Photo", loading: "lazy" })));
+    }
+    const size = a.size ? ` · ${a.size >= 1048576 ? `${(a.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(a.size / 1024))} KB`}` : "";
+    return el(
+      "div",
+      { className: "msg-attachment chan-file" },
+      el("span", { className: "msg-file" }, shellIcon("paperclip", "ico ico-sm"), el("span", {}, a.name || "Attachment", el("span", { className: "meta" }, ` ${attachmentKind(a)}${size}`))),
+      el("a", { className: "btn btn-sm", href: url, target: "_blank", rel: "noopener" }, shellIcon("eye", "ico ico-sm"), "Open"),
+      el("a", { className: "btn btn-sm", href: `${url}?download=1`, download: a.name || "" }, shellIcon("download", "ico ico-sm"), "Download"),
+    );
+  }
+
+  function chanEditor(p) {
+    const input = el("textarea", { rows: "3", maxlength: "2000", "aria-label": "Edit your post", dataset: { keep: "chan-edit" }, onInput: (e) => (chan.editText = e.target.value) });
+    input.value = chan.editText;
+    const save = async () => {
+      const body = input.value.trim();
+      if (!body && !p.attachment) return;
+      try {
+        await request(`/api/channel/posts/${encodeURIComponent(p.id)}`, { method: "PUT", body: JSON.stringify({ body }) });
+        chan.editId = "";
+        await loadChannel();
+      } catch (error) {
+        showError(error.message);
+      }
+      renderMessagesPage();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        save();
+      } else if (e.key === "Escape") {
+        chan.editId = "";
+        renderMessagesPage();
+      }
+    });
+    setTimeout(() => input.isConnected && document.activeElement !== input && input.focus(), 0);
+    return el(
+      "div",
+      { className: "msg-edit chan-edit" },
+      input,
+      el("div", { className: "row" },
+        el("button", { type: "button", className: "btn btn-primary btn-sm", onClick: save }, "Save"),
+        el("button", { type: "button", className: "btn btn-sm", onClick: () => { chan.editId = ""; renderMessagesPage(); } }, "Cancel")),
+    );
+  }
+
+  function chanBubble(p, first) {
+    const meta = first
+      ? el(
+          "p",
+          { className: "inbox-bubble-meta" },
+          el("strong", {}, p.mine ? "You" : p.by_name),
+          p.mine || p.role_label === p.by_name ? null : el("span", { className: `chan-role ${p.role_kind || ""}`.trim() }, p.role_label),
+          " ",
+          el("span", { className: "chan-time" }, `· ${chanTime(p.created_at)}`),
+          p.pinned ? el("span", { className: "chan-pin-mark", title: "Pinned" }, menuIcon("pin"), el("span", { className: "sr-only" }, "Pinned")) : null,
+        )
+      : null;
+    const more = el("button", { type: "button", "aria-label": "More actions", title: "More", "aria-haspopup": "menu" }, menuIcon("more"));
+    more.addEventListener("click", (e) => {
+      const box = more.getBoundingClientRect();
+      chanMenu(p, bubble, box.right + 6, box.top);
+      e.stopPropagation();
+    });
+    const tools = el(
+      "div",
+      { className: "chan-hover", role: "toolbar", "aria-label": "Message actions" },
+      p.body ? el("button", { type: "button", "aria-label": "Copy text", title: "Copy text", onClick: (e) => { e.stopPropagation(); chanCopy(p.body); } }, menuIcon("copy")) : null,
+      more,
+    );
+    const editing = chan.editId === p.id;
+    const bubble = el(
+      "div",
+      {
+        className: "inbox-bubble " + (p.mine ? "mine" : "theirs") + (chan.flash === p.id ? " chan-flash" : ""),
+        dataset: { post: p.id },
+        onContextmenu: (e) => {
+          if (editing) return;
+          e.preventDefault();
+          chanMenu(p, bubble, e.clientX, e.clientY);
+        },
+        onClick: (e) => {
+          if (e.target.closest("a, button, textarea")) return;
+          pageView.querySelectorAll(".chan-hovering").forEach((n) => n !== bubble && n.classList.remove("chan-hovering"));
+          bubble.classList.toggle("chan-hovering");
+        },
+      },
+      meta,
+      editing ? chanEditor(p) : p.body ? el("p", { className: "msg-body" }, p.body) : null,
+      chanAttachment(p),
+      p.edited_at && !editing ? el("p", { className: "chan-edited" }, "edited") : null,
+      editing ? null : tools,
+    );
+    return bubble;
+  }
+
+  function chanSystemLine(n, d) {
+    const who = n.mine ? "You" : n.by || "A coach";
+    const when = ` · ${chanTime(n.at)}`;
+    if (n.kind === "deleted") return el("p", { className: "chan-system" }, menuIcon("delete"), `${who} deleted a message from ${n.subject || "someone"}${when}`);
+    if (n.kind === "unmuted") return el("p", { className: "chan-system" }, menuIcon("check"), `${who} turned posting back on for the ${n.subject}${when}`);
+    return el(
+      "p",
+      { className: "chan-system" },
+      menuIcon("ban"),
+      `${who} turned off posting for the ${n.subject}${when} · Only coaches and staff see this`,
+      n.active && d.can.moderate ? el("button", { type: "button", className: "link-btn", onClick: () => chanMute(n.player_id, false) }, "Turn back on") : null,
+    );
+  }
+
+  function chanStream(d) {
+    const q = chan.search.trim().toLowerCase();
+    const posts = (d.posts || []).filter((p) => !q || `${p.body} ${p.by_name}`.toLowerCase().includes(q));
+    const items = posts.map((p) => ({ at: p.created_at, post: p }));
+    if (!q) for (const n of d.notes || []) items.push({ at: n.at, note: n });
+    items.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const divider = chan.dividers[d.team.id] || "";
+    const firstNew = q ? null : posts.find((p) => !p.mine && divider && p.created_at > divider);
+    const out = [];
+    let day = "";
+    let group = null;
+    let last = null;
+    for (const it of items) {
+      const label = chanDayLabel(it.at);
+      if (label !== day) {
+        day = label;
+        group = null;
+        out.push(el("div", { className: "chan-day", role: "separator" }, el("span", {}, label)));
+      }
+      if (it.note) {
+        group = null;
+        out.push(chanSystemLine(it.note, d));
+        continue;
+      }
+      const p = it.post;
+      if (p === firstNew) {
+        group = null;
+        out.push(el("div", { className: "inbox-divider", role: "separator" }, el("span", {}, "New")));
+      }
+      const same = group && last && chanAuthor(last) === chanAuthor(p) && new Date(p.created_at) - new Date(last.created_at) < 10 * 60000;
+      if (!same) {
+        const msgs = el("div", { className: "chan-group-msgs" });
+        group = el(
+          "div",
+          { className: `chan-group ${p.mine ? "mine" : "theirs"}${chanIsStaff(p) ? " staffish" : ""}` },
+          p.mine ? null : inboxAvatar({ name: p.by_name, tone: chanIsStaff(p) ? "staff" : "family" }, true),
+          msgs,
+        );
+        group.msgs = msgs;
+        out.push(group);
+      }
+      group.msgs.append(chanBubble(p, !same));
+      last = p;
+    }
+    if (!out.length) {
+      out.push(
+        el(
+          "div",
+          { className: "inbox-empty" },
+          shellIcon("users", "ico inbox-empty-ico"),
+          el("h2", {}, q ? "Nothing matches that search" : "No posts yet"),
+          el("p", { className: "meta" }, q ? "Try other words." : `Say hello to ${d.team.name}. Everyone on the team sees what's posted here.`),
+        ),
+      );
+    }
+    return out;
+  }
+
+  async function chanAttachFile(file) {
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!MESSAGE_FILE_EXTS.includes(ext)) chan.error = "Attach a PDF or a photo (JPG, PNG, GIF or WebP).";
+    else if (file.size > MESSAGE_FILE_MAX) chan.error = "Attachments can be at most 10 MB.";
+    else {
+      chan.uploading = true;
+      chan.error = "";
+      renderMessagesPage();
+      try {
+        const held = await uploadMessageFile(file, "/api/channel/upload");
+        chan.file = { token: held.token, name: held.name, size: held.size };
+      } catch (error) {
+        chan.error = error.message;
+      }
+      chan.uploading = false;
+    }
+    renderMessagesPage();
+  }
+
+  function chanComposer(d) {
+    const team = d.team.id;
+    const input = el("textarea", {
+      rows: "2",
+      maxlength: "2000",
+      className: "inbox-reply-input",
+      placeholder: "Message the team",
+      "aria-label": "Message the team",
+      dataset: { keep: "chan-input" },
+      onInput: (e) => (chan.drafts[team] = e.target.value),
+    });
+    input.value = chan.drafts[team] || "";
+    const fileInput = el("input", {
+      type: "file",
+      className: "sr-only",
+      tabindex: "-1",
+      "aria-hidden": "true",
+      accept: ".pdf,.jpg,.jpeg,.png,.gif,.webp,application/pdf,image/jpeg,image/png,image/gif,image/webp",
+      onChange: (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (file) chanAttachFile(file);
+      },
+    });
+    const send = el("button", { type: "button", className: "btn btn-primary", disabled: chan.sending || chan.uploading }, menuIcon("send"), "Send");
+    const submit = async () => {
+      const body = input.value.trim();
+      if ((!body && !chan.file) || chan.sending || chan.uploading) return;
+      chan.sending = true;
+      chan.error = "";
+      send.disabled = true;
+      try {
+        const payload = { team_id: team, body };
+        if (chan.file) Object.assign(payload, { attachment_token: chan.file.token, attachment_name: chan.file.name });
+        await request("/api/channel/posts", { method: "POST", body: JSON.stringify(payload) });
+        delete chan.drafts[team];
+        chan.file = null;
+        chan.toBottom = true;
+        msgUi.focusKeep = "chan-input";
+        await loadChannel();
+      } catch (error) {
+        chan.error = error.message;
+        if (/attach it again/.test(error.message)) chan.file = null;
+        msgUi.focusKeep = "chan-input";
+      }
+      chan.sending = false;
+      renderMessagesPage();
+    };
+    send.addEventListener("click", submit);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    const chip = chan.file
+      ? el("span", { className: "msg-chip" }, shellIcon("paperclip", "ico ico-sm"), chan.file.name,
+          el("button", { type: "button", className: "icon-btn", title: "Remove the file", "aria-label": `Remove ${chan.file.name}`, onClick: () => { chan.file = null; renderMessagesPage(); } }, shellIcon("x", "ico ico-sm")))
+      : null;
+    return el(
+      "footer",
+      { className: "inbox-foot chan-composer" },
+      chan.error ? el("p", { className: "form-error", role: "alert" }, chan.error) : null,
+      chip || chan.uploading ? el("div", { className: "msg-attach-row" }, chip, chan.uploading ? el("span", { className: "meta" }, "Uploading…") : null) : null,
+      el(
+        "div",
+        { className: "inbox-reply" },
+        fileInput,
+        el("button", { type: "button", className: "btn chan-attach", "aria-label": "Attach a photo or file", title: "Attach a photo or PDF", disabled: chan.uploading, onClick: () => fileInput.click() }, shellIcon("paperclip", "ico")),
+        input,
+        send,
+      ),
+      el("p", { className: "meta inbox-hint" }, `Everyone on ${d.team.name} sees this: families, players, coaches and staff. Press Ctrl+Enter to send.`),
+    );
+  }
+
+  function chanFoot(d) {
+    if (d.can.post) return chanComposer(d);
+    if (d.muted) {
+      const canWrite = (state.messageContacts || []).length > 0;
+      return el(
+        "div",
+        { className: "inbox-note chan-muted", role: "status" },
+        menuIcon("ban"),
+        el("span", { className: "chan-muted-text" }, el("strong", {}, "Posting is turned off for your family by the coach"), "You can still read the team channel. To talk it over, message a coach privately."),
+        canWrite ? el("button", { type: "button", className: "btn btn-sm", onClick: chanWriteToCoach }, shellIcon("chat", "ico ico-sm"), "Write to a coach") : null,
+      );
+    }
+    if (d.team.archived) return el("p", { className: "inbox-note" }, "This season has ended, so its team channel is read-only.");
+    return el("p", { className: "inbox-note" }, "You can read the team channel. Read-only staff can't post or moderate.");
+  }
+
+  function chanHead(d) {
+    const fam = isPlayerView();
+    const teams = channelTeams();
+    const others = teams.filter((t) => t.id !== d.team.id).reduce((n, t) => n + (t.unread || 0), 0);
+    const title = teams.length > 1
+      ? el(
+          "button",
+          { type: "button", className: "chan-title-switch", "aria-haspopup": "menu", title: "Switch team", onClick: (e) => chanTeamMenu(e.currentTarget) },
+          d.team.name,
+          shellIcon("chevD", "ico ico-sm"),
+          others ? el("span", { className: "inbox-count attn", title: `${others} new in your other teams` }, String(others), el("span", { className: "sr-only" }, " new in your other teams")) : null,
+        )
+      : d.team.name;
+    const n = (d.counts && d.counts.players) || 0;
+    const meta = fam
+      ? "Team channel · Families, players, coaches and staff"
+      : `Team channel · ${n} ${n === 1 ? "family" : "families"} · ${n} ${n === 1 ? "player" : "players"} · ${(d.counts && d.counts.staff) || 1} coaches & staff`;
+    const mutes = d.mutes || [];
+    const pinned = d.pinned;
+    const searchBox = chan.searchOpen
+      ? el("input", {
+          type: "search",
+          className: "inbox-search chan-search",
+          placeholder: "Search the channel",
+          "aria-label": "Search the channel",
+          dataset: { keep: "chan-search" },
+          value: chan.search,
+          onInput: (e) => {
+            chan.search = e.target.value;
+            renderMessagesPage();
+          },
+          onKeydown: (e) => {
+            if (e.key === "Escape") {
+              chan.search = "";
+              chan.searchOpen = false;
+              renderMessagesPage();
+            }
+          },
+        })
+      : null;
+    return el(
+      "header",
+      { className: "inbox-head chan-head" },
+      el(
+        "div",
+        { className: "inbox-head-top" },
+        inboxAvatar({ icon: "users", tone: "staff" }),
+        el("div", { className: "inbox-titles" }, el("h2", {}, title), el("p", { className: "meta" }, meta)),
+        el(
+          "div",
+          { className: "chan-head-tools" },
+          pinned ? el("button", { type: "button", className: "btn btn-sm chan-icon-btn chan-pin-btn", "aria-label": `Pinned: ${firstLine(pinned.body || "Attachment", 60)}`, title: "Show the pinned post", onClick: () => chanScrollTo(pinned.id) }, menuIcon("pin")) : null,
+          mutes.length
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-sm",
+                  title: `Can't post: ${mutes.map((m) => m.family).join(", ")}`,
+                  "aria-haspopup": d.can.moderate ? "menu" : undefined,
+                  onClick: (e) => d.can.moderate && chanMutedMenu(e.currentTarget),
+                },
+                menuIcon("ban"),
+                el("span", { className: "chan-label" }, `${mutes.length} muted`),
+              )
+            : null,
+          el("button", {
+            type: "button",
+            className: "btn btn-sm chan-icon-btn" + (chan.searchOpen ? " on" : ""),
+            "aria-label": "Search the channel",
+            "aria-expanded": String(chan.searchOpen),
+            title: "Search the channel",
+            onClick: () => {
+              chan.searchOpen = !chan.searchOpen;
+              if (!chan.searchOpen) chan.search = "";
+              else msgUi.focusKeep = "chan-search";
+              renderMessagesPage();
+            },
+          }, menuIcon("search")),
+        ),
+      ),
+      searchBox,
+      pinned
+        ? el(
+            "div",
+            { className: "chan-pinned" },
+            menuIcon("pin"),
+            el("span", { className: "chan-pinned-text" }, el("strong", {}, firstLine(pinned.body || "Attachment", 80)), [restOfText(pinned.body) ? ` · ${restOfText(pinned.body)}` : "", ` · ${pinned.mine ? "You" : pinned.by_name}`].join("")),
+            el("button", { type: "button", className: "link-btn", onClick: () => chanScrollTo(pinned.id) }, "View"),
+          )
+        : null,
+    );
+  }
+
+  function renderChannelPage(tabs, focusKey, caret) {
+    const fam = isPlayerView();
+    const team = channelTeamId();
+    if (!pageView.querySelector("[data-chan]")) openChannelTab();
+    const d = chan.data && chan.data.team && chan.data.team.id === team ? chan.data : null;
+    if (!d && !chan.loading) {
+      loadChannel().then(() => shell.view === "messages" && msgUi.folder === "team" && renderMessagesPage());
+    }
+    const prev = pageView.querySelector(".chan-stream");
+    const prevKey = prev ? prev.dataset.key : "";
+    const wasBottom = prev ? prev.scrollHeight - prev.scrollTop - prev.clientHeight < 48 : true;
+    const prevTop = prev ? prev.scrollTop : 0;
+    const action = fam
+      ? (state.messageContacts || []).length ? el("button", { type: "button", className: "btn btn-primary", onClick: chanWriteToCoach }, shellIcon("chat", "ico ico-sm"), "Write to a coach") : null
+      : canContent() ? el("button", { type: "button", className: "btn btn-primary", onClick: inboxCompose }, shellIcon("plus", "ico ico-sm"), "New message") : null;
+    const section = d
+      ? el(
+          "section",
+          { className: "inbox-detail", "aria-label": "Team channel", dataset: { chan: d.team.id } },
+          chanHead(d),
+          el("div", { className: "inbox-body chan-stream", dataset: { type: "thread", key: d.team.id }, "aria-live": "polite" }, chanStream(d)),
+          chanFoot(d),
+        )
+      : el("section", { className: "inbox-detail", "aria-label": "Team channel", dataset: { chan: "loading" } }, el("div", { className: "inbox-empty" }, el("p", { className: "meta" }, chan.loadError || "Loading the team channel…")));
+    fill(
+      pageView,
+      pageTop("Messages", action ? [action] : []),
+      el("div", { className: "inbox chan-mode has-detail" }, tabs, el("div", { className: "inbox-panes chan-panes", role: "tabpanel" }, section)),
+    );
+    const body = pageView.querySelector(".chan-stream");
+    if (body && d) {
+      if (chan.toBottom || prevKey !== d.team.id) {
+        const divider = body.querySelector(".inbox-divider");
+        body.scrollTop = divider && prevKey !== d.team.id ? Math.max(0, divider.offsetTop - 60) : body.scrollHeight;
+        chan.toBottom = false;
+      } else if (wasBottom && !chan.search) body.scrollTop = body.scrollHeight;
+      else body.scrollTop = prevTop;
+      markChannelSeen(d);
+    }
+    if (focusKey) {
+      const target = pageView.querySelector(`[data-keep="${CSS.escape(focusKey)}"]`);
+      if (target) {
+        target.focus({ preventScroll: true });
+        if (caret && typeof target.setSelectionRange === "function") target.setSelectionRange(caret[0], caret[1]);
+      }
     }
   }
 
