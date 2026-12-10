@@ -10192,7 +10192,7 @@
         { id: "resources", label: "Resources", icon: "book" },
         { id: "store", label: "Team store", icon: "bag" },
         { id: "fundraising", label: "Fundraising", icon: "dollar" },
-        feeAccess() !== "none" ? { id: "fees", label: "Fees", icon: "receipt", badge: feesBadge() } : null,
+        feeAccess() !== "none" && (state.can || {}).fees_shown !== false ? { id: "fees", label: "Fees", icon: "receipt", badge: feesBadge() } : null,
         { id: "social", label: "Social", icon: "megaphone" },
       ].filter(Boolean),
       manage,
@@ -13816,7 +13816,9 @@
     try {
       await request("/api/fees/settings", { method: "PUT", body: JSON.stringify({ family_visible: on }) });
       await loadFees();
-      siteAdmin.feeNote = on ? "Players and families can see Fees again." : "Fees are now hidden from players and families.";
+      if (state.can) state.can.fees_shown = on;
+      renderSide();
+      siteAdmin.feeNote = on ? "Fees is back in the menu, and players and families can see it again." : "Fees is now hidden from the menu and from players and families.";
     } catch (err) {
       showError(err.message);
     }
@@ -13851,8 +13853,8 @@
             "p",
             { className: "meta" },
             visible
-              ? "Turn this off to keep fees for the organization and staff only."
-              : "Hidden: the Fees page is gone from player and parent logins, and automatic reminders and receipts are paused. Your fees and payments stay; you can still record payments.",
+              ? "Turn this off to hide Fees from the menu and from players and families."
+              : "Hidden: Fees is gone from the menu for everyone, including player and parent logins, and automatic reminders and receipts are paused. Your fees and payments stay; use Go to Fees below to record payments.",
           ),
           siteAdmin.feeNote ? el("p", { className: "store-note", role: "status" }, siteAdmin.feeNote) : null,
           canToggle ? null : el("p", { className: "meta" }, "Only site admins and people who manage fees can change this."),
