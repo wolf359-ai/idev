@@ -8512,6 +8512,10 @@ class Store:
             settings["staff_view"] = "status"
         return settings
 
+    def fees_family_visible(self) -> bool:
+        with self.lock:
+            return self._fee_settings_unlocked()["family_visible"]
+
     def _fee_settings_view_unlocked(self, org: bool) -> dict:
         s = self._fee_settings_unlocked()
         view = {
@@ -17054,6 +17058,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             "admin": session_is_admin(session),
             "content": session_is_content(session),
             "fees": self.store.fee_access(session),
+            "fees_shown": self.store.fees_family_visible(),
             "view_all": session_can_view_all(session),
             "family_view": session_can_view_family(session),
             "family_edit": session_is_admin(session),
