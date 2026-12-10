@@ -23724,6 +23724,8 @@
 
   function replyThread(message, playerId, canReply) {
     const replies = (message.replies || []).filter((r) => r.player_id === playerId);
+    // A family that wrote to a coach waits for the answer; the reply box opens once a coach has replied.
+    if (isPlayerView() && message.from_family && !replies.some((r) => r.by_role === "staff")) canReply = false;
     const input = el("textarea", { rows: "2", maxlength: "1000", placeholder: isPlayerView() ? "Reply privately to your coaches" : "Reply to this family", "aria-label": "Reply" });
     const send = async () => {
       const body = input.value.trim();
