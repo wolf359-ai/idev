@@ -771,6 +771,17 @@ reply box. Replies are private: only coaches and staff see them, never other
 families. Coaches answer in the same thread, which marks it new again for that
 family.
 
+**Families can start a conversation.** On a player's or parent's login, **Write to
+a coach** (at the top of Messages) sends a private message. It goes to the head
+coach by default: the main coach login and any staff whose role is Head Coach
+or Co-Head Coach on that player's team. To let families write to someone else,
+the head coach ticks **Families can message this person directly** when adding
+or editing that person under **Team & Staff → Staff** (they need a login so they
+can answer); families then choose who to write to. Only the main coach and the
+person it was sent to see the conversation, not the rest of the staff. It shows
+up on the Messages page as **From a family** with **Needs reply**, and the
+answer appears in the family's inbox. Each player can start up to 10 a day.
+
 ### Email and text notifications
 
 Tick **Also email or text families** when sending to players to also send the
