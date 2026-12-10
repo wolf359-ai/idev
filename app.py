@@ -234,6 +234,14 @@ MESSAGE_FILE_TYPES = {
 MESSAGE_UPLOAD_TOKEN_RE = re.compile(r"[0-9a-f]{32}\.(?:pdf|jpg|jpeg|png|gif|webp)")
 MESSAGE_UPLOAD_KEEP_HOURS = 24
 MAX_BROADCASTS = 500
+# Team channel: one group chat per team (a team is one season). Posts past the
+# cap drop off the oldest end, like broadcast messages.
+MAX_CHANNEL_POSTS = 1000
+MAX_CHANNEL_NOTES = 200
+CHANNEL_RATE_POSTS = 20
+CHANNEL_RATE_SECONDS = 600
+# Someone who never opened a team's channel sees at most this much as unread.
+CHANNEL_UNREAD_DAYS = 30
 # Reports compare each player's ratings now with where they stood at the start
 # of the chosen period. A player not rated for this long needs attention.
 REPORT_PERIODS = (7, 30, 60, 90, 180, 365)
@@ -930,6 +938,15 @@ POSITION_ALIASES = {
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+# Team channel times keep microseconds: posts a second apart must still sort
+# and count as unread in order.
+CHANNEL_STAMP_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?\+00:00")
+
+
+def channel_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def parse_utc(value: object) -> datetime | None:
@@ -3661,7 +3678,7 @@ class SupportLog:
 # Requests that only mark something read or seen, preview, or ask the AI
 # for a draft; they aren't worth a line in the activity log.
 SUPPORT_QUIET_PATHS = re.compile(
-    r"/api/(?:ai|session/player|alarms/read|alarms/acks/seen|messages/read"
+    r"/api/(?:ai|session/player|alarms/read|alarms/acks/seen|messages/read|channel/seen|channel/upload"
     r"|(?:alarms|messages)/[^/]+/read|(?:resources|store)/[^/]+/seen"
     r"|players/[^/]+/activity|players/[^/]+/report-summary/prompt|cards/canva/autofill)"
 )
@@ -3687,6 +3704,13 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
     ("PUT", r"/api/messages/[^/]+", "Edited a message"),
     ("POST", r"/api/messages/family", "Started a message to a coach"),
+    ("POST", r"/api/channel/posts", "Posted in the team channel"),
+    ("PUT", r"/api/channel/posts/[^/]+", "Edited a team channel post"),
+    ("DELETE", r"/api/channel/posts/[^/]+", "Deleted a team channel post"),
+    ("POST", r"/api/channel/mute", "Turned off team channel posting for a family"),
+    ("POST", r"/api/channel/unmute", "Turned team channel posting back on for a family"),
+    ("POST", r"/api/channel/pin", "Pinned a team channel post"),
+    ("POST", r"/api/channel/unpin", "Unpinned the team channel post"),
     ("PUT", r"/api/delivery", "Changed email and text settings"),
     ("POST", r"/api/delivery/test", "Sent a test email or text"),
     ("POST", r"/api/delivery/bounces/check", "Checked for bounced email"),
@@ -3996,6 +4020,8 @@ def required_permission(method: str, path: str):
             # Team name/season is shown in the header for any signed-in user;
             # team and event lists are narrowed to the viewer's teams in do_GET.
             return PERM_AUTHED
+        if path == "/api/channel" or re.fullmatch(rf"/api/channel/posts/{ID_RE}/attachment", path):
+            return PERM_AUTHED  # membership of the team is checked in the store
         if path in ("/api/alarms", "/api/messages") or re.fullmatch(rf"/api/messages/{ID_RE}/attachment", path):
             # Players see their own inbox; coach/staff see all (handled in do_GET).
             return PERM_AUTHED
@@ -4027,6 +4053,10 @@ def required_permission(method: str, path: str):
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout", "/api/public/offer"):
         return PERM_PUBLIC
+    if method in ("POST", "PUT", "DELETE") and path.startswith("/api/channel/"):
+        # Families, players and staff all post; the store checks the team,
+        # read-only staff, muted families and who may moderate.
+        return PERM_AUTHED
     if method in ("POST", "PUT", "DELETE") and (path == "/api/tryouts" or path.startswith("/api/tryouts/")):
         return PERM_CONTENT
     if method in ("POST", "PUT", "DELETE") and (path == "/api/tryout-templates" or path.startswith("/api/tryout-templates/")):
@@ -4236,6 +4266,7 @@ class Store:
             "cards": {},
             "seeded": [],
             "reply_badges_since": "",
+            "team_channel": {"posts": [], "mutes": [], "pins": {}, "seen": {}, "notes": []},
             "team": {},
             "branding": {},
             "backup": {},
@@ -4298,6 +4329,15 @@ class Store:
             data["seeded"] = [s for s in seeded if isinstance(s, str)]
         since = raw.get("reply_badges_since")
         data["reply_badges_since"] = since if isinstance(since, str) and since else utc_now()
+        channel = raw.get("team_channel")
+        if isinstance(channel, dict):
+            for key in ("posts", "mutes", "notes"):
+                if isinstance(channel.get(key), list):
+                    data["team_channel"][key] = [item for item in channel[key] if isinstance(item, dict)]
+            if isinstance(channel.get("pins"), dict):
+                data["team_channel"]["pins"] = {k: v for k, v in channel["pins"].items() if isinstance(v, str)}
+            if isinstance(channel.get("seen"), dict):
+                data["team_channel"]["seen"] = {k: v for k, v in channel["seen"].items() if isinstance(v, dict)}
         auth = raw.get("auth")
         if isinstance(auth, dict):
             data["auth"] = auth
@@ -4755,6 +4795,11 @@ class Store:
             for feed in self._calendars_unlocked():
                 if feed.get("team_id") == new_id_:
                     feed["team_id"] = team_id
+            channel = self.data["team_channel"]
+            for item in channel["posts"] + channel["mutes"] + channel["notes"]:
+                if item.get("team_id") == new_id_:
+                    item["team_id"] = team_id
+            channel["pins"].pop(new_id_, None)
             for member in self.data["staff"]:
                 ids = member.get("team_ids")
                 if isinstance(ids, list) and new_id_ in ids:
@@ -4777,10 +4822,16 @@ class Store:
             self.data["teams"] = [t for t in self.data["teams"] if t.get("id") != team_id]
             self.data["events"] = [e for e in self.data["events"] if e.get("team_id") != team_id]
             self.data["calendars"] = [f for f in self._calendars_unlocked() if f.get("team_id") != team_id]
+            channel = self.data["team_channel"]
+            gone_posts = [p for p in channel["posts"] if p.get("team_id") == team_id]
+            for key in ("posts", "mutes", "notes"):
+                channel[key] = [item for item in channel[key] if item.get("team_id") != team_id]
+            channel["pins"].pop(team_id, None)
             for member in self.data["staff"]:
                 if isinstance(member.get("team_ids"), list):
                     member["team_ids"] = [t for t in member["team_ids"] if t != team_id]
             self._save()
+        self._remove_message_files(gone_posts)
 
     def team_scope(self, session: dict | None) -> set | None:
         """Teams a session may see: None means every team (the coach and
@@ -11297,6 +11348,386 @@ class Store:
             raise KeyError("The attachment is missing from the message_files folder")
         return path, entry
 
+    # -- team channel (one group chat per team) ------------------------------
+    def _channel_viewer_unlocked(self, session: dict | None) -> dict:
+        """Who is reading the team channel and what they may do there. A team
+        record is one season, so past seasons (archived teams) are read-only
+        and staff only get the current ones."""
+        if not session or session.get("role") not in ("coach", "staff", "player"):
+            raise PermissionError("Please sign in")
+        role = session.get("role")
+        live = [t.get("id") for t in self.data["teams"] if not t.get("archived")]
+        if role == "player":
+            pid = session.get("player_id", "")
+            player = next((p for p in self.data["players"] if p.get("id") == pid), None)
+            if not player:
+                raise PermissionError("Only a player's family login can use this")
+            parent = bool(session.get("parent_contact_id"))
+            return {
+                "key": f"parent:{session['parent_contact_id']}" if parent else f"player:{pid}",
+                "name": (session.get("parent_name") if parent else "") or player.get("name") or "Family",
+                "role": "parent" if parent else "player",
+                "player_id": pid,
+                "teams": [player.get("team_id")] if player.get("team_id") else [],
+                "post": True,
+                "moderate": False,
+                "staff": False,
+            }
+        if role == "coach":
+            return {"key": "coach", "name": "Coach", "role": "coach", "player_id": "", "teams": live, "post": True, "moderate": True, "staff": True}
+        member = next((s for s in self.data["staff"] if s.get("id") == session.get("staff_id")), None)
+        if not member:
+            raise PermissionError("Not allowed")
+        level = session.get("access_level") or member.get("access_level") or ""
+        teams = live if level in STAFF_ADMIN_LEVELS else [t for t in live if self._staff_covers_team(member, t)]
+        return {
+            "key": f"staff:{member['id']}",
+            "name": member.get("name") or "Staff",
+            "role": "staff",
+            "player_id": "",
+            "teams": teams,
+            "post": level in STAFF_FAMILY_LEVELS,
+            "moderate": level in STAFF_CONTENT_LEVELS,
+            "staff": True,
+        }
+
+    def _channel_team_unlocked(self, viewer: dict, team_id: object) -> str:
+        if team_id in (None, "") and len(viewer["teams"]) == 1:
+            return viewer["teams"][0]
+        if not isinstance(team_id, str) or team_id not in viewer["teams"]:
+            raise PermissionError("You're not on that team's channel")
+        return team_id
+
+    def _channel_muted_unlocked(self, team_id: str, player_id: str) -> dict | None:
+        return next(
+            (m for m in self.data["team_channel"]["mutes"] if m.get("team_id") == team_id and m.get("player_id") == player_id),
+            None,
+        )
+
+    def _channel_can_post_unlocked(self, viewer: dict, team_id: str) -> bool:
+        team = next((t for t in self.data["teams"] if t.get("id") == team_id), None)
+        if not viewer["post"] or not team or team.get("archived"):
+            return False
+        return not (viewer["player_id"] and self._channel_muted_unlocked(team_id, viewer["player_id"]))
+
+    def _channel_family_name_unlocked(self, player_id: str) -> str:
+        player = next((p for p in self.data["players"] if p.get("id") == player_id), None)
+        name = str((player or {}).get("name") or "").split()
+        return f"{name[-1]} family" if name else "This family"
+
+    def _channel_role_unlocked(self, post: dict) -> tuple[str, str]:
+        """The tag beside an author's name, worked out now so a renamed player
+        or a changed access level shows up on old posts too."""
+        role = post.get("by_role")
+        if role == "coach":
+            return "Coach", "coach"
+        if role == "staff":
+            member = next((s for s in self.data["staff"] if f"staff:{s.get('id')}" == post.get("by_key")), None)
+            if member and "coach" in str(member.get("role") or "").lower():
+                return "Coach", "coach"
+            level = (member or {}).get("access_level") or ""
+            return (f"Staff · {level}" if level else "Staff"), "staff"
+        if role == "player":
+            return "Player", "player"
+        player = next((p for p in self.data["players"] if p.get("id") == post.get("player_id")), None)
+        if not player:
+            return "Parent", ""
+        first = (str(player.get("name") or "").split() or ["player"])[0]
+        number = player.get("number")
+        return (f"Parent of {first} #{number}" if number not in (None, "") else f"Parent of {first}"), ""
+
+    def _channel_seen_unlocked(self, viewer: dict, team_id: str) -> str:
+        seen = (self.data["team_channel"]["seen"].get(viewer["key"]) or {}).get(team_id) or ""
+        floor = (datetime.now(timezone.utc) - timedelta(days=CHANNEL_UNREAD_DAYS)).isoformat(timespec="microseconds")
+        return max(seen, floor)
+
+    def _channel_unread_unlocked(self, viewer: dict, team_id: str) -> int:
+        seen = self._channel_seen_unlocked(viewer, team_id)
+        return sum(
+            1 for p in self.data["team_channel"]["posts"]
+            if p.get("team_id") == team_id and p.get("by_key") != viewer["key"] and (p.get("created_at") or "") > seen
+        )
+
+    def channel_summary(self, session: dict | None) -> dict:
+        """Unread team channel posts for each of the viewer's teams (for the
+        Team tab and, for families, the Messages badge)."""
+        with self.lock:
+            try:
+                viewer = self._channel_viewer_unlocked(session)
+            except PermissionError:
+                return {"teams": [], "unread": 0}
+            names = {t.get("id"): t.get("name", "") for t in self.data["teams"]}
+            teams = [{"id": t, "name": names.get(t, "Team"), "unread": self._channel_unread_unlocked(viewer, t)} for t in viewer["teams"]]
+            return {"teams": teams, "unread": sum(t["unread"] for t in teams)}
+
+    def _channel_post_view_unlocked(self, post: dict, viewer: dict, pinned: str) -> dict:
+        label, kind = self._channel_role_unlocked(post)
+        mine = post.get("by_key") == viewer["key"]
+        view = {
+            "id": post.get("id"),
+            "body": post.get("body", ""),
+            "created_at": post.get("created_at", ""),
+            "by_name": post.get("by_name", ""),
+            "by_role": post.get("by_role", ""),
+            "role_label": label,
+            "role_kind": kind,
+            "mine": mine,
+            "pinned": post.get("id") == pinned,
+            "can_delete": mine or viewer["moderate"],
+            "can_edit": mine and self._channel_can_post_unlocked(viewer, post.get("team_id", "")),
+        }
+        if post.get("edited_at"):
+            view["edited_at"] = post["edited_at"]
+        if viewer["staff"] and post.get("player_id"):
+            view["player_id"] = post["player_id"]
+        if isinstance(post.get("attachment"), dict):
+            view["attachment"] = {k: v for k, v in post["attachment"].items() if k != "file"}
+        return view
+
+    def channel_view(self, session: dict | None, team_id: object = None) -> dict:
+        """One team's channel as this viewer sees it, oldest post first."""
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            if not viewer["teams"]:
+                return {"team": None, "teams": [], "posts": [], "can": {"post": False, "moderate": False}}
+            if team_id in (None, ""):
+                team_id = viewer["teams"][0]
+            team_id = self._channel_team_unlocked(viewer, team_id)
+            channel = self.data["team_channel"]
+            team = next((t for t in self.data["teams"] if t.get("id") == team_id), {})
+            pinned = channel["pins"].get(team_id, "")
+            posts = [self._channel_post_view_unlocked(p, viewer, pinned) for p in channel["posts"] if p.get("team_id") == team_id]
+            roster = [p for p in self.data["players"] if p.get("team_id") == team_id]
+            staff_n = 1 + sum(1 for s in self.data["staff"] if self._staff_covers_team(s, team_id))
+            names = {t.get("id"): t.get("name", "") for t in self.data["teams"]}
+            out = {
+                "team": {"id": team_id, "name": team.get("name", "Team"), "archived": bool(team.get("archived"))},
+                "teams": [{"id": t, "name": names.get(t, "Team"), "unread": self._channel_unread_unlocked(viewer, t)} for t in viewer["teams"]],
+                "counts": {"players": len(roster), "staff": staff_n},
+                "posts": posts,
+                "pinned": next((p for p in posts if p["id"] == pinned), None),
+                "last_seen": self._channel_seen_unlocked(viewer, team_id),
+                "can": {
+                    "post": self._channel_can_post_unlocked(viewer, team_id),
+                    "moderate": viewer["moderate"],
+                },
+            }
+            if viewer["player_id"]:
+                out["muted"] = bool(self._channel_muted_unlocked(team_id, viewer["player_id"]))
+            if viewer["staff"]:
+                out["mutes"] = [
+                    {
+                        "player_id": m.get("player_id"),
+                        "family": self._channel_family_name_unlocked(m.get("player_id", "")),
+                        "player_name": next((p.get("name", "") for p in roster if p.get("id") == m.get("player_id")), ""),
+                        "at": m.get("at", ""),
+                        "by": m.get("by", ""),
+                    }
+                    for m in channel["mutes"] if m.get("team_id") == team_id
+                ]
+                muted = {m["player_id"] for m in out["mutes"]}
+                notes = [n for n in channel["notes"] if n.get("team_id") == team_id]
+                latest_mute = {}
+                for n in notes:
+                    if n.get("kind") == "muted":
+                        latest_mute[n.get("player_id")] = n.get("id")
+                out["notes"] = [
+                    {
+                        "id": n.get("id"),
+                        "kind": n.get("kind"),
+                        "at": n.get("at", ""),
+                        "by": n.get("by", ""),
+                        "mine": n.get("by_key") == viewer["key"],
+                        "subject": n.get("subject", ""),
+                        "player_id": n.get("player_id", ""),
+                        "active": n.get("kind") == "muted" and n.get("player_id") in muted and latest_mute.get(n.get("player_id")) == n.get("id"),
+                    }
+                    for n in notes
+                ]
+            return out
+
+    def _channel_note_unlocked(self, viewer: dict, team_id: str, kind: str, subject: str, player_id: str = "") -> None:
+        notes = self.data["team_channel"]["notes"]
+        notes.append({
+            "id": new_id("chn"), "team_id": team_id, "kind": kind, "at": channel_now(),
+            "by": viewer["name"], "by_key": viewer["key"], "subject": subject, "player_id": player_id,
+        })
+        if len(notes) > MAX_CHANNEL_NOTES:
+            del notes[:-MAX_CHANNEL_NOTES]
+
+    def channel_can_upload(self, session: dict | None) -> None:
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            if not any(self._channel_can_post_unlocked(viewer, t) for t in viewer["teams"]):
+                raise PermissionError("You can't post in the team channel")
+
+    def add_channel_post(self, session: dict | None, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the post in the request body")
+        raw = payload.get("body")
+        has_file = bool(payload.get("attachment_token"))
+        body = "" if has_file and (raw is None or (isinstance(raw, str) and not raw.strip())) else clean_text_block(raw, "Message", MAX_MESSAGE_LEN)
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            team_id = self._channel_team_unlocked(viewer, payload.get("team_id"))
+            if not viewer["post"]:
+                raise PermissionError("Read-only staff can read the team channel but not post")
+            if viewer["player_id"] and self._channel_muted_unlocked(team_id, viewer["player_id"]):
+                raise PermissionError("Posting is turned off for your family by the coach")
+            if not self._channel_can_post_unlocked(viewer, team_id):
+                raise PermissionError("This season has ended, so its channel is read-only")
+            since = (datetime.now(timezone.utc) - timedelta(seconds=CHANNEL_RATE_SECONDS)).isoformat(timespec="microseconds")
+            recent = sum(1 for p in self.data["team_channel"]["posts"] if p.get("by_key") == viewer["key"] and (p.get("created_at") or "") >= since)
+            if recent >= CHANNEL_RATE_POSTS:
+                raise ValueError("You're posting a lot right now. Wait a few minutes and try again.")
+            upload = self._claim_message_upload_check(payload)
+            post = {
+                "id": new_id("chp"),
+                "team_id": team_id,
+                "body": body,
+                "created_at": channel_now(),
+                "by_key": viewer["key"],
+                "by_name": viewer["name"],
+                "by_role": viewer["role"],
+            }
+            if viewer["player_id"]:
+                post["player_id"] = viewer["player_id"]
+            if upload:
+                post["attachment"] = self._claim_message_upload(upload)
+            posts = self.data["team_channel"]["posts"]
+            posts.append(post)
+            ours = [p for p in posts if p.get("team_id") == team_id]
+            dropped = ours[:-MAX_CHANNEL_POSTS] if len(ours) > MAX_CHANNEL_POSTS else []
+            if dropped:
+                gone = {id(p) for p in dropped}
+                self.data["team_channel"]["posts"] = [p for p in posts if id(p) not in gone]
+            seen = self.data["team_channel"]["seen"].setdefault(viewer["key"], {})
+            seen[team_id] = max(seen.get(team_id) or "", post["created_at"])
+            self._save()
+            view = self._channel_post_view_unlocked(post, viewer, self.data["team_channel"]["pins"].get(team_id, ""))
+        self._remove_message_files(dropped)
+        return view
+
+    def _channel_post_unlocked(self, viewer: dict, post_id: str) -> dict:
+        post = next((p for p in self.data["team_channel"]["posts"] if p.get("id") == post_id), None)
+        if not post or post.get("team_id") not in viewer["teams"]:
+            raise KeyError("Post not found")
+        return post
+
+    def edit_channel_post(self, session: dict | None, post_id: str, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the new text in the request body")
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            post = self._channel_post_unlocked(viewer, post_id)
+            if post.get("by_key") != viewer["key"]:
+                raise PermissionError("You can only edit your own posts")
+            if not self._channel_can_post_unlocked(viewer, post["team_id"]):
+                raise PermissionError("You can't post in this channel right now")
+            raw = payload.get("body")
+            body = "" if post.get("attachment") and isinstance(raw, str) and not raw.strip() else clean_text_block(raw, "Message", MAX_MESSAGE_LEN)
+            if body != post.get("body"):
+                post["body"] = body
+                post["edited_at"] = channel_now()
+                self._save()
+            return self._channel_post_view_unlocked(post, viewer, self.data["team_channel"]["pins"].get(post["team_id"], ""))
+
+    def delete_channel_post(self, session: dict | None, post_id: str) -> dict:
+        """The author, or a coach or staff member with message access on that
+        team, removes a post for everyone."""
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            post = self._channel_post_unlocked(viewer, post_id)
+            mine = post.get("by_key") == viewer["key"]
+            if not mine and not viewer["moderate"]:
+                raise PermissionError("Only the coach can delete other people's posts")
+            channel = self.data["team_channel"]
+            channel["posts"] = [p for p in channel["posts"] if p.get("id") != post_id]
+            if channel["pins"].get(post["team_id"]) == post_id:
+                channel["pins"].pop(post["team_id"], None)
+            if not mine:
+                self._channel_note_unlocked(viewer, post["team_id"], "deleted", post.get("by_name", ""), post.get("player_id", ""))
+            self._save()
+        self._remove_message_files([post])
+        return {"ok": True, "subject": "" if mine else post.get("by_name", "")}
+
+    def set_channel_mute(self, session: dict | None, payload: object, muted: bool) -> dict:
+        """Turn posting off (or back on) for one family on a team. They can
+        still read the channel."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the family in the request body")
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            team_id = self._channel_team_unlocked(viewer, payload.get("team_id"))
+            if not viewer["moderate"]:
+                raise PermissionError("Only the coach can turn posting off or on")
+            pid = payload.get("player_id")
+            if not isinstance(pid, str) or not any(p.get("id") == pid and p.get("team_id") == team_id for p in self.data["players"]):
+                raise ValueError("Choose a family on this team")
+            family = self._channel_family_name_unlocked(pid)
+            current = self._channel_muted_unlocked(team_id, pid)
+            channel = self.data["team_channel"]
+            if muted and not current:
+                channel["mutes"].append({"team_id": team_id, "player_id": pid, "at": channel_now(), "by": viewer["name"], "by_key": viewer["key"]})
+                self._channel_note_unlocked(viewer, team_id, "muted", family, pid)
+                self._save()
+            elif not muted and current:
+                channel["mutes"] = [m for m in channel["mutes"] if m is not current]
+                self._channel_note_unlocked(viewer, team_id, "unmuted", family, pid)
+                self._save()
+            return {"ok": True, "muted": muted, "family": family}
+
+    def set_channel_pin(self, session: dict | None, payload: object, pinned: bool) -> dict:
+        """Pin one post to the top of a team's channel, or clear the pin."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the post in the request body")
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            if not viewer["moderate"]:
+                raise PermissionError("Only the coach can pin posts")
+            pins = self.data["team_channel"]["pins"]
+            if pinned:
+                post = self._channel_post_unlocked(viewer, str(payload.get("post_id") or ""))
+                pins[post["team_id"]] = post["id"]
+            else:
+                team_id = self._channel_team_unlocked(viewer, payload.get("team_id"))
+                pins.pop(team_id, None)
+            self._save()
+            return {"ok": True}
+
+    def mark_channel_seen(self, session: dict | None, payload: object) -> dict:
+        """The viewer has read a team's channel up to `at` (the newest post
+        they were shown), or up to now."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the team in the request body")
+        now = channel_now()
+        at = payload.get("at")
+        if at in (None, ""):
+            at = now
+        if not isinstance(at, str) or not CHANNEL_STAMP_RE.fullmatch(at):
+            raise ValueError("Send the time of the newest post")
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            team_id = self._channel_team_unlocked(viewer, payload.get("team_id"))
+            seen = self.data["team_channel"]["seen"].setdefault(viewer["key"], {})
+            stamp = min(at, now)
+            if stamp > (seen.get(team_id) or ""):
+                seen[team_id] = stamp
+                self._save()
+            return {"ok": True, "unread": self._channel_unread_unlocked(viewer, team_id)}
+
+    def channel_attachment(self, session: dict | None, post_id: str) -> tuple[Path, dict]:
+        with self.lock:
+            viewer = self._channel_viewer_unlocked(session)
+            post = self._channel_post_unlocked(viewer, post_id)
+            entry = dict(post.get("attachment") or {})
+        if not entry:
+            raise KeyError("Attachment not found")
+        path = self.message_file_dir / Path(entry.get("file", "x")).name
+        if not path.is_file():
+            raise KeyError("The attachment is missing from the message_files folder")
+        return path, entry
+
     # -- email & texting settings ------------------------------------------
     # -- baseball cards -------------------------------------------------------
     def _cards_unlocked(self) -> dict:
@@ -17077,19 +17508,28 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self.store.deliver_due_store_notices()
                 if session and session.get("role") == "player":
                     pid = session.get("player_id", "")
-                    send_json(self, 200, {"messages": self.store.messages_for_player(pid), "contacts": self.store.family_message_contacts(pid)})
+                    send_json(self, 200, {"messages": self.store.messages_for_player(pid), "contacts": self.store.family_message_contacts(pid), "channel": self.store.channel_summary(session)})
                 else:
                     send_json(
                         self,
                         200,
                         {
                             "messages": self.store.list_messages(self.store.team_scope(session), self._viewer_key(session)),
+                            "channel": self.store.channel_summary(session),
                             "delivery": {
                                 "email": self.store.notifier.email_ready,
                                 "text": self.store.notifier.text_ready,
                             },
                         },
                     )
+                return
+            if path == "/api/channel":
+                send_json(self, 200, self.store.channel_view(session, parse_qs(parsed.query).get("team", [""])[0]))
+                return
+            chan_file = re.fullmatch(rf"/api/channel/posts/({ID_RE})/attachment", path)
+            if chan_file:
+                file_path, entry = self.store.channel_attachment(session, chan_file.group(1))
+                self._send_attachment_file(file_path, entry, "download" in parse_qs(parsed.query))
                 return
             if path == "/api/contacts":
                 send_json(
@@ -17751,6 +18191,9 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     def _send_message_attachment(self, session: dict | None, message_id: str, download: bool) -> None:
         path, entry = self.store.message_attachment(message_id, session, self.store.team_scope(session))
+        self._send_attachment_file(path, entry, download)
+
+    def _send_attachment_file(self, path: Path, entry: dict, download: bool) -> None:
         name = re.sub(r'[^A-Za-z0-9._-]', "_", entry.get("name") or "attachment.pdf")
         content_type = entry.get("type") if entry.get("type") in MESSAGE_FILE_TYPES.values() else "application/octet-stream"
         self.send_response(200)
@@ -17934,6 +18377,14 @@ class IdevHandler(BaseHTTPRequestHandler):
                 self._handle_resource_upload(session, parsed.query)
                 return
             if path == "/api/messages/upload":
+                self._handle_message_upload()
+                return
+            if path == "/api/channel/upload":
+                try:
+                    self.store.channel_can_upload(session)
+                except PermissionError:
+                    self.close_connection = True
+                    raise
                 self._handle_message_upload()
                 return
             if path == "/api/tryout-templates/import-file":
@@ -18242,6 +18693,20 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/messages/family":
                 send_json(self, 201, self.store.add_family_message(session, payload))
                 return
+            if path == "/api/channel/posts":
+                send_json(self, 201, self.store.add_channel_post(session, payload))
+                return
+            if path in ("/api/channel/mute", "/api/channel/unmute"):
+                result = self.store.set_channel_mute(session, payload, path.endswith("/mute"))
+                self._log_subject = result["family"]
+                send_json(self, 200, result)
+                return
+            if path in ("/api/channel/pin", "/api/channel/unpin"):
+                send_json(self, 200, self.store.set_channel_pin(session, payload, path.endswith("/pin")))
+                return
+            if path == "/api/channel/seen":
+                send_json(self, 200, self.store.mark_channel_seen(session, payload))
+                return
             if path == "/api/messages/seen":
                 if not session or session.get("role") == "player":
                     raise PermissionError("Not allowed")
@@ -18405,6 +18870,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             if edit_match:
                 send_json(self, 200, self.store.edit_message(
                     edit_match.group(1), payload, self.store.team_scope(session), self._actor(session), self._viewer_key(session)))
+                return
+            chan_edit = re.fullmatch(rf"/api/channel/posts/({ID_RE})", path)
+            if chan_edit:
+                send_json(self, 200, self.store.edit_channel_post(session, chan_edit.group(1), payload))
                 return
             pin_match = re.fullmatch(rf"/api/messages/({ID_RE})/pin", path)
             if pin_match:
@@ -18689,6 +19158,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             alarm_match = re.fullmatch(r"/api/alarms/([a-zA-Z0-9_-]{8,64})", path)
             if alarm_match:
                 self.store.delete_alarm(alarm_match.group(1), self.store.team_scope(session))
+                send_json(self, 200, {"ok": True})
+                return
+            chan_delete = re.fullmatch(rf"/api/channel/posts/({ID_RE})", path)
+            if chan_delete:
+                result = self.store.delete_channel_post(session, chan_delete.group(1))
+                self._log_subject = result["subject"]
                 send_json(self, 200, {"ok": True})
                 return
             message_match = re.fullmatch(r"/api/messages/([a-zA-Z0-9_-]{8,64})", path)
