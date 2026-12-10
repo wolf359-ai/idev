@@ -654,15 +654,28 @@
     return (state.messages || []).reduce((sum, m) => sum + (m.staff_archived ? 0 : Number(m.new_replies) || 0), 0);
   }
 
-  // Players have an unread inbox; coaches see new reminder acknowledgements on the bell
-  // and new family replies on the Messages icon.
+  function staffWaitingCount() {
+    return inboxModel("").threads.filter((e) => e.t.needsReply).length;
+  }
+
+  // Players have an unread inbox; coaches see new reminder acknowledgements on the bell.
+  // On the Messages icon, staff who can reply see how many family conversations are
+  // waiting on them (red); read-only staff see new family replies.
   function renderCommBadges() {
+    let waiting = 0;
     if (state.role === "player") {
       setBadge(alarmBadge, unreadCount(state.alarms));
       setBadge(messageBadge, unreadCount(state.messages));
     } else {
       setBadge(alarmBadge, newAckCount());
-      setBadge(messageBadge, staffNewReplyCount());
+      waiting = isReadOnly() ? 0 : staffWaitingCount();
+      setBadge(messageBadge, waiting || staffNewReplyCount());
+    }
+    if (messageBadge) messageBadge.classList.toggle("urgent", waiting > 0);
+    if (messageBtn) {
+      const label = waiting ? `Messages, ${waiting} ${waiting === 1 ? "needs" : "need"} a reply` : "Messages";
+      messageBtn.title = label;
+      messageBtn.setAttribute("aria-label", label);
     }
     if (state.role) {
       renderSide();

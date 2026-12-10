@@ -2242,6 +2242,11 @@ textarea {
   text-align: center;
 }
 
+.icon-badge.urgent {
+  background: var(--red);
+  color: #fff;
+}
+
 /* ---------- Alarm / message modals ---------- */
 #alarm-modal,
 #message-modal {

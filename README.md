@@ -824,6 +824,11 @@ stays while it's open); other threads on the same announcement keep their tags.
 **Mark all read** clears every tag at once. Your own replies never count, and
 replies from before this feature was added don't show up.
 
+**Waiting on a reply.** While any family conversation has a family message as
+its latest word, the Messages icon in the top bar turns red and shows how many
+are waiting. Opening the thread doesn't clear it; a coach or staff reply does.
+Read-only staff, who can't reply, keep the new-reply count instead.
+
 ### Email and text notifications
 
 Tick **Also email or text families** when sending to players to also send the
