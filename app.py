@@ -716,9 +716,11 @@ PERM_COACH = "coach"
 PERM_PLAYER_OWN = "player_own"
 PERM_AUTHED = "authed"  # any signed-in user (coach, player, or staff)
 # Capability tiers layered over the staff access levels.
-#   admin   : coach or "Full" staff -> every site function
-#   content : admin or "Manager" staff -> ratings, notes, drills, alarms, messages
-#   view    : coach or any staff -> browse all players and their information
+#   site_admin : coach or "Full" staff with the Site admin role -> change Site Admin settings
+#   admin      : coach or "Full" staff -> every site function (Site Admin read-only)
+#   content    : admin or "Manager" staff -> ratings, notes, drills, alarms, messages
+#   view       : coach or any staff -> browse all players and their information
+PERM_SITE_ADMIN = "site_admin"
 PERM_ADMIN = "admin"
 PERM_CONTENT = "content"
 PERM_VIEW = "view"
@@ -740,6 +742,16 @@ def session_is_admin(session: dict | None) -> bool:
         session.get("role") == "staff"
         and session.get("access_level") in STAFF_ADMIN_LEVELS
     )
+
+
+def session_is_site_admin(session: dict | None) -> bool:
+    """The main coach login always is one, so the club can't lock itself out
+    of Site Admin. Staff need Full access plus the Site admin role."""
+    if not session:
+        return False
+    if session.get("role") == "coach":
+        return True
+    return session_is_admin(session) and session.get("site_admin") is True
 
 
 def session_is_content(session: dict | None) -> bool:
@@ -2054,6 +2066,20 @@ def parse_staff(payload: object) -> dict:
         **staff_contact_fields(payload),
         "access_level": access_level,
     }
+
+
+SITE_ADMIN_GRANT_ONLY = "Only a Site admin can give or remove the Site admin role"
+SITE_ADMIN_NEEDS_FULL = "A Site admin needs Full access. Choose Full, or turn off Site admin."
+
+
+def parse_site_admin_flag(payload: object) -> bool | None:
+    """The Site admin role in a staff form: True, False, or None when absent."""
+    if not isinstance(payload, dict) or "site_admin" not in payload:
+        return None
+    value = payload["site_admin"]
+    if not isinstance(value, bool):
+        raise ValueError("Site admin must be on or off")
+    return value
 
 
 def parse_staff_password(value: object) -> str:
@@ -3463,9 +3489,15 @@ PUBLIC_STAFF_FIELDS = (
 )
 
 
+def staff_is_site_admin(member: dict | None) -> bool:
+    """The role only counts alongside Full access."""
+    return bool(member) and member.get("site_admin") is True and member.get("access_level") in STAFF_ADMIN_LEVELS
+
+
 def public_staff(member: dict) -> dict:
     """Copy non-sensitive staff fields; never expose the password hash."""
     view = {key: member.get(key) for key in PUBLIC_STAFF_FIELDS if key in member}
+    view["site_admin"] = staff_is_site_admin(member)
     view["has_password"] = bool(member.get("password_hash"))
     view["email"], view["phone"] = staff_reach(member)
     return view
@@ -3814,6 +3846,7 @@ class SessionManager:
         staff_name: str = "",
         parent_contact_id: str = "",
         parent_name: str = "",
+        site_admin: bool = False,
     ) -> tuple[str, dict]:
         sid = secrets.token_urlsafe(32)
         now = time.time()
@@ -3822,6 +3855,7 @@ class SessionManager:
             "player_id": player_id or "",
             "staff_id": staff_id,
             "access_level": access_level,
+            "site_admin": site_admin is True,
             "staff_name": staff_name,
             "parent_contact_id": parent_contact_id,
             "parent_name": parent_name,
@@ -3866,12 +3900,13 @@ class SessionManager:
         with self.lock:
             self.sessions.pop(sid, None)
 
-    def set_staff_access(self, staff_id: str, access_level: str) -> None:
-        """Apply a new access level to a staff member's open sessions."""
+    def set_staff_access(self, staff_id: str, access_level: str, site_admin: bool = False) -> None:
+        """Apply a new access level and Site admin role to a staff member's open sessions."""
         with self.lock:
             for session in self.sessions.values():
                 if session.get("role") == "staff" and session.get("staff_id") == staff_id:
                     session["access_level"] = access_level
+                    session["site_admin"] = site_admin is True
 
     def destroy_account(self, kind: str, account_id: str) -> None:
         """Sign one staff member, player or parent out everywhere."""
@@ -3999,6 +4034,37 @@ class LoginRateLimiter:
 ID_RE = r"[a-zA-Z0-9_-]{8,64}"
 
 
+SITE_ADMIN_WRITE_RE = re.compile(
+    r"/api/(?:branding(?:/(?:logo|icon))?"
+    r"|backups(?:/.*)?"
+    r"|calendars(?:/.*)?|calendar-sync"
+    r"|delivery(?:/.*)?"
+    r"|phone/tunnel)"
+)
+
+
+SITE_ADMIN_ONLY = "Only a Site admin can change these settings"
+
+
+def mask_secret(value: str) -> str:
+    """Last four characters only, for people who may look but not change."""
+    value = str(value or "")
+    return f"…{value[-4:]}" if len(value) > 4 else ("…" if value else "")
+
+
+def mask_secret_url(url: str) -> str:
+    parsed = urlparse(str(url or ""))
+    if not parsed.scheme or not parsed.netloc:
+        return mask_secret(url)
+    return f"{parsed.scheme}://{parsed.netloc}/{mask_secret(parsed.path + ('?' + parsed.query if parsed.query else ''))}"
+
+
+def site_admin_write(path: str) -> bool:
+    """Changes behind Site Admin's tabs. Payment settings are checked in the
+    fees handler, because the rest of /api/fees follows fee access."""
+    return bool(SITE_ADMIN_WRITE_RE.fullmatch(path))
+
+
 def required_permission(method: str, path: str):
     """Map an HTTP method + path to the access level required to reach it."""
     if method in ("GET", "HEAD"):
@@ -4044,8 +4110,10 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED  # fee_access() decides what each login sees (do_GET)
         if path == "/api/reports/schedules":
             return PERM_CONTENT
+        if path == "/api/backups/download" or path.startswith("/api/backups/files/"):
+            return PERM_SITE_ADMIN  # a backup holds every password hash and key
         if path in ("/api/delivery", "/api/support", "/api/support/bundle", "/api/calendars", "/api/phone", "/api/phone/tunnel") or path == "/api/backups" or path.startswith("/api/backups/"):
-            return PERM_ADMIN
+            return PERM_ADMIN  # Full staff look; secrets are masked unless site admin (do_GET)
         match = re.fullmatch(rf"/api/players/({ID_RE})(?:/report|/photo|/measurements|/goals)?", path)
         if match:
             return (PERM_PLAYER_VIEW, match.group(1))
@@ -4053,6 +4121,8 @@ def required_permission(method: str, path: str):
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout", "/api/public/offer"):
         return PERM_PUBLIC
+    if method in ("POST", "PUT", "DELETE") and site_admin_write(path):
+        return PERM_SITE_ADMIN
     if method in ("POST", "PUT", "DELETE") and path.startswith("/api/channel/"):
         # Families, players and staff all post; the store checks the team,
         # read-only staff, muted families and who may moderate.
@@ -7861,11 +7931,17 @@ class Store:
         with self.lock:
             return [public_staff(member) for member in self.data["staff"]]
 
-    def add_staff(self, payload: dict) -> dict:
+    def add_staff(self, payload: dict, by_site_admin: bool = False) -> dict:
         fields = parse_staff(payload)
         member = {"id": new_id("staff"), **fields, "created_at": utc_now()}
         if isinstance(payload, dict) and payload.get("family_contact") is True:
             member["family_contact"] = True
+        if parse_site_admin_flag(payload) is True:
+            if not by_site_admin:
+                raise PermissionError(SITE_ADMIN_GRANT_ONLY)
+            if member["access_level"] not in STAFF_ADMIN_LEVELS:
+                raise ValueError(SITE_ADMIN_NEEDS_FULL)
+            member["site_admin"] = True
         # Optionally set a sign-in login at creation time. Staff sign in with
         # this username (grouped with the password in the form). A password with
         # no username keeps the legacy name-based login working.
@@ -7902,10 +7978,21 @@ class Store:
         with self.lock:
             member = self._staff_unlocked(staff_id)
             member["access_level"] = level
+            if level not in STAFF_ADMIN_LEVELS:
+                member.pop("site_admin", None)
             self._save()
             return public_staff(member)
 
-    def update_staff(self, staff_id: str, payload: object) -> dict:
+    def staff_site_admin(self, staff_id: str) -> bool:
+        with self.lock:
+            return staff_is_site_admin(next((m for m in self.data["staff"] if m.get("id") == staff_id), None))
+
+    def site_admin_names(self) -> list[str]:
+        """Who can change Site Admin settings, for the read-only banner."""
+        with self.lock:
+            return ["the main coach login"] + [m.get("name", "") for m in self.data["staff"] if staff_is_site_admin(m)]
+
+    def update_staff(self, staff_id: str, payload: object, by_site_admin: bool = False) -> dict:
         """Update a staff member's name, role, access level, contact, teams and/or username.
 
         Only keys present in the payload are changed (a Full-access action from
@@ -7939,8 +8026,17 @@ class Store:
                 new_username = parse_login_username(text)
                 if new_username.casefold() == ADMIN_USERNAME.casefold():
                     raise ValueError("That username is reserved")
+        grant = parse_site_admin_flag(payload)
         with self.lock:
             member = self._staff_unlocked(staff_id)
+            was_site_admin = staff_is_site_admin(member)
+            if was_site_admin and not by_site_admin:
+                raise PermissionError("Only a Site admin can change a Site admin's details")
+            if grant is not None and grant != was_site_admin and not by_site_admin:
+                raise PermissionError(SITE_ADMIN_GRANT_ONLY)
+            level = updates.get("access_level", member.get("access_level"))
+            if grant is True and level not in STAFF_ADMIN_LEVELS:
+                raise ValueError(SITE_ADMIN_NEEDS_FULL)
             if "team_ids" in payload:
                 updates["team_ids"] = self._team_ids_for_unlocked(payload.get("team_ids"))
             if change_username and new_username:
@@ -7950,6 +8046,12 @@ class Store:
                     raise ValueError("That username is already taken")
             for key, value in updates.items():
                 member[key] = value
+            # Dropping below Full access ends the role, so it never lingers
+            # unseen and comes back if the level is raised again.
+            if grant is True:
+                member["site_admin"] = True
+            elif grant is False or level not in STAFF_ADMIN_LEVELS:
+                member.pop("site_admin", None)
             if change_username:
                 if new_username:
                     member["username"] = new_username
@@ -17050,7 +17152,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             payload["access_level"] = session.get("access_level", "")
             payload["staff_name"] = session.get("staff_name", "")
         # Capability flags let the UI hide controls the role cannot use.
+        if session_is_admin(session) and not session_is_site_admin(session):
+            payload["site_admins"] = self.store.site_admin_names()
         payload["can"] = {
+            "site_admin": session_is_site_admin(session),
             "admin": session_is_admin(session),
             "content": session_is_content(session),
             "fees": self.store.fee_access(session),
@@ -17105,6 +17210,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 403, {"error": "Agree to the Privacy Policy and Terms first", "terms_needed": True})
             return session, perm, False
         if perm == PERM_AUTHED:
+            return session, perm, True
+        if perm == PERM_SITE_ADMIN:
+            if not session_is_site_admin(session):
+                self._reject(403, SITE_ADMIN_ONLY)
+                return session, perm, False
             return session, perm, True
         if perm == PERM_VIEW:
             if not session_can_view_all(session):
@@ -17169,6 +17279,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         player_id = None
         staff_id = ""
         access_level = ""
+        site_admin = False
         staff_name = ""
         parent_contact_id = ""
         parent_name = ""
@@ -17182,6 +17293,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 role = "staff"
                 staff_id = member["id"]
                 access_level = member.get("access_level", "")
+                site_admin = staff_is_site_admin(member)
                 staff_name = member.get("name", "")
             else:
                 found = self.store.find_player_by_login(username, password)
@@ -17212,6 +17324,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             staff_name=staff_name,
             parent_contact_id=parent_contact_id,
             parent_name=parent_name,
+            site_admin=site_admin,
         )
         self.store.support.activity(*self._support_who(created), "Signed in")
         send_json(
@@ -17300,7 +17413,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, self.store.backup_view())
                 return
             if path == "/api/calendars":
-                send_json(self, 200, self.store.calendars_view())
+                view = self.store.calendars_view()
+                if not session_is_site_admin(session):
+                    # A private calendar link works like a password.
+                    for feed in view["calendars"]:
+                        feed["url"] = mask_secret_url(feed["url"])
+                send_json(self, 200, view)
                 return
             if path == "/api/backups/download":
                 file_path, name = self.store.download_backup(self._actor(session))
@@ -17343,7 +17461,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 200, self.store.ai_settings())
                 return
             if path == "/api/delivery":
-                send_json(self, 200, self.store.delivery_settings())
+                view = self.store.delivery_settings()
+                if not session_is_site_admin(session):
+                    view["text"]["sid"] = mask_secret(view["text"]["sid"])
+                send_json(self, 200, view)
                 return
             if path == "/api/cards":
                 send_json(self, 200, self.store.card_settings())
@@ -17714,6 +17835,11 @@ class IdevHandler(BaseHTTPRequestHandler):
         subject = self.__dict__.pop("_log_subject", "") or (self.store.support_player_name(match.group(1)) if match else "")
         self.store.support.activity(*self._support_who(session), action, subject)
 
+    def _require_site_admin_for_staff(self, session: dict, staff_id: str) -> None:
+        """Full staff could otherwise take over a Site admin's login."""
+        if self.store.staff_site_admin(staff_id) and not session_is_site_admin(session):
+            raise PermissionError("Only a Site admin can change a Site admin's login")
+
     def _tunnel_action(self, payload: dict) -> dict:
         if self.tunnel is None:
             raise ValueError(f"The public link isn't available in this copy of {APP_NAME}")
@@ -17779,10 +17905,16 @@ class IdevHandler(BaseHTTPRequestHandler):
             ids = None if org else self._fee_family_ids(session)
             send_json(self, 200, self.store.confirm_card_payment(str(payload.get("session_id") or ""), ids))
             return
-        if method == "PUT" and path == "/api/fees/settings" and not org and session_is_admin(session) and set(payload or {}) == {"family_visible"}:
-            settings = self.store.update_fee_settings(payload)
-            send_json(self, 200, {"family_visible": settings["family_visible"]})
-            return
+        if method == "PUT" and path == "/api/fees/settings":
+            keys = set(payload) if isinstance(payload, dict) else set()
+            # Organization-wide payment settings belong to Site admins. Who on
+            # staff sees what (staff_view) stays with fee access, on the Fees page.
+            if keys - {"staff_view"} and not session_is_site_admin(session):
+                raise PermissionError("Only a Site admin can change payment settings")
+            if keys == {"family_visible"}:
+                settings = self.store.update_fee_settings(payload)
+                send_json(self, 200, {"family_visible": settings["family_visible"]} if not org else settings)
+                return
         if not org:
             raise PermissionError("Only the organization and people it gives fee access can change fees")
         access_match = re.fullmatch(rf"/api/fees/access/({ID_RE})", path)
@@ -18596,7 +18728,10 @@ class IdevHandler(BaseHTTPRequestHandler):
                 send_json(self, 201, self.store.add_player(payload))
                 return
             if path == "/api/staff":
-                send_json(self, 201, self.store.add_staff(payload))
+                member = self.store.add_staff(payload, by_site_admin=session_is_site_admin(session))
+                if member["site_admin"]:
+                    self.store.support.activity(*self._support_who(session), "Gave the Site admin role", member.get("name", ""))
+                send_json(self, 201, member)
                 return
             if path == "/api/teams":
                 send_json(self, 201, self.store.add_team(payload))
@@ -18938,6 +19073,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                 r"/api/staff/([a-zA-Z0-9_-]{8,64})/password", path
             )
             if staff_pw_match:
+                self._require_site_admin_for_staff(session, staff_pw_match.group(1))
                 member = self.store.set_staff_password(
                     staff_pw_match.group(1), payload.get("password")
                 )
@@ -18945,8 +19081,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             staff_match = re.fullmatch(r"/api/staff/([a-zA-Z0-9_-]{8,64})", path)
             if staff_match:
-                member = self.store.update_staff(staff_match.group(1), payload)
-                self.session_manager.set_staff_access(member["id"], member.get("access_level", ""))
+                was = self.store.staff_site_admin(staff_match.group(1))
+                member = self.store.update_staff(staff_match.group(1), payload, by_site_admin=session_is_site_admin(session))
+                self.session_manager.set_staff_access(member["id"], member.get("access_level", ""), member["site_admin"])
+                if member["site_admin"] != was:
+                    action = "Gave the Site admin role" if member["site_admin"] else "Removed the Site admin role"
+                    self.store.support.activity(*self._support_who(session), action, member.get("name", ""))
                 send_json(self, 200, member)
                 return
             if path == "/api/team":
@@ -19145,12 +19285,14 @@ class IdevHandler(BaseHTTPRequestHandler):
                 r"/api/staff/([a-zA-Z0-9_-]{8,64})/password", path
             )
             if staff_pw_match:
+                self._require_site_admin_for_staff(session, staff_pw_match.group(1))
                 member = self.store.clear_staff_password(staff_pw_match.group(1))
                 self.session_manager.destroy_account("staff", member["id"])
                 send_json(self, 200, member)
                 return
             staff_match = re.fullmatch(r"/api/staff/([a-zA-Z0-9_-]{8,64})", path)
             if staff_match:
+                self._require_site_admin_for_staff(session, staff_match.group(1))
                 self.store.delete_staff(staff_match.group(1))
                 self.session_manager.destroy_account("staff", staff_match.group(1))
                 send_json(self, 200, {"ok": True})
