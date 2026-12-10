@@ -782,6 +782,13 @@ person it was sent to see the conversation, not the rest of the staff. It shows
 up on the Messages page as **From a family** with **Needs reply**, and the
 answer appears in the family's inbox. Each player can start up to 10 a day.
 
+**New-reply badges.** When a family replies or starts a conversation, a number
+appears on the Messages icon (top bar and menu) and a yellow **N new** tag on
+that message, for each coach and staff member separately. The tags stay while
+you read; a few seconds after a message has been open they clear, so the next
+visit starts clean. **Mark all read** clears them at once. Your own replies
+never count, and replies from before this feature was added don't show up.
+
 ### Email and text notifications
 
 Tick **Also email or text families** when sending to players to also send the

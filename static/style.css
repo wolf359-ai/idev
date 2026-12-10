@@ -8863,6 +8863,11 @@ input::-webkit-calendar-picker-indicator:hover {
   border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
 }
 
+.contact-tag.fresh {
+  color: var(--yellow);
+  border-color: color-mix(in srgb, var(--yellow) 50%, transparent);
+}
+
 .contact-tag.emergency {
   color: var(--red);
   border-color: rgba(245, 86, 108, 0.45);

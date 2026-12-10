@@ -4107,6 +4107,8 @@ def required_permission(method: str, path: str):
             return PERM_AUTHED  # a family archives or deletes its own copy (checked in the handler)
         if path == "/api/messages/family":
             return PERM_AUTHED  # a family starts a conversation (checked in the store)
+        if path == "/api/messages/seen":
+            return PERM_AUTHED  # staff clear their own new-reply badges (families are refused in the handler)
         # Players answer "I'll be there / can't make it" for their own team.
         if re.fullmatch(rf"/api/events/{ID_RE}/rsvp", path):
             return PERM_AUTHED
@@ -4233,6 +4235,7 @@ class Store:
             "delivery": {},
             "cards": {},
             "seeded": [],
+            "reply_badges_since": "",
             "team": {},
             "branding": {},
             "backup": {},
@@ -4293,6 +4296,8 @@ class Store:
         seeded = raw.get("seeded")
         if isinstance(seeded, list):
             data["seeded"] = [s for s in seeded if isinstance(s, str)]
+        since = raw.get("reply_badges_since")
+        data["reply_badges_since"] = since if isinstance(since, str) and since else utc_now()
         auth = raw.get("auth")
         if isinstance(auth, dict):
             data["auth"] = auth
@@ -10965,6 +10970,10 @@ class Store:
                 item.pop("archived_by", None)
                 item.pop("deleted_by", None)
                 item["can_edit"] = self._viewer_can_edit_message_unlocked(m, viewer)
+                new = self._new_family_entries_unlocked(m, viewer)
+                if new:
+                    item["new_replies"] = new
+                item.pop("staff_reply_seen", None)
                 item.pop("resource_ids", None)
                 links = self._message_resource_links_unlocked(m, scope=scope)
                 if links:
@@ -12180,6 +12189,7 @@ class Store:
             }
             replies.append(reply)
             if by_role == "staff":
+                message.setdefault("staff_reply_seen", {})[viewer_key_of(session)] = reply["created_at"]
                 message["reads"] = [r for r in message.get("reads") or [] if r != player_id]
                 # A new coach reply brings an archived or deleted thread back to that family's inbox.
                 for key in ("archived_by", "deleted_by"):
@@ -12284,6 +12294,40 @@ class Store:
             self._save()
         self._remove_message_files(dropped)
         return next(m for m in self.messages_for_player(player_id) if m["id"] == message["id"])
+
+    def _new_family_entries_unlocked(self, message: dict, viewer: str) -> int:
+        """Family replies (and a family-started message) this staff viewer
+        hasn't looked at yet. Anything from before the feature began, or
+        before the viewer last opened the message, doesn't count."""
+        if not viewer:
+            return 0
+        seen = (message.get("staff_reply_seen") or {}).get(viewer) or ""
+        mark = max(seen, self.data.get("reply_badges_since") or "")
+        times = [r.get("created_at") or "" for r in message.get("replies") or [] if r.get("by_role") != "staff"]
+        if message.get("from_family"):
+            times.append(message.get("created_at") or "")
+        return sum(1 for t in times if t > mark)
+
+    def mark_replies_seen(self, viewer: str, ids: object, scope: set | None) -> int:
+        """The viewer has looked at these messages; clear their new-reply badges."""
+        if not viewer:
+            raise PermissionError("Not allowed")
+        if not isinstance(ids, list) or len(ids) > 500 or not all(isinstance(i, str) for i in ids):
+            raise ValueError("Send the message ids")
+        wanted = set(ids)
+        now = utc_now()
+        marked = 0
+        with self.lock:
+            for message in self.data["messages"]:
+                if message.get("id") not in wanted or not self._message_in_scope_unlocked(message, scope):
+                    continue
+                if message.get("from_family") and not self._family_thread_visible_unlocked(message, viewer):
+                    continue
+                message.setdefault("staff_reply_seen", {})[viewer] = now
+                marked += 1
+            if marked:
+                self._save()
+        return marked
 
     def _viewer_can_edit_message_unlocked(self, message: dict, viewer: str) -> bool:
         if not viewer or message.get("kind") == "report" or message.get("from_family"):
@@ -18170,6 +18214,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/messages/family":
                 send_json(self, 201, self.store.add_family_message(session, payload))
+                return
+            if path == "/api/messages/seen":
+                if not session or session.get("role") == "player":
+                    raise PermissionError("Not allowed")
+                send_json(self, 200, {"marked": self.store.mark_replies_seen(
+                    self._viewer_key(session), payload.get("ids"), self.store.team_scope(session))})
                 return
             if path == "/api/messages":
                 send_json(
