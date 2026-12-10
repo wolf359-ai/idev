@@ -9611,6 +9611,15 @@ input::-webkit-calendar-picker-indicator:hover {
   margin-top: 0.15rem;
 }
 
+.form label.check-row:has(.msg-notify-note),
+.check-row:has(.msg-notify-note) {
+  align-items: flex-start;
+}
+
+.check-row:has(.msg-notify-note) > input[type="checkbox"] {
+  margin-top: 0.2rem;
+}
+
 .session-label,
 #logout-btn {
   white-space: nowrap;
