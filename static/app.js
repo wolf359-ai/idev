@@ -7910,6 +7910,8 @@
     flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   };
 
@@ -24522,21 +24524,62 @@
     return `idev.msgCollapsed.${state.player ? state.player.id : ""}`;
   }
 
-  function collapsedMessages() {
+  function expandedKey() {
+    return `idev.msgExpanded.${state.player ? state.player.id : ""}`;
+  }
+
+  function storedIdSet(key) {
     try {
-      const ids = JSON.parse(readStored(collapsedKey(), "[]"));
+      const ids = JSON.parse(readStored(key, "[]"));
       return new Set(Array.isArray(ids) ? ids : []);
     } catch (_error) {
       return new Set();
     }
   }
 
-  function toggleMessageCollapsed(id) {
-    const ids = collapsedMessages();
-    if (ids.has(id)) ids.delete(id);
-    else ids.add(id);
-    writeStored(collapsedKey(), JSON.stringify([...ids].slice(-500)));
+  function collapsedMessages() {
+    return storedIdSet(collapsedKey());
+  }
+
+  // Only the newest message starts open. Opening or minimizing one by hand is
+  // remembered and wins over that.
+  function messageIsCollapsed(m, newestId) {
+    if (collapsedMessages().has(m.id)) return true;
+    if (storedIdSet(expandedKey()).has(m.id)) return false;
+    return m.id !== newestId;
+  }
+
+  function toggleMessageCollapsed(id, wasCollapsed) {
+    const collapsed = collapsedMessages();
+    const expanded = storedIdSet(expandedKey());
+    collapsed.delete(id);
+    expanded.delete(id);
+    (wasCollapsed ? expanded : collapsed).add(id);
+    writeStored(collapsedKey(), JSON.stringify([...collapsed].slice(-500)));
+    writeStored(expandedKey(), JSON.stringify([...expanded].slice(-500)));
     renderInboxPage();
+  }
+
+  function inboxMenu(m, row, x, y) {
+    const who = m.from_family ? `You wrote to ${m.to_name || "your coach"}` : m.audience === "player" ? "Just for you" : "Team message";
+    showContextMenu({
+      title: msgWhen(m.created_at),
+      sub: who,
+      groups: [
+        {
+          label: "Message",
+          items: [
+            m.archived
+              ? { label: "Move to inbox", icon: "inbox", action: () => familyMessageAction(m, "unarchive") }
+              : { label: "Archive", icon: "archive", action: () => familyMessageAction(m, "archive") },
+            { label: "Delete", icon: "delete", danger: true, action: () => familyMessageAction(m, "delete") },
+          ],
+        },
+      ],
+      row,
+      x,
+      y,
+    });
   }
 
   async function familyMessageAction(message, action) {
@@ -24549,17 +24592,45 @@
     }
   }
 
-  function inboxTools(m, collapsed) {
+  function inboxTools(m, collapsed, card) {
     const tool = (icon, label, onClick, extra = {}) => el("button", { type: "button", className: "icon-btn msg-tool", title: label, "aria-label": label, onClick, ...extra }, shellIcon(icon, "ico ico-sm"));
     return el(
       "div",
       { className: "msg-tools" },
-      m.archived
-        ? tool("inbox", "Move to inbox", () => familyMessageAction(m, "unarchive"))
-        : tool("archive", "Archive", () => familyMessageAction(m, "archive")),
-      tool("trash", "Delete", () => familyMessageAction(m, "delete")),
-      tool(collapsed ? "chevD" : "chevU", collapsed ? "Expand message" : "Minimize message", () => toggleMessageCollapsed(m.id), { "aria-expanded": String(!collapsed) }),
+      el(
+        "button",
+        {
+          type: "button",
+          className: "icon-btn msg-tool",
+          title: "More actions",
+          "aria-label": "More actions",
+          "aria-haspopup": "menu",
+          onClick: (e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            inboxMenu(m, card(), box.right - 220, box.bottom + 4);
+          },
+        },
+        menuIcon("more"),
+      ),
+      tool(collapsed ? "chevD" : "chevU", collapsed ? "Expand message" : "Minimize message", () => toggleMessageCollapsed(m.id, collapsed), { "aria-expanded": String(!collapsed) }),
     );
+  }
+
+  function inboxCard(m, collapsed, children) {
+    let card = null;
+    card = el(
+      "article",
+      {
+        className: "msg-card" + (collapsed ? " collapsed" : "") + (m.read === false ? " unread" : "") + (m.pinned ? " pinned" : ""),
+        onContextmenu: (e) => {
+          if (!e.target.closest(".msg-head")) return;
+          e.preventDefault();
+          inboxMenu(m, card, e.clientX, e.clientY);
+        },
+      },
+      children(() => card),
+    );
+    return card;
   }
 
   function renderInboxPage() {
@@ -24567,7 +24638,7 @@
     const archivedCount = all.filter((m) => m.archived).length;
     if (inboxUi.tab === "archived" && !archivedCount) inboxUi.tab = "inbox";
     const items = all.filter((m) => Boolean(m.archived) === (inboxUi.tab === "archived"));
-    const collapsed = collapsedMessages();
+    const newestId = items.reduce((best, m) => (!best || String(m.created_at) > String(best.created_at) ? m : best), null)?.id;
     const tabs = el(
       "div",
       { className: "chips", role: "group", "aria-label": "Show messages" },
@@ -24591,43 +24662,43 @@
           ? el(
               "div",
               { className: "msg-list" },
-              items.map((m) =>
-                collapsed.has(m.id) ? el(
-                  "article",
-                  { className: "msg-card collapsed" + (m.read === false ? " unread" : "") + (m.pinned ? " pinned" : "") },
-                  el(
-                    "div",
-                    { className: "msg-head" },
-                    m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
-                    el("span", { className: "meta" }, msgWhen(m.created_at)),
-                    el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleMessageCollapsed(m.id) }, m.body),
-                    inboxTools(m, true),
-                  ),
-                ) : el(
-                  "article",
-                  { className: "msg-card" + (m.read === false ? " unread" : "") + (m.pinned ? " pinned" : "") },
-                  el(
-                    "div",
-                    { className: "msg-head" },
-                    m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
-                    m.read === false ? el("span", { className: "contact-tag emergency" }, "New") : null,
-                    el("span", { className: "meta" }, [msgWhen(m.created_at), m.from_family ? `You wrote to ${m.to_name || "your coach"}` : m.audience === "player" ? "Just for you" : "Team message", editedMark(m)].filter(Boolean).join(" · ")),
-                    inboxTools(m, false),
-                  ),
-                  el("p", { className: "msg-body" }, m.body),
-                  messageAttachment(m),
-                  messageResourceLinks(m),
-                  m.kind === "report"
-                    ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
-                        rep.days = m.report_days || 30;
-                        rep.openedMsg = m;
-                        rep.backTo = "messages";
-                        go("reports");
-                      } }, shellIcon("chart", "ico ico-sm"), "Open full report"))
-                    : null,
-                  replyThread(m, state.player ? state.player.id : "", true),
-                ),
-              ),
+              items.map((m) => {
+                const collapsed = messageIsCollapsed(m, newestId);
+                return collapsed
+                  ? inboxCard(m, true, (card) => [
+                      el(
+                        "div",
+                        { className: "msg-head" },
+                        m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+                        m.read === false ? el("span", { className: "contact-tag emergency" }, "New") : null,
+                        el("span", { className: "meta" }, msgWhen(m.created_at)),
+                        el("button", { type: "button", className: "msg-preview", title: "Expand message", onClick: () => toggleMessageCollapsed(m.id, true) }, m.body),
+                        inboxTools(m, true, card),
+                      ),
+                    ])
+                  : inboxCard(m, false, (card) => [
+                      el(
+                        "div",
+                        { className: "msg-head" },
+                        m.pinned ? el("span", { className: "contact-tag primary" }, "Pinned") : null,
+                        m.read === false ? el("span", { className: "contact-tag emergency" }, "New") : null,
+                        el("span", { className: "meta" }, [msgWhen(m.created_at), m.from_family ? `You wrote to ${m.to_name || "your coach"}` : m.audience === "player" ? "Just for you" : "Team message", editedMark(m)].filter(Boolean).join(" · ")),
+                        inboxTools(m, false, card),
+                      ),
+                      el("p", { className: "msg-body" }, m.body),
+                      messageAttachment(m),
+                      messageResourceLinks(m),
+                      m.kind === "report"
+                        ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
+                            rep.days = m.report_days || 30;
+                            rep.openedMsg = m;
+                            rep.backTo = "messages";
+                            go("reports");
+                          } }, shellIcon("chart", "ico ico-sm"), "Open full report"))
+                        : null,
+                      replyThread(m, state.player ? state.player.id : "", true),
+                    ]);
+              }),
             )
           : el("p", { className: "empty" }, inboxUi.tab === "archived" ? "No archived messages." : archivedCount ? "Your inbox is empty. Archived messages are in the Archived tab." : "No messages yet."),
       ),

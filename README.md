@@ -758,6 +758,12 @@ threads**. A message's threads start open when there are only one or two, or
 when a family is waiting on a reply. idev remembers what you minimized on that
 browser.
 
+**Players and parents** see the same page as an inbox. Only the newest message
+starts open; older ones are minimized to one line, and opening or minimizing
+one by hand is remembered on that browser. **Archive** and **Delete** are in
+the **⋯** menu on each message (or right-click its top line); they only change
+that family's inbox, and coaches keep their copy.
+
 **Attachments.** Under the message box, **Attach a photo or PDF** adds one file
 (JPG, PNG, GIF, WebP or PDF, up to 10 MB), and **Add from Resources** links up to
 five items from the Resources page. Families open both from the message
