@@ -8587,8 +8587,11 @@
     loginFx.enter(form);
   }
 
+  // Password managers save the new password under the username in this form;
+  // without it they can overwrite a staff member's saved login instead.
   function showPasswordSetup(session) {
     showSignInStep(session, setupForm);
+    document.getElementById("setup-username").value = session.username || "coach";
     document.getElementById("setup-password").focus();
   }
 

@@ -1865,6 +1865,17 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(self.login_coach(one_time)[0], 401)
         self.assertEqual(self.login_coach("a-real-password")[0], 200)
 
+    def test_password_setup_names_the_coach_account(self) -> None:
+        self.call("POST", "/api/logout")
+        self.cookie = self.csrf = None
+        self.store.data["auth"] = {}
+        status, session = self.login_coach(self.store.ensure_admin_password(None))
+        self.assertEqual(status, 200, session)
+        self.assertEqual(session["username"], app.ADMIN_USERNAME)
+        html = (app.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        form = html[html.index('id="setup-form"'):html.index("</form>", html.index('id="setup-form"'))]
+        self.assertRegex(form, r'<input id="setup-username"[^>]*autocomplete="username"')
+
     def give_player_login(
         self, pid: str, username: str = "player1", password: str = "player-pass"
     ) -> tuple[str, str]:

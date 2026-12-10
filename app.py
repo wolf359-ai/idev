@@ -16574,6 +16574,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         payload = {"authenticated": True, "role": session["role"], "csrf": session["csrf"]}
         if session["role"] == "coach" and self.store.admin_setup_needed():
             payload["password_setup"] = True
+            payload["username"] = ADMIN_USERNAME
         if self.store.terms_needed(session):
             payload["terms_needed"] = True
         if session["role"] == "player" and session.get("player_id"):
