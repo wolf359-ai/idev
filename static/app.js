@@ -18429,6 +18429,9 @@
         "div",
         { className: "res-actions" },
         el("button", { type: "button", className: "btn btn-sm", onClick: () => previewResource(item) }, "Preview"),
+        player
+          ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openResource(item) }, item.kind === "link" ? "Open link" : "Open")
+          : null,
         el(
           "button",
           {
