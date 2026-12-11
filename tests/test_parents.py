@@ -27,11 +27,12 @@ class FakeNotifier:
         self.sent: list[tuple[str, str, str]] = []
         self.fail_for: set[str] = set()
 
-    def send_email(self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (), cc: tuple = (), bcc: tuple = (), message_id: str = "", reply_to: str = "") -> None:
+    def send_email(self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (), cc: tuple = (), bcc: tuple = (), message_id: str = "", reply_to: str = "", files: tuple = ()) -> None:
         if to in self.fail_for:
             raise OSError("bounce")
         self.sent.append(("email", to, subject))
         self.bodies = getattr(self, "bodies", []) + [(to, body, reply_to)]
+        self.files = getattr(self, "files", []) + [(to, tuple(files))]
         self.copies = getattr(self, "copies", []) + [(to, tuple(cc), tuple(bcc))]
 
     def send_text(self, to: str, body: str) -> None:
@@ -141,6 +142,59 @@ class MessageStoreTests(unittest.TestCase):
         self.store.notifier.sent.clear()
         self.store.add_message({"audience": "team", "body": "No notify"})
         self.assertEqual(self.store.notifier.sent, [])
+
+    def test_family_email_carries_message_attachment(self) -> None:
+        self.store.add_contact({"name": "Dana", "email": "dana@example.com", "phone": "555-123-4567",
+                                "notify_email": True, "notify_text": True, "player_ids": [self.ava]})
+        front = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+        front += b"\xff\xc0\x00\x11\x08\x04\x1a\x02\xee\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\x00" * 32 + b"\xff\xd9"
+        msg = self.store.send_player_card(self.ava, front, front, "", True, None, "Coach")
+        [(to, files)] = self.store.notifier.files
+        self.assertEqual(to, "dana@example.com")
+        [(data, name, ctype)] = files
+        self.assertEqual((name, ctype), ("Ava-player-card.pdf", "application/pdf"))
+        self.assertTrue(data.startswith(b"%PDF"))
+        self.assertIn(("text", "+15551234567"), [s[:2] for s in self.store.notifier.sent])
+        self.store.notifier.files = []
+        path, _ = self.store.message_attachment(msg["id"], None, None)
+        path.unlink()
+        self.store.add_message({"audience": "player", "recipient_id": self.ava, "body": "Hi", "notify_family": True})
+        self.assertEqual(self.store.notifier.files, [("dana@example.com", ())])
+
+    def test_notifier_attaches_files_beside_html(self) -> None:
+        captured = []
+
+        class FakeSmtp:
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc) -> None:
+                pass
+
+            def starttls(self, **kwargs) -> None:
+                pass
+
+            def login(self, *args) -> None:
+                pass
+
+            def send_message(self, msg):
+                captured.append(msg)
+                return {}
+
+        notifier = app.Notifier({})
+        notifier.smtp_host, notifier.smtp_port, notifier.smtp_from = "smtp.example.com", 587, "club@example.com"
+        with mock.patch.object(app.smtplib, "SMTP", FakeSmtp):
+            notifier.send_email("dana@example.com", "Card", "Plain", "<p>Hi</p>", ((b"png", "png", "logo"),),
+                                files=((b"%PDF-1.4 card", "Ava-player-card.pdf", "application/pdf"),))
+        [msg] = captured
+        self.assertEqual(msg.get_content_type(), "multipart/mixed")
+        [attached] = list(msg.iter_attachments())
+        self.assertEqual((attached.get_filename(), attached.get_content_type()), ("Ava-player-card.pdf", "application/pdf"))
+        self.assertEqual(attached.get_content(), b"%PDF-1.4 card")
+        self.assertEqual(msg.get_body(("html",)).get_content().strip(), "<p>Hi</p>")
 
     def test_unconfigured_channels_send_nothing(self) -> None:
         self.store.notifier = app.Notifier({})

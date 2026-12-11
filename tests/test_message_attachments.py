@@ -125,7 +125,8 @@ class MessageAttachmentStoreTests(unittest.TestCase):
         held = self.upload("Lineup card.pdf", PDF)
         jobs = {}
         original = self.store._run_deliveries
-        self.store._run_deliveries = lambda message_id, found, collection="messages": jobs.update({j[0]: j for j in found})
+        self.store._run_deliveries = lambda message_id, found, collection="messages", attachment=None: jobs.update(
+            {j[0]: j for j in found}, attachment=attachment)
         try:
             self.store.add_message({"audience": "player", "recipient_id": self.ava, "body": "See attached", "notify_family": True,
                                     "attachment_token": held["token"], "attachment_name": "Lineup card.pdf", "resource_ids": [shared["id"]]})
@@ -137,6 +138,8 @@ class MessageAttachmentStoreTests(unittest.TestCase):
         self.assertIn("Sign in to the team app to open them.", email_body)
         self.assertIn("file and resources in the app", jobs["text"][3])
         self.assertNotIn("%PDF", email_body)
+        self.assertEqual(jobs["attachment"]["name"], "Lineup card.pdf")
+        self.assertEqual(self.store._email_files(jobs["attachment"])[0][1:], ("Lineup card.pdf", "application/pdf"))
 
 
 class MessageAttachmentHttpTests(unittest.TestCase):
