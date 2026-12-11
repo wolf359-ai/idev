@@ -161,6 +161,47 @@ class MessageStoreTests(unittest.TestCase):
         self.store.add_message({"audience": "player", "recipient_id": self.ava, "body": "Hi", "notify_family": True})
         self.assertEqual(self.store.notifier.files, [("dana@example.com", ())])
 
+    def test_card_email_as_png_attachments_or_pictures_in_the_email(self) -> None:
+        self.store.add_contact({"name": "Dana", "email": "dana@example.com", "phone": "555-123-4567",
+                                "notify_email": True, "notify_text": True, "player_ids": [self.ava]})
+        jpeg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+        jpeg += b"\xff\xc0\x00\x11\x08\x04\x1a\x02\xee\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\x00" * 32 + b"\xff\xd9"
+        front_png, back_png = (b"\x89PNG\r\n\x1a\n" + side for side in (b"front", b"back"))
+        mails = []
+        self.store.notifier.send_email = lambda to, subject, body, html_body="", images=(), files=(), **_kw: mails.append(
+            {"body": body, "html": html_body, "images": images, "files": files})
+
+        msg = self.store.send_player_card(self.ava, jpeg, jpeg, "Great year", True, None, "Coach", "png", (front_png, back_png))
+        [mail] = mails
+        self.assertEqual([(n, t) for _d, n, t in mail["files"]], [("Ava-card-front.png", "image/png"), ("Ava-card-back.png", "image/png")])
+        self.assertEqual(mail["files"][0][0], front_png)
+        self.assertTrue(mail["body"].startswith("Here's Ava's player card. The front and back are attached as pictures"))
+        self.assertIn("Great year", mail["body"])
+        self.assertTrue(msg["body"].startswith("Here's Ava's player card. Download the PDF"))
+        self.assertEqual(msg["attachment"]["type"], "application/pdf")
+
+        mails.clear()
+        self.store.send_player_card(self.ava, jpeg, jpeg, "", True, None, "Coach", "inline", (front_png, back_png))
+        [mail] = mails
+        self.assertEqual(mail["files"], ())
+        self.assertIn((front_png, "png", "card-front"), mail["images"])
+        self.assertIn((back_png, "png", "card-back"), mail["images"])
+        self.assertIn('src="cid:card-front"', mail["html"])
+        self.assertIn('src="cid:card-back"', mail["html"])
+        self.assertTrue(mail["body"].startswith("Here's Ava's player card, front and back."))
+        self.assertNotIn("[[pictures]]", mail["body"])
+        self.assertLess(mail["html"].index('src="cid:card-front"'), mail["html"].index("Sign in to the team app"))
+
+        mails.clear()
+        self.store.send_player_card(self.ava, jpeg, jpeg, "", True, None, "Coach")
+        self.assertEqual([(n, t) for _d, n, t in mails[0]["files"]], [("Ava-player-card.pdf", "application/pdf")])
+        self.assertNotIn("cid:card-front", mails[0]["html"])
+
+        for fmt, pngs, msg_re in (("gif", (), "how to email"), ("png", (), "PNG front and back"), ("inline", (jpeg, back_png), "front must be a PNG"),
+                                  ("png", (front_png, b"\x89PNG\r\n\x1a\n" + b"\x00" * app.MAX_EMAIL_FILE_BYTES), "too big to email")):
+            with self.assertRaisesRegex(ValueError, msg_re):
+                self.store.send_player_card(self.ava, jpeg, jpeg, "", True, None, "Coach", fmt, pngs)
+
     def test_message_from_a_template_emails_each_family_a_letter(self) -> None:
         self.store.add_contact({"name": "Dana Lee", "email": "dana@example.com", "phone": "555-123-4567",
                                 "notify_email": True, "notify_text": True, "player_ids": [self.ava]})
