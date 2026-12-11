@@ -1654,7 +1654,7 @@ h1, h2, h3, p {
 }
 
 /* The notes and drills edit window. */
-.modal-tile-edit {
+.modal.modal-tile-edit {
   width: min(620px, 94vw);
   padding: 0;
 }
