@@ -1412,6 +1412,7 @@
   }
 
   function openMessageModal() {
+    Object.assign(msgUi, { folder: inboxFolders()[0][0], sel: null, composing: false });
     go("messages");
   }
 
