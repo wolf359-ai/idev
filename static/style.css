@@ -20152,3 +20152,36 @@ button.offer-ico:focus-visible {
   box-shadow: var(--error-ring);
 }
 
+/* Tables: a gray-50 header strip, gray-200 row lines and a faint row hover.
+   Report-card designs and the field-mapping table keep their own look. */
+:root[data-mode="light"] :is(.data-table, .dir-table:not(.rep-card-skills, .bb-map), .goals-table, .trend-table, .fee-table, .selfrate-table) thead th {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+  color: #4a5565;
+  font-weight: 600;
+}
+
+:root[data-mode="light"] :is(.data-table, .dir-table:not(.rep-card-skills, .bb-map), .goals-table, .trend-table, .fee-table, .selfrate-table) tbody :is(td, th) {
+  border-bottom-color: var(--line);
+}
+
+:root[data-mode="light"] :is(.data-table:not(.manage-table), .dir-table:not(.rep-card-skills, .bb-map), .goals-table, .fee-table) tbody tr:not(.menu-open, .on):hover {
+  background: rgba(var(--tint), 0.025);
+}
+
+:root[data-mode="light"] .table-wrap {
+  border-color: var(--line);
+  border-radius: 8px;
+}
+
+/* Cards and panels */
+:root[data-mode="light"] :is(.card, .tile) {
+  border-color: var(--line);
+  border-radius: 12px;
+}
+
+:root[data-mode="light"] :is(.tile, .kpi) {
+  background: var(--panel);
+  box-shadow: var(--shadow-xs);
+}
+
