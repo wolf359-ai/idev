@@ -17497,12 +17497,12 @@
     );
   }
 
-  function cardOptions() {
+  function cardOptions(d) {
     const s = cards.settings;
     const info = cardTemplateInfo(s.template);
     const accent = el("input", { type: "color", value: cardAccent(info), "aria-label": "Card color" });
     accent.addEventListener("change", () => saveCardSettings({ accent: accent.value }, true));
-    const season = el("input", { value: s.season, maxlength: "20", placeholder: String(new Date().getFullYear()), "aria-label": "Season" });
+    const season = el("input", { value: s.season, maxlength: "20", placeholder: (d && d.season) || String(new Date().getFullYear()), "aria-label": "Season", "aria-describedby": "bb-season-hint" });
     season.addEventListener("change", () => saveCardSettings({ season: season.value }, true));
     const statSelects = [0, 1, 2, 3].map((i) => {
       const sel = el("select", { "aria-label": `Front stat ${i + 1}` }, Object.entries(CARD_STATS).map(([k, [abbr, label]]) => el("option", { value: k, selected: s.stats[i] === k }, `${label} (${abbr})`)));
@@ -17517,7 +17517,7 @@
       "div",
       { className: "bb-opts" },
       el("label", { className: "bb-inline" }, "Card color", accent, s.accent ? el("button", { type: "button", className: "link-btn delivery-link", onClick: () => saveCardSettings({ accent: "" }, true) }, "Reset") : null),
-      el("label", {}, "Season", season),
+      el("label", {}, "Season", season, el("span", { className: "bb-hint", id: "bb-season-hint" }, s.season ? "Every card shows this season." : "Blank uses each team's year.")),
       el("div", { className: "bb-stat-picks" }, el("span", { className: "bb-label" }, "Stats on the front"), statSelects),
     );
   }
@@ -17746,7 +17746,7 @@
           { className: "bb-side" },
           el("h3", {}, "Template"),
           templatePicker(),
-          canva ? null : cardOptions(),
+          canva ? null : cardOptions(d),
         ),
       ),
       cardsPlayerTable(players, p && p.id),

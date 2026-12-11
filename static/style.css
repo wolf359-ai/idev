@@ -12022,6 +12022,13 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.4rem;
 }
 
+.bb-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
 .bb-label {
   grid-column: 1 / -1;
   font-size: 0.85rem;
