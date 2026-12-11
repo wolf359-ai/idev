@@ -84,6 +84,32 @@ class BrandingStoreTests(unittest.TestCase):
         self.assertEqual(view["club_name"], "Alpha")
         self.assertFalse(logo_file.exists())
 
+    def test_light_background_logo_is_its_own_upload(self) -> None:
+        view = self.store.set_brand_image("logo_light", PNG, by="Coach")
+        self.assertTrue(view["logo_light_version"])
+        self.assertEqual(view["logo_version"], "")
+        self.assertTrue(view["custom"])
+        path, kind, _v = self.store.brand_image("logo_light")
+        self.assertEqual((path.read_bytes(), kind), (PNG, "image/png"))
+        self.assertEqual(self.store.remove_brand_image("logo_light")["logo_light_version"], "")
+        self.assertFalse(path.exists())
+        self.store.set_brand_image("logo_light", PNG)
+        light_file, _k, _v = self.store.brand_image("logo_light")
+        self.store.reset_branding()
+        self.assertFalse(light_file.exists())
+
+    def test_logo_path_for_each_background_falls_back(self) -> None:
+        self.assertEqual(app.brand_logo_path(self.store.branding(), "light"), "/static/logo.png")
+        dark = self.store.set_brand_image("logo", PNG)["logo_version"]
+        view = self.store.branding()
+        self.assertEqual(app.brand_logo_path(view, "light"), f"/api/branding/logo?v={dark}")
+        light = self.store.set_brand_image("logo_light", PNG)["logo_light_version"]
+        view = self.store.branding()
+        self.assertEqual(app.brand_logo_path(view, "light"), f"/api/branding/logo_light?v={light}")
+        self.assertEqual(app.brand_logo_path(view, "dark"), f"/api/branding/logo?v={dark}")
+        self.store.remove_brand_image("logo")
+        self.assertEqual(app.brand_logo_path(self.store.branding(), "dark"), f"/api/branding/logo_light?v={light}")
+
     def test_logo_rejects_bad_files(self) -> None:
         with self.assertRaises(ValueError):
             self.store.set_brand_image("logo", b"")
@@ -118,6 +144,13 @@ class BrandedEmailTests(unittest.TestCase):
         self.store.set_brand_image("logo", PNG, "coach")
         _html, images = self.store._branded_email("Hello")
         self.assertEqual(images, ((PNG, "png", "club-logo"),))
+
+    def test_light_background_logo_wins_in_emails(self) -> None:
+        self.store.set_brand_image("logo", PNG, "coach")
+        light = PNG + b"light"
+        self.store.set_brand_image("logo_light", light, "coach")
+        _html, images = self.store._branded_email("Hello")
+        self.assertEqual(images, ((light, "png", "club-logo"),))
 
     def test_email_message_has_text_html_and_logo(self) -> None:
         sent = []
@@ -225,6 +258,24 @@ class BrandingHttpTests(unittest.TestCase):
         self.login_coach()
         status, view = self.call("DELETE", "/api/branding")
         self.assertEqual((status, view["club_name"], view["logo_version"]), (200, "Alpha", ""))
+
+    def test_light_background_logo_routes(self) -> None:
+        status, view = self.call("POST", "/api/branding/logo_light", raw=PNG)
+        self.assertEqual(status, 200, view)
+        self.assertTrue(view["logo_light_version"])
+        self.sign_out()
+        conn = HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("GET", "/api/branding/logo_light")
+        response = conn.getresponse()
+        self.assertEqual((response.status, response.read()), (200, PNG))
+        conn.close()
+        status, _ = self.call("DELETE", "/api/branding/logo_light")
+        self.assertIn(status, (401, 403))
+        self.login_coach()
+        status, view = self.call("DELETE", "/api/branding/logo_light")
+        self.assertEqual((status, view["logo_light_version"]), (200, ""))
+        self.assertEqual(app.support_action("POST", "/api/branding/logo_light"), "Uploaded the club logo for light backgrounds")
+        self.assertEqual(app.support_action("DELETE", "/api/branding/logo"), "Removed the club logo")
 
     def test_branding_kept_in_data_file(self) -> None:
         self.call("PUT", "/api/branding", {"accent": "#ff8800"})

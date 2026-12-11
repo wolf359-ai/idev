@@ -199,7 +199,7 @@ The sign-in screen is a dark Alpha page set in
 Chakra Petch (served from `static/fonts` under the SIL Open Font License,
 `static/fonts/chakra-petch-OFL.txt`). Its motion (glowing logo, drifting embers,
 the charging Sign in button) turns off when the device asks for reduced motion.
-A club logo from Branding replaces the Alpha logo there too. On phones and narrow
+A club logo from Branding (the one for dark backgrounds) replaces the Alpha logo there too. On phones and narrow
 windows the logo sits above the form; on screens wider than 900px it is a split
 screen, with the logo on the left, the form on the right and a glowing line
 between them. **Remember me** keeps only the username in this browser (never the
@@ -363,8 +363,10 @@ Coaches and Full-access staff see three extra pages in the side menu:
   health checks and logs, **Email & texting** connects email and Twilio for family messages,
   **Calendar sync** manages every team's GameChanger calendars, **Backups**
   makes and restores full backups, and **Branding** sets the club name, logos,
-  colors and background. Only Site admins change these; other Full staff see
-  them read-only.
+  colors and background. Branding takes one logo for dark backgrounds and,
+  optionally, one for light backgrounds (light mode, printed reports and
+  emails); with only one uploaded it's used everywhere. Only Site admins change
+  these; other Full staff see them read-only.
 
 ### Adding a staff member
 
