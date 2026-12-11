@@ -18805,6 +18805,12 @@ button.offer-ico:focus-visible {
   margin-right: auto;
 }
 
+.tryout-bar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .tryout-hint {
   margin: 0;
 }
