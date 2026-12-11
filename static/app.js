@@ -24061,7 +24061,7 @@
     jumpEnd: false,
     templateId: "",
     picking: false,
-    picked: new Set(),
+    deletePicks: new Set(),
     deleting: false,
   };
 
@@ -24341,24 +24341,24 @@
 
   function stopPicking() {
     msgUi.picking = false;
-    msgUi.picked = new Set();
+    msgUi.deletePicks = new Set();
   }
 
   function togglePicked(id) {
-    if (msgUi.picked.has(id)) msgUi.picked.delete(id);
-    else msgUi.picked.add(id);
+    if (msgUi.deletePicks.has(id)) msgUi.deletePicks.delete(id);
+    else msgUi.deletePicks.add(id);
     renderMessagesPage();
   }
 
   async function deletePicked() {
-    const ids = [...msgUi.picked];
+    const ids = [...msgUi.deletePicks];
     if (!ids.length || msgUi.deleting) return;
     if (!window.confirm(ids.length === 1 ? "Delete this message? This can't be undone." : `Delete these ${ids.length} messages? This can't be undone.`)) return;
     msgUi.deleting = true;
     renderMessagesPage();
     try {
       await request("/api/messages/delete", { method: "POST", body: JSON.stringify({ ids }) });
-      if (msgUi.sel && msgUi.picked.has(msgUi.sel.id)) msgUi.sel = null;
+      if (msgUi.sel && msgUi.deletePicks.has(msgUi.sel.id)) msgUi.sel = null;
       stopPicking();
       await loadMessages();
     } catch (error) {
@@ -24374,7 +24374,7 @@
     const parts = fam ? familyRowParts(e) : rowParts(e);
     const picking = msgUi.picking && !fam;
     const pickable = picking && canPickEntry(e);
-    const picked = pickable && msgUi.picked.has(e.m.id);
+    const picked = pickable && msgUi.deletePicks.has(e.m.id);
     const attrs = {
       type: "button",
       className: "inbox-row" + (selected && !picking ? " on" : "") + (picked ? " picked" : "") + (parts.bold ? " fresh" : ""),
@@ -24615,8 +24615,8 @@
     const pickable = content ? entries.filter(canPickEntry) : [];
     if (!pickable.length) stopPicking();
     const shown = new Set(pickable.map((e) => e.m.id));
-    for (const id of [...msgUi.picked]) if (!shown.has(id)) msgUi.picked.delete(id);
-    const pickedN = msgUi.picked.size;
+    for (const id of [...msgUi.deletePicks]) if (!shown.has(id)) msgUi.deletePicks.delete(id);
+    const pickedN = msgUi.deletePicks.size;
     const selectBtn = pickable.length && !msgUi.picking
       ? el("button", { type: "button", className: "btn btn-sm", title: "Select messages to delete", onClick: () => { msgUi.picking = true; msgUi.focusKeep = "pick-all"; renderMessagesPage(); } }, menuIcon("check"), "Select")
       : null;
@@ -24627,7 +24627,7 @@
       "aria-label": "Select every message in this folder",
       dataset: { keep: "pick-all" },
       onChange: () => {
-        msgUi.picked = allPicked ? new Set() : new Set(shown);
+        msgUi.deletePicks = allPicked ? new Set() : new Set(shown);
         renderMessagesPage();
       },
     });
