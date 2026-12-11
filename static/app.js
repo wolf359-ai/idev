@@ -5653,14 +5653,6 @@
 
   function renderHero(player, m) {
     const tags = [el("span", { className: "tag on" }, `Overall ${m.overall}%`)];
-    const heroTeam = teamById(isSnapshot() ? state.detail.snapshot.team_id : player.team_id);
-    const teamYear = (heroTeam && heroTeam.year) || player.team_year;
-    if (teamYear) {
-      tags.push(el("span", { className: "tag" }, `${teamYear} team year`));
-    }
-    if (player.grad_year) {
-      tags.push(el("span", { className: "tag" }, `Class of ${player.grad_year}`));
-    }
     if (!isPlayerView()) {
       tags.push(player.has_login ? el("span", { className: "tag on" }, "Login set") : el("span", { className: "tag" }, "No login"));
     }
@@ -5955,31 +5947,6 @@
   }
 
   // "Skills Assigned" tile: a bulleted list of up to 10 development drills.
-  // Compact the free-text drill cadence for display, e.g.
-  // "3x per week" -> "3x-pw", "Daily warmup" -> "Daily", "Weekly" -> "pw".
-  function abbreviateFreq(text) {
-    if (!text) {
-      return "";
-    }
-    let s = String(text).trim();
-    if (/\bdaily\b/i.test(s)) {
-      return "Daily";
-    }
-    s = s
-      .replace(/\btimes\b/gi, "x")
-      .replace(/\bper\s*week\b/gi, "pw")
-      .replace(/\bper\s*day\b/gi, "pd")
-      .replace(/\bper\s*month\b/gi, "pm")
-      .replace(/\bweekly\b/gi, "pw")
-      .replace(/\bmonthly\b/gi, "pm")
-      .replace(/\/\s*week\b/gi, "-pw")
-      .replace(/\/\s*day\b/gi, "-pd")
-      .replace(/\/\s*month\b/gi, "-pm");
-    // Join a count like "3x pw" into "3x-pw".
-    s = s.replace(/(\d+)\s*x\s*[-\s]*\s*(pw|pd|pm)\b/gi, "$1x-$2");
-    return s.replace(/\s+/g, " ").trim();
-  }
-
   function drillsTile(player) {
     const readOnly = isReadOnly();
     const drills = Array.isArray(player.drills) ? player.drills : [];
@@ -5990,14 +5957,6 @@
     if (!drills.length) {
       children.push(el("div", { className: "drill-empty meta" }, "No drills assigned yet."));
     } else {
-      children.push(
-        el(
-          "div",
-          { className: "drill-head" },
-          el("span", { className: "drill-head-name" }, "Skill Name"),
-          el("span", { className: "drill-head-dur" }, "Duration"),
-        ),
-      );
       const list = el("ul", { className: "drill-list" });
       drills.slice(0, 10).forEach((drill) => {
         const label = safeLink(drill.link)
@@ -6011,13 +5970,11 @@
                 onClick: () => logDrillOpen(player.id, drill.name),
               },
               drill.name,
+              el("span", { className: "drill-link-ico", "aria-hidden": "true" }, "\u2197"),
+              el("span", { className: "sr-only" }, " (opens in a new tab)"),
             )
           : el("span", { className: "drill-name" }, drill.name);
-        const freq = el(
-          "span",
-          { className: "drill-freq meta", title: drill.frequency || "" },
-          abbreviateFreq(drill.frequency) || "\u2014",
-        );
+        const freqText = String(drill.frequency || "").trim();
         const remove = readOnly
           ? null
           : el(
@@ -6035,8 +5992,8 @@
           el(
             "li",
             { className: "drill-item" },
-            el("span", { className: "drill-name-cell" }, label),
-            el("span", { className: "drill-dur-cell" }, freq, remove),
+            el("span", { className: "drill-main" }, label, freqText ? el("span", { className: "drill-freq" }, freqText) : null),
+            remove,
           ),
         );
       });
