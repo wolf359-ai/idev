@@ -114,6 +114,19 @@
   --on-action: #ffffff;
   --focus-ring: 0 0 0 3px rgb(16 24 40 / 0.12);
   --error-ring: 0 0 0 3px rgb(217 45 32 / 0.14);
+  /* Status notes: a 50 tint, a 200 edge and 700 text, each pair over 5:1. */
+  --ok-bg: #ecfdf3;
+  --ok-line: #abefc6;
+  --ok-ink: #067647;
+  --warn-bg: #fffaeb;
+  --warn-line: #fedf89;
+  --warn-ink: #b54708;
+  --err-bg: #fef3f2;
+  --err-line: #fecdca;
+  --err-ink: #b42318;
+  --info-bg: #eff8ff;
+  --info-line: #b2ddff;
+  --info-ink: #175cd3;
   color-scheme: light;
 }
 
@@ -20283,3 +20296,70 @@ button.offer-ico:focus-visible {
   color: var(--ink-soft);
 }
 
+/* Status notes: tinted boxes with text from the same hue. */
+:root[data-mode="light"] :is(.store-note, .inbox-status, .tryout-warn, .testing-note, .email-warn, .import-warning, .fee-hidden-note, .phone-warn, .error, .form-error, .gc-status) {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
+:root[data-mode="light"] :is(.store-note, .inbox-status) {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+:root[data-mode="light"] :is(.tryout-warn, .testing-note, .email-warn, .import-warning, .fee-hidden-note, .phone-warn) {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+:root[data-mode="light"] .phone-warn {
+  border-left: 3px solid #f79009;
+}
+
+:root[data-mode="light"] :is(.error, .form-error, .gc-status.is-error) {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+  color: var(--err-ink);
+}
+
+:root[data-mode="light"] .gc-status:not(.is-error) {
+  background: var(--panel-2);
+  color: #344054;
+}
+
+:root[data-mode="light"] :is(.import-warning > strong, .email-warn .menu-icon, .delivery-warn .menu-icon, .delivery-warn) {
+  color: var(--warn-ink);
+}
+
+:root[data-mode="light"] :is(.stats-saved, .social-account-status.good) {
+  color: var(--ok-ink);
+}
+
+:root[data-mode="light"] :is(.gc-error, .social-account-status.bad) {
+  color: var(--err-ink);
+}
+
+/* Read-only chips (badges like "Built in" or "Waiting") are gray tokens
+   without the hover the filter chips get. */
+:root[data-mode="light"] span.chip,
+:root[data-mode="light"] span.chip:not(.on):hover {
+  border-color: var(--line);
+  background: var(--panel-3);
+  color: #4a5565;
+}
+
+:root[data-mode="light"] span.chip.goal-chip-suggested {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+:root[data-mode="light"] span.chip.goal-chip-done {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
