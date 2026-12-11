@@ -1445,12 +1445,14 @@ class Notifier:
 
     def send_email(
         self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (),
-        cc: tuple = (), bcc: tuple = (), message_id: str = "",
+        cc: tuple = (), bcc: tuple = (), message_id: str = "", reply_to: str = "",
     ) -> list[str]:
         """Send a plain-text email, with an HTML version when `html_body` is
         given. `images` are (data, subtype, content_id) shown inline. `bcc`
         addresses get the message without appearing in its headers.
-        `message_id` tags the email so a bounce can be matched to it. Returns
+        `message_id` tags the email so a bounce can be matched to it, and
+        `reply_to` sends the family's reply to the coach rather than to the
+        sending mailbox. Returns
         the addresses the server refused while still accepting others (it
         raises when it refuses every one)."""
         msg = EmailMessage()
@@ -1461,6 +1463,8 @@ class Notifier:
         if bcc:
             # smtplib sends to Bcc addresses and strips the header before sending.
             msg["Bcc"] = ", ".join(bcc)
+        if reply_to:
+            msg["Reply-To"] = reply_to
         msg["Subject"] = subject
         if message_id:
             msg["Message-ID"] = message_id
@@ -4316,6 +4320,9 @@ class Store:
         self.stripe = StripeClient()
         self._canva_pending: dict | None = None
         self.notify_async = True
+        # The public address for links in emails; the server swaps in one that
+        # also knows about a running tunnel.
+        self.link_origin = lambda: PUBLIC_URL_ENV
         self.resets = PasswordResets()
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
@@ -8506,8 +8513,11 @@ class Store:
         sender = alarm.get("created_by") or "Coach"
         subject = f"Reminder from {sender}, {club}"
         footer = f"\n\nFrom {sender}, {club}."
+        link = self._app_link_unlocked("alarms")
         if alarm.get("require_ack") and alarm.get("target") != "contacts":
-            footer += " Please sign in to the team app to acknowledge it."
+            footer += f" Please acknowledge it in the team app: {link}" if link else " Please sign in to the team app to acknowledge it."
+        elif link and alarm.get("target") != "contacts":
+            footer += f" See it in the team app: {link}"
         text = f"Reminder: {alarm['text']}"
         if len(text) > MAX_TEXT_LEN:
             text = text[: MAX_TEXT_LEN - 20].rstrip() + "… (more in the app)"
@@ -9285,6 +9295,9 @@ class Store:
             f"{f' by {how}' if how else ''} on {day:%b} {day.day}, {day.year}.\n"
             f"Balance: {left}.\n\nReceipt #{pay['id'][-8:].upper()} from {club}. Thank you!"
         )
+        link = self._app_link_unlocked("fees")
+        if link:
+            body += f"\n\nSee every fee and payment in the team app: {link}"
         text = f"{club}: received {money_text(pay['amount'])} for {fee['title']} ({line['player_name']}). {left[0].upper() + left[1:]}."
         subject = f"Payment received: {fee['title']}"
         jobs: list = []
@@ -10886,12 +10899,18 @@ class Store:
                 batches.append((entry["id"], event["id"], jobs))
             if not sent_to and not skipped:
                 raise ValueError("Choose who to send it to")
+            signed = str((template or {}).get("sign_email") or "").strip()
+            sender = (getattr(self.notifier, "smtp_from", "") or "").strip().casefold()
+            if EMAIL_RE.match(signed) and signed.casefold() != sender:
+                reply_to = signed
+            else:
+                reply_to = self._reply_to_unlocked(self._message_author_key_unlocked({"created_by": by}))
             self._save()
         for entry_id, event_id, jobs in batches:
-            self._run_tryout_deliveries(entry_id, event_id, jobs)
+            self._run_tryout_deliveries(entry_id, event_id, jobs, reply_to)
         return {"sent": sent_to, "skipped": skipped}
 
-    def _run_tryout_deliveries(self, entry_id: str, event_id: str, jobs: list) -> None:
+    def _run_tryout_deliveries(self, entry_id: str, event_id: str, jobs: list, reply_to: str = "") -> None:
         ref = {"kind": "tryout", "id": entry_id, "event": event_id}
 
         def work() -> None:
@@ -10903,9 +10922,9 @@ class Store:
                     if channel == "text":
                         self.notifier.send_text(address, body)
                     elif html_body is None:
-                        refused = self.send_branded_email(address, subject, body, copies, ref)
+                        refused = self.send_branded_email(address, subject, body, copies, ref, reply_to)
                     else:
-                        refused = self._send_email(address, subject, body, html_body, images, copies, ref)
+                        refused = self._send_email(address, subject, body, html_body, images, copies, ref, reply_to)
                     folded = {r.casefold() for r in refused}
                     if address.casefold() in folded:
                         results.append(("failed", REFUSED_TEXT))
@@ -11277,8 +11296,9 @@ class Store:
             }
             if recipient_ids:
                 message["recipient_ids"] = recipient_ids
-            if audience == "staff" and by_key:
+            if by_key:
                 message["created_by_key"] = by_key
+            if audience == "staff" and by_key:
                 message["staff_reads"] = []
             if payload.get("kind") == "report":
                 message["kind"] = "report"
@@ -12458,13 +12478,15 @@ class Store:
             data = b""
         return (data, subtype) if data else None
 
-    def send_branded_email(self, to: str, subject: str, body: str, copies: dict | None = None, ref: dict | None = None) -> list[str]:
+    def send_branded_email(
+        self, to: str, subject: str, body: str, copies: dict | None = None, ref: dict | None = None, reply_to: str = "",
+    ) -> list[str]:
         html_body, images = self._branded_email(body)
-        return self._send_email(to, subject, body, html_body, images, copies, ref)
+        return self._send_email(to, subject, body, html_body, images, copies, ref, reply_to)
 
     def _send_email(
         self, to: str, subject: str, body: str, html_body: str, images: tuple,
-        copies: dict | None = None, ref: dict | None = None,
+        copies: dict | None = None, ref: dict | None = None, reply_to: str = "",
     ) -> list[str]:
         """Send one email, tagged so a bounce can be traced back to it.
         Addresses that bounced before are skipped until they're changed or
@@ -12483,10 +12505,27 @@ class Store:
         domain = (getattr(self.notifier, "smtp_from", "") or "").rpartition("@")[2].strip(" >") or "idev.local"
         message_id = email.utils.make_msgid(APP_NAME, domain=domain)
         copies = {k: v for k, v in copies.items() if v}
-        refused = refused_addresses(self.notifier.send_email(to, subject, body, html_body, images, message_id=message_id, **copies))
+        extra = {"reply_to": reply_to} if reply_to else {}
+        refused = refused_addresses(self.notifier.send_email(to, subject, body, html_body, images, message_id=message_id, **copies, **extra))
         with self.lock:
             self._remember_sent_unlocked(message_id, [to, *copies.get("cc", ()), *copies.get("bcc", ())], subject, ref)
         return refused
+
+    def _reply_to_unlocked(self, author_key: str) -> str:
+        """The email of the staff member behind `author_key`, for Reply-To.
+        Empty for the main coach login, which sends from its own mailbox."""
+        if not author_key.startswith("staff:"):
+            return ""
+        member = next((s for s in self.data["staff"] if f"staff:{s.get('id')}" == author_key), None)
+        address = staff_reach(member)[0].strip() if member else ""
+        sender = (getattr(self.notifier, "smtp_from", "") or "").strip().casefold()
+        return address if EMAIL_RE.match(address) and address.casefold() != sender else ""
+
+    def _app_link_unlocked(self, view: str) -> str:
+        """A link to a page of the app for an email, or "" when the app has no
+        address that works away from this computer."""
+        origin = str(self.link_origin() or "").rstrip("/")
+        return f"{origin}/#{view}" if origin.startswith(("https://", "http://")) else ""
 
     def _bounced_unlocked(self, address: str) -> dict | None:
         return (self.data.get("bounced_emails") or {}).get(str(address or "").strip().casefold())
@@ -12691,7 +12730,13 @@ class Store:
         if not team_name:
             team_name = str((self.data["teams"][0] if self.data["teams"] else {}).get("name") or "Your team")
         sender = message.get("created_by") or "Coach"
-        footer = f"\n\nFrom {sender}, {self._branding_name_unlocked()}. Sign in to the team app to reply."
+        link = self._app_link_unlocked("messages")
+        in_app = f"reply in the team app: {link}" if link else "sign in to the team app to reply."
+        if self._reply_to_unlocked(self._message_author_key_unlocked(message)):
+            reply = f"Reply to this email to reach {sender} directly, or {in_app}"
+        else:
+            reply = in_app[0].upper() + in_app[1:]
+        footer = f"\n\nFrom {sender}, {self._branding_name_unlocked()}. {reply}"
         subject = f"{team_name}: message from {sender}"
         text = f"{team_name}: {message['body']}"
         titles = [link.get("title") or "Resource" for link in self._message_resource_links_unlocked(message)]
@@ -12704,7 +12749,7 @@ class Store:
             lines.append("Resources: " + ", ".join(titles))
         if lines:
             many = (1 if file_name else 0) + len(titles) > 1
-            footer = "\n\n" + "\n".join(lines) + f"\nSign in to the team app to open {'them' if many else 'it'}." + footer
+            footer = "\n\n" + "\n".join(lines) + f"\n{'Open' if link else 'Sign in to the team app to open'} {'them' if many else 'it'}{' in the team app' if link else ''}." + footer
             text += " (" + ("file and resources" if file_name and titles else "file" if file_name else "resources") + " in the app)"
         if len(text) > MAX_TEXT_LEN:
             text = text[: MAX_TEXT_LEN - 20].rstrip() + "… (more in the app)"
@@ -12727,13 +12772,18 @@ class Store:
         return jobs
 
     def _run_deliveries(self, message_id: str, jobs: list, collection: str = "messages") -> None:
+        with self.lock:
+            record = next((m for m in self.data.get(collection) or [] if m.get("id") == message_id), {})
+            author = {"created_by": record.get("created_by") or record.get("confirmed_by") or record.get("by") or "", "created_by_key": record.get("created_by_key", "")}
+            reply_to = self._reply_to_unlocked(self._message_author_key_unlocked(author))
+
         def work() -> None:
             sent = failed = 0
             problems = []
             for channel, address, subject, body in jobs:
                 try:
                     if channel == "email":
-                        refused = self.send_branded_email(address, subject, body, ref={"kind": collection, "id": message_id})
+                        refused = self.send_branded_email(address, subject, body, ref={"kind": collection, "id": message_id}, reply_to=reply_to)
                         if address.casefold() in {r.casefold() for r in refused}:
                             raise smtplib.SMTPRecipientsRefused({address: (550, b"refused")})
                     else:
@@ -13054,7 +13104,7 @@ class Store:
                     continue
                 if player_id in (message.get("deleted_by") or []):
                     continue
-                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "archived_by", "deleted_by", "staff_archived", "edited_by")}
+                item = {k: v for k, v in message.items() if k not in ("reads", "recipient_ids", "delivery", "created_by", "created_by_key", "archived_by", "deleted_by", "staff_archived", "edited_by")}
                 item["read"] = player_id in (message.get("reads") or [])
                 item["archived"] = player_id in (message.get("archived_by") or [])
                 item.pop("resource_ids", None)
@@ -19617,6 +19667,7 @@ def make_server(
 ) -> ThreadingHTTPServer:
     IdevHandler.store = store
     IdevHandler.tunnel = tunnel
+    store.link_origin = lambda: public_link_origin(tunnel)
     IdevHandler.session_manager = session_manager or SessionManager()
     IdevHandler.rate_limiter = rate_limiter or LoginRateLimiter()
     IdevHandler.protocol_version = "HTTP/1.1"

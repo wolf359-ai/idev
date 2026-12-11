@@ -177,10 +177,11 @@ class BrandedEmailTests(unittest.TestCase):
         app.smtplib.SMTP = FakeSMTP
         try:
             html_body, images = self.store._branded_email("Practice moved to 6pm.")
-            notifier.send_email("mom@test", "Subject", "Practice moved to 6pm.", html_body, images)
+            notifier.send_email("mom@test", "Subject", "Practice moved to 6pm.", html_body, images, reply_to="coach@test")
         finally:
             app.smtplib.SMTP = original
         msg = sent[0]
+        self.assertEqual((msg["From"], msg["Reply-To"]), ("club@test", "coach@test"))
         self.assertEqual(msg.get_content_type(), "multipart/alternative")
         self.assertEqual(msg.get_body(("plain",)).get_content().strip(), "Practice moved to 6pm.")
         self.assertIn("Practice moved to 6pm.", msg.get_body(("html",)).get_content())
@@ -193,7 +194,7 @@ class BrandedEmailTests(unittest.TestCase):
         class Recorder:
             email_ready = text_ready = True
 
-            def send_email(self, to, subject, body, html_body="", images=(), message_id=""):
+            def send_email(self, to, subject, body, html_body="", images=(), message_id="", reply_to=""):
                 sent.append((subject, "River Hawks" in html_body, len(images)))
 
             def send_text(self, to, body):

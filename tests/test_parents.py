@@ -27,10 +27,11 @@ class FakeNotifier:
         self.sent: list[tuple[str, str, str]] = []
         self.fail_for: set[str] = set()
 
-    def send_email(self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (), cc: tuple = (), bcc: tuple = (), message_id: str = "") -> None:
+    def send_email(self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (), cc: tuple = (), bcc: tuple = (), message_id: str = "", reply_to: str = "") -> None:
         if to in self.fail_for:
             raise OSError("bounce")
         self.sent.append(("email", to, subject))
+        self.bodies = getattr(self, "bodies", []) + [(to, body, reply_to)]
         self.copies = getattr(self, "copies", []) + [(to, tuple(cc), tuple(bcc))]
 
     def send_text(self, to: str, body: str) -> None:
@@ -102,6 +103,22 @@ class MessageStoreTests(unittest.TestCase):
         self.assertEqual(self.bodies(self.ava)[0], "Practice moved to 6")
         self.assertEqual(self.store.list_messages()[0]["id"], msg["id"])
         self.assertNotEqual(later["id"], msg["id"])
+
+    def test_family_email_replies_go_to_the_staff_author_and_link_the_app(self) -> None:
+        self.store.add_contact({"name": "Dana", "email": "dana@example.com", "notify_email": True, "player_ids": [self.ava]})
+        casey = self.store.add_staff({"name": "Casey Coach", "role": "Assistant coach", "access_level": "Full", "email": "casey@example.com"})
+        self.store.link_origin = lambda: "https://foothill.cutnine.app"
+        self.store.add_message({"audience": "team", "body": "Game at 9", "notify_family": True}, None, "Casey Coach", by_key=f"staff:{casey['id']}")
+        to, body, reply_to = self.store.notifier.bodies[-1]
+        self.assertEqual((to, reply_to), ("dana@example.com", "casey@example.com"))
+        self.assertIn("Reply to this email to reach Casey Coach directly, or reply in the team app: https://foothill.cutnine.app/#messages", body)
+        self.assertNotIn("created_by_key", self.store.messages_for_player(self.ava)[0])
+
+        self.store.link_origin = lambda: ""
+        self.store.add_message({"audience": "team", "body": "Bring water", "notify_family": True}, None, "Coach", by_key="coach")
+        to, body, reply_to = self.store.notifier.bodies[-1]
+        self.assertEqual(reply_to, "")
+        self.assertTrue(body.endswith("Sign in to the team app to reply."))
 
     def test_family_email_and_text_delivery(self) -> None:
         self.store.add_contact({"name": "Dana", "email": "dana@example.com", "phone": "555-123-4567",

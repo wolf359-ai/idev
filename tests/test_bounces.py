@@ -108,8 +108,8 @@ class BounceNotifier(test_parents.FakeNotifier):
         super().__init__()
         self.ids: dict[str, str] = {}
 
-    def send_email(self, to, subject, body, html_body="", images=(), cc=(), bcc=(), message_id=""):
-        super().send_email(to, subject, body, html_body, images, cc, bcc, message_id)
+    def send_email(self, to, subject, body, html_body="", images=(), cc=(), bcc=(), message_id="", reply_to=""):
+        super().send_email(to, subject, body, html_body, images, cc, bcc, message_id, reply_to)
         self.ids[to] = message_id
 
 
