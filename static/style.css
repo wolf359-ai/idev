@@ -10480,7 +10480,7 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.5rem;
 }
 
-.chan-attach {
+.inbox-reply .chan-attach {
   flex: none;
   display: inline-grid;
   place-items: center;
