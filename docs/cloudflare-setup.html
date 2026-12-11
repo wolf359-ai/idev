@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloudflare setup for cutnine.app — Site administrator guide</title>
+<style>
+  :root {
+    --bg: #f9fafb;
+    --panel: #ffffff;
+    --ink: #101828;
+    --ink-soft: #344054;
+    --muted: #646973;
+    --line: #e5e7eb;
+    --navy: #101828;
+    --code-bg: #f3f4f6;
+    --ok-bg: #ecfdf3; --ok-line: #abefc6; --ok-ink: #067647;
+    --warn-bg: #fffaeb; --warn-line: #fedf89; --warn-ink: #b54708;
+    --info-bg: #eff8ff; --info-line: #b2ddff; --info-ink: #175cd3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { margin-bottom: 2rem; }
+  .eyebrow { margin: 0; color: var(--muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  h1 { margin: 0.35rem 0 0.75rem; font-size: 2rem; line-height: 1.2; }
+  h2 { margin: 0 0 0.75rem; font-size: 1.3rem; line-height: 1.3; }
+  h3 { margin: 1.25rem 0 0.4rem; font-size: 1.02rem; }
+  p, ul, ol { margin: 0 0 0.9rem; }
+  li { margin-bottom: 0.35rem; }
+  .lede { color: var(--ink-soft); font-size: 1.05rem; }
+  .card {
+    margin: 0 0 1.25rem;
+    padding: 1.5rem 1.6rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
+  }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.8rem; height: 1.8rem; margin-right: 0.5rem;
+    border-radius: 999px; background: var(--navy); color: #fff;
+    font-size: 0.9rem; font-weight: 700; vertical-align: 0.1em;
+  }
+  code, kbd {
+    padding: 0.1rem 0.35rem;
+    border-radius: 5px;
+    background: var(--code-bg);
+    font: 0.88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  pre {
+    margin: 0 0 1rem;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--code-bg);
+    font: 0.86rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  pre code { padding: 0; background: none; }
+  table { width: 100%; margin: 0 0 1rem; border-collapse: collapse; font-size: 0.93rem; }
+  th, td { padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { background: var(--bg); color: #4a5565; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
+  .note { margin: 0 0 1rem; padding: 0.8rem 1rem; border: 1px solid; border-radius: 8px; }
+  .note p:last-child, .note ul:last-child { margin-bottom: 0; }
+  .note.info { border-color: var(--info-line); background: var(--info-bg); color: var(--info-ink); }
+  .note.warn { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); }
+  .note.ok { border-color: var(--ok-line); background: var(--ok-bg); color: var(--ok-ink); }
+  .note strong { color: inherit; }
+  nav.toc ol { margin: 0; padding-left: 1.3rem; columns: 2; column-gap: 2rem; }
+  nav.toc a { color: var(--ink); }
+  a { color: #175cd3; }
+  .flow {
+    display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 0.6rem;
+    margin: 0 0 1rem; font-size: 0.9rem; text-align: center;
+  }
+  .flow div.box { padding: 0.7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .flow span { color: var(--muted); font-weight: 700; }
+  ul.checklist { padding-left: 0; list-style: none; }
+  ul.checklist li { padding-left: 1.7rem; position: relative; }
+  ul.checklist li::before {
+    content: ""; position: absolute; left: 0; top: 0.3rem;
+    width: 1rem; height: 1rem; border: 1.5px solid #8a919e; border-radius: 4px;
+  }
+  footer { margin-top: 2rem; color: var(--muted); font-size: 0.85rem; }
+  @media (max-width: 640px) {
+    table { display: block; overflow-x: auto; }
+    td code { overflow-wrap: anywhere; }
+    nav.toc ol { columns: 1; }
+    .flow { grid-template-columns: 1fr; }
+    .flow span { transform: rotate(90deg); }
+    .card { padding: 1.2rem; }
+  }
+  @media print {
+    body { background: #fff; }
+    .card { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Site administrator guide</p>
+    <h1>Put each organization on its own cutnine.app address</h1>
+    <p class="lede">This guide connects the computer that runs idev to the internet through one Cloudflare Tunnel, so each organization has its own permanent https address, such as <code>foothill.cutnine.app</code>. Nothing on your home or office network needs to be opened: no router port forwarding and no fixed IP address.</p>
+  </header>
+
+  <section class="card">
+    <h2>How it fits together</h2>
+    <div class="flow" aria-label="A family's phone connects to Cloudflare, which passes the visit through the tunnel to the right copy of idev">
+      <div class="box">Family opens<br><strong>foothill.cutnine.app</strong></div>
+      <span aria-hidden="true">→</span>
+      <div class="box">Cloudflare<br>(https, security)</div>
+      <span aria-hidden="true">→</span>
+      <div class="box"><code>cloudflared</code> on the host computer<br>→ <strong>127.0.0.1:8766</strong></div>
+    </div>
+    <p>Each organization already runs as its own copy of idev, in its own program folder, with its own port and data (see “More than one organization on one computer” in the README). Inside each copy you can have as many teams as you like, softball and baseball. The tunnel's job is to send each address to the right port:</p>
+    <table>
+      <thead><tr><th>Address</th><th>Goes to</th><th>Set in that folder's <code>instance.json</code></th></tr></thead>
+      <tbody>
+        <tr><td><code>alpha.cutnine.app</code></td><td><code>http://127.0.0.1:8765</code></td><td><code>"port": 8765</code>, <code>"public_url": "https://alpha.cutnine.app"</code></td></tr>
+        <tr><td><code>foothill.cutnine.app</code></td><td><code>http://127.0.0.1:8766</code></td><td><code>"port": 8766</code>, <code>"public_url": "https://foothill.cutnine.app"</code></td></tr>
+        <tr><td><code>cutnine.app</code></td><td>The main signup and launch page</td><td>Reserved; see <a href="#main-site">The main cutnine.app page</a></td></tr>
+      </tbody>
+    </table>
+    <p>You set up the tunnel once. After that, adding an organization takes one new route in Cloudflare.</p>
+  </section>
+
+  <nav class="card toc" aria-label="Steps">
+      <h2>Steps</h2>
+      <ol>
+        <li><a href="#before">Before you start</a></li>
+        <li><a href="#domain">Add cutnine.app to Cloudflare</a></li>
+        <li><a href="#https">Turn on HTTPS settings</a></li>
+        <li><a href="#tunnel">Create the tunnel</a></li>
+        <li><a href="#routes">Add an address for each organization</a></li>
+        <li><a href="#check">Check each address</a></li>
+        <li><a href="#new-org">Adding an organization later</a></li>
+        <li><a href="#main-site">The main cutnine.app page</a></li>
+        <li><a href="#safety">Keeping it safe</a></li>
+        <li><a href="#trouble">Troubleshooting</a></li>
+      </ol>
+  </nav>
+
+  <section class="card" id="before">
+    <h2><span class="step-num">1</span>Before you start</h2>
+    <ul class="checklist">
+      <li>A free <a href="https://dash.cloudflare.com/sign-up">Cloudflare account</a>, signed in as the person who will manage the site.</li>
+      <li>Access to wherever <code>cutnine.app</code> was bought (the domain registrar), so you can change its nameservers.</li>
+      <li>The host computer: the one that runs idev. It needs to stay on and awake, so turn off sleep in its power settings. Restarts are fine; the tunnel and idev come back by themselves.</li>
+      <li>Each organization's folder has an <code>instance.json</code> with its own <code>port</code> and its <code>public_url</code> set to its cutnine.app address, for example:</li>
+    </ul>
+<pre><code>{
+  "name": "Foothill",
+  "port": 8766,
+  "public_url": "https://foothill.cutnine.app"
+}</code></pre>
+    <p><code>public_url</code> matters: it's the address idev puts in emails, texts, tryout letters, payment links and QR codes. Without it, those links point at the host computer and won't open on a family's phone.</p>
+    <div class="note warn"><p><strong>Change every coach password first.</strong> Once an address is public, anyone on the internet can reach the sign-in page. Make sure no organization still uses <code>123</code> or the one-time password.</p></div>
+  </section>
+
+  <section class="card" id="domain">
+    <h2><span class="step-num">2</span>Add cutnine.app to Cloudflare</h2>
+    <p>Skip this step if <code>cutnine.app</code> already shows as <strong>Active</strong> in your Cloudflare account.</p>
+    <ol>
+      <li>In the <a href="https://dash.cloudflare.com/">Cloudflare dashboard</a>, choose <strong>Add a domain</strong> (sometimes labeled <strong>Add a site</strong>), enter <code>cutnine.app</code> and pick the <strong>Free</strong> plan.</li>
+      <li>Cloudflare scans for existing DNS records. If the domain is new and you don't use it for email yet, there is nothing to keep. If it already has email records (MX), keep them.</li>
+      <li>Cloudflare shows two nameservers, such as <code>ada.ns.cloudflare.com</code>. At your registrar, replace the domain's nameservers with those two.</li>
+      <li>Wait for Cloudflare's email saying the domain is active. This is often under an hour but can take up to a day.</li>
+    </ol>
+    <div class="note info"><p>If you bought <code>cutnine.app</code> from Cloudflare itself, it's already on Cloudflare's nameservers and active.</p></div>
+  </section>
+
+  <section class="card" id="https">
+    <h2><span class="step-num">3</span>Turn on HTTPS settings</h2>
+    <p>Cloudflare handles the https certificate for every <code>*.cutnine.app</code> address automatically. The <code>.app</code> ending only works over https, so browsers never load it insecurely. In the dashboard, open <code>cutnine.app</code>, then <strong>SSL/TLS</strong>:</p>
+    <ul>
+      <li><strong>Edge Certificates → Always Use HTTPS:</strong> on.</li>
+      <li><strong>Edge Certificates → Minimum TLS Version:</strong> TLS 1.2.</li>
+      <li><strong>Edge Certificates → Automatic HTTPS Rewrites:</strong> on.</li>
+    </ul>
+    <p>Leave the encryption mode at its default. The tunnel carries traffic from Cloudflare to the host computer over its own encrypted connection, so idev itself keeps running plain http on <code>127.0.0.1</code>.</p>
+    <div class="note info"><p><strong>About <code>IDEV_HTTPS</code>:</strong> this setting marks idev's sign-in cookie as https-only. Don't add it for tunnel addresses. It isn't read from <code>instance.json</code>, and it would stop sign-in over plain <code>http://</code>, such as phones on Wi-Fi using the host computer's address. With Always Use HTTPS on, visits to cutnine.app addresses are always encrypted anyway.</p></div>
+  </section>
+
+  <section class="card" id="tunnel">
+    <h2><span class="step-num">4</span>Create the tunnel</h2>
+    <p>Create one tunnel for the host computer. All organizations share it.</p>
+    <ol>
+      <li>In the Cloudflare dashboard, go to <strong>Networking → Tunnels</strong> and choose <strong>Create a tunnel</strong>. (Older accounts show this under <strong>Zero Trust → Networks → Tunnels</strong>; choose <strong>Cloudflared</strong> if asked for a connector type.)</li>
+      <li>Name it after the computer, for example <code>cutnine-host</code>, and choose <strong>Create Tunnel</strong>.</li>
+      <li>Pick the host computer's operating system. Cloudflare shows an install command that includes a long token. Copy it.</li>
+      <li>On the host computer, open a terminal as an administrator and paste the command:
+        <ul>
+          <li><strong>Windows:</strong> open <strong>Command Prompt</strong> or <strong>PowerShell</strong> with <em>Run as administrator</em>. The command installs <code>cloudflared</code> as a Windows service.</li>
+          <li><strong>Mac:</strong> if <code>cloudflared</code> isn't installed, run <code>brew install cloudflared</code> first. Then paste the command, which starts with <code>sudo cloudflared service install</code>, and enter the Mac's password.</li>
+        </ul>
+      </li>
+      <li>Back in the dashboard, wait for the connector to show as connected, then choose <strong>Continue</strong>.</li>
+    </ol>
+    <p>Installing it as a service means the tunnel starts with the computer, even before anyone signs in, and restarts itself if it stops.</p>
+    <div class="note warn"><p><strong>Treat the token like a password.</strong> Anyone with it can run your tunnel. Don't paste it into email or chat. If it leaks, open the tunnel in the dashboard and refresh its token.</p></div>
+    <div class="note info"><p>This is separate from the <strong>Turn on public link</strong> button in Site Admin → Use on your phone. That button starts a temporary quick tunnel for testing. The tunnel here is permanent, and the two don't interfere.</p></div>
+  </section>
+
+  <section class="card" id="routes">
+    <h2><span class="step-num">5</span>Add an address for each organization</h2>
+    <p>Do this once for each organization, using the port from its <code>instance.json</code>.</p>
+    <ol>
+      <li>In <strong>Networking → Tunnels</strong>, open your tunnel. On the <strong>Routes</strong> tab, choose <strong>Add route</strong>, then <strong>Published application</strong>. (Older accounts call this <strong>Public Hostname → Add a public hostname</strong>.)</li>
+      <li>Fill in:
+        <table>
+          <thead><tr><th>Field</th><th>Enter</th></tr></thead>
+          <tbody>
+            <tr><td>Subdomain</td><td><code>foothill</code> (lowercase, no spaces)</td></tr>
+            <tr><td>Domain</td><td><code>cutnine.app</code></td></tr>
+            <tr><td>Path</td><td>Leave blank</td></tr>
+            <tr><td>Service URL (or Type + URL)</td><td><code>http://127.0.0.1:8766</code></td></tr>
+          </tbody>
+        </table>
+      </li>
+      <li>Choose <strong>Add route</strong> (or <strong>Save</strong>). Cloudflare creates the <code>foothill</code> DNS record for you.</li>
+    </ol>
+    <div class="note info"><p>Use <code>127.0.0.1</code>, not <code>localhost</code>. idev listens on IPv4, and on some computers <code>localhost</code> tries IPv6 first, which gives a 502 error.</p></div>
+    <div class="note info"><p>Keep addresses one level deep, like <code>foothill.cutnine.app</code>. Deeper ones, like <code>14u.foothill.cutnine.app</code>, need a paid certificate. Teams within an organization don't need their own address; they live inside the organization's copy.</p></div>
+  </section>
+
+  <section class="card" id="check">
+    <h2><span class="step-num">6</span>Check each address</h2>
+    <ol>
+      <li>Make sure that organization's copy of idev is running (its <code>Start idev</code> window says “Starting Foothill on port 8766”).</li>
+      <li>On a phone with Wi-Fi turned off, open <code>https://foothill.cutnine.app</code>. You should see that organization's sign-in page with its branding, and a padlock in the address bar.</li>
+      <li>Sign in as the coach. In <strong>Site Admin → Use on your phone</strong>, the Public link card should say links in emails and texts use the public address, showing <code>https://foothill.cutnine.app</code>. If it doesn't, check <code>public_url</code> in <code>instance.json</code> and restart that copy.</li>
+      <li>Send yourself a test message or tryout letter and tap its link on the phone.</li>
+    </ol>
+    <div class="note ok"><p>In <strong>Networking → Tunnels</strong> the tunnel should show <strong>Healthy</strong>. Each organization's address works only while its copy of idev is running.</p></div>
+  </section>
+
+  <section class="card" id="new-org">
+    <h2><span class="step-num">7</span>Adding an organization later</h2>
+    <ul class="checklist">
+      <li>Download a fresh copy of idev into a new folder, for example <code>idev Westside</code>.</li>
+      <li>Create its <code>instance.json</code> with the next free port and its address:
+<pre><code>{
+  "name": "Westside",
+  "port": 8767,
+  "public_url": "https://westside.cutnine.app"
+}</code></pre></li>
+      <li>Start it once, note the one-time coach password, sign in and choose a real password.</li>
+      <li>In Cloudflare, add a route for <code>westside</code> → <code>http://127.0.0.1:8767</code> (step 5).</li>
+      <li>Check the address from a phone off Wi-Fi (step 6).</li>
+      <li>Keep a list of every organization and its port, so no two share one. idev also refuses to start a second copy on a port that's already taken.</li>
+    </ul>
+    <p><strong>Removing an organization:</strong> delete its route on the tunnel's <strong>Routes</strong> tab, then delete the <code>CNAME</code> record for that subdomain under the domain's <strong>DNS → Records</strong> if Cloudflare didn't remove it. Make a full backup (Site Admin → Backups) before you retire its folder.</p>
+  </section>
+
+  <section class="card" id="main-site">
+    <h2><span class="step-num">8</span>The main cutnine.app page</h2>
+    <p>The bare address <code>cutnine.app</code> (and <code>www.cutnine.app</code>) is reserved for the main page, where new organizations sign up and existing ones find their way to their own address. That page isn't built yet. Until it is, leave <code>cutnine.app</code> without a route, or point it at a simple placeholder.</p>
+    <p>When it's ready, it gets its own route on the same tunnel. Leave the subdomain blank so the route covers <code>cutnine.app</code> itself, and point it at that page's port. Add a second route for <code>www</code>, or a Cloudflare redirect rule from <code>www.cutnine.app</code> to <code>cutnine.app</code>.</p>
+    <div class="note info"><p>Organization names that would clash with the main site, such as <code>www</code>, <code>app</code>, <code>admin</code>, <code>api</code>, <code>mail</code> and <code>status</code>, shouldn't be used as organization subdomains.</p></div>
+  </section>
+
+  <section class="card" id="safety">
+    <h2><span class="step-num">9</span>Keeping it safe</h2>
+    <ul>
+      <li><strong>Passwords:</strong> every coach and staff login needs a real password. After several wrong passwords, idev makes that visitor wait a few minutes before trying again. It uses the visitor address Cloudflare passes on, so other families can still sign in.</li>
+      <li><strong>Cloudflare account:</strong> turn on two-factor sign-in (<strong>My Profile → Authentication</strong>). Whoever controls this account controls every organization's address.</li>
+      <li><strong>Bot protection (optional):</strong> under the domain's <strong>Security</strong> settings, Bot Fight Mode is free. If links stop opening for some families after you turn it on, turn it back off.</li>
+      <li><strong>Backups:</strong> the tunnel doesn't change where data lives. Keep each organization's backups set up in Site Admin → Backups.</li>
+      <li><strong>Updates:</strong> update <code>cloudflared</code> every few months. On Windows, install the latest version from Cloudflare's downloads page over the old one. On a Mac, run <code>brew upgrade cloudflared</code>. The dashboard shows each connector's version on the tunnel's page.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="trouble">
+    <h2><span class="step-num">10</span>Troubleshooting</h2>
+    <table>
+      <thead><tr><th>What you see</th><th>What it usually means</th><th>What to do</th></tr></thead>
+      <tbody>
+        <tr><td>“This site can't be reached” or DNS error</td><td>The domain isn't active on Cloudflare yet, or the route wasn't saved.</td><td>Check that <code>cutnine.app</code> shows Active and the route exists on the tunnel's Routes tab.</td></tr>
+        <tr><td>Cloudflare error <strong>1033</strong></td><td>The tunnel isn't connected.</td><td>Make sure the host computer is on and awake. Restart the <code>cloudflared</code> service (Windows: Services app; Mac: restart the computer).</td></tr>
+        <tr><td><strong>502 Bad Gateway</strong></td><td>The tunnel is up, but that organization's copy of idev isn't running, or the port is wrong.</td><td>Start that organization's copy. Check that the route's port matches its <code>instance.json</code>, and that it uses <code>127.0.0.1</code>, not <code>localhost</code>.</td></tr>
+        <tr><td>The wrong organization opens</td><td>Two routes point at the same port, or the ports in two <code>instance.json</code> files were swapped.</td><td>Compare each route with each folder's <code>instance.json</code>.</td></tr>
+        <tr><td>Links in emails open <code>127.0.0.1</code> or a <code>trycloudflare.com</code> address</td><td><code>public_url</code> is missing, or a temporary public link was on when the message was sent.</td><td>Set <code>public_url</code>, restart that copy, turn off the temporary public link, and resend.</td></tr>
+        <tr><td>Signed in, but sent back to the sign-in page</td><td>The browser is blocking cookies for the site.</td><td>Allow cookies for <code>cutnine.app</code>, or try a private window. Don't set <code>IDEV_HTTPS</code> (step 3).</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer>
+    <p>Cloudflare renames dashboard menus from time to time. If a label here doesn't match, Cloudflare's own guide is <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/">Create a tunnel (dashboard)</a>.</p>
+  </footer>
+</div>
+</body>
+</html>
