@@ -1006,6 +1006,16 @@ You can instead set these before starting idev (settings saved in Site Admin win
 Texts need a mobile number with 10 digits (US) or a `+` country code. The sent
 message shows how many emails and texts went out and any that failed.
 
+**Who gets the reply.** Every email is sent from the one mailbox set up above,
+since mail providers only let you send from the address you sign in with. When
+a staff member with an email on their staff profile writes a message or
+reminder, or confirms a payment, the email's Reply-To is their address, so a
+family that hits Reply reaches that coach rather than the shared mailbox.
+Tryout letters reply to the signature email on the template. Messages from the
+main coach login reply to the sending mailbox. Emails also link to the right
+page of the app (Messages, Reminders or Fees) when idev has a public address: a
+running public link or `IDEV_PUBLIC_URL`.
+
 **Bounced email.** A typo on a real domain (say `chirs@gmail.com`) is accepted
 when it's sent and only comes back later as a "couldn't deliver" email. Once
 an hour idev reads the sending mailbox with the same app password (Gmail,

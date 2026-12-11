@@ -9563,6 +9563,83 @@ input::-webkit-calendar-picker-indicator:hover {
   white-space: nowrap;
 }
 
+.inbox-pickbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0.6rem 0.4rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.inbox-pickbar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  white-space: nowrap;
+}
+
+.inbox-pick-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inbox-pick-all input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--cyan);
+}
+
+.inbox-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.45rem;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  color: #fff;
+}
+
+.inbox-check.on {
+  border-color: var(--cyan);
+  background: var(--cyan);
+}
+
+.inbox-check .ico {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.inbox-row.picked {
+  border-color: color-mix(in srgb, var(--cyan) 40%, var(--line));
+  background: color-mix(in srgb, var(--cyan) 8%, var(--panel-2));
+}
+
+.inbox-row:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.inbox-row:disabled:hover {
+  background: none;
+}
+
 .inbox-search {
   flex: 1;
   min-width: 0;
@@ -10480,7 +10557,7 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.5rem;
 }
 
-.chan-attach {
+.inbox-reply .chan-attach {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -12020,6 +12097,13 @@ input::-webkit-calendar-picker-indicator:hover {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.4rem;
+}
+
+.bb-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 .bb-label {
@@ -19569,6 +19653,10 @@ button.offer-ico:focus-visible {
 .letter-editor-preview {
   position: sticky;
   top: 1rem;
+}
+
+.letter-image-note:empty {
+  display: none;
 }
 
 .letter-form textarea,

@@ -309,6 +309,54 @@ class TryoutTests(unittest.TestCase):
         self.assertIn("Spring body for Jordan.", letter["text"])
         self.assertIn("Spring closing", letter["text"])
 
+    def test_pasted_images_show_in_the_preview_and_go_inline_in_the_email(self) -> None:
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+        conn = test_app.HTTPConnection(self.host, self.port, timeout=5)
+        try:
+            conn.request("POST", "/api/tryout-templates/images", body=png, headers={"Cookie": self.cookie, "X-CSRF-Token": self.csrf, "Content-Type": "application/octet-stream"})
+            response = conn.getresponse()
+            image = app.json.loads(response.read())
+        finally:
+            conn.close()
+        self.assertEqual((response.status, image["type"]), (201, "image/png"), image)
+        self.assertEqual(image["marker"], f"[image:{image['id']}]")
+        body = f"Welcome {{player}}!\n\n{image['marker']}\n\nSee you soon.\n\n[image:timg-{'0' * 24}]"
+        status, letter = self.call("POST", "/api/tryout-templates/preview", {"kind": "general", "template": {"subject": "Hi", "body": body}})
+        self.assertEqual(status, 200, letter)
+        self.assertNotIn("[image:", letter["text"])
+        self.assertIn("Welcome Jordan!\n\nSee you soon.", letter["text"])
+        self.assertEqual(letter["html"].count("<img src=\"data:image/png;base64,"), 1)
+        self.assertNotIn("[image:", letter["html"])
+
+        fake = test_parents.FakeNotifier()
+        sent = []
+        fake.send_email = lambda to, subject, text, html_body="", images=(), **_kw: sent.append((html_body, images))
+        self.store.notifier = fake
+        self.store.notify_async = False
+        _s, tpl = self.call("POST", "/api/tryout-templates", {"name": "Not this time", "kind": "cut", "subject": "Tryouts", "body": body})
+        tid = self.make_tryout()["id"]
+        self.call("POST", f"/api/tryouts/{tid}/entries", {"name": "Mya Saenz", "email": "saenz@example.com"})
+        entry = self.call("GET", f"/api/tryouts/{tid}")[1]["entries"][0]
+        status, result = self.call("POST", f"/api/tryouts/{tid}/offers", {"kind": "cut", "template_id": tpl["id"], "entry_ids": [entry["id"]], "channels": ["email"]})
+        self.assertEqual(status, 200, result)
+        [(html_body, images)] = sent
+        self.assertIn(f'<img src="cid:{image["id"]}"', html_body)
+        self.assertIn((png, "png", image["id"]), images)
+
+        with self.assertRaisesRegex(ValueError, "PNG, JPG or GIF"):
+            self.store.save_template_image(app.io.BytesIO(b"RIFF\x00\x00\x00\x00WEBPVP8 "), 16)
+        with self.assertRaisesRegex(ValueError, "at most 3 MB"):
+            self.store.save_template_image(app.io.BytesIO(b""), app.MAX_TEMPLATE_IMAGE_BYTES + 1)
+        with self.assertRaisesRegex(ValueError, "empty"):
+            self.store.save_template_image(app.io.BytesIO(b""), 0)
+        self.sign_out()
+        conn = test_app.HTTPConnection(self.host, self.port, timeout=5)
+        try:
+            conn.request("POST", "/api/tryout-templates/images", body=png, headers={"Content-Type": "application/octet-stream"})
+            self.assertIn(conn.getresponse().status, (401, 403))
+        finally:
+            conn.close()
+
     def test_only_a_head_coach_sends_letters(self) -> None:
         fake = test_parents.FakeNotifier()
         self.store.notifier = fake

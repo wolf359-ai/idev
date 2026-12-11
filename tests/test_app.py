@@ -1416,6 +1416,17 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.get_player(sam["id"])["stats"]["counts"]["ab"], 50)
         self.assertNotEqual(fall["id"], spring["id"])
 
+    def test_reports_carry_past_season_stats_for_cards(self) -> None:
+        spring = self.store.add_team({"name": "Alpha-2033 Harrop", "sport": "Softball"})
+        alex = self.store.add_player({"name": "Alex Rivera", "position": "Shortstop", "number": 7, "team_id": spring["id"]})
+        self.store.update_stats(alex["id"], {"gp": 5, "ab": 10, "h": 3})
+        self.store.promote_team(spring["id"], {"name": "Alpha-2033 Harrop Fall", "sport": "Softball"})
+        self.store.update_stats(alex["id"], {"gp": 2, "ab": 4, "h": 1})
+        row = next(p for p in self.store.reports(None, 30)["players"] if p["id"] == alex["id"])
+        self.assertEqual((row["stats"]["h"], row["stats"]["avg"]), (1, 0.25))
+        past = row["season_stats"][spring["id"]]
+        self.assertEqual((past["h"], past["ab"], past["avg"]), (3, 10, 0.3))
+
     def test_stats_import_restore_earlier_file_and_download(self) -> None:
         team = self.store.add_team({"name": "Home 14U", "sport": "Softball"})
         alex = self.store.add_player({"name": "Alex Rivera", "position": "Shortstop", "number": 7, "team_id": team["id"]})
