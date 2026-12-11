@@ -387,6 +387,9 @@ CARD_FIELD_SOURCES = (
 ) + CARD_STAT_KEYS
 MAX_CARD_TEMPLATES = 12
 MAX_SAVED_CARD_BYTES = 15 * 1024 * 1024
+CARD_EMAIL_FORMATS = ("pdf", "png", "inline")
+# Where an email's inline pictures go; it never reaches the plain-text copy.
+EMAIL_PICTURES_MARKER = "[[pictures]]"
 PLAYER_PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 # Club branding: one set per install, editable in Admin. Logos are raster
 # only (SVG can carry script) and are served to the login page, so keep
@@ -1522,15 +1525,25 @@ def brand_logo_path(brand: dict, background: str) -> str:
     return "/static/logo.png"
 
 
-def branded_email_html(brand: dict, body: str, logo_cid: str = "") -> str:
+def branded_email_html(brand: dict, body: str, logo_cid: str = "", pictures: tuple = ()) -> str:
     """An email-safe HTML version of a plain-text message: the club's logo
-    (or name), its accent color and a footer. Styles are inline because most
-    mail apps drop style sheets."""
+    (or name), its accent color and a footer. `pictures` are (content_id,
+    alt text) images shown side by side after the text. Styles are inline
+    because most mail apps drop style sheets."""
     club = html.escape(brand.get("club_name") or "Your club")
     accent = brand.get("accent") if re.fullmatch(r"#[0-9a-f]{6}", str(brand.get("accent") or "")) else BRAND_DEFAULTS["accent"]
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body.strip()) if p.strip()]
+    if pictures and EMAIL_PICTURES_MARKER not in paragraphs:
+        paragraphs.append(EMAIL_PICTURES_MARKER)
+    shown = '<p style="margin:0 0 14px;font-size:0;line-height:0">' + "".join(
+        f'<img src="cid:{html.escape(cid)}" alt="{html.escape(alt)}" width="250" '
+        'style="display:inline-block;width:48%;max-width:250px;height:auto;margin:0 1% 8px;border:0">'
+        for cid, alt in pictures
+    ) + "</p>"
     text = "".join(
-        f'<p style="margin:0 0 14px;line-height:1.5">{html.escape(p).replace(chr(10), "<br>")}</p>' for p in paragraphs
+        (shown if pictures else "") if p == EMAIL_PICTURES_MARKER
+        else f'<p style="margin:0 0 14px;line-height:1.5">{html.escape(p).replace(chr(10), "<br>")}</p>'
+        for p in paragraphs
     )
     head = (
         f'<img src="cid:{logo_cid}" alt="{club}" height="44" style="display:block;height:44px;width:auto;border:0">'
@@ -11217,7 +11230,8 @@ class Store:
         out.sort(key=lambda m: not m.get("pinned"))
         return out
 
-    def add_message(self, payload: dict, scope: set | None = None, by: str = "", attachment: dict | None = None, by_key: str = "") -> dict:
+    def add_message(self, payload: dict, scope: set | None = None, by: str = "", attachment: dict | None = None, by_key: str = "",
+                    email: dict | None = None) -> dict:
         body = clean_text_block(payload.get("body"), "Message", MAX_MESSAGE_LEN)
         audience = payload.get("audience")
         if audience not in MESSAGE_AUDIENCES:
@@ -11324,6 +11338,8 @@ class Store:
             jobs = []
             if payload.get("notify_family") and audience in ("team", "player", "players"):
                 jobs = self._family_delivery_jobs_unlocked(message)
+                if email and email.get("body"):
+                    jobs = [(c, a, s, email["body"] + b[len(message["body"]):]) if c == "email" else (c, a, s, b) for c, a, s, b in jobs]
                 message["delivery"] = {
                     "email": sum(1 for j in jobs if j[0] == "email"),
                     "text": sum(1 for j in jobs if j[0] == "text"),
@@ -11345,7 +11361,7 @@ class Store:
                 view["resource_links"] = links
         self._remove_message_files(dropped)
         if jobs:
-            self._run_deliveries(message["id"], jobs, attachment=message.get("attachment"))
+            self._run_deliveries(message["id"], jobs, attachment=message.get("attachment"), email=email)
         return view
 
     @property
@@ -11468,8 +11484,20 @@ class Store:
                 (self.message_file_dir / Path(stored).name).unlink(missing_ok=True)
 
     def send_player_card(self, player_id: str, front: bytes, back: bytes, note: object, notify: bool,
-                         scope: set | None, by: str) -> dict:
-        """Message a player's family her card (front and back) as a printable PDF."""
+                         scope: set | None, by: str, email_format: str = "pdf", pngs: tuple = ()) -> dict:
+        """Message a player's family her card (front and back) as a printable
+        PDF. Emails carry the PDF, or with `email_format` "png" or "inline"
+        the PNG front and back in `pngs`, attached or shown in the email."""
+        if email_format not in CARD_EMAIL_FORMATS:
+            raise ValueError("Choose how to email the card")
+        if email_format != "pdf":
+            if len(pngs) != 2:
+                raise ValueError("Send the PNG front and back for the email")
+            for side, data in zip(("front", "back"), pngs):
+                if not data or sniff_image_type(data[:16]) != "image/png":
+                    raise ValueError(f"The emailed card {side} must be a PNG")
+            if sum(len(d) for d in pngs) > MAX_EMAIL_FILE_BYTES:
+                raise ValueError("The PNG card is too big to email; send the PDF instead")
         for side, data in (("front", front), ("back", back)):
             if not data:
                 raise ValueError(f"The card {side} is empty")
@@ -11494,12 +11522,26 @@ class Store:
             raise
         base = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-") or "player"
         text = " ".join(str(note or "").split())[:MAX_REPORT_NOTE_LEN]
-        body = f"Here's {name}'s player card. Download the PDF to keep it or print it." + (f"\n\n{text}" if text else "")
+        extra = f"\n\n{text}" if text else ""
+        body = f"Here's {name}'s player card. Download the PDF to keep it or print it." + extra
+        email = None
+        if email_format == "png":
+            email = {
+                "body": f"Here's {name}'s player card. The front and back are attached as pictures, and a printable PDF is in the team app." + extra,
+                "files": tuple((data, f"{base}-card-{side}.png", "image/png") for side, data in zip(("front", "back"), pngs)),
+            }
+        elif email_format == "inline":
+            email = {
+                "body": f"Here's {name}'s player card, front and back. A printable PDF is in the team app." + extra + f"\n\n{EMAIL_PICTURES_MARKER}",
+                "files": (),
+                "pictures": tuple((data, "png", f"card-{side}", f"{name}'s card ({side})") for side, data in zip(("front", "back"), pngs)),
+            }
         try:
             return self.add_message(
                 {"audience": "player", "recipient_id": player_id, "body": body, "notify_family": notify},
                 scope, by,
                 attachment={"file": stored, "name": f"{base}-player-card.pdf", "type": "application/pdf", "size": len(pdf), "kind": "card"},
+                email=email,
             )
         except BaseException:
             (self.message_file_dir / stored).unlink(missing_ok=True)
@@ -12456,13 +12498,16 @@ class Store:
         self.support.mark(f"{channel}_sent")
         return {"ok": True, "to": to}
 
-    def _branded_email(self, body: str) -> tuple[str, tuple]:
-        """The HTML version of an email and its inline logo."""
+    def _branded_email(self, body: str, pictures: tuple = ()) -> tuple[str, tuple]:
+        """The HTML version of an email and its inline images: the logo and
+        any `pictures`, given as (data, subtype, content_id, alt text)."""
         brand = self.branding()
         logo = self._email_logo(brand)
+        shown = tuple((cid, alt) for _data, _sub, cid, alt in pictures)
+        inline = tuple((data, sub, cid) for data, sub, cid, _alt in pictures)
         if not logo:
-            return branded_email_html(brand, body), ()
-        return branded_email_html(brand, body, "club-logo"), ((*logo, "club-logo"),)
+            return branded_email_html(brand, body, pictures=shown), inline
+        return branded_email_html(brand, body, "club-logo", shown), ((*logo, "club-logo"), *inline)
 
     def _email_logo(self, brand: dict) -> tuple[bytes, str] | None:
         """The club logo's bytes and image subtype, for an inline email image.
@@ -12486,10 +12531,11 @@ class Store:
 
     def send_branded_email(
         self, to: str, subject: str, body: str, copies: dict | None = None, ref: dict | None = None, reply_to: str = "",
-        files: tuple = (),
+        files: tuple = (), pictures: tuple = (),
     ) -> list[str]:
-        html_body, images = self._branded_email(body)
-        return self._send_email(to, subject, body, html_body, images, copies, ref, reply_to, files)
+        html_body, images = self._branded_email(body, pictures)
+        plain = re.sub(r"\n{3,}", "\n\n", body.replace(EMAIL_PICTURES_MARKER, "")).strip()
+        return self._send_email(to, subject, plain, html_body, images, copies, ref, reply_to, files)
 
     def _send_email(
         self, to: str, subject: str, body: str, html_body: str, images: tuple,
@@ -12796,7 +12842,10 @@ class Store:
             return ()
         return ((data, entry.get("name") or path.name, entry.get("type") or "application/octet-stream"),)
 
-    def _run_deliveries(self, message_id: str, jobs: list, collection: str = "messages", attachment: dict | None = None) -> None:
+    def _run_deliveries(self, message_id: str, jobs: list, collection: str = "messages", attachment: dict | None = None,
+                        email: dict | None = None) -> None:
+        """`email` can replace the stored attachment for the emailed copy:
+        "files" to attach and "pictures" to show in the message."""
         with self.lock:
             record = next((m for m in self.data.get(collection) or [] if m.get("id") == message_id), {})
             author = {"created_by": record.get("created_by") or record.get("confirmed_by") or record.get("by") or "", "created_by_key": record.get("created_by_key", "")}
@@ -12805,12 +12854,15 @@ class Store:
         def work() -> None:
             sent = failed = 0
             problems = []
-            files = self._email_files(attachment) if any(j[0] == "email" for j in jobs) else ()
+            mailing = any(j[0] == "email" for j in jobs)
+            files = (email["files"] if email and "files" in email else self._email_files(attachment)) if mailing else ()
+            pictures = tuple((email or {}).get("pictures") or ())
             for channel, address, subject, body in jobs:
                 try:
                     if channel == "email":
                         refused = self.send_branded_email(
                             address, subject, body, ref={"kind": collection, "id": message_id}, reply_to=reply_to, files=files,
+                            pictures=pictures,
                         )
                         if address.casefold() in {r.casefold() for r in refused}:
                             raise smtplib.SMTPRecipientsRefused({address: (550, b"refused")})
@@ -18436,13 +18488,18 @@ class IdevHandler(BaseHTTPRequestHandler):
         ))
 
     def _handle_card_send(self, session: dict | None, player_id: str) -> None:
-        """The body is the front JPEG (X-Front-Length bytes) followed by the back."""
+        """The body is the front JPEG (X-Front-Length bytes) followed by the
+        back. To email PNGs, the back is X-Back-Length bytes and the PNG front
+        (X-Png-Front-Length bytes) and PNG back follow it."""
+        email_format = self.headers.get("X-Email-Format", "pdf") or "pdf"
         try:
             length = int(self.headers.get("Content-Length", "0"))
             front_length = int(self.headers.get("X-Front-Length", "0") or 0)
+            back_length = int(self.headers.get("X-Back-Length", "0") or 0)
+            png_front_length = int(self.headers.get("X-Png-Front-Length", "0") or 0)
         except ValueError:
-            length, front_length = -1, 0
-        if length < 0 or length > 2 * MAX_SAVED_CARD_BYTES:
+            length, front_length, back_length, png_front_length = -1, 0, 0, 0
+        if length < 0 or length > 2 * MAX_SAVED_CARD_BYTES + MAX_EMAIL_FILE_BYTES:
             self.close_connection = True
             raise ValueError(f"Each side can be at most {MAX_SAVED_CARD_BYTES // (1024 * 1024)} MB")
         data = self.rfile.read(length) if length else b""
@@ -18451,12 +18508,21 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise ValueError("The upload was interrupted; try again")
         if not 0 < front_length < length:
             raise ValueError("Send both sides of the card")
+        pngs: tuple = ()
+        back_end = length
+        if email_format != "pdf":
+            back_end = front_length + back_length
+            if back_length <= 0 or png_front_length <= 0 or back_end + png_front_length >= length:
+                raise ValueError("Send both sides of the card as JPEG and PNG")
+            pngs = (data[back_end:back_end + png_front_length], data[back_end + png_front_length:])
         send_json(self, 201, self.store.send_player_card(
-            player_id, data[:front_length], data[front_length:],
+            player_id, data[:front_length], data[front_length:back_end],
             unquote(self.headers.get("X-Card-Note", "")),
             self.headers.get("X-Notify-Family") == "1",
             self.store.team_scope(session),
             self._actor(session),
+            email_format,
+            pngs,
         ))
 
     def _handle_message_upload(self) -> None:

@@ -13634,6 +13634,19 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.7rem;
 }
 
+.bb-send-format {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.6rem;
+  padding: 0 0 0 1.6rem;
+  border: 0;
+}
+
+.bb-send-format legend {
+  padding: 0;
+  margin-bottom: 0.3rem;
+}
+
 .bb-send textarea {
   width: 100%;
 }

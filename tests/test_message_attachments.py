@@ -125,7 +125,7 @@ class MessageAttachmentStoreTests(unittest.TestCase):
         held = self.upload("Lineup card.pdf", PDF)
         jobs = {}
         original = self.store._run_deliveries
-        self.store._run_deliveries = lambda message_id, found, collection="messages", attachment=None: jobs.update(
+        self.store._run_deliveries = lambda message_id, found, collection="messages", attachment=None, email=None: jobs.update(
             {j[0]: j for j in found}, attachment=attachment)
         try:
             self.store.add_message({"audience": "player", "recipient_id": self.ava, "body": "See attached", "notify_family": True,

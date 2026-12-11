@@ -16520,7 +16520,7 @@
     ["grad_year", "Class of"], ["photo", "Player photo"],
     ...Object.entries(CARD_STATS).map(([k, [abbr, label]]) => [k, `${label} (${abbr})`]),
   ];
-  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, tab: "", saved: {}, sending: false, sendNote: "", sendNotify: false };
+  const cards = { settings: null, loading: null, error: "", selected: "", picked: new Set(), search: "", side: "both", busy: "", note: "", canvaTemplates: null, canvaFields: null, canvaResults: {}, tab: "", saved: {}, sending: false, sendNote: "", sendNotify: false, sendFormat: "pdf" };
 
   function xmlText(value) {
     return String(value === null || value === undefined ? "" : value)
@@ -16954,22 +16954,36 @@
     try {
       const front = await cardPngBlob(d, "front", 2, "image/jpeg");
       const back = await cardPngBlob(d, "back", 2, "image/jpeg");
+      const format = cards.sendNotify && (state.delivery || {}).email ? cards.sendFormat : "pdf";
+      const parts = [front, back];
+      const headers = {
+        "X-CSRF-Token": state.csrf || "",
+        "Content-Type": "application/octet-stream",
+        "X-Front-Length": String(front.size),
+        "X-Card-Note": encodeURIComponent(cards.sendNote || ""),
+        "X-Notify-Family": cards.sendNotify ? "1" : "0",
+        "X-Email-Format": format,
+      };
+      if (format !== "pdf") {
+        // Pictures shown in the email are drawn at half size so the email stays light on phones.
+        const scale = format === "inline" ? 1 : 2;
+        const pngFront = await cardPngBlob(d, "front", scale);
+        const pngBack = await cardPngBlob(d, "back", scale);
+        parts.push(pngFront, pngBack);
+        headers["X-Back-Length"] = String(back.size);
+        headers["X-Png-Front-Length"] = String(pngFront.size);
+      }
       const res = await fetch(`/api/cards/send/${encodeURIComponent(p.id)}`, {
         method: "POST",
         credentials: "same-origin",
-        headers: {
-          "X-CSRF-Token": state.csrf || "",
-          "Content-Type": "application/octet-stream",
-          "X-Front-Length": String(front.size),
-          "X-Card-Note": encodeURIComponent(cards.sendNote || ""),
-          "X-Notify-Family": cards.sendNotify ? "1" : "0",
-        },
-        body: new Blob([front, back]),
+        headers,
+        body: new Blob(parts),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || "The card wasn't sent.");
       const how = out.delivery && (out.delivery.email || out.delivery.text) ? " and emailed or texted to families who opted in" : "";
-      cards.note = `Sent ${d.name}'s card to the family in Messages as a PDF${how}.`;
+      const emailedAs = { png: " (PNG attachments in the email)", inline: " (PNG shown in the email)" }[format] || "";
+      cards.note = `Sent ${d.name}'s card to the family in Messages as a PDF${how}${how ? emailedAs : ""}.`;
       cards.sending = false;
       cards.sendNote = "";
       loadMessages().catch(() => {});
@@ -16989,13 +17003,33 @@
     const anyChannel = channels.email || channels.text;
     const notify = el("input", { type: "checkbox", disabled: !anyChannel });
     notify.checked = Boolean(anyChannel && cards.sendNotify);
-    notify.addEventListener("change", () => { cards.sendNotify = notify.checked; });
+    notify.addEventListener("change", () => { cards.sendNotify = notify.checked; renderCardsPage(); });
+    const canEmail = Boolean(channels.email);
+    const formats = [
+      ["pdf", "PDF attachment", "Front and back at real card size, ready to print"],
+      ["png", "PNG attachments", "The front and back as two pictures"],
+      ["inline", "PNG in the email", "The front and back shown right in the message"],
+    ];
+    const formatBox = canEmail && cards.sendNotify
+      ? el(
+          "fieldset",
+          { className: "bb-send-format" },
+          el("legend", { className: "meta" }, "Email the card as"),
+          formats.map(([id, label, hint]) => {
+            const radio = el("input", { type: "radio", name: "bb-send-format", value: id });
+            radio.checked = (cards.sendFormat || "pdf") === id;
+            radio.addEventListener("change", () => { cards.sendFormat = id; });
+            return el("label", { className: "check-row" }, radio, el("span", {}, label, el("span", { className: "meta" }, ` · ${hint}`)));
+          }),
+        )
+      : null;
     return el(
       "section",
       { className: "card bb-send" },
       el("div", { className: "card-head" }, el("div", {}, el("h2", {}, `Send ${p.name}'s card to the family`), el("p", { className: "meta" }, "They get it in Messages as a PDF (front and back at real card size) to download or print."))),
       el("label", { className: "form" }, el("span", { className: "meta" }, "Note from the coach (optional)"), note),
       el("label", { className: "check-row" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", anyChannel ? null : el("span", { className: "meta" }, " (email and texting aren't set up yet)"))),
+      formatBox,
       el("div", { className: "row" },
         el("button", { type: "button", className: "btn btn-primary", disabled: Boolean(cards.busy), onClick: () => sendCardToFamily(p) }, menuIcon("send"), cards.busy === "send" ? "Sending…" : "Send card"),
         el("button", { type: "button", className: "btn", onClick: () => { cards.sending = false; renderCardsPage(); } }, "Cancel"),
