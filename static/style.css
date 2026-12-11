@@ -20043,6 +20043,11 @@ button.offer-ico:focus-visible {
   box-shadow: inset 3px 0 0 var(--action);
 }
 
+:root[data-mode="light"] .manage-table tbody tr:not(.menu-open):hover {
+  background: rgba(var(--tint), 0.035);
+  box-shadow: none;
+}
+
 :root[data-mode="light"] :is(.manage-table, .prog-table) tbody tr.menu-open {
   background: rgba(var(--tint), 0.05);
   box-shadow: inset 3px 0 0 0 var(--action);
