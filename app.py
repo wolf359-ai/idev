@@ -127,11 +127,17 @@ MAX_TRYOUT_TEMPLATES = 40
 MAX_TRYOUT_TEMPLATE_LOG = 500
 MAX_TRYOUT_HISTORY = 50
 # Template fields: (key, label, max length, keeps line breaks).
+# Images pasted into a template's letter sit in its text as [image:ID] and
+# are mailed inline. WebP is left out because Outlook can't show it.
+TEMPLATE_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif"}
+MAX_TEMPLATE_IMAGE_BYTES = 3 * 1024 * 1024
+TEMPLATE_IMAGE_RE = re.compile(r"\[image:(timg-[0-9a-f]{24})\]")
+TEMPLATE_BODY_LIMIT = 5000
 TRYOUT_TEMPLATE_FIELDS = (
     ("team_name", "Team name", 120, False),
     ("subject", "Subject", 150, False),
     ("greeting", "Greeting", 120, False),
-    ("body", "Letter", 5000, True),
+    ("body", "Letter", TEMPLATE_BODY_LIMIT, True),
     ("text", "Text message", 280, True),
     ("closing", "Closing", 60, False),
     ("sign_name", "Signature name", 80, False),
@@ -1639,10 +1645,12 @@ def letter_footer_html(foot: list[str]) -> str:
     )
 
 
-def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "", links: dict | None = None) -> dict:
+def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "", links: dict | None = None,
+                  image_srcs: dict | None = None) -> dict:
     """Subject, plain text, HTML and text message for one family. `links`
-    holds the accept/decline URLs for an offer. Styles are inline because most
-    mail apps drop style sheets."""
+    holds the accept/decline URLs for an offer, and `image_srcs` the address
+    of each pasted image (missing ones are left out). Styles are inline
+    because most mail apps drop style sheets."""
     esc = html.escape
     fill = lambda key: fill_tokens(template.get(key) or "", values)  # noqa: E731
     club = brand.get("club_name") or "Your club"
@@ -1654,7 +1662,8 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
     foot = [fill(k) for k in ("foot_address", "foot_phone", "foot_email", "foot_website")]
     closing = fill("closing")
 
-    text_parts = [date_text, greeting, body]
+    text_body = re.sub(r"\n{3,}", "\n\n", TEMPLATE_IMAGE_RE.sub("", body)).strip()
+    text_parts = [date_text, greeting, text_body]
     if links:
         text_parts.append(f"Please let us know if {values.get('player') or 'your player'} will join the team:\nAccept: {links['accept']}\nDecline: {links['decline']}")
     text_parts.append("\n".join(p for p in [closing, *sign] if p))
@@ -1668,7 +1677,17 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
         sms = f"{sms} Accept or decline: {links['page']}"
     sms = f"{club}: {sms}"[:MAX_TEXT_LEN]
 
-    para = lambda p: f'<p style="margin:0 0 16px;line-height:1.45">{esc(p).replace(chr(10), "<br>")}</p>'  # noqa: E731
+    srcs = image_srcs or {}
+
+    def picture(match: re.Match) -> str:
+        src = srcs.get(match.group(1))
+        return f'<img src="{esc(src)}" alt="" style="display:block;max-width:100%;height:auto;margin:4px 0;border:0">' if src else ""
+
+    def para(p: str) -> str:
+        inner = TEMPLATE_IMAGE_RE.sub(picture, esc(p).replace(chr(10), "<br>"))
+        inner = re.sub(r"^(?:<br>)+|(?:<br>)+$", "", inner)
+        return f'<p style="margin:0 0 16px;line-height:1.45">{inner}</p>' if inner else ""
+
     letter = "".join(para(p.strip()) for p in re.split(r"\n\s*\n", body) if p.strip())
     buttons = ""
     if links:
@@ -3779,6 +3798,7 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
     ("PUT", r"/api/messages/[^/]+", "Edited a message"),
     ("POST", r"/api/messages/family", "Started a message to a coach"),
+    ("POST", r"/api/messages/delete", "Deleted messages"),
     ("POST", r"/api/channel/posts", "Posted in the team channel"),
     ("PUT", r"/api/channel/posts/[^/]+", "Edited a team channel post"),
     ("DELETE", r"/api/channel/posts/[^/]+", "Deleted a team channel post"),
@@ -4274,7 +4294,7 @@ def required_permission(method: str, path: str):
         if path == "/api/practice-plans" or re.fullmatch(rf"/api/practice-plans/{ID_RE}/(?:player-notes|template)", path):
             return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
-        if path in ("/api/skills", "/api/alarms", "/api/messages", "/api/messages/upload"):
+        if path in ("/api/skills", "/api/alarms", "/api/messages", "/api/messages/upload", "/api/messages/delete"):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/alarms/{ID_RE}/(?:nudge|send)", path):
             return PERM_CONTENT
@@ -10700,6 +10720,50 @@ class Store:
             notes.append("The footer uses the club's usual address and contacts where the file had none.")
         return {"draft": draft, "notes": notes, "text": text}
 
+    @property
+    def template_image_dir(self) -> Path:
+        return self.path.parent / "template_images"
+
+    def save_template_image(self, stream, length: int) -> dict:
+        """Keep an image pasted into a template's letter. The returned marker
+        goes in the letter where the image should show."""
+        if length <= 0:
+            raise ValueError("The image is empty")
+        if length > MAX_TEMPLATE_IMAGE_BYTES:
+            raise ValueError(f"Images can be at most {MAX_TEMPLATE_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = stream.read(length)
+        if len(data) < length:
+            raise ValueError("The upload was interrupted; try again")
+        kind = sniff_image_type(data[:16])
+        if kind not in TEMPLATE_IMAGE_TYPES:
+            raise ValueError("Paste a PNG, JPG or GIF image")
+        image_id = f"timg-{secrets.token_hex(12)}"
+        folder = self.template_image_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / f"{image_id}.{TEMPLATE_IMAGE_TYPES[kind]}"
+        tmp = target.with_name(target.name + ".part")
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, target)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        return {"id": image_id, "marker": f"[image:{image_id}]", "type": kind, "size": len(data)}
+
+    def _template_images(self, template: dict) -> list[tuple[str, bytes, str]]:
+        """(id, data, subtype) for each image the letter shows that's still on disk."""
+        found = []
+        for image_id in dict.fromkeys(TEMPLATE_IMAGE_RE.findall(template.get("body") or "")):
+            for ext in TEMPLATE_IMAGE_TYPES.values():
+                path = self.template_image_dir / f"{image_id}.{ext}"
+                try:
+                    data = path.read_bytes()
+                except OSError:
+                    continue
+                found.append((image_id, data, "jpeg" if ext == "jpg" else ext))
+                break
+        return found
+
     def delete_tryout_template(self, template_id: str, by: str) -> None:
         with self.lock:
             template = self._tryout_template_unlocked(template_id)
@@ -10811,7 +10875,8 @@ class Store:
             values = self._tryout_values_unlocked(tryout, entry, team_label, coach)
         logo = brand_logo_path(brand, "light")
         links = {"page": "#", "accept": "#", "decline": "#"} if kind == "offer" else None
-        letter = tryout_letter(brand, template, values, logo, links)
+        srcs = {i: f"data:image/{sub};base64,{base64.b64encode(data).decode()}" for i, data, sub in self._template_images(template)}
+        letter = tryout_letter(brand, template, values, logo, links, srcs)
         # The app's own pages forbid inline styles, so the preview is served
         # from its own URL with a policy that allows them (and nothing else).
         preview_id = secrets.token_urlsafe(12)
@@ -10857,6 +10922,7 @@ class Store:
         with self.lock:
             tryout = self._tryout_unlocked(tryout_id, scope)
             template = self._send_template_unlocked(payload, kind) if templated else None
+            pasted = self._template_images(template) if template else []
             team_name = ""
             if payload.get("team_id"):
                 team = next((t for t in self.data["teams"] if t.get("id") == payload.get("team_id")), None)
@@ -10890,8 +10956,9 @@ class Store:
                     if token:
                         page = f"{origin}/static/offer.html?t={token}"
                         links = {"page": page, "accept": f"{page}&a=accept", "decline": f"{page}&a=decline"}
-                    letter = tryout_letter(brand, template, self._tryout_values_unlocked(tryout, entry, team_label, by), "cid:club-logo" if logo else "", links)
-                    images = ((*logo, "club-logo"),) if logo else ()
+                    letter = tryout_letter(brand, template, self._tryout_values_unlocked(tryout, entry, team_label, by), "cid:club-logo" if logo else "", links,
+                                           {i: f"cid:{i}" for i, *_ in pasted})
+                    images = (((*logo, "club-logo"),) if logo else ()) + tuple((data, sub, i) for i, data, sub in pasted)
                     record["subject"] = letter["subject"]
                     if can_email:
                         jobs += [("email", email, letter["subject"], letter["text"], letter["html"], images, copies) for email in reach["emails"]]
@@ -11230,12 +11297,82 @@ class Store:
         out.sort(key=lambda m: not m.get("pinned"))
         return out
 
+    def _message_letter_setup(self, payload: dict) -> dict | None:
+        """For a message that uses an "Other club email" template: the
+        template, club branding, logo and pasted images its emails need.
+        Gathered before the store lock is taken, since branding takes it."""
+        template_id = payload.get("template_id")
+        if not template_id:
+            return None
+        with self.lock:
+            template = dict(self._tryout_template_unlocked(str(template_id)))
+        if template.get("kind") != "general":
+            raise ValueError("Pick one of the Other club email templates")
+        brand = self.branding()
+        return {"template": template, "brand": brand, "logo": self._email_logo(brand),
+                "pasted": self._template_images({"body": str(payload.get("body") or "")})}
+
+    def _letter_values_unlocked(self, player: dict | None, team_name: str, by: str) -> dict:
+        if player is None:
+            return {"player": "your player", "player_full": "your player", "family": "Family", "team": team_name or "the team",
+                    "tryout": "", "tryout_date": "", "club": self._branding_name_unlocked(), "coach": by}
+        name = player.get("name") or "your player"
+        first = name.split(" ")[0]
+        parents = [c.get("name", "") for c in self.data["contacts"]
+                   if self._contact_kind(c) == "family" and player.get("id") in (c.get("player_ids") or [])]
+        team = team_name or next((t.get("name", "") for t in self.data["teams"] if t.get("id") == player.get("team_id")), "")
+        return {"player": first, "player_full": name, "family": family_greeting(parents, first), "team": team or "the team",
+                "tryout": "", "tryout_date": "", "club": self._branding_name_unlocked(), "coach": by}
+
+    def _letter_message_text_unlocked(self, text: str, audience: str, recipient_id: str | None, team_id: str | None, by: str) -> str:
+        """The in-app copy of a template message: fill-ins filled for one
+        player, or with general wording for a group. Pasted images only go
+        in the email."""
+        team_name = next((t.get("name", "") for t in self.data["teams"] if t.get("id") == team_id), "") if team_id else ""
+        player = next((p for p in self.data["players"] if p.get("id") == recipient_id), None) if audience == "player" else None
+        filled = fill_tokens(TEMPLATE_IMAGE_RE.sub("", text), self._letter_values_unlocked(player, team_name, by))
+        return re.sub(r"\n{3,}", "\n\n", filled).strip() or "(see the email)"
+
+    def _letter_delivery_jobs_unlocked(self, message: dict, jobs: list, letter: dict, text: str, by: str) -> list:
+        """Swap each family email for the template letter on the club
+        letterhead, filled in for that family's player, and texts for the
+        template's text version when it has one."""
+        template = {**letter["template"], "body": text}
+        logo, pasted = letter["logo"], letter["pasted"]
+        images = (((*logo, "club-logo"),) if logo else ()) + tuple((data, sub, i) for i, data, sub in pasted)
+        recipients = set(self._message_recipients_unlocked(message))
+        by_id = {p.get("id"): p for p in self.data["players"]}
+        team_name = next((t.get("name", "") for t in self.data["teams"] if t.get("id") == message.get("team_id")), "") if message.get("team_id") else ""
+        player_for = {}
+        for contact in self.data["contacts"]:
+            if self._contact_kind(contact) != "family" or not contact.get("email"):
+                continue
+            pid = next((pid for pid in contact.get("player_ids") or [] if pid in recipients), None)
+            if pid:
+                player_for.setdefault(contact["email"].casefold(), by_id.get(pid))
+        sms = fill_tokens(template.get("text") or "", self._letter_values_unlocked(None, team_name, by)).strip()
+        club = self._branding_name_unlocked()
+        out = []
+        for channel, address, subject, body in jobs:
+            if channel == "email":
+                built = tryout_letter(letter["brand"], template, self._letter_values_unlocked(player_for.get(address.casefold()), team_name, by),
+                                      "cid:club-logo" if logo else "", None, {i: f"cid:{i}" for i, *_ in pasted})
+                out.append((channel, address, built["subject"], built["text"], (built["html"], images)))
+            elif sms:
+                out.append((channel, address, subject, f"{club}: {sms}"[:MAX_TEXT_LEN]))
+            else:
+                out.append((channel, address, subject, body))
+        return out
+
     def add_message(self, payload: dict, scope: set | None = None, by: str = "", attachment: dict | None = None, by_key: str = "",
                     email: dict | None = None) -> dict:
-        body = clean_text_block(payload.get("body"), "Message", MAX_MESSAGE_LEN)
+        letter = self._message_letter_setup(payload)
+        body = clean_text_block(payload.get("body"), "Message", TEMPLATE_BODY_LIMIT if letter else MAX_MESSAGE_LEN)
         audience = payload.get("audience")
         if audience not in MESSAGE_AUDIENCES:
             raise ValueError("Choose who to message")
+        if letter and audience not in ("team", "player", "players"):
+            raise ValueError("Templates are for messages to players and families")
         with self.lock:
             recipient_id = None
             recipient_ids = None
@@ -11302,6 +11439,9 @@ class Store:
                     recipient_name = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
             resource_ids = self._message_resource_ids_unlocked(payload.get("resource_ids"), scope)
             upload = None if attachment else self._claim_message_upload_check(payload)
+            letter_body = body
+            if letter:
+                body = self._letter_message_text_unlocked(letter_body, audience, recipient_id, team_id, by)
             message = {
                 "id": new_id("msg"),
                 "body": body,
@@ -11329,6 +11469,9 @@ class Store:
                     message["report_design"] = payload["report_design"]
             if team_id:
                 message["team_id"] = team_id
+            if letter:
+                message["template_id"] = letter["template"]["id"]
+                message["template_name"] = letter["template"].get("name", "")
             if attachment:
                 message["attachment"] = dict(attachment)
             if resource_ids:
@@ -11340,6 +11483,8 @@ class Store:
                 jobs = self._family_delivery_jobs_unlocked(message)
                 if email and email.get("body"):
                     jobs = [(c, a, s, email["body"] + b[len(message["body"]):]) if c == "email" else (c, a, s, b) for c, a, s, b in jobs]
+                if letter:
+                    jobs = self._letter_delivery_jobs_unlocked(message, jobs, letter, letter_body, by)
                 message["delivery"] = {
                     "email": sum(1 for j in jobs if j[0] == "email"),
                     "text": sum(1 for j in jobs if j[0] == "text"),
@@ -12857,9 +13002,12 @@ class Store:
             mailing = any(j[0] == "email" for j in jobs)
             files = (email["files"] if email and "files" in email else self._email_files(attachment)) if mailing else ()
             pictures = tuple((email or {}).get("pictures") or ())
-            for channel, address, subject, body in jobs:
+            for channel, address, subject, body, *built in jobs:
                 try:
-                    if channel == "email":
+                    if channel == "email" and built:
+                        html_body, images = built[0]
+                        refused = self._send_email(address, subject, body, html_body, images, None, {"kind": collection, "id": message_id}, reply_to, files)
+                    elif channel == "email":
                         refused = self.send_branded_email(
                             address, subject, body, ref={"kind": collection, "id": message_id}, reply_to=reply_to, files=files,
                             pictures=pictures,
@@ -13164,6 +13312,22 @@ class Store:
             ]
             self._save()
         self._remove_message_files(gone)
+
+    def delete_messages(self, ids: object) -> int:
+        """Delete several messages in one save, for the inbox's Select mode.
+        Ids already gone are skipped."""
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+            raise ValueError("Choose the messages to delete")
+        if len(ids) > MAX_BROADCASTS:
+            raise ValueError(f"Delete at most {MAX_BROADCASTS} messages at a time")
+        wanted = set(ids)
+        with self.lock:
+            gone = [m for m in self.data["messages"] if m.get("id") in wanted]
+            if gone:
+                self.data["messages"] = [m for m in self.data["messages"] if m.get("id") not in wanted]
+                self._save()
+        self._remove_message_files(gone)
+        return len(gone)
 
     def _message_targets_player(self, message: dict, player_id: str, team_id: str | None = None) -> bool:
         if message.get("audience") == "team":
@@ -18344,6 +18508,15 @@ class IdevHandler(BaseHTTPRequestHandler):
         name = unquote(self.headers.get("X-File-Name", "") or parse_qs(query).get("name", [""])[0])
         send_json(self, 200, self.store.import_tryout_template(name, data))
 
+    def _handle_template_image_upload(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_TEMPLATE_IMAGE_BYTES:
+            self.close_connection = True
+        send_json(self, 201, self.store.save_template_image(self.rfile, length))
+
     def _handle_resource_upload(self, session: dict | None, query: str) -> None:
         params = {key: values[0] for key, values in parse_qs(query).items()}
         try:
@@ -18741,6 +18914,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/tryout-templates/import-file":
                 self._handle_template_import(parsed.query)
                 return
+            if path == "/api/tryout-templates/images":
+                self._handle_template_image_upload()
+                return
             brand_image = re.fullmatch(r"/api/branding/(logo|logo_light|icon)", path)
             if brand_image:
                 self._handle_brand_image_upload(session, brand_image.group(1))
@@ -19066,6 +19242,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                     raise PermissionError("Not allowed")
                 send_json(self, 200, {"marked": self.store.mark_replies_seen(
                     self._viewer_key(session), payload.get("ids"), self.store.team_scope(session), payload.get("threads"))})
+                return
+            if path == "/api/messages/delete":
+                send_json(self, 200, {"deleted": self.store.delete_messages(payload.get("ids"))})
                 return
             if path == "/api/messages":
                 send_json(

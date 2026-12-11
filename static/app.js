@@ -4236,6 +4236,34 @@
         refresh();
       } }, tk.token)));
     const error = el("p", { className: "form-error hidden", role: "alert" });
+    const imageNote = el("p", { className: "meta letter-image-note", role: "status" });
+    const addImage = (file, at, end) => {
+      const input = inputs.body;
+      error.classList.add("hidden");
+      imageNote.textContent = "Adding the image…";
+      fetch("/api/tryout-templates/images", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": state.csrf || "" },
+        body: file,
+      })
+        .then((r) => r.json().then((data) => { if (!r.ok) throw new Error(data.error || "Couldn't add that image."); return data; }))
+        .then((img) => {
+          const before = input.value.slice(0, at).replace(/\s+$/, "");
+          const after = input.value.slice(end).replace(/^\s+/, "");
+          const lead = before ? `${before}\n\n` : "";
+          input.value = `${lead}${img.marker}${after ? `\n\n${after}` : ""}`;
+          input.selectionStart = input.selectionEnd = lead.length + img.marker.length;
+          imageNote.textContent = "Image added. It shows where [image:…] sits in the letter; delete that line to take it out.";
+          refresh();
+        })
+        .catch((e) => {
+          imageNote.textContent = "";
+          error.textContent = e.message;
+          error.classList.remove("hidden");
+        });
+    };
+    const imageFrom = (items) => [...(items || [])].map((it) => (it.kind === "file" ? it.getAsFile() : it)).find((f) => f && /^image\//.test(f.type));
     const close = () => { tplUi.edit = ""; tplUi.draft = null; tplUi.notes = []; renderResources(); };
     const save = () => {
       error.classList.add("hidden");
@@ -4255,7 +4283,8 @@
       field("subject"),
       tokens,
       field("greeting", "Leave blank for no greeting. Today's date is added above it."),
-      field("body", "Leave a blank line between paragraphs."),
+      field("body", content ? "Leave a blank line between paragraphs. Paste or drop an image (PNG, JPG or GIF, up to 3 MB) to put it in the letter." : "Leave a blank line between paragraphs."),
+      imageNote,
       field("text", "Short version for families who get texts"),
       el("fieldset", { className: "checkin-group" }, el("legend", {}, "Signature"), field("closing"), field("sign_name", "(shown in script)"), field("sign_title"), field("sign_phone"), field("sign_email")),
       el("fieldset", { className: "checkin-group" }, el("legend", {}, "Footer"), field("foot_address"), field("foot_phone"), field("foot_email"), field("foot_website")),
@@ -4264,6 +4293,23 @@
         ? el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: save }, isNew ? "Save new template" : "Save template"), el("button", { type: "button", className: "btn", onClick: close }, isNew ? "Discard" : "Close"))
         : el("button", { type: "button", className: "btn", onClick: close }, "Close"),
     );
+    if (content) {
+      inputs.body.addEventListener("paste", (e) => {
+        const file = imageFrom(e.clipboardData && e.clipboardData.items);
+        if (!file) return;
+        e.preventDefault();
+        addImage(file, inputs.body.selectionStart, inputs.body.selectionEnd);
+      });
+      inputs.body.addEventListener("dragover", (e) => {
+        if (e.dataTransfer && [...e.dataTransfer.items].some((it) => it.kind === "file")) e.preventDefault();
+      });
+      inputs.body.addEventListener("drop", (e) => {
+        const file = imageFrom(e.dataTransfer && e.dataTransfer.files);
+        if (!file) return;
+        e.preventDefault();
+        addImage(file, inputs.body.selectionStart, inputs.body.selectionEnd);
+      });
+    }
     refresh();
     const notes = isNew && tplUi.notes.length
       ? el("div", { className: "letter-notes" }, el("strong", {}, `Imported from ${x.imported_from}. Here's what was set up:`), el("ul", {}, tplUi.notes.map((n) => el("li", {}, n))))
@@ -24047,6 +24093,10 @@
     editBusy: false,
     to: "head",
     jumpEnd: false,
+    templateId: "",
+    picking: false,
+    deletePicks: new Set(),
+    deleting: false,
   };
 
   const INBOX_FOLDERS = [
@@ -24317,11 +24367,62 @@
     return { title: firstLine(m.body, 160), wrap: true, avatar: avatarFor(m), sub, snippet: restOfText(m.body), tags, bold: Boolean(e.fresh) };
   }
 
+  // Family-started threads and whole messages can be deleted; a family's
+  // reply thread under an announcement belongs to that announcement.
+  function canPickEntry(e) {
+    return e.kind === "msg" || Boolean(e.m.from_family);
+  }
+
+  function stopPicking() {
+    msgUi.picking = false;
+    msgUi.deletePicks = new Set();
+  }
+
+  function togglePicked(id) {
+    if (msgUi.deletePicks.has(id)) msgUi.deletePicks.delete(id);
+    else msgUi.deletePicks.add(id);
+    renderMessagesPage();
+  }
+
+  async function deletePicked() {
+    const ids = [...msgUi.deletePicks];
+    if (!ids.length || msgUi.deleting) return;
+    if (!window.confirm(ids.length === 1 ? "Delete this message? This can't be undone." : `Delete these ${ids.length} messages? This can't be undone.`)) return;
+    msgUi.deleting = true;
+    renderMessagesPage();
+    try {
+      await request("/api/messages/delete", { method: "POST", body: JSON.stringify({ ids }) });
+      if (msgUi.sel && msgUi.deletePicks.has(msgUi.sel.id)) msgUi.sel = null;
+      stopPicking();
+      await loadMessages();
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      msgUi.deleting = false;
+      renderMessagesPage();
+    }
+  }
+
   function inboxRow(e, selected) {
     const fam = isPlayerView();
     const parts = fam ? familyRowParts(e) : rowParts(e);
-    const attrs = { type: "button", className: "inbox-row" + (selected ? " on" : "") + (parts.bold ? " fresh" : ""), dataset: { keep: `row:${e.key}` }, onClick: () => inboxOpen(e) };
-    if (selected) attrs["aria-current"] = "true";
+    const picking = msgUi.picking && !fam;
+    const pickable = picking && canPickEntry(e);
+    const picked = pickable && msgUi.deletePicks.has(e.m.id);
+    const attrs = {
+      type: "button",
+      className: "inbox-row" + (selected && !picking ? " on" : "") + (picked ? " picked" : "") + (parts.bold ? " fresh" : ""),
+      dataset: { keep: `row:${e.key}` },
+      onClick: () => (picking ? pickable && togglePicked(e.m.id) : inboxOpen(e)),
+    };
+    if (picking) {
+      attrs.role = "checkbox";
+      attrs["aria-checked"] = String(picked);
+      if (!pickable) {
+        attrs.disabled = true;
+        attrs.title = "Reply threads are deleted with the announcement they answer";
+      }
+    } else if (selected) attrs["aria-current"] = "true";
     if (fam) {
       attrs.onContextmenu = (ev) => {
         ev.preventDefault();
@@ -24334,6 +24435,7 @@
       el(
         "button",
         attrs,
+        picking ? el("span", { className: "inbox-check" + (picked ? " on" : ""), "aria-hidden": "true" }, picked ? shellIcon("check", "ico ico-sm") : null) : null,
         inboxAvatar(parts.avatar),
         el(
           "span",
@@ -24507,6 +24609,7 @@
               setInboxFolder(id);
               msgUi.sel = null;
               msgUi.composing = false;
+              stopPicking();
               renderMessagesPage();
             },
           },
@@ -24543,10 +24646,40 @@
     const markAll = fam
       ? unreadCount(all) ? el("button", { type: "button", className: "btn btn-sm", onClick: markAllFamilyRead, title: "Mark every message read" }, shellIcon("check", "ico ico-sm"), "Mark all read") : null
       : staffNewReplyCount() ? el("button", { type: "button", className: "btn btn-sm", onClick: markAllRepliesSeen, title: "Clear every new-reply tag" }, shellIcon("check", "ico ico-sm"), "Mark all read") : null;
+    const pickable = content ? entries.filter(canPickEntry) : [];
+    if (!pickable.length) stopPicking();
+    const shown = new Set(pickable.map((e) => e.m.id));
+    for (const id of [...msgUi.deletePicks]) if (!shown.has(id)) msgUi.deletePicks.delete(id);
+    const pickedN = msgUi.deletePicks.size;
+    const selectBtn = pickable.length && !msgUi.picking
+      ? el("button", { type: "button", className: "btn btn-sm", title: "Select messages to delete", onClick: () => { msgUi.picking = true; msgUi.focusKeep = "pick-all"; renderMessagesPage(); } }, menuIcon("check"), "Select")
+      : null;
+    const allPicked = pickedN > 0 && pickedN === shown.size;
+    const pickAll = el("input", {
+      type: "checkbox",
+      checked: allPicked,
+      "aria-label": "Select every message in this folder",
+      dataset: { keep: "pick-all" },
+      onChange: () => {
+        msgUi.deletePicks = allPicked ? new Set() : new Set(shown);
+        renderMessagesPage();
+      },
+    });
+    pickAll.indeterminate = pickedN > 0 && !allPicked;
+    const pickBar = msgUi.picking
+      ? el(
+          "div",
+          { className: "inbox-pickbar" },
+          el("label", { className: "inbox-pick-all" }, pickAll, pickedN ? `${pickedN} selected` : `Select all ${shown.size}`),
+          el("button", { type: "button", className: "btn btn-sm btn-danger", disabled: !pickedN || msgUi.deleting, onClick: deletePicked }, menuIcon("delete"), msgUi.deleting ? "Deleting…" : "Delete"),
+          el("button", { type: "button", className: "btn btn-sm", onClick: () => { stopPicking(); renderMessagesPage(); } }, "Cancel"),
+        )
+      : null;
     const list = el(
       "section",
-      { className: "inbox-list-pane", "aria-label": "Messages" },
-      el("div", { className: "inbox-toolbar" }, search, markAll),
+      { className: "inbox-list-pane" + (msgUi.picking ? " picking" : ""), "aria-label": "Messages" },
+      el("div", { className: "inbox-toolbar" }, search, msgUi.picking ? null : markAll, selectBtn),
+      pickBar,
       entries.length
         ? el("ul", { className: "inbox-list", role: "list", onKeydown: inboxListKeys }, entries.map((e) => inboxRow(e, rowSelected(e))))
         : el("p", { className: "inbox-list-empty" }, emptyText),
@@ -25216,9 +25349,52 @@
         empty: "No staff yet. Add them on Team & Staff.",
       });
     }
+    const tplData = tplUi.data;
+    if (playerAudience && !tplData && !tplUi.loading) {
+      tplUi.loading = true;
+      loadTryoutTemplates().catch(() => {}).finally(() => { tplUi.loading = false; if (msgUi.composing) renderMessagesPage(); });
+    }
+    const letters = tplData ? tplData.templates.filter((t) => t.kind === "general") : [];
+    const usingTpl = playerAudience ? letters.find((t) => t.id === msgUi.templateId) || null : null;
+    if (!usingTpl) msgUi.templateId = "";
+    const maxLen = usingTpl ? 5000 : 2000;
+    const templatePick = playerAudience && letters.length
+      ? el(
+          "label",
+          {},
+          "Use a template",
+          el(
+            "select",
+            {
+              dataset: { keep: "compose-template" },
+              onChange: (e) => {
+                const picked = letters.find((t) => t.id === e.target.value);
+                if (picked && msgUi.draft.trim() && msgUi.draft !== (usingTpl || {}).body && !window.confirm("Replace what you've written with the template?")) {
+                  e.target.value = msgUi.templateId;
+                  return;
+                }
+                msgUi.templateId = picked ? picked.id : "";
+                if (picked) msgUi.draft = picked.body || "";
+                renderMessagesPage();
+              },
+            },
+            el("option", { value: "" }, "No template"),
+            letters.map((t) => el("option", { value: t.id, selected: t.id === msgUi.templateId }, t.name)),
+          ),
+        )
+      : null;
+    const templateNote = usingTpl
+      ? el(
+          "p",
+          { className: "meta msg-template-note" },
+          `Emails go out as a letter on the club letterhead with the subject "${usingTpl.subject}", the template's signature and footer, and {player}, {family} and the other fill-ins filled in for each family. `,
+          usingTpl.text ? "Texts use the template's text version. " : "",
+          "Families see the message in the app too.",
+        )
+      : null;
     const body = el("textarea", {
-      rows: "4",
-      maxlength: "2000",
+      rows: usingTpl ? "10" : "4",
+      maxlength: String(maxLen),
       required: true,
       placeholder: "e.g. Practice is moved to 6:00 at Rec Park field 2.",
       "aria-label": "Message",
@@ -25226,7 +25402,7 @@
       onInput: (e) => {
         msgUi.draft = e.target.value;
         const count = pageView.querySelector(".msg-count");
-        if (count) count.textContent = `${e.target.value.length} / 2000`;
+        if (count) count.textContent = `${e.target.value.length} / ${maxLen}`;
       },
     });
     body.value = msgUi.draft;
@@ -25245,6 +25421,7 @@
         return;
       }
       const payload = { body: text };
+      if (usingTpl) payload.template_id = usingTpl.id;
       if (msgUi.audience === "team") payload.audience = "team";
       else if (msgUi.audience === "one-team") Object.assign(payload, { audience: "team", team_id: msgUi.teamId });
       else if (msgUi.audience === "players") {
@@ -25280,6 +25457,7 @@
         sending.disabled = true;
         const sent = await request("/api/messages", { method: "POST", body: JSON.stringify(payload) });
         msgUi.draft = "";
+        msgUi.templateId = "";
         msgUi.file = null;
         msgUi.pickedRes = new Set();
         msgUi.resOpen = false;
@@ -25320,7 +25498,9 @@
         { className: "form msg-form" },
         el("label", {}, "Send to", audienceSelect),
         extra,
-        el("label", {}, el("span", { className: "msg-label-row" }, "Message", el("span", { className: "meta msg-count" }, `${msgUi.draft.length} / 2000`)), body),
+        templatePick,
+        el("label", {}, el("span", { className: "msg-label-row" }, "Message", el("span", { className: "meta msg-count" }, `${msgUi.draft.length} / ${maxLen}`)), body),
+        templateNote,
         messageAttachControls(playerAudience),
         playerAudience
           ? el("label", { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", el("span", { className: "meta msg-notify-note" }, channelNote, anyChannel ? null : deliverySetupLink())))
