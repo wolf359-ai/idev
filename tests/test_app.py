@@ -683,6 +683,26 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.store.delete_drill(player["id"], "drill-missing")
 
+    def test_drill_and_note_edits(self) -> None:
+        player = self.store.add_player({"name": "Sky", "position": "Shortstop"})
+        drill = self.store.add_drill(player["id"], {"name": "Tee work", "frequency": "2x"})
+        edited = self.store.update_drill(player["id"], drill["id"], {"name": " Soft toss ", "frequency": "Daily", "link": "https://example.com/s"})
+        self.assertEqual((edited["id"], edited["name"], edited["frequency"], edited["link"]), (drill["id"], "Soft toss", "Daily", "https://example.com/s"))
+        self.assertEqual(edited["created_at"], drill["created_at"])
+        self.assertTrue(edited["updated_at"])
+        with self.assertRaises(ValueError):
+            self.store.update_drill(player["id"], drill["id"], {"name": ""})
+        with self.assertRaises(KeyError):
+            self.store.update_drill(player["id"], "drill-missing", {"name": "X"})
+
+        note = self.store.add_note(player["id"], {"text": "Stay low", "category": "top"})
+        changed = self.store.update_note(note["id"], {"text": "Stay low through the ball", "category": "focus"})
+        self.assertEqual((changed["text"], changed["category"]), ("Stay low through the ball", "top"))
+        with self.assertRaises(ValueError):
+            self.store.update_note(note["id"], {"text": "  "})
+        with self.assertRaises(KeyError):
+            self.store.update_note("note-missing", {"text": "X"})
+
     def test_drill_link_must_be_http(self) -> None:
         player = self.store.add_player({"name": "Pat", "position": "Catcher"})
         for bad in ("javascript:alert(1)", "data:text/html,x", "ftp://host/f", "notaurl"):
@@ -2342,19 +2362,29 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(any(d["id"] == drill["id"] for d in detail["drills"]))
 
-        # ...but cannot add or remove them.
+        # ...but cannot add, edit or remove them.
         status, _payload = self.call(
             "POST", f"/api/players/{pid}/drills", {"name": "Sneaky"}
         )
+        self.assertEqual(status, 403)
+        status, _payload = self.call("PUT", f"/api/players/{pid}/drills/{drill['id']}", {"name": "Sneaky"})
         self.assertEqual(status, 403)
         status, _payload = self.call(
             "DELETE", f"/api/players/{pid}/drills/{drill['id']}"
         )
         self.assertEqual(status, 403)
 
-        # Back as coach, deletion works.
+        # Back as coach, editing and deletion work.
         self.sign_out()
         self.login_coach()
+        status, edited = self.call("PUT", f"/api/players/{pid}/drills/{drill['id']}", {"name": "Long toss", "frequency": "3x per week"})
+        self.assertEqual((status, edited.get("frequency")), (200, "3x per week"), edited)
+        status, note = self.call("POST", f"/api/players/{pid}/notes", {"text": "Hands back"})
+        self.assertEqual(status, 201, note)
+        status, changed = self.call("PUT", f"/api/notes/{note['id']}", {"text": "Hands back and loose"})
+        self.assertEqual((status, changed.get("text")), (200, "Hands back and loose"), changed)
+        status, _payload = self.call("PUT", "/api/notes/note-missing00", {"text": "X"})
+        self.assertEqual(status, 404)
         status, _payload = self.call("DELETE", f"/api/players/{pid}/drills/{drill['id']}")
         self.assertEqual(status, 200)
         status, detail = self.call("GET", f"/api/players/{pid}")

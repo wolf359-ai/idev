@@ -4274,6 +4274,8 @@ def required_permission(method: str, path: str):
         return PERM_CONTENT
     if method == "PUT" and re.fullmatch(rf"/api/practice-plans/{ID_RE}/review", path):
         return PERM_CONTENT
+    if method == "PUT" and re.fullmatch(rf"/api/(?:notes/{ID_RE}|players/{ID_RE}/drills/{ID_RE})", path):
+        return PERM_CONTENT
     if method == "PUT" and re.fullmatch(rf"/api/messages/{ID_RE}/(?:pin|archive)", path):
         return PERM_CONTENT
     # PUT (player profile/stats, staff passwords, team) and any other method.
@@ -7881,6 +7883,17 @@ class Store:
             self._save()
         return build_stats_view(counts)
 
+    def update_note(self, note_id: str, payload: dict) -> dict:
+        text = clean_text(payload.get("text") if isinstance(payload, dict) else None, "Note", MAX_NOTE_LEN)
+        with self.lock:
+            note = next((n for n in self.data["notes"] if n.get("id") == note_id), None)
+            if note is None:
+                raise KeyError("Note not found")
+            note["text"] = text
+            note["updated_at"] = utc_now()
+            self._save()
+            return dict(note)
+
     def delete_note(self, note_id: str) -> None:
         with self.lock:
             before = len(self.data["notes"])
@@ -7900,6 +7913,18 @@ class Store:
                 raise ValueError(f"A player can have at most {MAX_DRILLS} drills")
             drill = {"id": new_id("drill"), **fields, "created_at": utc_now()}
             drills.append(drill)
+            self._save()
+            return dict(drill)
+
+    def update_drill(self, player_id: str, drill_id: str, payload: dict) -> dict:
+        fields = parse_drill(payload)
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            drill = next((d for d in player.get("drills", []) if d.get("id") == drill_id), None)
+            if drill is None:
+                raise KeyError("Drill not found")
+            drill.update(fields)
+            drill["updated_at"] = utc_now()
             self._save()
             return dict(drill)
 
@@ -19026,6 +19051,14 @@ class IdevHandler(BaseHTTPRequestHandler):
             if self._handle_tryouts_write("PUT", path, payload, session):
                 return
             if self._handle_tryout_templates_write("PUT", path, payload, session):
+                return
+            note_edit = re.fullmatch(rf"/api/notes/({ID_RE})", path)
+            if note_edit:
+                send_json(self, 200, self.store.update_note(note_edit.group(1), payload))
+                return
+            drill_edit = re.fullmatch(rf"/api/players/({ID_RE})/drills/({ID_RE})", path)
+            if drill_edit:
+                send_json(self, 200, self.store.update_drill(drill_edit.group(1), drill_edit.group(2), payload))
                 return
             if self._handle_goals_write("PUT", path, payload, session):
                 return

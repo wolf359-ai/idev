@@ -84,9 +84,11 @@
   const messageList = document.getElementById("message-list");
   const closeMessage = document.getElementById("close-message");
   let drillTargetId = null;
+  let drillEditId = null;
   let loginTargetId = null;
   let editTargetId = null;
   let noteTargetCategory = "focus";
+  let noteEditId = null;
 
   const state = {
     players: [],
@@ -2173,6 +2175,7 @@
           "dominant-baseline": "middle",
           "font-size": "13",
           fill: "#9fb0c0",
+          class: "radar-label",
         },
         `${item.label} (${item.value || 0})`,
       );
@@ -5257,31 +5260,80 @@
     return all.filter((note) => (note.category || "focus") === category);
   }
 
-  // A running record of coach notes shown inside a tile: history + an
-  // "Add note" button (coaches only) that opens the note modal. Notes are
-  // grouped by category so each tile keeps its own record.
+  // The small + beside a tile's heading that adds a note or a drill.
+  function tileAddButton(label, onClick, opts = {}) {
+    return el(
+      "button",
+      {
+        type: "button",
+        className: `tile-add${opts.corner ? " tile-add-corner" : ""}`,
+        "aria-label": label,
+        title: opts.title || label,
+        disabled: opts.disabled || undefined,
+        onClick,
+      },
+      menuIcon("plus"),
+    );
+  }
+
+  // The ⋯ on one note or drill, opening its Edit and Delete menu.
+  function itemMenuButton(className, label, open) {
+    return el(
+      "button",
+      {
+        type: "button",
+        className,
+        title: "More actions",
+        "aria-label": label,
+        "aria-haspopup": "menu",
+        onClick: (e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          open(box.right - 200, box.bottom + 4);
+        },
+      },
+      menuIcon("more"),
+    );
+  }
+
+  // A running record of coach notes shown inside a tile. Coaches add with the
+  // + in the heading and view, edit or delete each note from its ⋯ menu.
+  // Notes are grouped by category so each tile keeps its own record.
   function notesBlock(cfg) {
     const items = Array.isArray(cfg.items) ? cfg.items : [];
     const category = cfg.category || "focus";
     const children = [
-      el("div", { className: "note-block-head" }, "Coach notes"),
+      el(
+        "div",
+        { className: "note-block-head" },
+        el("span", {}, "Coach notes"),
+        cfg.canEdit ? tileAddButton("Add note", () => openNoteModal(category)) : null,
+      ),
     ];
     if (!items.length) {
       children.push(el("div", { className: "note-empty meta" }, "No notes yet."));
     } else {
       const list = el("ul", { className: "note-list" });
       items.forEach((note) => {
-        const del = cfg.canEdit
-          ? el(
-              "button",
-              {
-                type: "button",
-                className: "note-remove",
-                title: "Delete note",
-                "aria-label": "Delete note",
-                onClick: () => removeNote(note.id),
-              },
-              "\u00d7",
+        const item = el("li", { className: "note-item" });
+        const more = cfg.canEdit
+          ? itemMenuButton("note-more", `Actions for the note from ${formatWhen(note.created_at)}`, (x, y) =>
+              showContextMenu({
+                title: "Coach note",
+                sub: formatWhen(note.created_at),
+                groups: [
+                  {
+                    label: "Note",
+                    items: [
+                      { label: "View note", icon: "view", action: () => openNoteView(note) },
+                      { label: "Edit note", icon: "edit", action: () => openNoteModal(category, note) },
+                    ],
+                  },
+                  { label: "Remove", items: [{ label: "Delete note", icon: "delete", danger: true, action: () => removeNote(note) }] },
+                ],
+                row: item,
+                x,
+                y,
+              }),
             )
           : null;
         // Each note shows its date and up to two lines of text; hovering shows
@@ -5298,24 +5350,11 @@
           el("span", { className: "note-when meta" }, formatWhen(note.created_at)),
           el("span", { className: "note-preview" }, preview),
         );
-        list.append(
-          el("li", { className: "note-item" }, openBtn, del),
-        );
+        item.append(openBtn);
+        if (more) item.append(more);
+        list.append(item);
       });
       children.push(list);
-    }
-    if (cfg.canEdit) {
-      children.push(
-        el(
-          "div",
-          { className: "note-actions" },
-          el(
-            "button",
-            { type: "button", className: "btn note-add", onClick: () => openNoteModal(category) },
-            "Add note",
-          ),
-        ),
-      );
     }
     return el("div", { className: "note-block" }, ...children);
   }
@@ -5947,18 +5986,28 @@
   }
 
   // "Skills Assigned" tile: a bulleted list of up to 10 development drills.
+  const MAX_DRILLS = 10;
+
   function drillsTile(player) {
     const readOnly = isReadOnly();
     const drills = Array.isArray(player.drills) ? player.drills : [];
+    const full = drills.length >= MAX_DRILLS;
     const children = [
       el("span", { className: "ribbon" }),
       el("div", { className: "tile-label" }, "Skills Assigned"),
+      readOnly
+        ? null
+        : tileAddButton("Add drill", () => openDrillModal(player.id), {
+            corner: true,
+            disabled: full,
+            title: full ? `A player can have ${MAX_DRILLS} drills at most` : "Add drill",
+          }),
     ];
     if (!drills.length) {
       children.push(el("div", { className: "drill-empty meta" }, "No drills assigned yet."));
     } else {
       const list = el("ul", { className: "drill-list" });
-      drills.slice(0, 10).forEach((drill) => {
+      drills.slice(0, MAX_DRILLS).forEach((drill) => {
         const label = safeLink(drill.link)
           ? el(
               "a",
@@ -5975,48 +6024,47 @@
             )
           : el("span", { className: "drill-name" }, drill.name);
         const freqText = String(drill.frequency || "").trim();
-        const remove = readOnly
-          ? null
-          : el(
-              "button",
-              {
-                type: "button",
-                className: "drill-remove",
-                title: `Remove ${drill.name}`,
-                "aria-label": `Remove ${drill.name}`,
-                onClick: () => removeDrill(player.id, drill),
-              },
-              "\u00d7",
-            );
-        list.append(
-          el(
-            "li",
-            { className: "drill-item" },
-            el("span", { className: "drill-main" }, label, freqText ? el("span", { className: "drill-freq" }, freqText) : null),
-            remove,
-          ),
+        const item = el(
+          "li",
+          { className: "drill-item" },
+          el("span", { className: "drill-main" }, label, freqText ? el("span", { className: "drill-freq" }, freqText) : null),
         );
+        if (!readOnly) {
+          const link = safeLink(drill.link);
+          item.append(
+            itemMenuButton("drill-more", `Actions for ${drill.name}`, (x, y) =>
+              showContextMenu({
+                title: drill.name,
+                sub: freqText,
+                groups: [
+                  {
+                    label: "Drill",
+                    items: [
+                      link
+                        ? {
+                            label: "Open link",
+                            icon: "link",
+                            action: () => {
+                              window.open(drill.link, "_blank", "noopener,noreferrer");
+                              logDrillOpen(player.id, drill.name);
+                            },
+                          }
+                        : null,
+                      { label: "Edit drill", icon: "edit", action: () => openDrillModal(player.id, drill) },
+                    ].filter(Boolean),
+                  },
+                  { label: "Remove", items: [{ label: "Remove drill", icon: "delete", danger: true, action: () => removeDrill(player.id, drill) }] },
+                ],
+                row: item,
+                x,
+                y,
+              }),
+            ),
+          );
+        }
+        list.append(item);
       });
       children.push(list);
-    }
-    if (!readOnly) {
-      const full = drills.length >= 10;
-      children.push(
-        el(
-          "div",
-          { className: "drill-actions" },
-          el(
-            "button",
-            {
-              type: "button",
-              className: "btn drill-add",
-              disabled: full || undefined,
-              onClick: () => openDrillModal(player.id),
-            },
-            full ? "Max 10 drills" : "Add drill",
-          ),
-        ),
-      );
     }
     return el("div", { className: "tile blue drill-tile" }, ...children);
   }
@@ -6036,9 +6084,16 @@
     }
   }
 
-  function openDrillModal(playerId) {
+  function openDrillModal(playerId, drill = null) {
     drillTargetId = playerId;
+    drillEditId = drill ? drill.id : null;
     drillForm.reset();
+    document.getElementById("drill-modal-title").textContent = drill ? "Edit skill drill" : "Add skill drill";
+    if (drill) {
+      document.getElementById("drill-name").value = drill.name || "";
+      document.getElementById("drill-frequency").value = drill.frequency || "";
+      document.getElementById("drill-link").value = drill.link || "";
+    }
     if (typeof drillModal.showModal === "function") {
       drillModal.showModal();
     } else {
@@ -6053,6 +6108,7 @@
     }
     drillForm.reset();
     drillTargetId = null;
+    drillEditId = null;
   }
 
   function statsGroup(title, items) {
@@ -7750,17 +7806,21 @@
     }
   }
 
-  function openNoteModal(category) {
+  function openNoteModal(category, note = null) {
     if (!state.selectedId || !noteModal) {
       return;
     }
     const titles = { top: "Add top skill note", focus: "Add focus area note", profile: "Add performance profile note" };
     noteTargetCategory = titles[category] ? category : "focus";
+    noteEditId = note ? note.id : null;
     const title = document.getElementById("note-title");
     if (title) {
-      title.textContent = titles[noteTargetCategory];
+      title.textContent = note ? "Edit note" : titles[noteTargetCategory];
     }
     noteForm.reset();
+    if (note && noteInput) {
+      noteInput.value = note.text || "";
+    }
     if (typeof noteModal.showModal === "function") {
       noteModal.showModal();
     } else {
@@ -7815,10 +7875,14 @@
     }
     const text = new FormData(noteForm).get("text");
     try {
-      await request(`/api/players/${encodeURIComponent(state.selectedId)}/notes`, {
-        method: "POST",
-        body: JSON.stringify({ text, category: noteTargetCategory }),
-      });
+      if (noteEditId) {
+        await request(`/api/notes/${encodeURIComponent(noteEditId)}`, { method: "PUT", body: JSON.stringify({ text }) });
+      } else {
+        await request(`/api/players/${encodeURIComponent(state.selectedId)}/notes`, {
+          method: "POST",
+          body: JSON.stringify({ text, category: noteTargetCategory }),
+        });
+      }
       closeNoteModal();
       await loadDetail(state.selectedId);
     } catch (error) {
@@ -7826,9 +7890,12 @@
     }
   }
 
-  async function removeNote(noteId) {
+  async function removeNote(note) {
+    if (!window.confirm("Delete this note?")) {
+      return;
+    }
     try {
-      await request(`/api/notes/${encodeURIComponent(noteId)}`, { method: "DELETE" });
+      await request(`/api/notes/${encodeURIComponent(note.id)}`, { method: "DELETE" });
       await loadDetail(state.selectedId);
     } catch (error) {
       showError(error.message);
@@ -7963,6 +8030,7 @@
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
     archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
     more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   };
 
@@ -9459,9 +9527,10 @@
         return;
       }
       const form = new FormData(drillForm);
+      const base = `/api/players/${encodeURIComponent(drillTargetId)}/drills`;
       try {
-        await request(`/api/players/${encodeURIComponent(drillTargetId)}/drills`, {
-          method: "POST",
+        await request(drillEditId ? `${base}/${encodeURIComponent(drillEditId)}` : base, {
+          method: drillEditId ? "PUT" : "POST",
           body: JSON.stringify({
             name: form.get("name"),
             frequency: form.get("frequency"),

@@ -1537,51 +1537,84 @@ h1, h2, h3, p {
   font-size: 0.78rem;
 }
 
-.drill-remove {
+.drill-more {
   flex: none;
-  padding: 0 0.3rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1;
   cursor: pointer;
 }
 
-.drill-remove:hover {
-  color: var(--red);
-  background: rgba(245, 86, 108, 0.1);
+.drill-more:hover,
+.drill-item.menu-open .drill-more {
+  color: var(--ink);
+  background: rgba(var(--tint), 0.08);
+}
+
+.drill-more .menu-icon,
+.note-more .menu-icon,
+.tile-add .menu-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* The + beside a tile heading that adds a note or a drill. */
+.tile-add {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.tile-add:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--line-mid, var(--line));
+  background: rgba(var(--tint), 0.06);
+}
+
+.tile-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tile-add:focus-visible,
+.note-more:focus-visible,
+.drill-more:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.tile-add-corner {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+
+.drill-tile .tile-label {
+  padding-right: 2rem;
 }
 
 .drill-empty {
   font-size: 0.9rem;
 }
 
-.drill-actions {
-  margin-top: auto;
-  padding-top: 0.3rem;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.drill-add {
-  padding: 0.32rem 0.65rem;
-  font-size: 0.74rem;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
-  color: var(--on-accent);
-}
-
-.drill-add:hover:not(:disabled) {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
-}
-
-.drill-add:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-/* Coach notes inside the Focus Area tile: a running record + Add note button. */
+/* Coach notes inside a tile: a running record, added with the + in the head. */
 .note-block {
   display: flex;
   flex-direction: column;
@@ -1592,6 +1625,10 @@ h1, h2, h3, p {
 }
 
 .note-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   font-size: 0.72rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1673,7 +1710,7 @@ h1, h2, h3, p {
   overflow-wrap: anywhere;
 }
 
-.note-remove {
+.note-more {
   position: absolute;
   top: 0.1rem;
   right: 0.1rem;
@@ -1692,29 +1729,10 @@ h1, h2, h3, p {
   padding: 0;
 }
 
-.note-remove:hover,
-.note-remove:focus-visible {
-  color: var(--red);
-  background: rgba(245, 86, 108, 0.1);
-  outline: none;
-}
-
-.note-actions {
-  margin-top: auto;
-  padding-top: 0.4rem;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.note-add {
-  padding: 0.32rem 0.65rem;
-  font-size: 0.74rem;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
-  color: var(--on-accent);
-}
-
-.note-add:hover {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 50%, #fff), color-mix(in srgb, var(--orange) 85%, #fff));
+.note-more:hover,
+.note-item.menu-open .note-more {
+  color: var(--ink);
+  background: rgba(var(--tint), 0.08);
 }
 
 /* ---------- Dashboard columns ---------- */
@@ -4105,7 +4123,6 @@ html {
 
 .btn:focus-visible,
 .dot:focus-visible,
-.drill-remove:focus-visible,
 .drill-link:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
@@ -4248,13 +4265,13 @@ html {
     padding-right: 2.9rem;
   }
 
-  .note-remove,
-  .drill-remove {
+  .note-more,
+  .drill-more {
     width: 44px;
     height: 44px;
   }
 
-  .note-remove {
+  .note-more {
     top: 50%;
     right: 0;
     transform: translateY(-50%);
@@ -6396,6 +6413,10 @@ html {
 /* Each Cutnine logo comes in a white-text version for dark themes and a
    dark-text version for light themes. */
 .logo-on-light,
+:root[data-mode="light"] .radar-label {
+  fill: #344054;
+}
+
 :root[data-mode="light"] .logo-on-dark {
   display: none;
 }
