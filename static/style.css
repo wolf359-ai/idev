@@ -14155,7 +14155,92 @@ input::-webkit-calendar-picker-indicator:hover {
   font-weight: 600;
 }
 
+.bp[data-focus="primary"] [data-brand-key~="primary"],
+.bp[data-focus="secondary"] [data-brand-key~="secondary"],
+.bp[data-focus="accent"] [data-brand-key~="accent"],
+.bp[data-focus="action"] [data-brand-key~="action"],
+.bp[data-focus="fixed"] [data-brand-key~="fixed"] {
+  outline: 2px dashed var(--ink);
+  outline-offset: 2px;
+}
+
+.bp[data-focus] .bp-top[data-brand-key] {
+  outline-offset: -3px;
+}
+
+.brand-key {
+  max-width: 880px;
+  margin-top: 1.1rem;
+}
+
+.brand-key-title {
+  margin-bottom: 0.55rem;
+  font-size: 0.9rem;
+}
+
+.brand-key-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brand-key-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+}
+
+.brand-key-row:hover {
+  border-color: var(--line-mid, var(--muted-2));
+}
+
+.brand-key-swatch {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(var(--tint), 0.18);
+}
+
+.brand-key-text {
+  display: grid;
+  gap: 0.15rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.brand-key-text b {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+
+.brand-key-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.brand-key-shade {
+  font-size: 0.74rem;
+  font-style: italic;
+}
+
 @media (max-width: 760px) {
+  .brand-key-list {
+    grid-template-columns: 1fr;
+  }
+
   .bp-side {
     width: 130px;
   }
@@ -14331,7 +14416,7 @@ input::-webkit-calendar-picker-indicator:hover {
   outline-offset: 5px;
 }
 
-:root[data-mode="light"] .brand-color {
+:root[data-mode="light"] :is(.brand-color, .brand-key-row) {
   border-color: var(--line);
   background: var(--panel);
 }

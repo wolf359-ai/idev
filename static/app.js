@@ -12076,9 +12076,9 @@
     icon_version: "",
   };
   const BRAND_COLOR_FIELDS = [
-    ["primary", "Primary", "Buttons, links, the selected menu item and charts."],
-    ["secondary", "Secondary", "Second chart color, progress and success highlights."],
-    ["accent", "Accent", "Sport and season in the header, menu marker and badges."],
+    ["primary", "Primary", "Charts, progress bars and the header line. On dark, also main buttons and links."],
+    ["secondary", "Secondary", "Rating gains, the Improved tile and the second chart color."],
+    ["accent", "Accent", "Sport name in the header, menu badges and the This week tile."],
   ];
   const BRAND_PRESETS = [
     { name: "Alpha (default)", primary: "#f7931e", secondary: "#34d399", accent: "#fdcb0e" },
@@ -12378,7 +12378,10 @@
   // the app will look with the unsaved draft, even on the other background.
   function brandPreview(d) {
     const mode = d.mode === "light" ? "light" : "dark";
+    const light = mode === "light";
     const name = d.club_name || "Club";
+    // The key rows each piece belongs to, so hovering a row can point at it.
+    const keys = (...ids) => ({ brandKey: ids.join(" ") });
     const nav = [
       ["Home", "home"],
       ["Schedule", "calendar"],
@@ -12389,7 +12392,7 @@
     const bar = (label, value, status, change) =>
       el(
         "div",
-        { className: "bp-bar" },
+        { className: "bp-bar", dataset: keys(status === "up" ? "secondary" : "primary") },
         el("span", {}, label, change ? el("b", { className: "bp-up" }, ` \u25B2 ${change}`) : null),
         svgEl(
           "svg",
@@ -12411,10 +12414,10 @@
           nav.map(([label, icon], i) =>
             el(
               "div",
-              { className: `bp-nav${i === 0 ? " on" : ""}` },
+              { className: `bp-nav${i === 0 ? " on" : ""}`, dataset: i === 0 ? keys(...(light ? ["action", "fixed"] : ["fixed"])) : {} },
               shellIcon(icon),
               el("span", {}, label),
-              label === "Messages" ? el("span", { className: "bp-badge" }, "2") : null,
+              label === "Messages" ? el("span", { className: "bp-badge", dataset: keys("accent") }, "2") : null,
             ),
           ),
         ),
@@ -12423,8 +12426,8 @@
           { className: "bp-main" },
           el(
             "div",
-            { className: "bp-top" },
-            el("div", { className: "bp-team" }, `${name.toUpperCase()} · `, el("span", { className: "bp-accent" }, "SOFTBALL")),
+            { className: "bp-top", dataset: keys("primary") },
+            el("div", { className: "bp-team" }, `${name.toUpperCase()} · `, el("span", { className: "bp-accent", dataset: keys("accent") }, "SOFTBALL")),
             el("div", { className: "bp-sub" }, "Team Roster: 14 · Head Coach: Tom Harrop"),
           ),
           el(
@@ -12434,7 +12437,7 @@
               "div",
               { className: "bp-head" },
               el("div", {}, el("div", { className: "bp-eyebrow" }, "MONDAY, NOVEMBER 30"), el("div", { className: "bp-h1" }, `Hey ${(state.staffName || "Coach").split(/\s+/)[0]}`)),
-              el("span", { className: "bp-btn-brand" }, "+ Add event"),
+              el("span", { className: "bp-btn-brand", dataset: keys(light ? "action" : "fixed") }, "+ Add event"),
             ),
             el(
               "div",
@@ -12444,17 +12447,17 @@
                 ["Improved", "6", "", "green", "secondary"],
                 ["This week", "3", "events", "orange", "accent"],
               ].map(([label, value, unit, accent, key]) =>
-                el("div", { className: `bp-kpi a-${accent}` }, el("span", {}, label), el("b", {}, value, unit ? el("small", {}, ` ${unit}`) : null)),
+                el("div", { className: `bp-kpi a-${accent}`, dataset: keys(key) }, el("span", {}, label), el("b", {}, value, unit ? el("small", {}, ` ${unit}`) : null)),
               ),
             ),
             el("div", { className: "bp-bars" }, bar("Hitting", 3.9, "flat"), bar("Fielding", 3.5, "up", "0.5"), bar("Speed", 2.6, "flat")),
             el(
               "div",
               { className: "bp-actions" },
-              el("span", { className: "bp-btn" }, "Save"),
-              el("span", { className: "bp-btn-add" }, "Add player"),
+              el("span", { className: "bp-btn", dataset: keys(light ? "action" : "primary") }, "Save"),
+              el("span", { className: "bp-btn-add", dataset: keys(light ? "action" : "accent") }, "Add player"),
               el("span", { className: "bp-btn-2" }, "Export"),
-              el("span", { className: "bp-link" }, "Open calendar \u203A"),
+              el("span", { className: "bp-link", dataset: keys(light ? "action" : "primary") }, "Open calendar \u203A"),
             ),
           ),
         ),
@@ -12462,6 +12465,85 @@
     );
     Object.entries(brandTokens(d, mode)).forEach(([prop, value]) => root.style.setProperty(prop, value));
     return root;
+  }
+
+  // What each color paints on each background, matching the rules in style.css.
+  function brandKeyRows(d) {
+    const light = d.mode === "light";
+    return [
+      {
+        id: "primary",
+        name: "Primary",
+        color: d.primary,
+        items: light
+          ? "Players tile, progress bars, the line under the header, today on the week strip and charts. A few text links use a darker shade so they read on white."
+          : "Save and Post buttons, links like Open calendar, selected tabs (Site Admin, Contacts, Messages), Players tile, progress bars, the line under the header, today on the week strip, button hover edges and charts.",
+      },
+      {
+        id: "secondary",
+        name: "Secondary",
+        color: d.secondary,
+        items: "Improved tile, rating gains (\u25B2), rising progress bars and the second chart color.",
+      },
+      {
+        id: "accent",
+        name: "Accent",
+        color: d.accent,
+        items: light
+          ? "Sport name in the header, unread badges in the menu, This week tile and the counts on the Home shortcuts."
+          : "Sport name in the header, Add player and Add staff buttons, unread badges in the menu, the selected Team & Staff tab, This week tile and the counts on the Home shortcuts.",
+      },
+      light
+        ? {
+            id: "action",
+            name: "Navy",
+            swatch: "var(--action, #101828)",
+            items: "Main buttons (Save, Add player, Add event), the selected menu item, selected tabs, chips and toggles, links like Open calendar, and focus rings. Always navy on a light background, whatever your colors.",
+          }
+        : null,
+      {
+        id: "fixed",
+        name: "Alpha gradient",
+        swatch: "var(--brand-g)",
+        items: light
+          ? "The marker bar on the selected menu item. It stays Alpha yellow to orange in every palette."
+          : "The selected menu item (orange wash, marker bar and yellow icon), the Add event button and the glow behind the header. They stay Alpha colors in every palette.",
+      },
+    ].filter(Boolean);
+  }
+
+  function brandKey(d) {
+    const mode = d.mode === "light" ? "light" : "dark";
+    const point = (id) => {
+      const preview = document.querySelector("#brand-preview .bp");
+      if (!preview) return;
+      if (id) preview.dataset.focus = id;
+      else delete preview.dataset.focus;
+    };
+    return el(
+      "div",
+      { className: "brand-key" },
+      el("h3", { className: "brand-key-title" }, `What each color changes on a ${mode} background`),
+      el(
+        "ul",
+        { className: "brand-key-list" },
+        brandKeyRows(d).map((row) => {
+          const shown = row.color ? brandShown(row.color, mode) : "";
+          return el(
+            "li",
+            { className: "brand-key-row", onmouseenter: () => point(row.id), onmouseleave: () => point("") },
+            el("i", { className: "brand-key-swatch", style: `background:${row.swatch || shown}` }),
+            el(
+              "div",
+              { className: "brand-key-text" },
+              el("b", {}, row.name, row.color ? el("span", { className: "brand-key-code" }, shown) : null),
+              el("span", {}, row.items),
+              shown && shown !== row.color.toLowerCase() ? el("span", { className: "brand-key-shade" }, `Shown as ${shown} instead of ${row.color} so it reads on a ${mode} background.`) : null,
+            ),
+          );
+        }),
+      ),
+    );
   }
 
   function brandColorField(d, key, label, help) {
@@ -14301,6 +14383,7 @@
           el("h2", { className: "brand-preview-title" }, "Live preview"),
           el("div", { id: "brand-preview" }, brandPreview(d)),
           el("p", { className: "meta" }, "Changes show here first. Save to use them across the app for everyone."),
+          brandKey(d),
         ),
       ),
     );
