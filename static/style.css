@@ -15089,6 +15089,10 @@ input::-webkit-calendar-picker-indicator:hover {
   line-height: 1.6;
 }
 
+.phone-steps > .btn {
+  margin-top: 0.75rem;
+}
+
 .phone-url {
   display: flex;
   flex-wrap: wrap;
