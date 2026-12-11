@@ -17039,7 +17039,7 @@
     return el(
       "div",
       { className: "msg-attachment msg-links" },
-      el("span", { className: "msg-file" }, shellIcon("book", "ico ico-sm"), el("span", {}, links.length === 1 ? "Resource" : "Resources")),
+      el("span", { className: "msg-file" }, shellIcon(m.program_id ? "clipboard" : "book", "ico ico-sm"), el("span", {}, m.program_id ? "Practice plan" : links.length === 1 ? "Resource" : "Resources")),
       links.map((link) => {
         const unshared = !isPlayerView() && player && link.shared === "none";
         return el(
@@ -17050,10 +17050,20 @@
             title: unshared ? "Not shared with players yet. Share it from Resources so families can open it." : link.title,
             onClick: () => previewMessageResource(link),
           },
-          link.title,
+          link.label || link.title,
           unshared ? el("span", { className: "meta" }, " (not shared yet)") : null,
         );
       }),
+    );
+  }
+
+  function messageStoreLink(m) {
+    if (!m.store_id) return null;
+    const view = /posted a fundraiser/i.test(m.body || "") ? "fundraising" : "store";
+    return el(
+      "div",
+      { className: "row" },
+      el("button", { type: "button", className: "btn btn-sm", onClick: () => go(view) }, shellIcon(view === "store" ? "bag" : "dollar", "ico ico-sm"), view === "store" ? "Open Team store" : "Open Fundraising"),
     );
   }
 
@@ -24829,6 +24839,7 @@
       msgUi.editId === m.id ? messageEditor(m) : el("p", { className: "msg-body inbox-text" }, m.body),
       messageAttachment(m),
       messageResourceLinks(m),
+      messageStoreLink(m),
       stats.length ? el("p", { className: "meta msg-stats" }, stats.join(" · ")) : null,
       readNames.length ? el("p", { className: "meta msg-stats" }, `Read by ${readNames.join(", ")}`) : null,
       deliveryWarning(m.delivery),
@@ -25346,6 +25357,7 @@
           el("p", { className: "msg-body inbox-text" }, m.body),
           messageAttachment(m),
           messageResourceLinks(m),
+          messageStoreLink(m),
           m.kind === "report"
             ? el("div", { className: "row" }, el("button", { type: "button", className: "btn btn-sm", onClick: () => {
                 rep.days = m.report_days || 30;

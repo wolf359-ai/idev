@@ -11402,8 +11402,18 @@ class Store:
         """The Resources items a message links to, as each viewer may see them:
         a family sees only those shared with that player."""
         keep = ("id", "library", "title", "category", "kind", "url", "file_name", "file_ext", "file_size", "notes", "team_id")
+        ids = list(message.get("resource_ids") or [])
+        if message.get("resource_id"):
+            ids.append(message["resource_id"])
+        prog = next((p for p in self.data["programs"] if p.get("id") == message.get("program_id")), None) if message.get("program_id") else None
+        labels = {}
+        if prog:
+            for r, label in self._program_resources_unlocked(prog):
+                ids.append(r.get("id"))
+                if label:
+                    labels[r.get("id")] = label
         links = []
-        for rid in message.get("resource_ids") or []:
+        for rid in dict.fromkeys(ids):
             item = next((r for r in self.data["resources"] if r.get("id") == rid and not r.get("deleted_at")), None)
             if not item:
                 continue
@@ -11414,6 +11424,8 @@ class Store:
             link = {k: item.get(k) for k in keep if k in item}
             if player is None:
                 link["shared"] = item.get("shared") or "none"
+            if rid in labels:
+                link["label"] = labels[rid]
             links.append(link)
         return links
 

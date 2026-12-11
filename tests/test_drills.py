@@ -93,6 +93,26 @@ class DrillLibraryTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in self.store.list_resources(self.player(self.ava), "drills")], [drill["id"]])
         self.assertEqual(self.store.list_resources(self.player(self.ava)), [])
 
+    def test_shared_drill_message_links_to_the_drill(self) -> None:
+        drill = self.drill()
+        self.store.share_resource(drill["id"], {"audience": "players", "player_ids": [self.ava]}, None, "Coach")
+        msg = next(m for m in self.store.messages_for_player(self.ava) if m.get("resource_id") == drill["id"])
+        self.assertEqual([link["id"] for link in msg["resource_links"]], [drill["id"]])
+        self.assertEqual([m["resource_links"][0]["id"] for m in self.store.list_messages() if m.get("resource_id")], [drill["id"]])
+        self.store.delete_resource(drill["id"], None)
+        msg = next(m for m in self.store.messages_for_player(self.ava) if m.get("resource_id") == drill["id"])
+        self.assertNotIn("resource_links", msg)
+
+    def test_shared_program_message_links_to_its_files(self) -> None:
+        one, two = self.drill("One.pdf"), self.drill("Two.pdf")
+        prog = self.store.add_program(
+            {"title": "Plan", "team_id": self.team, "items": [{"resource_id": one["id"], "label": "Day 1"}, {"resource_id": two["id"]}]}, None, "Coach",
+        )
+        self.store.share_program(prog["id"], {"audience": "players", "player_ids": [self.ava]}, None, "Coach")
+        msg = next(m for m in self.store.messages_for_player(self.ava) if m.get("program_id") == prog["id"])
+        self.assertEqual([link["id"] for link in msg["resource_links"]], [one["id"], two["id"]])
+        self.assertEqual([link.get("label") for link in msg["resource_links"]], ["Day 1", None])
+
     def test_program_validation(self) -> None:
         drill = self.drill()
         rules = self.store.add_resource_link({"title": "Rules", "category": "rulebook", "url": "https://x.org"}, None, "C")
