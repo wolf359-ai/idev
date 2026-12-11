@@ -132,11 +132,12 @@ MAX_TRYOUT_HISTORY = 50
 TEMPLATE_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif"}
 MAX_TEMPLATE_IMAGE_BYTES = 3 * 1024 * 1024
 TEMPLATE_IMAGE_RE = re.compile(r"\[image:(timg-[0-9a-f]{24})\]")
+TEMPLATE_BODY_LIMIT = 5000
 TRYOUT_TEMPLATE_FIELDS = (
     ("team_name", "Team name", 120, False),
     ("subject", "Subject", 150, False),
     ("greeting", "Greeting", 120, False),
-    ("body", "Letter", 5000, True),
+    ("body", "Letter", TEMPLATE_BODY_LIMIT, True),
     ("text", "Text message", 280, True),
     ("closing", "Closing", 60, False),
     ("sign_name", "Signature name", 80, False),
@@ -11283,11 +11284,81 @@ class Store:
         out.sort(key=lambda m: not m.get("pinned"))
         return out
 
+    def _message_letter_setup(self, payload: dict) -> dict | None:
+        """For a message that uses an "Other club email" template: the
+        template, club branding, logo and pasted images its emails need.
+        Gathered before the store lock is taken, since branding takes it."""
+        template_id = payload.get("template_id")
+        if not template_id:
+            return None
+        with self.lock:
+            template = dict(self._tryout_template_unlocked(str(template_id)))
+        if template.get("kind") != "general":
+            raise ValueError("Pick one of the Other club email templates")
+        brand = self.branding()
+        return {"template": template, "brand": brand, "logo": self._email_logo(brand),
+                "pasted": self._template_images({"body": str(payload.get("body") or "")})}
+
+    def _letter_values_unlocked(self, player: dict | None, team_name: str, by: str) -> dict:
+        if player is None:
+            return {"player": "your player", "player_full": "your player", "family": "Family", "team": team_name or "the team",
+                    "tryout": "", "tryout_date": "", "club": self._branding_name_unlocked(), "coach": by}
+        name = player.get("name") or "your player"
+        first = name.split(" ")[0]
+        parents = [c.get("name", "") for c in self.data["contacts"]
+                   if self._contact_kind(c) == "family" and player.get("id") in (c.get("player_ids") or [])]
+        team = team_name or next((t.get("name", "") for t in self.data["teams"] if t.get("id") == player.get("team_id")), "")
+        return {"player": first, "player_full": name, "family": family_greeting(parents, first), "team": team or "the team",
+                "tryout": "", "tryout_date": "", "club": self._branding_name_unlocked(), "coach": by}
+
+    def _letter_message_text_unlocked(self, text: str, audience: str, recipient_id: str | None, team_id: str | None, by: str) -> str:
+        """The in-app copy of a template message: fill-ins filled for one
+        player, or with general wording for a group. Pasted images only go
+        in the email."""
+        team_name = next((t.get("name", "") for t in self.data["teams"] if t.get("id") == team_id), "") if team_id else ""
+        player = next((p for p in self.data["players"] if p.get("id") == recipient_id), None) if audience == "player" else None
+        filled = fill_tokens(TEMPLATE_IMAGE_RE.sub("", text), self._letter_values_unlocked(player, team_name, by))
+        return re.sub(r"\n{3,}", "\n\n", filled).strip() or "(see the email)"
+
+    def _letter_delivery_jobs_unlocked(self, message: dict, jobs: list, letter: dict, text: str, by: str) -> list:
+        """Swap each family email for the template letter on the club
+        letterhead, filled in for that family's player, and texts for the
+        template's text version when it has one."""
+        template = {**letter["template"], "body": text}
+        logo, pasted = letter["logo"], letter["pasted"]
+        images = (((*logo, "club-logo"),) if logo else ()) + tuple((data, sub, i) for i, data, sub in pasted)
+        recipients = set(self._message_recipients_unlocked(message))
+        by_id = {p.get("id"): p for p in self.data["players"]}
+        team_name = next((t.get("name", "") for t in self.data["teams"] if t.get("id") == message.get("team_id")), "") if message.get("team_id") else ""
+        player_for = {}
+        for contact in self.data["contacts"]:
+            if self._contact_kind(contact) != "family" or not contact.get("email"):
+                continue
+            pid = next((pid for pid in contact.get("player_ids") or [] if pid in recipients), None)
+            if pid:
+                player_for.setdefault(contact["email"].casefold(), by_id.get(pid))
+        sms = fill_tokens(template.get("text") or "", self._letter_values_unlocked(None, team_name, by)).strip()
+        club = self._branding_name_unlocked()
+        out = []
+        for channel, address, subject, body in jobs:
+            if channel == "email":
+                built = tryout_letter(letter["brand"], template, self._letter_values_unlocked(player_for.get(address.casefold()), team_name, by),
+                                      "cid:club-logo" if logo else "", None, {i: f"cid:{i}" for i, *_ in pasted})
+                out.append((channel, address, built["subject"], built["text"], (built["html"], images)))
+            elif sms:
+                out.append((channel, address, subject, f"{club}: {sms}"[:MAX_TEXT_LEN]))
+            else:
+                out.append((channel, address, subject, body))
+        return out
+
     def add_message(self, payload: dict, scope: set | None = None, by: str = "", attachment: dict | None = None, by_key: str = "") -> dict:
-        body = clean_text_block(payload.get("body"), "Message", MAX_MESSAGE_LEN)
+        letter = self._message_letter_setup(payload)
+        body = clean_text_block(payload.get("body"), "Message", TEMPLATE_BODY_LIMIT if letter else MAX_MESSAGE_LEN)
         audience = payload.get("audience")
         if audience not in MESSAGE_AUDIENCES:
             raise ValueError("Choose who to message")
+        if letter and audience not in ("team", "player", "players"):
+            raise ValueError("Templates are for messages to players and families")
         with self.lock:
             recipient_id = None
             recipient_ids = None
@@ -11354,6 +11425,9 @@ class Store:
                     recipient_name = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
             resource_ids = self._message_resource_ids_unlocked(payload.get("resource_ids"), scope)
             upload = None if attachment else self._claim_message_upload_check(payload)
+            letter_body = body
+            if letter:
+                body = self._letter_message_text_unlocked(letter_body, audience, recipient_id, team_id, by)
             message = {
                 "id": new_id("msg"),
                 "body": body,
@@ -11381,6 +11455,9 @@ class Store:
                     message["report_design"] = payload["report_design"]
             if team_id:
                 message["team_id"] = team_id
+            if letter:
+                message["template_id"] = letter["template"]["id"]
+                message["template_name"] = letter["template"].get("name", "")
             if attachment:
                 message["attachment"] = dict(attachment)
             if resource_ids:
@@ -11390,6 +11467,8 @@ class Store:
             jobs = []
             if payload.get("notify_family") and audience in ("team", "player", "players"):
                 jobs = self._family_delivery_jobs_unlocked(message)
+                if letter:
+                    jobs = self._letter_delivery_jobs_unlocked(message, jobs, letter, letter_body, by)
                 message["delivery"] = {
                     "email": sum(1 for j in jobs if j[0] == "email"),
                     "text": sum(1 for j in jobs if j[0] == "text"),
@@ -12872,9 +12951,12 @@ class Store:
             sent = failed = 0
             problems = []
             files = self._email_files(attachment) if any(j[0] == "email" for j in jobs) else ()
-            for channel, address, subject, body in jobs:
+            for channel, address, subject, body, *built in jobs:
                 try:
-                    if channel == "email":
+                    if channel == "email" and built:
+                        html_body, images = built[0]
+                        refused = self._send_email(address, subject, body, html_body, images, None, {"kind": collection, "id": message_id}, reply_to, files)
+                    elif channel == "email":
                         refused = self.send_branded_email(
                             address, subject, body, ref={"kind": collection, "id": message_id}, reply_to=reply_to, files=files,
                         )

@@ -161,6 +161,42 @@ class MessageStoreTests(unittest.TestCase):
         self.store.add_message({"audience": "player", "recipient_id": self.ava, "body": "Hi", "notify_family": True})
         self.assertEqual(self.store.notifier.files, [("dana@example.com", ())])
 
+    def test_message_from_a_template_emails_each_family_a_letter(self) -> None:
+        self.store.add_contact({"name": "Dana Lee", "email": "dana@example.com", "phone": "555-123-4567",
+                                "notify_email": True, "notify_text": True, "player_ids": [self.ava]})
+        self.store.add_contact({"name": "Sam Ray", "email": "sam@example.com", "notify_email": True, "player_ids": [self.zoe]})
+        tpl = self.store.save_tryout_template({"name": "Equipment order", "kind": "general", "subject": "Gear for {player}",
+                                               "body": "Body", "text": "Gear order is open for {team}.", "closing": "Thanks,", "sign_name": "Coach Tom"}, "Coach")
+        mails = []
+        self.store.notifier.send_email = lambda to, subject, body, html_body="", images=(), **_kw: mails.append((to, subject, body, html_body))
+        msg = self.store.add_message({"audience": "player", "recipient_id": self.ava, "notify_family": True, "template_id": tpl["id"],
+                                      "body": "Hi {family},\n\n{player} can order gear from {club} now."}, None, "Coach Casey")
+        self.assertEqual(msg["body"], "Hi Dana and Ava,\n\nAva can order gear from Alpha now.")
+        self.assertEqual((msg["template_id"], msg["template_name"]), (tpl["id"], "Equipment order"))
+        [(to, subject, text, html_body)] = mails
+        self.assertEqual((to, subject), ("dana@example.com", "Gear for Ava"))
+        self.assertIn("Ava can order gear from Alpha now.", text)
+        self.assertIn("Coach Tom", html_body)
+        self.assertIn("Snell Roundhand", html_body)
+        self.assertIn(("text", "+15551234567", "Alpha: Gear order is open for the team."), self.store.notifier.sent)
+
+        mails.clear()
+        self.store.add_message({"audience": "team", "notify_family": True, "template_id": tpl["id"], "body": "Dear {family}, {player} needs cleats."}, None, "Coach")
+        self.assertEqual(sorted((m[0], m[1]) for m in mails), [("dana@example.com", "Gear for Ava"), ("sam@example.com", "Gear for Zoe")])
+        self.assertIn("Dear Sam and Zoe, Zoe needs cleats.", next(m[2] for m in mails if m[0] == "sam@example.com"))
+        team_msg = self.store.list_messages()[0]
+        self.assertEqual(team_msg["body"], "Dear Family, your player needs cleats.")
+
+        with self.assertRaisesRegex(ValueError, "Other club email"):
+            self.store.add_message({"audience": "team", "template_id": "tpl-made-the-team", "body": "x"})
+        with self.assertRaisesRegex(ValueError, "players and families"):
+            self.store.add_message({"audience": "staff", "template_id": tpl["id"], "body": "x"})
+        with self.assertRaises(KeyError):
+            self.store.add_message({"audience": "team", "template_id": "tpl-nope", "body": "x"})
+        with self.assertRaisesRegex(ValueError, "2000"):
+            self.store.add_message({"audience": "team", "body": "x" * 2500})
+        self.store.add_message({"audience": "team", "template_id": tpl["id"], "body": "x" * 2500})
+
     def test_notifier_attaches_files_beside_html(self) -> None:
         captured = []
 

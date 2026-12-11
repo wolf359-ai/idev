@@ -24059,6 +24059,7 @@
     editBusy: false,
     to: "head",
     jumpEnd: false,
+    templateId: "",
     picking: false,
     deletePicks: new Set(),
     deleting: false,
@@ -25314,9 +25315,52 @@
         empty: "No staff yet. Add them on Team & Staff.",
       });
     }
+    const tplData = tplUi.data;
+    if (playerAudience && !tplData && !tplUi.loading) {
+      tplUi.loading = true;
+      loadTryoutTemplates().catch(() => {}).finally(() => { tplUi.loading = false; if (msgUi.composing) renderMessagesPage(); });
+    }
+    const letters = tplData ? tplData.templates.filter((t) => t.kind === "general") : [];
+    const usingTpl = playerAudience ? letters.find((t) => t.id === msgUi.templateId) || null : null;
+    if (!usingTpl) msgUi.templateId = "";
+    const maxLen = usingTpl ? 5000 : 2000;
+    const templatePick = playerAudience && letters.length
+      ? el(
+          "label",
+          {},
+          "Use a template",
+          el(
+            "select",
+            {
+              dataset: { keep: "compose-template" },
+              onChange: (e) => {
+                const picked = letters.find((t) => t.id === e.target.value);
+                if (picked && msgUi.draft.trim() && msgUi.draft !== (usingTpl || {}).body && !window.confirm("Replace what you've written with the template?")) {
+                  e.target.value = msgUi.templateId;
+                  return;
+                }
+                msgUi.templateId = picked ? picked.id : "";
+                if (picked) msgUi.draft = picked.body || "";
+                renderMessagesPage();
+              },
+            },
+            el("option", { value: "" }, "No template"),
+            letters.map((t) => el("option", { value: t.id, selected: t.id === msgUi.templateId }, t.name)),
+          ),
+        )
+      : null;
+    const templateNote = usingTpl
+      ? el(
+          "p",
+          { className: "meta msg-template-note" },
+          `Emails go out as a letter on the club letterhead with the subject "${usingTpl.subject}", the template's signature and footer, and {player}, {family} and the other fill-ins filled in for each family. `,
+          usingTpl.text ? "Texts use the template's text version. " : "",
+          "Families see the message in the app too.",
+        )
+      : null;
     const body = el("textarea", {
-      rows: "4",
-      maxlength: "2000",
+      rows: usingTpl ? "10" : "4",
+      maxlength: String(maxLen),
       required: true,
       placeholder: "e.g. Practice is moved to 6:00 at Rec Park field 2.",
       "aria-label": "Message",
@@ -25324,7 +25368,7 @@
       onInput: (e) => {
         msgUi.draft = e.target.value;
         const count = pageView.querySelector(".msg-count");
-        if (count) count.textContent = `${e.target.value.length} / 2000`;
+        if (count) count.textContent = `${e.target.value.length} / ${maxLen}`;
       },
     });
     body.value = msgUi.draft;
@@ -25343,6 +25387,7 @@
         return;
       }
       const payload = { body: text };
+      if (usingTpl) payload.template_id = usingTpl.id;
       if (msgUi.audience === "team") payload.audience = "team";
       else if (msgUi.audience === "one-team") Object.assign(payload, { audience: "team", team_id: msgUi.teamId });
       else if (msgUi.audience === "players") {
@@ -25378,6 +25423,7 @@
         sending.disabled = true;
         const sent = await request("/api/messages", { method: "POST", body: JSON.stringify(payload) });
         msgUi.draft = "";
+        msgUi.templateId = "";
         msgUi.file = null;
         msgUi.pickedRes = new Set();
         msgUi.resOpen = false;
@@ -25418,7 +25464,9 @@
         { className: "form msg-form" },
         el("label", {}, "Send to", audienceSelect),
         extra,
-        el("label", {}, el("span", { className: "msg-label-row" }, "Message", el("span", { className: "meta msg-count" }, `${msgUi.draft.length} / 2000`)), body),
+        templatePick,
+        el("label", {}, el("span", { className: "msg-label-row" }, "Message", el("span", { className: "meta msg-count" }, `${msgUi.draft.length} / ${maxLen}`)), body),
+        templateNote,
         messageAttachControls(playerAudience),
         playerAudience
           ? el("label", { className: "check-row msg-notify" + (anyChannel ? "" : " disabled") }, notify, el("span", {}, "Also email or text families", el("span", { className: "meta msg-notify-note" }, channelNote, anyChannel ? null : deliverySetupLink())))
