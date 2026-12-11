@@ -2130,7 +2130,7 @@ input, select, textarea, button {
 input, select, textarea {
   width: 100%;
   margin-top: 0.25rem;
-  border: 1px solid var(--line-input, var(--line));
+  border: 1px solid var(--line-field, var(--line-input, var(--line)));
   border-radius: 9px;
   padding: 0.5rem 0.6rem;
   background: var(--field-bg);
@@ -20362,4 +20362,11 @@ button.offer-ico:focus-visible {
   border-color: var(--ok-line);
   background: var(--ok-bg);
   color: var(--ok-ink);
+}
+
+/* Club colors such as yellow wash out on white; jersey numbers read as navy. */
+:root[data-mode="light"] .num-badge {
+  border-color: var(--line);
+  background: var(--panel-3);
+  color: var(--ink);
 }
