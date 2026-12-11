@@ -113,6 +113,7 @@
   --action-press: #0c111d;
   --on-action: #ffffff;
   --focus-ring: 0 0 0 3px rgb(16 24 40 / 0.12);
+  --error-ring: 0 0 0 3px rgb(217 45 32 / 0.14);
   color-scheme: light;
 }
 
@@ -20089,3 +20090,65 @@ button.offer-ico:focus-visible {
 :root[data-mode="light"] :is(.contact-link:hover, .contact-link:focus-visible, .drill-link:hover, .delivery-link, .bb-upload a, .bb-canva a:not(.btn)) {
   color: var(--primary-ink);
 }
+
+/* ---------- Light mode: fields, tables, surfaces, menus and notes ---------- */
+:root[data-mode="light"] :is(input, select, textarea) {
+  border-radius: 8px;
+}
+
+:root[data-mode="light"] .form label,
+:root[data-mode="light"] .field-label {
+  color: #344054;
+  font-weight: 500;
+}
+
+:root[data-mode="light"] .form label .meta {
+  font-weight: 400;
+}
+
+/* A drawn chevron instead of the native arrow, so selects match the inputs. */
+:root[data-mode="light"] select:not([multiple], [size]:not([size="1"])) {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23646973' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 1rem;
+}
+
+:root[data-mode="light"] :is(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]) {
+  color-scheme: light;
+}
+
+:root[data-mode="light"] input::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+}
+
+:root[data-mode="light"] input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+:root[data-mode="light"] :is(input[type="checkbox"], input[type="radio"], progress) {
+  accent-color: var(--action);
+}
+
+:root[data-mode="light"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea):disabled {
+  border-color: var(--line);
+  background-color: var(--panel-3);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+:root[data-mode="light"] :is(input, textarea)[readonly] {
+  background-color: var(--panel-2);
+}
+
+:root[data-mode="light"] :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) {
+  border-color: var(--err-ink);
+}
+
+:root[data-mode="light"] :is(input, select, textarea):is([aria-invalid="true"], :user-invalid):focus {
+  border-color: var(--err-ink);
+  box-shadow: var(--error-ring);
+}
+
