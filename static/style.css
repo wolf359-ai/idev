@@ -20050,7 +20050,7 @@ button.offer-ico:focus-visible {
 
 :root[data-mode="light"] .team-menu button:hover,
 :root[data-mode="light"] .team-menu button:focus-visible {
-  background: rgba(var(--tint), 0.06);
+  background: var(--panel-2);
 }
 
 :root[data-mode="light"] .team-menu button:focus-visible {
@@ -20183,5 +20183,103 @@ button.offer-ico:focus-visible {
 :root[data-mode="light"] :is(.tile, .kpi) {
   background: var(--panel);
   box-shadow: var(--shadow-xs);
+}
+
+/* Dialogs: plain modals get a header line under the title and a footer line
+   over the buttons, both edge to edge, which assumes the 1.25rem padding. */
+:root[data-mode="light"] .modal {
+  border-color: var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xl);
+}
+
+:root[data-mode="light"] .modal::backdrop {
+  background: rgb(16 24 40 / 0.45);
+}
+
+:root[data-mode="light"] .modal:not(.modal-stats, .modal-letter-preview) > form > .modal-title:first-child {
+  margin: -0.25rem -1.25rem 1rem;
+  padding: 0 1.25rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-mode="light"] .modal:not(.modal-stats, .modal-letter-preview) > form > .modal-actions:not(:has(~ :not(.hidden, [hidden]))) {
+  margin: 1.25rem -1.25rem 0;
+  padding: 1rem 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+
+:root[data-mode="light"] .admin-modal-head {
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-mode="light"] .modal-stats .admin-modal-head:has(+ .admin-tabs) {
+  border-bottom: 0;
+}
+
+/* Menus and popovers */
+:root[data-mode="light"] :is(.context-menu, .team-menu, .pick-menu-pop) {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-mode="light"] .context-menu-head {
+  border-bottom-color: var(--line);
+}
+
+:root[data-mode="light"] :is(.menu-sep, .pick-menu-sep) {
+  background: var(--line);
+}
+
+:root[data-mode="light"] .menu-item:is(:hover, :focus-visible) {
+  background: var(--panel-2);
+}
+
+:root[data-mode="light"] .menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+:root[data-mode="light"] .menu-item:not(.danger) .menu-icon {
+  color: var(--ink-soft);
+}
+
+:root[data-mode="light"] .menu-item.danger {
+  color: var(--err-ink);
+}
+
+:root[data-mode="light"] .menu-item.danger:is(:hover, :focus-visible) {
+  background: var(--err-bg);
+}
+
+:root[data-mode="light"] .pick-menu-opt:hover {
+  background: var(--panel-2);
+}
+
+:root[data-mode="light"] .pop {
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-mode="light"] .app.collapsed [data-tip]:is(:hover, :focus-visible)::after {
+  border-color: var(--action);
+  border-radius: 6px;
+  background: var(--action);
+  color: var(--on-action);
+  box-shadow: var(--shadow-md);
+}
+
+/* Toast */
+:root[data-mode="light"] .app-notice {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-mode="light"] .app-notice-x {
+  color: var(--ink-soft);
 }
 
