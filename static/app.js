@@ -4236,6 +4236,34 @@
         refresh();
       } }, tk.token)));
     const error = el("p", { className: "form-error hidden", role: "alert" });
+    const imageNote = el("p", { className: "meta letter-image-note", role: "status" });
+    const addImage = (file, at, end) => {
+      const input = inputs.body;
+      error.classList.add("hidden");
+      imageNote.textContent = "Adding the image…";
+      fetch("/api/tryout-templates/images", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": state.csrf || "" },
+        body: file,
+      })
+        .then((r) => r.json().then((data) => { if (!r.ok) throw new Error(data.error || "Couldn't add that image."); return data; }))
+        .then((img) => {
+          const before = input.value.slice(0, at).replace(/\s+$/, "");
+          const after = input.value.slice(end).replace(/^\s+/, "");
+          const lead = before ? `${before}\n\n` : "";
+          input.value = `${lead}${img.marker}${after ? `\n\n${after}` : ""}`;
+          input.selectionStart = input.selectionEnd = lead.length + img.marker.length;
+          imageNote.textContent = "Image added. It shows where [image:…] sits in the letter; delete that line to take it out.";
+          refresh();
+        })
+        .catch((e) => {
+          imageNote.textContent = "";
+          error.textContent = e.message;
+          error.classList.remove("hidden");
+        });
+    };
+    const imageFrom = (items) => [...(items || [])].map((it) => (it.kind === "file" ? it.getAsFile() : it)).find((f) => f && /^image\//.test(f.type));
     const close = () => { tplUi.edit = ""; tplUi.draft = null; tplUi.notes = []; renderResources(); };
     const save = () => {
       error.classList.add("hidden");
@@ -4255,7 +4283,8 @@
       field("subject"),
       tokens,
       field("greeting", "Leave blank for no greeting. Today's date is added above it."),
-      field("body", "Leave a blank line between paragraphs."),
+      field("body", content ? "Leave a blank line between paragraphs. Paste or drop an image (PNG, JPG or GIF, up to 3 MB) to put it in the letter." : "Leave a blank line between paragraphs."),
+      imageNote,
       field("text", "Short version for families who get texts"),
       el("fieldset", { className: "checkin-group" }, el("legend", {}, "Signature"), field("closing"), field("sign_name", "(shown in script)"), field("sign_title"), field("sign_phone"), field("sign_email")),
       el("fieldset", { className: "checkin-group" }, el("legend", {}, "Footer"), field("foot_address"), field("foot_phone"), field("foot_email"), field("foot_website")),
@@ -4264,6 +4293,23 @@
         ? el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: save }, isNew ? "Save new template" : "Save template"), el("button", { type: "button", className: "btn", onClick: close }, isNew ? "Discard" : "Close"))
         : el("button", { type: "button", className: "btn", onClick: close }, "Close"),
     );
+    if (content) {
+      inputs.body.addEventListener("paste", (e) => {
+        const file = imageFrom(e.clipboardData && e.clipboardData.items);
+        if (!file) return;
+        e.preventDefault();
+        addImage(file, inputs.body.selectionStart, inputs.body.selectionEnd);
+      });
+      inputs.body.addEventListener("dragover", (e) => {
+        if (e.dataTransfer && [...e.dataTransfer.items].some((it) => it.kind === "file")) e.preventDefault();
+      });
+      inputs.body.addEventListener("drop", (e) => {
+        const file = imageFrom(e.dataTransfer && e.dataTransfer.files);
+        if (!file) return;
+        e.preventDefault();
+        addImage(file, inputs.body.selectionStart, inputs.body.selectionEnd);
+      });
+    }
     refresh();
     const notes = isNew && tplUi.notes.length
       ? el("div", { className: "letter-notes" }, el("strong", {}, `Imported from ${x.imported_from}. Here's what was set up:`), el("ul", {}, tplUi.notes.map((n) => el("li", {}, n))))

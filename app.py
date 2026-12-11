@@ -127,6 +127,11 @@ MAX_TRYOUT_TEMPLATES = 40
 MAX_TRYOUT_TEMPLATE_LOG = 500
 MAX_TRYOUT_HISTORY = 50
 # Template fields: (key, label, max length, keeps line breaks).
+# Images pasted into a template's letter sit in its text as [image:ID] and
+# are mailed inline. WebP is left out because Outlook can't show it.
+TEMPLATE_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif"}
+MAX_TEMPLATE_IMAGE_BYTES = 3 * 1024 * 1024
+TEMPLATE_IMAGE_RE = re.compile(r"\[image:(timg-[0-9a-f]{24})\]")
 TRYOUT_TEMPLATE_FIELDS = (
     ("team_name", "Team name", 120, False),
     ("subject", "Subject", 150, False),
@@ -1626,10 +1631,12 @@ def letter_footer_html(foot: list[str]) -> str:
     )
 
 
-def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "", links: dict | None = None) -> dict:
+def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "", links: dict | None = None,
+                  image_srcs: dict | None = None) -> dict:
     """Subject, plain text, HTML and text message for one family. `links`
-    holds the accept/decline URLs for an offer. Styles are inline because most
-    mail apps drop style sheets."""
+    holds the accept/decline URLs for an offer, and `image_srcs` the address
+    of each pasted image (missing ones are left out). Styles are inline
+    because most mail apps drop style sheets."""
     esc = html.escape
     fill = lambda key: fill_tokens(template.get(key) or "", values)  # noqa: E731
     club = brand.get("club_name") or "Your club"
@@ -1641,7 +1648,8 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
     foot = [fill(k) for k in ("foot_address", "foot_phone", "foot_email", "foot_website")]
     closing = fill("closing")
 
-    text_parts = [date_text, greeting, body]
+    text_body = re.sub(r"\n{3,}", "\n\n", TEMPLATE_IMAGE_RE.sub("", body)).strip()
+    text_parts = [date_text, greeting, text_body]
     if links:
         text_parts.append(f"Please let us know if {values.get('player') or 'your player'} will join the team:\nAccept: {links['accept']}\nDecline: {links['decline']}")
     text_parts.append("\n".join(p for p in [closing, *sign] if p))
@@ -1655,7 +1663,17 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
         sms = f"{sms} Accept or decline: {links['page']}"
     sms = f"{club}: {sms}"[:MAX_TEXT_LEN]
 
-    para = lambda p: f'<p style="margin:0 0 16px;line-height:1.45">{esc(p).replace(chr(10), "<br>")}</p>'  # noqa: E731
+    srcs = image_srcs or {}
+
+    def picture(match: re.Match) -> str:
+        src = srcs.get(match.group(1))
+        return f'<img src="{esc(src)}" alt="" style="display:block;max-width:100%;height:auto;margin:4px 0;border:0">' if src else ""
+
+    def para(p: str) -> str:
+        inner = TEMPLATE_IMAGE_RE.sub(picture, esc(p).replace(chr(10), "<br>"))
+        inner = re.sub(r"^(?:<br>)+|(?:<br>)+$", "", inner)
+        return f'<p style="margin:0 0 16px;line-height:1.45">{inner}</p>' if inner else ""
+
     letter = "".join(para(p.strip()) for p in re.split(r"\n\s*\n", body) if p.strip())
     buttons = ""
     if links:
@@ -10688,6 +10706,50 @@ class Store:
             notes.append("The footer uses the club's usual address and contacts where the file had none.")
         return {"draft": draft, "notes": notes, "text": text}
 
+    @property
+    def template_image_dir(self) -> Path:
+        return self.path.parent / "template_images"
+
+    def save_template_image(self, stream, length: int) -> dict:
+        """Keep an image pasted into a template's letter. The returned marker
+        goes in the letter where the image should show."""
+        if length <= 0:
+            raise ValueError("The image is empty")
+        if length > MAX_TEMPLATE_IMAGE_BYTES:
+            raise ValueError(f"Images can be at most {MAX_TEMPLATE_IMAGE_BYTES // (1024 * 1024)} MB")
+        data = stream.read(length)
+        if len(data) < length:
+            raise ValueError("The upload was interrupted; try again")
+        kind = sniff_image_type(data[:16])
+        if kind not in TEMPLATE_IMAGE_TYPES:
+            raise ValueError("Paste a PNG, JPG or GIF image")
+        image_id = f"timg-{secrets.token_hex(12)}"
+        folder = self.template_image_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / f"{image_id}.{TEMPLATE_IMAGE_TYPES[kind]}"
+        tmp = target.with_name(target.name + ".part")
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, target)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        return {"id": image_id, "marker": f"[image:{image_id}]", "type": kind, "size": len(data)}
+
+    def _template_images(self, template: dict) -> list[tuple[str, bytes, str]]:
+        """(id, data, subtype) for each image the letter shows that's still on disk."""
+        found = []
+        for image_id in dict.fromkeys(TEMPLATE_IMAGE_RE.findall(template.get("body") or "")):
+            for ext in TEMPLATE_IMAGE_TYPES.values():
+                path = self.template_image_dir / f"{image_id}.{ext}"
+                try:
+                    data = path.read_bytes()
+                except OSError:
+                    continue
+                found.append((image_id, data, "jpeg" if ext == "jpg" else ext))
+                break
+        return found
+
     def delete_tryout_template(self, template_id: str, by: str) -> None:
         with self.lock:
             template = self._tryout_template_unlocked(template_id)
@@ -10799,7 +10861,8 @@ class Store:
             values = self._tryout_values_unlocked(tryout, entry, team_label, coach)
         logo = brand_logo_path(brand, "light")
         links = {"page": "#", "accept": "#", "decline": "#"} if kind == "offer" else None
-        letter = tryout_letter(brand, template, values, logo, links)
+        srcs = {i: f"data:image/{sub};base64,{base64.b64encode(data).decode()}" for i, data, sub in self._template_images(template)}
+        letter = tryout_letter(brand, template, values, logo, links, srcs)
         # The app's own pages forbid inline styles, so the preview is served
         # from its own URL with a policy that allows them (and nothing else).
         preview_id = secrets.token_urlsafe(12)
@@ -10845,6 +10908,7 @@ class Store:
         with self.lock:
             tryout = self._tryout_unlocked(tryout_id, scope)
             template = self._send_template_unlocked(payload, kind) if templated else None
+            pasted = self._template_images(template) if template else []
             team_name = ""
             if payload.get("team_id"):
                 team = next((t for t in self.data["teams"] if t.get("id") == payload.get("team_id")), None)
@@ -10878,8 +10942,9 @@ class Store:
                     if token:
                         page = f"{origin}/static/offer.html?t={token}"
                         links = {"page": page, "accept": f"{page}&a=accept", "decline": f"{page}&a=decline"}
-                    letter = tryout_letter(brand, template, self._tryout_values_unlocked(tryout, entry, team_label, by), "cid:club-logo" if logo else "", links)
-                    images = ((*logo, "club-logo"),) if logo else ()
+                    letter = tryout_letter(brand, template, self._tryout_values_unlocked(tryout, entry, team_label, by), "cid:club-logo" if logo else "", links,
+                                           {i: f"cid:{i}" for i, *_ in pasted})
+                    images = (((*logo, "club-logo"),) if logo else ()) + tuple((data, sub, i) for i, data, sub in pasted)
                     record["subject"] = letter["subject"]
                     if can_email:
                         jobs += [("email", email, letter["subject"], letter["text"], letter["html"], images, copies) for email in reach["emails"]]
@@ -18309,6 +18374,15 @@ class IdevHandler(BaseHTTPRequestHandler):
         name = unquote(self.headers.get("X-File-Name", "") or parse_qs(query).get("name", [""])[0])
         send_json(self, 200, self.store.import_tryout_template(name, data))
 
+    def _handle_template_image_upload(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_TEMPLATE_IMAGE_BYTES:
+            self.close_connection = True
+        send_json(self, 201, self.store.save_template_image(self.rfile, length))
+
     def _handle_resource_upload(self, session: dict | None, query: str) -> None:
         params = {key: values[0] for key, values in parse_qs(query).items()}
         try:
@@ -18691,6 +18765,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/tryout-templates/import-file":
                 self._handle_template_import(parsed.query)
+                return
+            if path == "/api/tryout-templates/images":
+                self._handle_template_image_upload()
                 return
             brand_image = re.fullmatch(r"/api/branding/(logo|logo_light|icon)", path)
             if brand_image:
