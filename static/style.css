@@ -1,4 +1,6 @@
 :root {
+  /* Space between a card's text and the buttons that act on it. */
+  --space-actions: 1.25rem;
   --bg: #080b11;
   --bg-2: #0a0e15;
   --panel: #10151f;
@@ -15090,7 +15092,7 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .phone-steps > .btn {
-  margin-top: 0.75rem;
+  margin-top: var(--space-actions);
 }
 
 .phone-url {
@@ -19051,7 +19053,7 @@ button.offer-ico:focus-visible {
 .fee-admin-card .row {
   gap: 0.5rem;
   flex-wrap: wrap;
-  margin-top: 0.75rem;
+  margin-top: var(--space-actions);
 }
 
 .fee-admin-toggle {
