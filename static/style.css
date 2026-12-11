@@ -19051,6 +19051,7 @@ button.offer-ico:focus-visible {
 .fee-admin-card .row {
   gap: 0.5rem;
   flex-wrap: wrap;
+  margin-top: 0.75rem;
 }
 
 .fee-admin-toggle {
