@@ -251,6 +251,13 @@ MAX_REPORT_NOTE_LEN = 600
 REPORT_DESIGNS = ("classic", "team", "matchday", "scoreboard", "playercard", "diamond")
 REPORT_COUNT_KEYS = ("gp", "pa", "ab", "h", "doubles", "triples", "hr", "r", "rbi", "bb", "so", "sb", "po", "a", "e")
 REPORT_RATE_KEYS = ("avg", "obp", "slg", "ops", "fpct")
+
+
+def report_stat_view(counts: dict) -> dict:
+    computed = compute_game_stats(counts)
+    return {**{k: counts.get(k, 0) for k in REPORT_COUNT_KEYS}, **{k: computed.get(k) for k in REPORT_RATE_KEYS}}
+
+
 REPORT_IDS = (
     "overview", "attendance", "paperwork", "fundraising", "coverage", "skills", "improved", "attention", "stats",
     "measurables", "depth", "activity", "messages", "progress", "trends", "season",
@@ -5264,7 +5271,6 @@ class Store:
                     continue
                 snap = rating_snapshot(self._visible_ratings_unlocked(record, ratings_by.get(record.get("id"), [])), cutoff)
                 counts = normalize_stat_counts(record.get("stats"))
-                computed = compute_game_stats(counts)
                 prs = []
                 for item in record.get("records") or []:
                     stamp = _parse_timestamp(item.get("created_at")) if isinstance(item, dict) else None
@@ -5287,7 +5293,12 @@ class Store:
                     "last_rated": snap["last_rated"],
                     "skills": {k: [v, snap["then"].get(k)] for k, v in snap["now"].items()},
                     "notes_in_period": notes_by.get(record.get("id"), 0),
-                    "stats": {**{k: counts.get(k, 0) for k in REPORT_COUNT_KEYS}, **{k: computed.get(k) for k in REPORT_RATE_KEYS}},
+                    "stats": report_stat_view(counts),
+                    "season_stats": {
+                        h["team_id"]: report_stat_view(normalize_stat_counts(h.get("stats")))
+                        for h in record.get("stats_history") or []
+                        if isinstance(h, dict) and h.get("team_id")
+                    },
                     "metrics": {k: record.get(k) for k in PR_METRICS},
                     "prs": prs,
                     "attendance": self._player_attendance_unlocked(record, start, today),
