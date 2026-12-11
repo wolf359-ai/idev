@@ -17190,14 +17190,25 @@
     runPrint();
   }
 
+  // With a past season picked, a player who has since moved up goes on the
+  // card as they were then: that team, number and saved season stats.
+  function cardRoster() {
+    return reportPlayers().map((p) => {
+      const season = snapshotSeasonFor(p);
+      if (!season) return p;
+      const entry = ((teamById(season) || {}).roster_snapshot || []).find((r) => r.player_id === p.id) || {};
+      return { ...p, team_id: season, number: entry.number ?? p.number, position: entry.position || p.position, stats: (p.season_stats || {})[season] || {} };
+    });
+  }
+
   function cardPlayers() {
-    const list = reportPlayers();
+    const list = cardRoster();
     const q = cards.search.trim().toLowerCase();
     return q ? list.filter((p) => `${p.name} ${p.number ?? ""} ${p.position}`.toLowerCase().includes(q)) : list;
   }
 
   function cardPlayer() {
-    const all = reportPlayers();
+    const all = cardRoster();
     return all.find((p) => p.id === cards.selected) || all[0] || null;
   }
 
@@ -17550,7 +17561,7 @@
           "div",
           { className: "row bb-row" },
           el("button", { type: "button", className: "btn btn-primary", disabled: !p || Boolean(cards.busy), onClick: () => createInCanva([p]) }, cards.busy === "canva-make" ? "Working…" : `Make ${d ? d.first || d.name : "card"}'s card in Canva`),
-          cards.picked.size ? el("button", { type: "button", className: "btn", disabled: Boolean(cards.busy), onClick: () => createInCanva(reportPlayers().filter((x) => cards.picked.has(x.id))) }, `Make ${plural(cards.picked.size, "card")}`) : null,
+          cards.picked.size ? el("button", { type: "button", className: "btn", disabled: Boolean(cards.busy), onClick: () => createInCanva(cardRoster().filter((x) => cards.picked.has(x.id))) }, `Make ${plural(cards.picked.size, "card")}`) : null,
           result ? el("a", { className: "btn", href: result.edit_url, target: "_blank", rel: "noopener" }, "Open in Canva") : null,
         ),
       ),
@@ -17679,7 +17690,7 @@
     const d = p ? cardData(p) : null;
     const canva = cards.settings.template === "canva" && cards.settings.canva.connected && cards.settings.canva.template_id;
     if (cards.settings.template === "canva" && !canva) cards.settings.template = "lightning";
-    const picked = reportPlayers().filter((x) => cards.picked.has(x.id));
+    const picked = cardRoster().filter((x) => cards.picked.has(x.id));
     const tagline = d ? el("input", { value: d.tagline, maxlength: "40", placeholder: "Base Bandit", "aria-label": `Tagline for ${d.name}` }) : null;
     if (tagline) tagline.addEventListener("change", () => saveCardSettings({ tagline: { player_id: p.id, text: tagline.value } }, true));
     const teamLine = d ? el("input", { value: ((cards.settings.team_lines || {})[p.id] || {}).text || d.teamName, maxlength: "40", placeholder: d.teamName || "Team name", disabled: d.teamHidden, "aria-label": `Team line for ${d.name}`, title: "Printed under the name. Clear it to go back to the team name." }) : null;
