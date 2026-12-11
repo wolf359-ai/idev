@@ -421,6 +421,16 @@
       </form>
     </dialog>
 
+    <dialog id="tile-edit-modal" class="modal modal-tile-edit" aria-labelledby="tile-edit-title">
+      <div class="admin-modal-head">
+        <div>
+          <h3 class="modal-title" id="tile-edit-title">Coach notes</h3>
+          <p class="meta" id="tile-edit-sub"></p>
+        </div>
+        <button type="button" id="close-tile-edit" class="btn">Close</button>
+      </div>
+      <div class="tile-edit-body" id="tile-edit-body"></div>
+    </dialog>
     <dialog id="kpi-modal" class="modal modal-kpi" aria-labelledby="kpi-modal-title">
       <div class="admin-modal-head">
         <h3 class="modal-title" id="kpi-modal-title">Stat details</h3>
@@ -1295,28 +1305,6 @@
       </form>
     </dialog>
 
-    <dialog id="drill-modal" class="modal" aria-labelledby="drill-modal-title">
-      <form id="drill-form" class="form" autocomplete="off">
-        <h3 class="modal-title" id="drill-modal-title">Add skill drill</h3>
-        <p class="meta">Assign a skill-development drill with an optional link.</p>
-        <label>
-          Drill name
-          <input id="drill-name" name="name" maxlength="80" placeholder="Tee work — outside pitch" required>
-        </label>
-        <label>
-          Frequency of practice
-          <input id="drill-frequency" name="frequency" maxlength="60" placeholder="3x per week">
-        </label>
-        <label>
-          Link
-          <input id="drill-link" name="link" type="url" maxlength="300" placeholder="https://example.com/drill">
-        </label>
-        <div class="row modal-actions">
-          <button type="submit" class="btn btn-primary">Save drill</button>
-          <button type="button" id="cancel-drill" class="btn">Cancel</button>
-        </div>
-      </form>
-    </dialog>
     <dialog id="letter-preview-modal" class="modal modal-letter-preview" aria-labelledby="letter-preview-title">
       <div class="letter-preview-head">
         <div>
@@ -1563,24 +1551,6 @@
       <form id="goal-form" class="form" autocomplete="off"></form>
     </dialog>
 
-    <dialog id="note-modal" class="modal" aria-labelledby="note-title">
-      <form id="note-form" class="form" autocomplete="off">
-        <h3 class="modal-title" id="note-title">Add coach note</h3>
-        <p class="meta">
-          Record an observation, coaching cue, or focus for this player. Notes are
-          kept over time.
-        </p>
-        <label>
-          Note
-          <textarea id="note-input" name="text" maxlength="2000" rows="4" required
-            placeholder="e.g. Keep front shoulder closed on outside pitches."></textarea>
-        </label>
-        <div class="row modal-actions">
-          <button type="submit" class="btn btn-primary">Save note</button>
-          <button type="button" id="cancel-note" class="btn">Cancel</button>
-        </div>
-      </form>
-    </dialog>
     <dialog id="note-view-modal" class="modal" aria-labelledby="note-view-title">
       <h3 class="modal-title" id="note-view-title">Coach note</h3>
       <p class="meta" id="note-view-when"></p>

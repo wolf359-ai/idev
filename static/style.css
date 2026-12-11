@@ -1537,77 +1537,25 @@ h1, h2, h3, p {
   font-size: 0.78rem;
 }
 
-.drill-more {
-  flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
+/* Coaches click a notes or drills tile to open its edit window. */
+.tile-edit {
   cursor: pointer;
+  transition: border-color 0.15s ease;
 }
 
-.drill-more:hover,
-.drill-item.menu-open .drill-more {
-  color: var(--ink);
-  background: rgba(var(--tint), 0.08);
+.tile-edit:hover {
+  border-color: var(--cyan);
 }
 
-.drill-more .menu-icon,
-.note-more .menu-icon,
-.tile-add .menu-icon {
-  width: 16px;
-  height: 16px;
-}
-
-/* The + beside a tile heading that adds a note or a drill. */
-.tile-add {
-  flex: none;
-  width: 1.6rem;
-  height: 1.6rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
-}
-
-.tile-add:hover:not(:disabled) {
-  color: var(--ink);
-  border-color: var(--line-mid, var(--line));
-  background: rgba(var(--tint), 0.06);
-}
-
-.tile-add:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.tile-add:focus-visible,
-.note-more:focus-visible,
-.drill-more:focus-visible {
+.tile-edit:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
 
-.tile-add-corner {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-}
-
-.drill-tile .tile-label {
-  padding-right: 2rem;
+.tile-edit .note-static,
+.tile-edit .note-static:hover {
+  cursor: inherit;
+  background: none;
 }
 
 .drill-empty {
@@ -1625,10 +1573,6 @@ h1, h2, h3, p {
 }
 
 .note-block-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
   font-size: 0.72rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1685,7 +1629,6 @@ h1, h2, h3, p {
 .note-when {
   font-size: 0.7rem;
   line-height: 1.3;
-  padding-right: 1.4rem;
 }
 
 .note-preview {
@@ -1710,29 +1653,124 @@ h1, h2, h3, p {
   overflow-wrap: anywhere;
 }
 
-.note-more {
-  position: absolute;
-  top: 0.1rem;
-  right: 0.1rem;
-  width: 1.4rem;
-  height: 1.4rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
+/* The notes and drills edit window. */
+.modal.modal-tile-edit {
+  width: min(620px, 94vw);
   padding: 0;
 }
 
-.note-more:hover,
-.note-item.menu-open .note-more {
+.tile-edit-body {
+  display: grid;
+  gap: 0.85rem;
+  max-height: 72vh;
+  overflow-y: auto;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.tile-edit-add,
+.tile-edit-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tile-edit-add {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.tile-edit-body textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.tile-edit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.tile-edit-fields label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.tile-edit-fields .wide {
+  grid-column: 1 / -1;
+}
+
+.tile-edit-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.tile-edit-head {
+  margin: 0.25rem 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tile-edit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.tile-edit-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.tile-edit-item:first-child {
+  border-top: 0;
+}
+
+.tile-edit-item.editing {
+  display: block;
+}
+
+.tile-edit-main {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.tile-edit-main .meta {
+  font-size: 0.75rem;
+}
+
+.tile-edit-text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
   color: var(--ink);
-  background: rgba(var(--tint), 0.08);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .tile-edit-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .tile-edit-item {
+    flex-direction: column;
+  }
+
+  .tile-edit-btns {
+    align-self: flex-end;
+  }
 }
 
 /* ---------- Dashboard columns ---------- */
@@ -4259,26 +4297,6 @@ html {
 
   .icon-btn {
     width: 44px;
-  }
-
-  .note-open {
-    padding-right: 2.9rem;
-  }
-
-  .note-more,
-  .drill-more {
-    width: 44px;
-    height: 44px;
-  }
-
-  .note-more {
-    top: 50%;
-    right: 0;
-    transform: translateY(-50%);
-  }
-
-  .note-when {
-    padding-right: 0;
   }
 
   /* Rating circles keep a 34px tap area around a 20px visible circle. */
@@ -20319,7 +20337,8 @@ button.offer-ico:focus-visible {
 }
 
 :root[data-mode="light"] :is(.res-row, .store-card, .prog, .kpi-drill).menu-open,
-:root[data-mode="light"] .kpi-drill:hover {
+:root[data-mode="light"] .kpi-drill:hover,
+:root[data-mode="light"] .tile-edit:hover {
   border-color: var(--line-field);
 }
 

@@ -50,9 +50,10 @@
   const teamForm = document.getElementById("team-form");
   const openTeamBtn = document.getElementById("open-team-info");
   const cancelTeam = document.getElementById("cancel-team-info");
-  const drillModal = document.getElementById("drill-modal");
-  const drillForm = document.getElementById("drill-form");
-  const cancelDrill = document.getElementById("cancel-drill");
+  const tileEditModal = document.getElementById("tile-edit-modal");
+  const tileEditTitle = document.getElementById("tile-edit-title");
+  const tileEditSub = document.getElementById("tile-edit-sub");
+  const tileEditBody = document.getElementById("tile-edit-body");
   const editPlayerModal = document.getElementById("edit-player-modal");
   const editPlayerForm = document.getElementById("edit-player-form");
   const cancelEditPlayer = document.getElementById("cancel-edit-player");
@@ -61,10 +62,6 @@
   const playerLoginUsername = document.getElementById("player-login-username");
   const playerLoginPassword = document.getElementById("player-login-password");
   const cancelPlayerLogin = document.getElementById("cancel-player-login");
-  const noteModal = document.getElementById("note-modal");
-  const noteForm = document.getElementById("note-form");
-  const noteInput = document.getElementById("note-input");
-  const cancelNote = document.getElementById("cancel-note");
   const noteViewModal = document.getElementById("note-view-modal");
   const noteViewWhen = document.getElementById("note-view-when");
   const noteViewText = document.getElementById("note-view-text");
@@ -83,12 +80,8 @@
   const messageBody = document.getElementById("message-body");
   const messageList = document.getElementById("message-list");
   const closeMessage = document.getElementById("close-message");
-  let drillTargetId = null;
-  let drillEditId = null;
   let loginTargetId = null;
   let editTargetId = null;
-  let noteTargetCategory = "focus";
-  let noteEditId = null;
 
   const state = {
     players: [],
@@ -4492,11 +4485,10 @@
             expandIcon(),
           ),
         ),
-        el(
-          "div",
-          { className: "profile-notes" },
-          notesBlock({ items: notesForCategory(player, "profile"), canEdit: !isReadOnly(), category: "profile" }),
-        ),
+        (() => {
+          const box = el("div", { className: "profile-notes" }, notesBlock({ items: notesForCategory(player, "profile"), canEdit: !isReadOnly() }));
+          return isReadOnly() ? box : makeTileEditable(box, "Add, edit or delete performance profile notes", () => openTileNotes("profile"));
+        })(),
       ),
     );
   }
@@ -5251,7 +5243,11 @@
     if (opts.notes) {
       children.push(notesBlock(opts.notes));
     }
-    return el("div", { className: `tile ${opts.accent || "cyan"}` }, ...children);
+    const tile = el("div", { className: `tile ${opts.accent || "cyan"}` }, ...children);
+    if (opts.notes && opts.notes.canEdit) {
+      makeTileEditable(tile, `Add, edit or delete ${opts.label} notes`, () => openTileNotes(opts.notes.category));
+    }
+    return tile;
   }
 
   // Notes for a given card. Legacy notes without a category belong to "focus".
@@ -5260,99 +5256,49 @@
     return all.filter((note) => (note.category || "focus") === category);
   }
 
-  // The small + beside a tile's heading that adds a note or a drill.
-  function tileAddButton(label, onClick, opts = {}) {
-    return el(
-      "button",
-      {
-        type: "button",
-        className: `tile-add${opts.corner ? " tile-add-corner" : ""}`,
-        "aria-label": label,
-        title: opts.title || label,
-        disabled: opts.disabled || undefined,
-        onClick,
-      },
-      menuIcon("plus"),
-    );
+  // Coaches click a notes or drills tile to manage it in one window. Links
+  // inside the tile still open on their own.
+  function makeTileEditable(node, title, open) {
+    node.classList.add("tile-edit");
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.setAttribute("aria-haspopup", "dialog");
+    node.title = title;
+    node.addEventListener("click", (event) => {
+      if (event.target.closest("a")) return;
+      open();
+    });
+    node.addEventListener("keydown", (event) => {
+      if (event.target === node && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        open();
+      }
+    });
+    return node;
   }
 
-  // The ⋯ on one note or drill, opening its Edit and Delete menu.
-  function itemMenuButton(className, label, open) {
-    return el(
-      "button",
-      {
-        type: "button",
-        className,
-        title: "More actions",
-        "aria-label": label,
-        "aria-haspopup": "menu",
-        onClick: (e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          open(box.right - 200, box.bottom + 4);
-        },
-      },
-      menuIcon("more"),
-    );
-  }
-
-  // A running record of coach notes shown inside a tile. Coaches add with the
-  // + in the heading and view, edit or delete each note from its ⋯ menu.
+  // A running record of coach notes shown inside a tile. Coaches click the
+  // tile to add, edit or delete; everyone else can open a note to read it.
   // Notes are grouped by category so each tile keeps its own record.
   function notesBlock(cfg) {
     const items = Array.isArray(cfg.items) ? cfg.items : [];
-    const category = cfg.category || "focus";
-    const children = [
-      el(
-        "div",
-        { className: "note-block-head" },
-        el("span", {}, "Coach notes"),
-        cfg.canEdit ? tileAddButton("Add note", () => openNoteModal(category)) : null,
-      ),
-    ];
+    const children = [el("div", { className: "note-block-head" }, "Coach notes")];
     if (!items.length) {
       children.push(el("div", { className: "note-empty meta" }, "No notes yet."));
     } else {
       const list = el("ul", { className: "note-list" });
       items.forEach((note) => {
-        const item = el("li", { className: "note-item" });
-        const more = cfg.canEdit
-          ? itemMenuButton("note-more", `Actions for the note from ${formatWhen(note.created_at)}`, (x, y) =>
-              showContextMenu({
-                title: "Coach note",
-                sub: formatWhen(note.created_at),
-                groups: [
-                  {
-                    label: "Note",
-                    items: [
-                      { label: "View note", icon: "view", action: () => openNoteView(note) },
-                      { label: "Edit note", icon: "edit", action: () => openNoteModal(category, note) },
-                    ],
-                  },
-                  { label: "Remove", items: [{ label: "Delete note", icon: "delete", danger: true, action: () => removeNote(note) }] },
-                ],
-                row: item,
-                x,
-                y,
-              }),
-            )
-          : null;
-        // Each note shows its date and up to two lines of text; hovering shows
-        // the whole note and clicking opens it in a read-only modal.
+        // Each note shows its date and up to two lines of text. For coaches the
+        // whole tile is the button; others open a note to read all of it.
         const preview = (note.text || "").replace(/\s+/g, " ").trim() || "Untitled note";
-        const openBtn = el(
-          "button",
-          {
-            type: "button",
-            className: "note-open",
-            title: preview,
-            onClick: () => openNoteView(note),
-          },
+        const parts = [
           el("span", { className: "note-when meta" }, formatWhen(note.created_at)),
           el("span", { className: "note-preview" }, preview),
-        );
-        item.append(openBtn);
-        if (more) item.append(more);
-        list.append(item);
+        ];
+        const body = cfg.canEdit
+          ? el("div", { className: "note-open note-static" }, ...parts)
+          : el("button", { type: "button", className: "note-open", title: preview, onClick: () => openNoteView(note) }, ...parts);
+        list.append(el("li", { className: "note-item" }, body));
       });
       children.push(list);
     }
@@ -5991,17 +5937,9 @@
   function drillsTile(player) {
     const readOnly = isReadOnly();
     const drills = Array.isArray(player.drills) ? player.drills : [];
-    const full = drills.length >= MAX_DRILLS;
     const children = [
       el("span", { className: "ribbon" }),
       el("div", { className: "tile-label" }, "Skills Assigned"),
-      readOnly
-        ? null
-        : tileAddButton("Add drill", () => openDrillModal(player.id), {
-            corner: true,
-            disabled: full,
-            title: full ? `A player can have ${MAX_DRILLS} drills at most` : "Add drill",
-          }),
     ];
     if (!drills.length) {
       children.push(el("div", { className: "drill-empty meta" }, "No drills assigned yet."));
@@ -6029,86 +5967,12 @@
           { className: "drill-item" },
           el("span", { className: "drill-main" }, label, freqText ? el("span", { className: "drill-freq" }, freqText) : null),
         );
-        if (!readOnly) {
-          const link = safeLink(drill.link);
-          item.append(
-            itemMenuButton("drill-more", `Actions for ${drill.name}`, (x, y) =>
-              showContextMenu({
-                title: drill.name,
-                sub: freqText,
-                groups: [
-                  {
-                    label: "Drill",
-                    items: [
-                      link
-                        ? {
-                            label: "Open link",
-                            icon: "link",
-                            action: () => {
-                              window.open(drill.link, "_blank", "noopener,noreferrer");
-                              logDrillOpen(player.id, drill.name);
-                            },
-                          }
-                        : null,
-                      { label: "Edit drill", icon: "edit", action: () => openDrillModal(player.id, drill) },
-                    ].filter(Boolean),
-                  },
-                  { label: "Remove", items: [{ label: "Remove drill", icon: "delete", danger: true, action: () => removeDrill(player.id, drill) }] },
-                ],
-                row: item,
-                x,
-                y,
-              }),
-            ),
-          );
-        }
         list.append(item);
       });
       children.push(list);
     }
-    return el("div", { className: "tile blue drill-tile" }, ...children);
-  }
-
-  async function removeDrill(playerId, drill) {
-    if (!window.confirm(`Remove drill "${drill.name}"?`)) {
-      return;
-    }
-    try {
-      await request(
-        `/api/players/${encodeURIComponent(playerId)}/drills/${encodeURIComponent(drill.id)}`,
-        { method: "DELETE" },
-      );
-      await loadDetail(state.selectedId);
-    } catch (error) {
-      showError(error.message);
-    }
-  }
-
-  function openDrillModal(playerId, drill = null) {
-    drillTargetId = playerId;
-    drillEditId = drill ? drill.id : null;
-    drillForm.reset();
-    document.getElementById("drill-modal-title").textContent = drill ? "Edit skill drill" : "Add skill drill";
-    if (drill) {
-      document.getElementById("drill-name").value = drill.name || "";
-      document.getElementById("drill-frequency").value = drill.frequency || "";
-      document.getElementById("drill-link").value = drill.link || "";
-    }
-    if (typeof drillModal.showModal === "function") {
-      drillModal.showModal();
-    } else {
-      drillModal.setAttribute("open", "");
-    }
-    document.getElementById("drill-name").focus();
-  }
-
-  function closeDrillModal() {
-    if (drillModal.open) {
-      drillModal.close();
-    }
-    drillForm.reset();
-    drillTargetId = null;
-    drillEditId = null;
+    const tile = el("div", { className: "tile blue drill-tile" }, ...children);
+    return readOnly ? tile : makeTileEditable(tile, "Add, edit or remove assigned drills", openTileDrills);
   }
 
   function statsGroup(title, items) {
@@ -7625,7 +7489,7 @@
       groups.push({ label: "Measurements", items: measure });
     }
     const panel = [];
-    if (!readOnly) panel.push({ label: "Add profile note", icon: "edit", action: () => openNoteModal("profile") });
+    if (!readOnly) panel.push({ label: "Profile notes", icon: "edit", action: () => openTileNotes("profile") });
     if (canEdit) panel.push({ label: "Choose skills…", icon: "filter", action: () => openPlayerSkills(player) });
     panel.push({ label: "Enlarge chart", icon: "view", action: () => openRadarModal(player) });
     if (state.can.view_all || canEdit) panel.push({ label: "All game stats", icon: "view", action: openStatsModal });
@@ -7806,37 +7670,233 @@
     }
   }
 
-  function openNoteModal(category, note = null) {
-    if (!state.selectedId || !noteModal) {
-      return;
-    }
-    const titles = { top: "Add top skill note", focus: "Add focus area note", profile: "Add performance profile note" };
-    noteTargetCategory = titles[category] ? category : "focus";
-    noteEditId = note ? note.id : null;
-    const title = document.getElementById("note-title");
-    if (title) {
-      title.textContent = note ? "Edit note" : titles[noteTargetCategory];
-    }
-    noteForm.reset();
-    if (note && noteInput) {
-      noteInput.value = note.text || "";
-    }
-    if (typeof noteModal.showModal === "function") {
-      noteModal.showModal();
-    } else {
-      noteModal.setAttribute("open", "");
-    }
-    if (noteInput) {
-      noteInput.focus();
-    }
+  // ----- Notes and drills window, opened by clicking their tile -----
+  const TILE_NOTE_TITLES = { top: "Top skill notes", focus: "Focus area notes", profile: "Performance profile notes" };
+  const tileEdit = { kind: "", category: "", editing: null, busy: false, error: "" };
+
+  function openTileNotes(category) {
+    Object.assign(tileEdit, { kind: "notes", category: TILE_NOTE_TITLES[category] ? category : "focus", editing: null, busy: false, error: "" });
+    renderTileEdit();
+    showDialog(tileEditModal);
+    const first = tileEditBody.querySelector("textarea");
+    if (first) first.focus();
   }
 
-  function closeNoteModal() {
-    if (noteModal.open) {
-      noteModal.close();
-    } else {
-      noteModal.removeAttribute("open");
+  function openTileDrills() {
+    Object.assign(tileEdit, { kind: "drills", category: "", editing: null, busy: false, error: "" });
+    renderTileEdit();
+    showDialog(tileEditModal);
+    const first = tileEditBody.querySelector("input");
+    if (first) first.focus();
+  }
+
+  // Saves one change, reloads the player so the tiles update behind the
+  // window, then redraws the window from the fresh data.
+  async function tileEditRun(work) {
+    tileEdit.busy = true;
+    tileEdit.error = "";
+    renderTileEdit();
+    try {
+      await work();
+      tileEdit.editing = null;
+      await loadDetail(state.selectedId);
+    } catch (error) {
+      tileEdit.error = error.message;
     }
+    tileEdit.busy = false;
+    if (tileEditModal.open) renderTileEdit();
+  }
+
+  function renderTileEdit() {
+    const player = state.detail;
+    if (!player || !tileEdit.kind) return;
+    const notes = tileEdit.kind === "notes";
+    tileEditTitle.textContent = notes ? TILE_NOTE_TITLES[tileEdit.category] : "Skills assigned";
+    tileEditSub.textContent = player.name || "";
+    fill(
+      tileEditBody,
+      tileEdit.error ? el("p", { className: "form-error", role: "alert" }, tileEdit.error) : null,
+      notes ? tileNotesBody(player) : tileDrillsBody(player),
+    );
+  }
+
+  function tileEditButtons(...buttons) {
+    return el("div", { className: "tile-edit-btns" }, ...buttons);
+  }
+
+  function tileNotesBody(player) {
+    const busy = tileEdit.busy;
+    const items = notesForCategory(player, tileEdit.category);
+    const input = el("textarea", { name: "text", rows: "3", maxlength: "2000", required: true, "aria-label": "New note", placeholder: "Add a note: a coaching cue, an observation or a focus for this player." });
+    const add = el(
+      "form",
+      {
+        className: "tile-edit-add",
+        onSubmit: (event) => {
+          event.preventDefault();
+          const text = input.value;
+          tileEditRun(() =>
+            request(`/api/players/${encodeURIComponent(player.id)}/notes`, { method: "POST", body: JSON.stringify({ text, category: tileEdit.category }) }),
+          );
+        },
+      },
+      input,
+      tileEditButtons(el("button", { type: "submit", className: "btn btn-primary btn-sm", disabled: busy || undefined }, "Add note")),
+    );
+    const row = (note) => {
+      if (tileEdit.editing === note.id) {
+        const text = el("textarea", { rows: "4", maxlength: "2000", required: true, "aria-label": "Note" });
+        text.value = note.text || "";
+        return el(
+          "li",
+          { className: "tile-edit-item editing" },
+          el(
+            "form",
+            {
+              className: "tile-edit-form",
+              onSubmit: (event) => {
+                event.preventDefault();
+                tileEditRun(() => request(`/api/notes/${encodeURIComponent(note.id)}`, { method: "PUT", body: JSON.stringify({ text: text.value }) }));
+              },
+            },
+            el("span", { className: "meta" }, formatWhen(note.created_at)),
+            text,
+            tileEditButtons(
+              el("button", { type: "submit", className: "btn btn-primary btn-sm", disabled: busy || undefined }, "Save"),
+              el("button", { type: "button", className: "btn btn-sm", onClick: () => { tileEdit.editing = null; renderTileEdit(); } }, "Cancel"),
+            ),
+          ),
+        );
+      }
+      return el(
+        "li",
+        { className: "tile-edit-item" },
+        el(
+          "div",
+          { className: "tile-edit-main" },
+          el("span", { className: "meta" }, formatWhen(note.created_at), note.updated_at ? " · edited" : ""),
+          el("p", { className: "tile-edit-text" }, note.text || ""),
+        ),
+        tileEditButtons(
+          el("button", { type: "button", className: "btn btn-sm", disabled: busy || undefined, onClick: () => { tileEdit.editing = note.id; renderTileEdit(); } }, "Edit"),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-sm",
+              disabled: busy || undefined,
+              onClick: () => {
+                if (window.confirm("Delete this note?")) tileEditRun(() => request(`/api/notes/${encodeURIComponent(note.id)}`, { method: "DELETE" }));
+              },
+            },
+            "Delete",
+          ),
+        ),
+      );
+    };
+    return [
+      add,
+      el("h4", { className: "tile-edit-head" }, items.length ? plural(items.length, "note") : "No notes yet"),
+      items.length ? el("ul", { className: "tile-edit-list" }, items.map(row)) : null,
+    ];
+  }
+
+  function drillFields(drill = {}) {
+    const name = el("input", { name: "name", maxlength: "80", required: true, placeholder: "Tee work — outside pitch", value: drill.name || "" });
+    const frequency = el("input", { name: "frequency", maxlength: "60", placeholder: "3x per week", value: drill.frequency || "" });
+    const link = el("input", { name: "link", type: "url", maxlength: "300", placeholder: "https://example.com/drill", value: drill.link || "" });
+    const node = el(
+      "div",
+      { className: "tile-edit-fields" },
+      el("label", {}, "Drill name", name),
+      el("label", {}, "Frequency of practice", frequency),
+      el("label", { className: "wide" }, "Link", link),
+    );
+    return { node, value: () => ({ name: name.value, frequency: frequency.value, link: link.value }) };
+  }
+
+  function tileDrillsBody(player) {
+    const busy = tileEdit.busy;
+    const drills = Array.isArray(player.drills) ? player.drills : [];
+    const base = `/api/players/${encodeURIComponent(player.id)}/drills`;
+    let add;
+    if (drills.length >= MAX_DRILLS) {
+      add = el("p", { className: "meta" }, `A player can have ${MAX_DRILLS} drills at most. Remove one to add another.`);
+    } else {
+      const fields = drillFields();
+      add = el(
+        "form",
+        {
+          className: "tile-edit-add",
+          onSubmit: (event) => {
+            event.preventDefault();
+            const body = fields.value();
+            tileEditRun(() => request(base, { method: "POST", body: JSON.stringify(body) }));
+          },
+        },
+        fields.node,
+        tileEditButtons(el("button", { type: "submit", className: "btn btn-primary btn-sm", disabled: busy || undefined }, "Add drill")),
+      );
+    }
+    const row = (drill) => {
+      const url = `${base}/${encodeURIComponent(drill.id)}`;
+      if (tileEdit.editing === drill.id) {
+        const fields = drillFields(drill);
+        return el(
+          "li",
+          { className: "tile-edit-item editing" },
+          el(
+            "form",
+            {
+              className: "tile-edit-form",
+              onSubmit: (event) => {
+                event.preventDefault();
+                const body = fields.value();
+                tileEditRun(() => request(url, { method: "PUT", body: JSON.stringify(body) }));
+              },
+            },
+            fields.node,
+            tileEditButtons(
+              el("button", { type: "submit", className: "btn btn-primary btn-sm", disabled: busy || undefined }, "Save"),
+              el("button", { type: "button", className: "btn btn-sm", onClick: () => { tileEdit.editing = null; renderTileEdit(); } }, "Cancel"),
+            ),
+          ),
+        );
+      }
+      const link = safeLink(drill.link);
+      return el(
+        "li",
+        { className: "tile-edit-item" },
+        el(
+          "div",
+          { className: "tile-edit-main" },
+          link
+            ? el("a", { className: "drill-link", href: drill.link, target: "_blank", rel: "noopener noreferrer" }, drill.name, el("span", { className: "drill-link-ico", "aria-hidden": "true" }, "\u2197"))
+            : el("b", {}, drill.name),
+          el("span", { className: "meta" }, [drill.frequency, link ? new URL(drill.link).hostname : ""].filter(Boolean).join(" · ") || "No frequency set"),
+        ),
+        tileEditButtons(
+          el("button", { type: "button", className: "btn btn-sm", disabled: busy || undefined, onClick: () => { tileEdit.editing = drill.id; renderTileEdit(); } }, "Edit"),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-sm",
+              disabled: busy || undefined,
+              onClick: () => {
+                if (window.confirm(`Remove drill "${drill.name}"?`)) tileEditRun(() => request(url, { method: "DELETE" }));
+              },
+            },
+            "Remove",
+          ),
+        ),
+      );
+    };
+    return [
+      add,
+      el("h4", { className: "tile-edit-head" }, drills.length ? `${plural(drills.length, "drill")} assigned` : "No drills assigned yet"),
+      drills.length ? el("ul", { className: "tile-edit-list" }, drills.map(row)) : null,
+    ];
   }
 
   // Show a single note's full text in a read-only modal.
@@ -7865,40 +7925,6 @@
       noteViewModal.close();
     } else {
       noteViewModal.removeAttribute("open");
-    }
-  }
-
-  async function saveNote(event) {
-    event.preventDefault();
-    if (!state.selectedId) {
-      return;
-    }
-    const text = new FormData(noteForm).get("text");
-    try {
-      if (noteEditId) {
-        await request(`/api/notes/${encodeURIComponent(noteEditId)}`, { method: "PUT", body: JSON.stringify({ text }) });
-      } else {
-        await request(`/api/players/${encodeURIComponent(state.selectedId)}/notes`, {
-          method: "POST",
-          body: JSON.stringify({ text, category: noteTargetCategory }),
-        });
-      }
-      closeNoteModal();
-      await loadDetail(state.selectedId);
-    } catch (error) {
-      showError(error.message);
-    }
-  }
-
-  async function removeNote(note) {
-    if (!window.confirm("Delete this note?")) {
-      return;
-    }
-    try {
-      await request(`/api/notes/${encodeURIComponent(note.id)}`, { method: "DELETE" });
-      await loadDetail(state.selectedId);
-    } catch (error) {
-      showError(error.message);
     }
   }
 
@@ -8030,7 +8056,6 @@
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
     archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
-    plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
     more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   };
 
@@ -9510,40 +9535,10 @@
     });
   }
 
-  if (cancelDrill) {
-    cancelDrill.addEventListener("click", closeDrillModal);
-  }
-  if (drillModal) {
-    drillModal.addEventListener("click", (event) => {
-      if (event.target === drillModal) {
-        closeDrillModal();
-      }
-    });
-  }
-  if (drillForm) {
-    drillForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!drillTargetId) {
-        return;
-      }
-      const form = new FormData(drillForm);
-      const base = `/api/players/${encodeURIComponent(drillTargetId)}/drills`;
-      try {
-        await request(drillEditId ? `${base}/${encodeURIComponent(drillEditId)}` : base, {
-          method: drillEditId ? "PUT" : "POST",
-          body: JSON.stringify({
-            name: form.get("name"),
-            frequency: form.get("frequency"),
-            link: form.get("link"),
-          }),
-        });
-        closeDrillModal();
-        await loadDetail(state.selectedId);
-      } catch (error) {
-        showError(error.message);
-      }
-    });
-  }
+  document.getElementById("close-tile-edit").addEventListener("click", () => hideDialog(tileEditModal));
+  tileEditModal.addEventListener("click", (event) => {
+    if (event.target === tileEditModal) hideDialog(tileEditModal);
+  });
 
   if (cancelEditPlayer) {
     cancelEditPlayer.addEventListener("click", closeEditPlayer);
@@ -9614,19 +9609,6 @@
     });
   }
 
-  if (cancelNote) {
-    cancelNote.addEventListener("click", closeNoteModal);
-  }
-  if (noteModal) {
-    noteModal.addEventListener("click", (event) => {
-      if (event.target === noteModal) {
-        closeNoteModal();
-      }
-    });
-  }
-  if (noteForm) {
-    noteForm.addEventListener("submit", saveNote);
-  }
   if (closeNoteView) {
     closeNoteView.addEventListener("click", closeNoteViewModal);
   }
