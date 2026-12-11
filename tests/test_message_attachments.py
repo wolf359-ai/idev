@@ -86,6 +86,20 @@ class MessageAttachmentStoreTests(unittest.TestCase):
         self.store.delete_message(sent["id"])
         self.assertFalse(stored.exists())
 
+    def test_delete_many_messages_at_once(self) -> None:
+        held = self.upload("Photo.png", PNG)
+        photo = self.store.add_message({"audience": "team", "body": "Photo", "attachment_token": held["token"]})
+        notes = [self.store.add_message({"audience": "team", "body": f"Note {i}"}) for i in range(3)]
+        stored = self.store.message_file_dir / next(m for m in self.store.data["messages"] if m["id"] == photo["id"])["attachment"]["file"]
+        self.assertEqual(self.store.delete_messages([photo["id"], notes[0]["id"], notes[1]["id"], "msg-already-gone"]), 3)
+        self.assertEqual([m["id"] for m in self.store.list_messages()], [notes[2]["id"]])
+        self.assertFalse(stored.exists())
+        self.assertEqual([m["id"] for m in app.Store(self.store.path).list_messages()], [notes[2]["id"]])
+        self.assertEqual(self.store.delete_messages(["msg-already-gone"]), 0)
+        for bad in ([], "msg-1", [5], None, ["m"] * (app.MAX_BROADCASTS + 1)):
+            with self.assertRaises(ValueError, msg=repr(bad)[:40]):
+                self.store.delete_messages(bad)
+
     def test_old_held_files_are_cleared_on_the_next_upload(self) -> None:
         old = self.upload("Old.pdf", PDF)
         stale = time.time() - (app.MESSAGE_UPLOAD_KEEP_HOURS + 1) * 3600
@@ -192,6 +206,21 @@ class MessageAttachmentHttpTests(unittest.TestCase):
         self.assertEqual(status, 403)
         status, headers, body = self.raw("GET", f"/api/messages/{sent['id']}/attachment")
         self.assertEqual((status, body), (200, PNG))
+
+    def test_bulk_delete_needs_content_access(self) -> None:
+        _s, teams = self.call("GET", "/api/teams")
+        gold = teams["teams"][0]["id"]
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": gold})
+        self.call("PUT", f"/api/players/{ava['id']}/login", {"username": "ava", "password": "player-pass"})
+        ids = [self.call("POST", "/api/messages", {"audience": "team", "body": f"Hi {i}"})[1]["id"] for i in range(2)]
+        self.sign_out()
+        self.login_player("ava", "player-pass")
+        self.assertEqual(self.call("POST", "/api/messages/delete", {"ids": ids})[0], 403)
+        self.sign_out()
+        self.login_coach()
+        self.assertEqual(self.call("POST", "/api/messages/delete", {"ids": ids}), (200, {"deleted": 2}))
+        self.assertEqual(self.call("POST", "/api/messages/delete", {"ids": "nope"})[0], 400)
+        self.assertEqual(self.call("GET", "/api/messages")[1]["messages"], [])
 
 
 if __name__ == "__main__":
