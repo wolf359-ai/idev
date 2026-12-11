@@ -130,6 +130,12 @@ and the same name in OneDrive and Google Drive), so restore lists never mix.
 If you add another folder, such as a USB drive, pick a different one for each
 organization.
 
+To give each organization its own permanent address, such as
+`https://foothill.cutnine.app`, follow the step-by-step site administrator guide
+in [`docs/cloudflare-setup.html`](docs/cloudflare-setup.html) (open it in a
+browser). It sets up one Cloudflare Tunnel on the host computer with an address
+for each organization's port.
+
 ## Run it from a terminal (optional)
 
 `python3 start.py` does the same as the launcher. To start without checking
@@ -291,9 +297,11 @@ unless `cloudflared` is already installed (for example with
   idev stops, and the address changes each time it starts, so use it for
   testing, not for real letters.
 - It won't start while the coach password is `123` or a one-time password.
-- For a permanent address, set up a named Cloudflare tunnel (or another proxy)
-  yourself and start idev with `IDEV_PUBLIC_URL=https://your.address`. Links in
-  emails and texts then always use that address.
+- For a permanent address, set up a named Cloudflare tunnel (see
+  [`docs/cloudflare-setup.html`](docs/cloudflare-setup.html)) and set
+  `public_url` in `instance.json`, or start idev with
+  `IDEV_PUBLIC_URL=https://your.address`. Links in emails and texts then always
+  use that address.
 
 ### Roles and access levels
 
