@@ -580,7 +580,7 @@ h1, h2, h3, p {
 
 /* Banded rows on the wide lists, so a row is easy to follow across. Kept at
    zero specificity so hover, open-menu and selected rows always win. */
-:where(.manage-table, .dir-compact, .fee-table, .staff-table) > tbody > tr:nth-child(even) {
+:where(.manage-table, .dir-compact, .fee-table, .staff-table, .sup-table) > tbody > tr:nth-child(even) {
   background: rgba(var(--tint), 0.03);
 }
 
@@ -20222,7 +20222,7 @@ button.offer-ico:focus-visible {
   box-shadow: none;
 }
 
-:root[data-mode="light"] :is(.manage-table, .dir-compact, .fee-table, .staff-table) > tbody > tr:not(.menu-open, .on):hover {
+:root[data-mode="light"] :is(.manage-table, .dir-compact, .fee-table, .staff-table, .sup-table) > tbody > tr:not(.menu-open, .on):hover {
   background: rgba(var(--tint), 0.06);
 }
 
@@ -20324,7 +20324,7 @@ button.offer-ico:focus-visible {
   border-bottom-color: var(--line);
 }
 
-:root[data-mode="light"] :is(.data-table:not(.manage-table, .staff-table), .dir-table:not(.rep-card-skills, .bb-map, .dir-compact), .goals-table) tbody tr:not(.menu-open, .on):hover {
+:root[data-mode="light"] :is(.data-table:not(.manage-table, .staff-table), .dir-table:not(.rep-card-skills, .bb-map, .dir-compact, .sup-table), .goals-table) tbody tr:not(.menu-open, .on):hover {
   background: rgba(var(--tint), 0.025);
 }
 
