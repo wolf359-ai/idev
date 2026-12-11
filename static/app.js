@@ -24013,6 +24013,9 @@
     editBusy: false,
     to: "head",
     jumpEnd: false,
+    picking: false,
+    picked: new Set(),
+    deleting: false,
   };
 
   const INBOX_FOLDERS = [
@@ -24283,11 +24286,62 @@
     return { title: firstLine(m.body, 160), wrap: true, avatar: avatarFor(m), sub, snippet: restOfText(m.body), tags, bold: Boolean(e.fresh) };
   }
 
+  // Family-started threads and whole messages can be deleted; a family's
+  // reply thread under an announcement belongs to that announcement.
+  function canPickEntry(e) {
+    return e.kind === "msg" || Boolean(e.m.from_family);
+  }
+
+  function stopPicking() {
+    msgUi.picking = false;
+    msgUi.picked = new Set();
+  }
+
+  function togglePicked(id) {
+    if (msgUi.picked.has(id)) msgUi.picked.delete(id);
+    else msgUi.picked.add(id);
+    renderMessagesPage();
+  }
+
+  async function deletePicked() {
+    const ids = [...msgUi.picked];
+    if (!ids.length || msgUi.deleting) return;
+    if (!window.confirm(ids.length === 1 ? "Delete this message? This can't be undone." : `Delete these ${ids.length} messages? This can't be undone.`)) return;
+    msgUi.deleting = true;
+    renderMessagesPage();
+    try {
+      await request("/api/messages/delete", { method: "POST", body: JSON.stringify({ ids }) });
+      if (msgUi.sel && msgUi.picked.has(msgUi.sel.id)) msgUi.sel = null;
+      stopPicking();
+      await loadMessages();
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      msgUi.deleting = false;
+      renderMessagesPage();
+    }
+  }
+
   function inboxRow(e, selected) {
     const fam = isPlayerView();
     const parts = fam ? familyRowParts(e) : rowParts(e);
-    const attrs = { type: "button", className: "inbox-row" + (selected ? " on" : "") + (parts.bold ? " fresh" : ""), dataset: { keep: `row:${e.key}` }, onClick: () => inboxOpen(e) };
-    if (selected) attrs["aria-current"] = "true";
+    const picking = msgUi.picking && !fam;
+    const pickable = picking && canPickEntry(e);
+    const picked = pickable && msgUi.picked.has(e.m.id);
+    const attrs = {
+      type: "button",
+      className: "inbox-row" + (selected && !picking ? " on" : "") + (picked ? " picked" : "") + (parts.bold ? " fresh" : ""),
+      dataset: { keep: `row:${e.key}` },
+      onClick: () => (picking ? pickable && togglePicked(e.m.id) : inboxOpen(e)),
+    };
+    if (picking) {
+      attrs.role = "checkbox";
+      attrs["aria-checked"] = String(picked);
+      if (!pickable) {
+        attrs.disabled = true;
+        attrs.title = "Reply threads are deleted with the announcement they answer";
+      }
+    } else if (selected) attrs["aria-current"] = "true";
     if (fam) {
       attrs.onContextmenu = (ev) => {
         ev.preventDefault();
@@ -24300,6 +24354,7 @@
       el(
         "button",
         attrs,
+        picking ? el("span", { className: "inbox-check" + (picked ? " on" : ""), "aria-hidden": "true" }, picked ? shellIcon("check", "ico ico-sm") : null) : null,
         inboxAvatar(parts.avatar),
         el(
           "span",
@@ -24473,6 +24528,7 @@
               setInboxFolder(id);
               msgUi.sel = null;
               msgUi.composing = false;
+              stopPicking();
               renderMessagesPage();
             },
           },
@@ -24509,10 +24565,40 @@
     const markAll = fam
       ? unreadCount(all) ? el("button", { type: "button", className: "btn btn-sm", onClick: markAllFamilyRead, title: "Mark every message read" }, shellIcon("check", "ico ico-sm"), "Mark all read") : null
       : staffNewReplyCount() ? el("button", { type: "button", className: "btn btn-sm", onClick: markAllRepliesSeen, title: "Clear every new-reply tag" }, shellIcon("check", "ico ico-sm"), "Mark all read") : null;
+    const pickable = content ? entries.filter(canPickEntry) : [];
+    if (!pickable.length) stopPicking();
+    const shown = new Set(pickable.map((e) => e.m.id));
+    for (const id of [...msgUi.picked]) if (!shown.has(id)) msgUi.picked.delete(id);
+    const pickedN = msgUi.picked.size;
+    const selectBtn = pickable.length && !msgUi.picking
+      ? el("button", { type: "button", className: "btn btn-sm", title: "Select messages to delete", onClick: () => { msgUi.picking = true; msgUi.focusKeep = "pick-all"; renderMessagesPage(); } }, menuIcon("check"), "Select")
+      : null;
+    const allPicked = pickedN > 0 && pickedN === shown.size;
+    const pickAll = el("input", {
+      type: "checkbox",
+      checked: allPicked,
+      "aria-label": "Select every message in this folder",
+      dataset: { keep: "pick-all" },
+      onChange: () => {
+        msgUi.picked = allPicked ? new Set() : new Set(shown);
+        renderMessagesPage();
+      },
+    });
+    pickAll.indeterminate = pickedN > 0 && !allPicked;
+    const pickBar = msgUi.picking
+      ? el(
+          "div",
+          { className: "inbox-pickbar" },
+          el("label", { className: "inbox-pick-all" }, pickAll, pickedN ? `${pickedN} selected` : `Select all ${shown.size}`),
+          el("button", { type: "button", className: "btn btn-sm btn-danger", disabled: !pickedN || msgUi.deleting, onClick: deletePicked }, menuIcon("delete"), msgUi.deleting ? "Deleting…" : "Delete"),
+          el("button", { type: "button", className: "btn btn-sm", onClick: () => { stopPicking(); renderMessagesPage(); } }, "Cancel"),
+        )
+      : null;
     const list = el(
       "section",
-      { className: "inbox-list-pane", "aria-label": "Messages" },
-      el("div", { className: "inbox-toolbar" }, search, markAll),
+      { className: "inbox-list-pane" + (msgUi.picking ? " picking" : ""), "aria-label": "Messages" },
+      el("div", { className: "inbox-toolbar" }, search, msgUi.picking ? null : markAll, selectBtn),
+      pickBar,
       entries.length
         ? el("ul", { className: "inbox-list", role: "list", onKeydown: inboxListKeys }, entries.map((e) => inboxRow(e, rowSelected(e))))
         : el("p", { className: "inbox-list-empty" }, emptyText),

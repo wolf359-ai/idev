@@ -3766,6 +3766,7 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
     ("PUT", r"/api/messages/[^/]+", "Edited a message"),
     ("POST", r"/api/messages/family", "Started a message to a coach"),
+    ("POST", r"/api/messages/delete", "Deleted messages"),
     ("POST", r"/api/channel/posts", "Posted in the team channel"),
     ("PUT", r"/api/channel/posts/[^/]+", "Edited a team channel post"),
     ("DELETE", r"/api/channel/posts/[^/]+", "Deleted a team channel post"),
@@ -4261,7 +4262,7 @@ def required_permission(method: str, path: str):
         if path == "/api/practice-plans" or re.fullmatch(rf"/api/practice-plans/{ID_RE}/(?:player-notes|template)", path):
             return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
-        if path in ("/api/skills", "/api/alarms", "/api/messages", "/api/messages/upload"):
+        if path in ("/api/skills", "/api/alarms", "/api/messages", "/api/messages/upload", "/api/messages/delete"):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/alarms/{ID_RE}/(?:nudge|send)", path):
             return PERM_CONTENT
@@ -13113,6 +13114,22 @@ class Store:
             self._save()
         self._remove_message_files(gone)
 
+    def delete_messages(self, ids: object) -> int:
+        """Delete several messages in one save, for the inbox's Select mode.
+        Ids already gone are skipped."""
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+            raise ValueError("Choose the messages to delete")
+        if len(ids) > MAX_BROADCASTS:
+            raise ValueError(f"Delete at most {MAX_BROADCASTS} messages at a time")
+        wanted = set(ids)
+        with self.lock:
+            gone = [m for m in self.data["messages"] if m.get("id") in wanted]
+            if gone:
+                self.data["messages"] = [m for m in self.data["messages"] if m.get("id") not in wanted]
+                self._save()
+        self._remove_message_files(gone)
+        return len(gone)
+
     def _message_targets_player(self, message: dict, player_id: str, team_id: str | None = None) -> bool:
         if message.get("audience") == "team":
             return not message.get("team_id") or message.get("team_id") == team_id
@@ -19000,6 +19017,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                     raise PermissionError("Not allowed")
                 send_json(self, 200, {"marked": self.store.mark_replies_seen(
                     self._viewer_key(session), payload.get("ids"), self.store.team_scope(session), payload.get("threads"))})
+                return
+            if path == "/api/messages/delete":
+                send_json(self, 200, {"deleted": self.store.delete_messages(payload.get("ids"))})
                 return
             if path == "/api/messages":
                 send_json(
