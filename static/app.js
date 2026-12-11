@@ -12107,22 +12107,29 @@
     return contrastRatio(hex, BRAND_SURFACE[mode]) < 3 ? readableShade(hex, mode) : hex;
   }
 
+  // The CSS variables a palette sets. The Branding preview sets the same ones
+  // on itself so it renders exactly as the app will.
+  function brandTokens(colors, mode) {
+    const primary = brandShown(colors.primary, mode);
+    const secondary = brandShown(colors.secondary, mode);
+    const accent = brandShown(colors.accent, mode);
+    return {
+      "--brand-primary": primary,
+      "--brand-secondary": secondary,
+      "--brand-accent": accent,
+      "--cyan": primary,
+      "--green": secondary,
+      "--orange": accent,
+      "--on-primary": luminance(primary) > 0.4 ? "#04121a" : "#ffffff",
+      "--on-accent": luminance(accent) > 0.4 ? "#2a1405" : "#ffffff",
+    };
+  }
+
   function applyBranding(view) {
     if (view) brand = { ...BRAND_DEFAULT, ...view };
     const root = document.documentElement;
     const mode = brand.mode === "light" ? "light" : "dark";
-    const shown = (hex) => brandShown(hex, mode);
-    const primary = shown(brand.primary);
-    const secondary = shown(brand.secondary);
-    const accent = shown(brand.accent);
-    root.style.setProperty("--brand-primary", primary);
-    root.style.setProperty("--brand-secondary", secondary);
-    root.style.setProperty("--brand-accent", accent);
-    root.style.setProperty("--cyan", primary);
-    root.style.setProperty("--green", secondary);
-    root.style.setProperty("--orange", accent);
-    root.style.setProperty("--on-primary", luminance(primary) > 0.4 ? "#04121a" : "#ffffff");
-    root.style.setProperty("--on-accent", luminance(accent) > 0.4 ? "#2a1405" : "#ffffff");
+    Object.entries(brandTokens(brand, mode)).forEach(([name, value]) => root.style.setProperty(name, value));
     root.dataset.mode = mode;
     // Printed reports are on white paper. Until a club picks its own colors
     // the report designs keep their original Alpha palette.
@@ -12366,21 +12373,49 @@
     renderBranding();
   }
 
+  // The preview carries data-mode and the palette's variables itself, so the
+  // real app's rules (grouped with the .bp selectors in style.css) paint it as
+  // the app will look with the unsaved draft, even on the other background.
   function brandPreview(d) {
+    const mode = d.mode === "light" ? "light" : "dark";
     const name = d.club_name || "Club";
-    const logo = (cls) => el("img", { className: cls, src: brandLogoUrl(), alt: "" });
+    const nav = [
+      ["Home", "home"],
+      ["Schedule", "calendar"],
+      ["Player Development", "trend"],
+      ["Reports", "chart"],
+      ["Messages", "mail"],
+    ];
+    const bar = (label, value, status, change) =>
+      el(
+        "div",
+        { className: "bp-bar" },
+        el("span", {}, label, change ? el("b", { className: "bp-up" }, ` \u25B2 ${change}`) : null),
+        svgEl(
+          "svg",
+          { class: "mover-bar", viewBox: "0 0 100 4", preserveAspectRatio: "none", "aria-hidden": "true" },
+          svgEl("rect", { class: "mover-bar-bg", x: 0, y: 0, width: 100, height: 4, rx: 2 }),
+          svgEl("rect", { class: `mover-bar-fill ${status}`, x: 0, y: 0, width: (value / 5) * 100, height: 4, rx: 2 }),
+        ),
+      );
     const root = el(
       "div",
-      { className: `bp ${d.mode === "light" ? "bp-light" : ""}` },
+      { className: "bp", dataset: { mode } },
       el(
         "div",
         { className: "bp-app" },
         el(
           "div",
           { className: "bp-side" },
-          el("div", { className: "bp-side-head" }, logo("bp-logo")),
-          ["Home", "Schedule", "Player Development", "Reports", "Messages"].map((n, i) =>
-            el("div", { className: `bp-nav${i === 0 ? " on" : ""}` }, n),
+          el("div", { className: "bp-side-head" }, el("img", { className: "bp-logo", src: brandLogoUrl(), alt: "" })),
+          nav.map(([label, icon], i) =>
+            el(
+              "div",
+              { className: `bp-nav${i === 0 ? " on" : ""}` },
+              shellIcon(icon),
+              el("span", {}, label),
+              label === "Messages" ? el("span", { className: "bp-badge" }, "2") : null,
+            ),
           ),
         ),
         el(
@@ -12395,50 +12430,37 @@
           el(
             "div",
             { className: "bp-body" },
-            el("div", { className: "bp-eyebrow" }, "MONDAY, NOVEMBER 30"),
-            el("div", { className: "bp-h1" }, `Hey ${(state.staffName || "Coach").split(/\s+/)[0]}`),
+            el(
+              "div",
+              { className: "bp-head" },
+              el("div", {}, el("div", { className: "bp-eyebrow" }, "MONDAY, NOVEMBER 30"), el("div", { className: "bp-h1" }, `Hey ${(state.staffName || "Coach").split(/\s+/)[0]}`)),
+              el("span", { className: "bp-btn-brand" }, "+ Add event"),
+            ),
             el(
               "div",
               { className: "bp-kpis" },
               [
-                ["Players", "14", "p"],
-                ["Improved", "+6", "s"],
-                ["Next game", "Sat", "a"],
-              ].map(([l, v, c]) => el("div", { className: `bp-kpi bp-k-${c}` }, el("span", {}, l), el("b", {}, v))),
-            ),
-            el(
-              "div",
-              { className: "bp-bars" },
-              [
-                ["Hitting", 78],
-                ["Fielding", 64],
-                ["Speed", 52],
-              ].map(([l, v]) =>
-                el(
-                  "div",
-                  { className: "bp-bar" },
-                  el("span", {}, l),
-                  el("i", {}, el("u", { style: `width:${v}%` }), el("s", { style: `width:${Math.max(0, v - 12)}%` })),
-                ),
+                ["Players", "14", "", "cyan", "primary"],
+                ["Improved", "6", "", "green", "secondary"],
+                ["This week", "3", "events", "orange", "accent"],
+              ].map(([label, value, unit, accent, key]) =>
+                el("div", { className: `bp-kpi a-${accent}` }, el("span", {}, label), el("b", {}, value, unit ? el("small", {}, ` ${unit}`) : null)),
               ),
             ),
+            el("div", { className: "bp-bars" }, bar("Hitting", 3.9, "flat"), bar("Fielding", 3.5, "up", "0.5"), bar("Speed", 2.6, "flat")),
             el(
               "div",
               { className: "bp-actions" },
-              el("span", { className: "bp-btn" }, "Add player"),
+              el("span", { className: "bp-btn" }, "Save"),
+              el("span", { className: "bp-btn-add" }, "Add player"),
               el("span", { className: "bp-btn-2" }, "Export"),
-              el("span", { className: "bp-link" }, "View schedule"),
+              el("span", { className: "bp-link" }, "Open calendar \u203A"),
             ),
           ),
         ),
       ),
     );
-    const mode = d.mode === "light" ? "light" : "dark";
-    const primary = brandShown(d.primary, mode);
-    root.style.setProperty("--bp-p", primary);
-    root.style.setProperty("--bp-s", brandShown(d.secondary, mode));
-    root.style.setProperty("--bp-a", brandShown(d.accent, mode));
-    root.style.setProperty("--bp-on-p", luminance(primary) > 0.4 ? "#081018" : "#ffffff");
+    Object.entries(brandTokens(d, mode)).forEach(([prop, value]) => root.style.setProperty(prop, value));
     return root;
   }
 
