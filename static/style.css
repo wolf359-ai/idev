@@ -2633,6 +2633,17 @@ textarea {
   box-shadow: 0 0 10px hsla(150, 72%, 50%, 0.5);
 }
 
+:root[data-mode="light"] .dot.on {
+  box-shadow: none;
+}
+
+/* Phones draw the dot ring with an inset shadow; keep it in light mode. */
+@media (max-width: 760px) {
+  :root[data-mode="light"] .dots .dot.on {
+    box-shadow: inset 0 0 0 1px var(--dot-color);
+  }
+}
+
 /* ---------- Progress: condensed log-style table ---------- */
 /* Without this the table's no-wrap width stretches the single-column phone
    grid, and every card with it; the table scrolls inside its own wrapper. */
