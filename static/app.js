@@ -21131,7 +21131,7 @@
     return el(
       "section",
       { className: "card plan-list-card" },
-      el("div", { className: "prog-head" }, el("h2", {}, "Practice plans"), el("p", { className: "meta" }, player ? "What your coaches have planned for upcoming practices." : "Timed plans for practices on the Schedule, with stations and groups. Open a practice on the Schedule and choose Plan this practice.")),
+      el("div", { className: "prog-head" }, el("div", { className: "prog-titles" }, el("h2", {}, "Practice plans"), el("p", { className: "meta" }, player ? "What your coaches have planned for upcoming practices." : "Timed plans for practices on the Schedule, with stations and groups. Open a practice on the Schedule and choose Plan this practice."))),
       upcoming.length ? el("div", { className: "plan-rows" }, upcoming.map(row)) : el("p", { className: "empty" }, "No upcoming practices are planned yet."),
       unplanned.length
         ? el("div", { className: "plan-unplanned" }, el("span", { className: "meta" }, "Not planned yet:"), unplanned.map((ev) => el("button", { type: "button", className: "chip", onClick: () => startPlanFor(ev) }, shellIcon("plus", "ico ico-sm"), `${parseYmd(ev.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} ${ev.title}`)))
