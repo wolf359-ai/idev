@@ -578,6 +578,12 @@ h1, h2, h3, p {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Banded rows on the wide lists, so a row is easy to follow across. Kept at
+   zero specificity so hover, open-menu and selected rows always win. */
+:where(.manage-table, .dir-compact, .fee-table, .staff-table, .sup-table) > tbody > tr:nth-child(even) {
+  background: rgba(var(--tint), 0.03);
+}
+
 .manage-table tbody tr:hover {
   background: color-mix(in srgb, var(--cyan) 6%, transparent);
   box-shadow: inset 3px 0 0 0 var(--cyan);
@@ -20196,6 +20202,10 @@ button.offer-ico:focus-visible {
   box-shadow: none;
 }
 
+:root[data-mode="light"] :is(.manage-table, .dir-compact, .fee-table, .staff-table, .sup-table) > tbody > tr:not(.menu-open, .on):hover {
+  background: rgba(var(--tint), 0.06);
+}
+
 :root[data-mode="light"] :is(.manage-table, .prog-table) tbody tr.menu-open {
   background: rgba(var(--tint), 0.05);
   box-shadow: inset 3px 0 0 0 var(--action);
@@ -20330,7 +20340,7 @@ button.offer-ico:focus-visible {
   border-bottom-color: var(--line);
 }
 
-:root[data-mode="light"] :is(.data-table:not(.manage-table), .dir-table:not(.rep-card-skills, .bb-map), .goals-table, .fee-table) tbody tr:not(.menu-open, .on):hover {
+:root[data-mode="light"] :is(.data-table:not(.manage-table, .staff-table), .dir-table:not(.rep-card-skills, .bb-map, .dir-compact, .sup-table), .goals-table) tbody tr:not(.menu-open, .on):hover {
   background: rgba(var(--tint), 0.025);
 }
 
