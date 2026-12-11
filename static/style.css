@@ -113,6 +113,20 @@
   --action-press: #0c111d;
   --on-action: #ffffff;
   --focus-ring: 0 0 0 3px rgb(16 24 40 / 0.12);
+  --error-ring: 0 0 0 3px rgb(217 45 32 / 0.14);
+  /* Status notes: a 50 tint, a 200 edge and 700 text, each pair over 5:1. */
+  --ok-bg: #ecfdf3;
+  --ok-line: #abefc6;
+  --ok-ink: #067647;
+  --warn-bg: #fffaeb;
+  --warn-line: #fedf89;
+  --warn-ink: #b54708;
+  --err-bg: #fef3f2;
+  --err-line: #fecdca;
+  --err-ink: #b42318;
+  --info-bg: #eff8ff;
+  --info-line: #b2ddff;
+  --info-ink: #175cd3;
   color-scheme: light;
 }
 
@@ -2116,7 +2130,7 @@ input, select, textarea, button {
 input, select, textarea {
   width: 100%;
   margin-top: 0.25rem;
-  border: 1px solid var(--line-input, var(--line));
+  border: 1px solid var(--line-field, var(--line-input, var(--line)));
   border-radius: 9px;
   padding: 0.5rem 0.6rem;
   background: var(--field-bg);
@@ -20049,7 +20063,7 @@ button.offer-ico:focus-visible {
 
 :root[data-mode="light"] .team-menu button:hover,
 :root[data-mode="light"] .team-menu button:focus-visible {
-  background: rgba(var(--tint), 0.06);
+  background: var(--panel-2);
 }
 
 :root[data-mode="light"] .team-menu button:focus-visible {
@@ -20088,4 +20102,271 @@ button.offer-ico:focus-visible {
 /* Text links keep the club color, darkened until it reads as body-size text. */
 :root[data-mode="light"] :is(.contact-link:hover, .contact-link:focus-visible, .drill-link:hover, .delivery-link, .bb-upload a, .bb-canva a:not(.btn)) {
   color: var(--primary-ink);
+}
+
+/* ---------- Light mode: fields, tables, surfaces, menus and notes ---------- */
+:root[data-mode="light"] :is(input, select, textarea) {
+  border-radius: 8px;
+}
+
+:root[data-mode="light"] .form label,
+:root[data-mode="light"] .field-label {
+  color: #344054;
+  font-weight: 500;
+}
+
+:root[data-mode="light"] .form label .meta {
+  font-weight: 400;
+}
+
+/* A drawn chevron instead of the native arrow, so selects match the inputs. */
+:root[data-mode="light"] select:not([multiple], [size]:not([size="1"])) {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23646973' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 1rem;
+}
+
+:root[data-mode="light"] :is(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]) {
+  color-scheme: light;
+}
+
+:root[data-mode="light"] input::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+}
+
+:root[data-mode="light"] input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+:root[data-mode="light"] :is(input[type="checkbox"], input[type="radio"], progress) {
+  accent-color: var(--action);
+}
+
+:root[data-mode="light"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea):disabled {
+  border-color: var(--line);
+  background-color: var(--panel-3);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+:root[data-mode="light"] :is(input, textarea)[readonly] {
+  background-color: var(--panel-2);
+}
+
+:root[data-mode="light"] :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) {
+  border-color: var(--err-ink);
+}
+
+:root[data-mode="light"] :is(input, select, textarea):is([aria-invalid="true"], :user-invalid):focus {
+  border-color: var(--err-ink);
+  box-shadow: var(--error-ring);
+}
+
+/* Tables: a gray-50 header strip, gray-200 row lines and a faint row hover.
+   Report-card designs and the field-mapping table keep their own look. */
+:root[data-mode="light"] :is(.data-table, .dir-table:not(.rep-card-skills, .bb-map), .goals-table, .trend-table, .fee-table, .selfrate-table) thead th {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+  color: #4a5565;
+  font-weight: 600;
+}
+
+:root[data-mode="light"] :is(.data-table, .dir-table:not(.rep-card-skills, .bb-map), .goals-table, .trend-table, .fee-table, .selfrate-table) tbody :is(td, th) {
+  border-bottom-color: var(--line);
+}
+
+:root[data-mode="light"] :is(.data-table:not(.manage-table), .dir-table:not(.rep-card-skills, .bb-map), .goals-table, .fee-table) tbody tr:not(.menu-open, .on):hover {
+  background: rgba(var(--tint), 0.025);
+}
+
+:root[data-mode="light"] .table-wrap {
+  border-color: var(--line);
+  border-radius: 8px;
+}
+
+/* Cards and panels */
+:root[data-mode="light"] :is(.card, .tile) {
+  border-color: var(--line);
+  border-radius: 12px;
+}
+
+:root[data-mode="light"] :is(.tile, .kpi) {
+  background: var(--panel);
+  box-shadow: var(--shadow-xs);
+}
+
+/* Dialogs: plain modals get a header line under the title and a footer line
+   over the buttons, both edge to edge, which assumes the 1.25rem padding. */
+:root[data-mode="light"] .modal {
+  border-color: var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xl);
+}
+
+:root[data-mode="light"] .modal::backdrop {
+  background: rgb(16 24 40 / 0.45);
+}
+
+:root[data-mode="light"] .modal:not(.modal-stats, .modal-letter-preview) > form > .modal-title:first-child {
+  margin: -0.25rem -1.25rem 1rem;
+  padding: 0 1.25rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-mode="light"] .modal:not(.modal-stats, .modal-letter-preview) > form > .modal-actions:not(:has(~ :not(.hidden, [hidden]))) {
+  margin: 1.25rem -1.25rem 0;
+  padding: 1rem 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+
+:root[data-mode="light"] .admin-modal-head {
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-mode="light"] .modal-stats .admin-modal-head:has(+ .admin-tabs) {
+  border-bottom: 0;
+}
+
+/* Menus and popovers */
+:root[data-mode="light"] :is(.context-menu, .team-menu, .pick-menu-pop) {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-mode="light"] .context-menu-head {
+  border-bottom-color: var(--line);
+}
+
+:root[data-mode="light"] :is(.menu-sep, .pick-menu-sep) {
+  background: var(--line);
+}
+
+:root[data-mode="light"] .menu-item:is(:hover, :focus-visible) {
+  background: var(--panel-2);
+}
+
+:root[data-mode="light"] .menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+:root[data-mode="light"] .menu-item:not(.danger) .menu-icon {
+  color: var(--ink-soft);
+}
+
+:root[data-mode="light"] .menu-item.danger {
+  color: var(--err-ink);
+}
+
+:root[data-mode="light"] .menu-item.danger:is(:hover, :focus-visible) {
+  background: var(--err-bg);
+}
+
+:root[data-mode="light"] .pick-menu-opt:hover {
+  background: var(--panel-2);
+}
+
+:root[data-mode="light"] .pop {
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-mode="light"] .app.collapsed [data-tip]:is(:hover, :focus-visible)::after {
+  border-color: var(--action);
+  border-radius: 6px;
+  background: var(--action);
+  color: var(--on-action);
+  box-shadow: var(--shadow-md);
+}
+
+/* Toast */
+:root[data-mode="light"] .app-notice {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-mode="light"] .app-notice-x {
+  color: var(--ink-soft);
+}
+
+/* Status notes: tinted boxes with text from the same hue. */
+:root[data-mode="light"] :is(.store-note, .inbox-status, .tryout-warn, .testing-note, .email-warn, .import-warning, .fee-hidden-note, .phone-warn, .error, .form-error, .gc-status) {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
+:root[data-mode="light"] :is(.store-note, .inbox-status) {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+:root[data-mode="light"] :is(.tryout-warn, .testing-note, .email-warn, .import-warning, .fee-hidden-note, .phone-warn) {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+:root[data-mode="light"] .phone-warn {
+  border-left: 3px solid #f79009;
+}
+
+:root[data-mode="light"] :is(.error, .form-error, .gc-status.is-error) {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+  color: var(--err-ink);
+}
+
+:root[data-mode="light"] .gc-status:not(.is-error) {
+  background: var(--panel-2);
+  color: #344054;
+}
+
+:root[data-mode="light"] :is(.import-warning > strong, .email-warn .menu-icon, .delivery-warn .menu-icon, .delivery-warn) {
+  color: var(--warn-ink);
+}
+
+:root[data-mode="light"] :is(.stats-saved, .social-account-status.good) {
+  color: var(--ok-ink);
+}
+
+:root[data-mode="light"] :is(.gc-error, .social-account-status.bad) {
+  color: var(--err-ink);
+}
+
+/* Read-only chips (badges like "Built in" or "Waiting") are gray tokens
+   without the hover the filter chips get. */
+:root[data-mode="light"] span.chip,
+:root[data-mode="light"] span.chip:not(.on):hover {
+  border-color: var(--line);
+  background: var(--panel-3);
+  color: #4a5565;
+}
+
+:root[data-mode="light"] span.chip.goal-chip-suggested {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+:root[data-mode="light"] span.chip.goal-chip-done {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+/* Club colors such as yellow wash out on white; jersey numbers read as navy. */
+:root[data-mode="light"] .num-badge {
+  border-color: var(--line);
+  background: var(--panel-3);
+  color: var(--ink);
 }
