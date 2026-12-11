@@ -16398,6 +16398,7 @@
     const team = teamById(p.team_id) || {};
     const parts = String(p.name || "").trim().split(/\s+/);
     const last = parts.length > 1 ? parts.pop() : "";
+    const line = (s.team_lines || {})[p.id] || {};
     return {
       id: p.id,
       name: p.name || "",
@@ -16406,7 +16407,9 @@
       number: p.number === null || p.number === undefined || p.number === "" ? "" : String(p.number),
       position: p.position || "",
       position2: p.secondary_position || "",
-      team: team.name || "",
+      team: line.hide ? "" : line.text || team.name || "",
+      teamName: team.name || "",
+      teamHidden: Boolean(line.hide),
       sport: team.sport || "Softball",
       season: s.season || team.year || String(new Date().getFullYear()),
       tagline: (s.taglines || {})[p.id] || "",
@@ -16463,10 +16466,6 @@
     return (cards.settings && cards.settings.accent) || (brandColorsCustom() ? brand.accent : info.accent) || "#fb7a35";
   }
 
-  function cardTeamColor() {
-    return brandColorsCustom() ? mixHex(readableShade(brand.primary, "dark"), "#ffffff", 0.45) : "#38c8f0";
-  }
-
   const CONDENSED = "Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Oswald', 'Bebas Neue', sans-serif-condensed, sans-serif";
   const SANS = "'Avenir Next', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
   const SERIF = "Georgia, 'Times New Roman', serif";
@@ -16505,6 +16504,7 @@
     const firstSize = fitSize(d.last ? d.first.toUpperCase() : "", 74, 420, { family: SANS, weight: 900, style: "italic" });
     const top = 560;
     const lastY = top + Math.round(lastSize * 0.9);
+    const pillY = d.team ? 58 : 22;
     let streaks = "";
     for (let i = 0; i < 26; i++) {
       const x1 = (i * 97) % 760;
@@ -16532,8 +16532,8 @@
       ${d.last ? `<text x="${150}" y="${top}" font-family="${SANS}" font-weight="900" font-style="italic" font-size="${firstSize}" fill="url(#lg-silver)" stroke="#111" stroke-width="2">${xmlText(d.first.toUpperCase())}</text>` : ""}
       <text x="${140}" y="${lastY}" font-family="${CONDENSED}" font-size="${lastSize}" fill="url(#lg-gold)" stroke="#1a0b02" stroke-width="${Math.max(3, lastSize / 14).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${xmlText((d.last || d.first).toUpperCase())}</text>
     </g>
-    <text x="70" y="${lastY + 42}" font-family="${SANS}" font-weight="800" font-size="30" letter-spacing="2" fill="${cardTeamColor()}">${xmlText(d.team.toUpperCase())}</text>
-    ${d.position ? `<rect x="64" y="${lastY + 58}" width="${Math.max(170, d.position.length * 19 + 50)}" height="46" rx="10" fill="#000" fill-opacity="0.55" stroke="#ffd27a" stroke-opacity="0.6"/><text x="${89}" y="${lastY + 90}" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="2" fill="#fff">${xmlText(d.position.toUpperCase())}</text>` : ""}
+    ${d.team ? `<text x="70" y="${lastY + 42}" font-family="${SANS}" font-weight="800" font-size="${fitSize(d.team.toUpperCase(), 30, d.number ? 480 : 610, { family: SANS, weight: 800, spacing: 2 })}" letter-spacing="2" fill="#ffd27a">${xmlText(d.team.toUpperCase())}</text>` : ""}
+    ${d.position ? `<rect x="64" y="${lastY + pillY}" width="${Math.max(170, d.position.length * 19 + 50)}" height="46" rx="10" fill="#000" fill-opacity="0.55" stroke="#ffd27a" stroke-opacity="0.6"/><text x="${89}" y="${lastY + pillY + 32}" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="2" fill="#fff">${xmlText(d.position.toUpperCase())}</text>` : ""}
     ${d.number ? `<g transform="translate(628 ${lastY - 10})"><path d="M0 -70 L61 -35 V35 L0 70 L-61 35 V-35 Z" fill="#0b0b0b" stroke="url(#lg-frame)" stroke-width="7"/><text y="20" text-anchor="middle" font-family="${CONDENSED}" font-size="${d.number.length > 2 ? 46 : 58}" fill="#fff">#${xmlText(d.number)}</text></g>` : ""}
     <path d="M70 858 H680 L700 878 V950 L680 970 H70 L50 950 V878 Z" fill="#000" fill-opacity="0.72" stroke="url(#lg-frame)" stroke-width="4"/>
     <text x="375" y="850" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="19" letter-spacing="5" fill="#ffd27a">${xmlText(`${d.season} SEASON STATS`)}</text>
@@ -16563,14 +16563,15 @@
   function bioLines(d) {
     return [
       ["Position", [d.position, d.position2].filter(Boolean).join(" / ") || "—"],
-      ["Team", d.team || "—"],
+      d.teamHidden ? null : ["Team", d.team || "—"],
       ["Number", d.number ? `#${d.number}` : "—"],
       ["Class of", d.grad || "—"],
-    ];
+    ].filter(Boolean);
   }
 
   function lightningBack(d, a, img) {
     const lastSize = fitSize(d.name.toUpperCase(), 92, 620, { family: CONDENSED });
+    const teamLine = [d.team, d.number ? `#${d.number}` : ""].filter(Boolean).join("  ·  ").toUpperCase();
     return `<defs>
       <radialGradient id="lb-glow" cx="0.5" cy="0.25" r="0.9"><stop offset="0" stop-color="${a}" stop-opacity="0.75"/><stop offset="0.5" stop-color="#4a1208" stop-opacity="0.7"/><stop offset="1" stop-color="#050505"/></radialGradient>
       <linearGradient id="lb-frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="0.5" stop-color="${a}"/><stop offset="1" stop-color="#ffd27a"/></linearGradient>
@@ -16582,7 +16583,7 @@
     <text x="690" y="88" text-anchor="end" font-family="${SANS}" font-weight="800" font-size="24" letter-spacing="4" fill="#ffd27a">SEASON</text>
     <text x="690" y="132" text-anchor="end" font-family="${CONDENSED}" font-size="48" fill="#fff">${xmlText(d.season)}</text>
     <text x="375" y="${200 + lastSize * 0.4}" text-anchor="middle" font-family="${CONDENSED}" font-size="${lastSize}" fill="url(#lb-gold)" stroke="#3b1a05" stroke-width="${Math.max(0.6, lastSize / 46).toFixed(1)}">${xmlText(d.name.toUpperCase())}</text>
-    <text x="375" y="${250 + lastSize * 0.4}" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="3" fill="${cardTeamColor()}">${xmlText([d.team, d.number ? `#${d.number}` : ""].filter(Boolean).join("  ·  ").toUpperCase())}</text>
+    <text x="375" y="${250 + lastSize * 0.4}" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="${fitSize(teamLine, 26, 620, { family: SANS, weight: 800, spacing: 3 })}" letter-spacing="3" fill="#fff1c4">${xmlText(teamLine)}</text>
     <rect x="62" y="330" width="626" height="370" rx="18" fill="#000" fill-opacity="0.62" stroke="url(#lb-frame)" stroke-width="3"/>
     <text x="375" y="380" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="28" letter-spacing="6" fill="#ffd27a">PLAYER STATS</text>
     ${backTable(d, 86, 404, 578, { head: "rgba(251,122,53,0.25)", headText: "#ffd27a", value: "#fff", rule: "rgba(255,210,122,0.25)" })}
@@ -16603,7 +16604,7 @@
     <rect x="46" y="46" width="658" height="958" rx="10" fill="#f7efda"/>
     <rect x="70" y="70" width="610" height="700" fill="#fff" filter="url(#cl-shadow)"/>
     ${photoLayer(d, img.photo, 84, 84, 582, 672, "cl-photo", 0)}
-    <text x="375" y="140" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="700" font-size="54" fill="#fff" stroke="${a}" stroke-width="2" paint-order="stroke">${xmlText(d.team)}</text>
+    <text x="375" y="140" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="700" font-size="${fitSize(d.team, 54, 560, { family: SERIF, weight: 700, style: "italic" })}" fill="#fff" stroke="${a}" stroke-width="2" paint-order="stroke">${xmlText(d.team)}</text>
     <path d="M40 770 H710 L690 812 L710 854 H40 L60 812 Z" fill="${a}" filter="url(#cl-shadow)"/>
     <text x="375" y="${812 + nameSize * 0.35}" text-anchor="middle" font-family="${SERIF}" font-weight="700" font-size="${nameSize}" letter-spacing="2" fill="#fff">${xmlText(d.name.toUpperCase())}</text>
     <circle cx="640" cy="700" r="62" fill="#c8102e" stroke="#fff" stroke-width="6" filter="url(#cl-shadow)"/>
@@ -16628,6 +16629,7 @@
 
   function cleanFront(d, a, img) {
     const lastSize = fitSize((d.last || d.first).toUpperCase(), 110, 630, { family: CONDENSED });
+    const subLine = [d.position, d.team].filter(Boolean).join("  ·  ").toUpperCase();
     const keys = (cards.settings && cards.settings.stats) || ["hr", "avg", "rbi", "sb"];
     return `<rect width="750" height="1050" fill="#f8fafc"/>
     ${photoLayer(d, img.photo, 0, 0, 750, 760, "cn-photo", 0)}
@@ -16636,7 +16638,7 @@
     ${d.number ? `<text x="700" y="1010" text-anchor="end" font-family="${CONDENSED}" font-size="300" fill="#fff" fill-opacity="0.07">${xmlText(d.number)}</text>` : ""}
     ${d.last ? `<text x="60" y="790" font-family="${SANS}" font-weight="600" font-size="38" letter-spacing="3" fill="#cbd5e1">${xmlText(d.first.toUpperCase())}</text>` : ""}
     <text x="56" y="${800 + lastSize * 0.85}" font-family="${CONDENSED}" font-size="${lastSize}" fill="#fff">${xmlText((d.last || d.first).toUpperCase())}</text>
-    <text x="60" y="${845 + lastSize * 0.85}" font-family="${SANS}" font-weight="700" font-size="26" letter-spacing="2" fill="${a}">${xmlText([d.position, d.team].filter(Boolean).join("  ·  ").toUpperCase())}</text>
+    <text x="60" y="${845 + lastSize * 0.85}" font-family="${SANS}" font-weight="700" font-size="${fitSize(subLine, 26, 630, { family: SANS, weight: 700, spacing: 2 })}" letter-spacing="2" fill="#fff" fill-opacity="0.88">${xmlText(subLine)}</text>
     ${d.number ? `<rect x="590" y="40" width="120" height="84" rx="16" fill="#0f172a" fill-opacity="0.8"/><text x="650" y="100" text-anchor="middle" font-family="${CONDENSED}" font-size="54" fill="#fff">#${xmlText(d.number)}</text>` : ""}
     <rect x="40" y="40" width="${Math.max(150, d.season.length * 22 + 40)}" height="52" rx="26" fill="#fff" fill-opacity="0.9"/>
     <text x="${40 + Math.max(150, d.season.length * 22 + 40) / 2}" y="75" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="24" fill="#0f172a">${xmlText(d.season)}</text>
@@ -16646,10 +16648,11 @@
 
   function cleanBack(d, a) {
     const numW = d.number ? cardTextWidth(d.number, 140, { family: CONDENSED }) + 30 : 0;
+    const subLine = [d.position, d.team].filter(Boolean).join(" · ").toUpperCase();
     return `<rect width="750" height="1050" fill="#f8fafc"/>
     <rect width="750" height="230" fill="${a}"/>
     <text x="60" y="120" font-family="${CONDENSED}" font-size="${fitSize(d.name.toUpperCase(), 80, 640 - numW, { family: CONDENSED })}" fill="#fff">${xmlText(d.name.toUpperCase())}</text>
-    <text x="60" y="180" font-family="${SANS}" font-weight="700" font-size="28" letter-spacing="2" fill="#e0f2fe">${xmlText([d.position, d.team].filter(Boolean).join(" · ").toUpperCase())}</text>
+    <text x="60" y="180" font-family="${SANS}" font-weight="700" font-size="${fitSize(subLine, 28, 640 - numW, { family: SANS, weight: 700, spacing: 2 })}" letter-spacing="2" fill="#fff" fill-opacity="0.88">${xmlText(subLine)}</text>
     ${d.number ? `<text x="700" y="170" text-anchor="end" font-family="${CONDENSED}" font-size="140" fill="#fff" fill-opacity="0.9">${xmlText(d.number)}</text>` : ""}
     <text x="60" y="300" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="4" fill="#0f172a">${xmlText(`${d.season} SEASON STATS`)}</text>
     ${backTable(d, 60, 330, 630, { head: "#0f172a", headText: "#fff", value: "#0f172a", rule: "#e2e8f0" })}
@@ -16659,13 +16662,14 @@
 
   function customFront(d, a, img, custom) {
     const keys = (cards.settings && cards.settings.stats) || ["hr", "avg", "rbi", "sb"];
+    const subLine = [d.position, d.team].filter(Boolean).join("  ·  ").toUpperCase();
     const design = img.design ? `<image href="${xmlText(img.design)}" width="750" height="1050" preserveAspectRatio="none"/>` : "";
     const lastSize = fitSize((d.last || d.first).toUpperCase(), 120, 610 - (d.number ? cardTextWidth(`#${d.number}`, 84, { family: CONDENSED }) + 30 : 0), { family: CONDENSED });
     const text = `<rect x="0" y="720" width="750" height="330" fill="url(#cu-fade)"/>
       ${d.last ? `<text x="60" y="790" font-family="${SANS}" font-weight="900" font-style="italic" font-size="44" fill="#fff" stroke="#000" stroke-width="1.5">${xmlText(d.first.toUpperCase())}</text>` : ""}
       <text x="56" y="${800 + lastSize * 0.82}" font-family="${CONDENSED}" font-size="${lastSize}" fill="#fff" stroke="#000" stroke-width="2">${xmlText((d.last || d.first).toUpperCase())}</text>
       ${d.number ? `<text x="694" y="${800 + lastSize * 0.82}" text-anchor="end" font-family="${CONDENSED}" font-size="84" fill="${a}" stroke="#000" stroke-width="2">#${xmlText(d.number)}</text>` : ""}
-      <text x="60" y="${842 + lastSize * 0.82}" font-family="${SANS}" font-weight="800" font-size="24" letter-spacing="2" fill="#fff">${xmlText([d.position, d.team].filter(Boolean).join("  ·  ").toUpperCase())}</text>
+      <text x="60" y="${842 + lastSize * 0.82}" font-family="${SANS}" font-weight="800" font-size="${fitSize(subLine, 24, 640, { family: SANS, weight: 800, spacing: 2 })}" letter-spacing="2" fill="#fff">${xmlText(subLine)}</text>
       ${statBar(d, keys, 50, 950, 650, { label: "#e5e7eb", value: "#fff", divider: "rgba(255,255,255,0.25)" })}`;
     const defs = `<defs><linearGradient id="cu-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.5" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/></linearGradient></defs>`;
     if (custom.layout === "window") {
@@ -17537,6 +17541,13 @@
     const picked = reportPlayers().filter((x) => cards.picked.has(x.id));
     const tagline = d ? el("input", { value: d.tagline, maxlength: "40", placeholder: "Base Bandit", "aria-label": `Tagline for ${d.name}` }) : null;
     if (tagline) tagline.addEventListener("change", () => saveCardSettings({ tagline: { player_id: p.id, text: tagline.value } }, true));
+    const teamLine = d ? el("input", { value: ((cards.settings.team_lines || {})[p.id] || {}).text || d.teamName, maxlength: "40", placeholder: d.teamName || "Team name", disabled: d.teamHidden, "aria-label": `Team line for ${d.name}`, title: "Printed under the name. Clear it to go back to the team name." }) : null;
+    const teamShow = d ? el("input", { type: "checkbox", checked: !d.teamHidden, "aria-label": `Show the team line on ${d.name}'s card` }) : null;
+    if (teamLine) {
+      const teamLineText = () => (teamLine.value.trim() === d.teamName ? "" : teamLine.value);
+      teamLine.addEventListener("change", () => saveCardSettings({ team_line: { player_id: p.id, text: teamLineText(), hide: false } }, true));
+      teamShow.addEventListener("change", () => saveCardSettings({ team_line: { player_id: p.id, text: teamLineText(), hide: !teamShow.checked } }, true));
+    }
     const sideChip = (id, label) => el("button", { type: "button", className: "chip" + (cards.side === id ? " on" : ""), "aria-pressed": String(cards.side === id), onClick: () => {
       cards.side = id;
       renderCardsPage();
@@ -17571,6 +17582,7 @@
                 { className: "bb-preview-foot" },
                 el("div", { className: "chips", role: "group", "aria-label": "Card side" }, sideChip("both", "Front & back"), sideChip("front", "Front"), sideChip("back", "Back")),
                 el("label", { className: "bb-inline" }, "Tagline", tagline),
+                el("span", { className: "bb-inline" }, el("label", { className: "bb-inline" }, "Team line", teamLine), el("label", { className: "bb-inline bb-check" }, teamShow, "Show")),
                 d.photo ? null : el("span", { className: "meta" }, `${d.first || d.name} has no photo yet. Add one in Roster & Logins → Edit player.`),
               ),
               savedCardPanel(p),

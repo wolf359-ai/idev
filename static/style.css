@@ -11929,8 +11929,17 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.5rem;
 }
 
-.bb-inline input:not([type="color"]) {
+.bb-inline input:not([type="color"]):not([type="checkbox"]) {
   width: 12rem;
+}
+
+.bb-check {
+  gap: 0.35rem;
+  font-size: 0.86rem;
+}
+
+.bb-check input {
+  width: auto;
 }
 
 .bb-inline input[type="color"] {

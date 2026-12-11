@@ -11840,6 +11840,7 @@ class Store:
         cards = self.data["cards"]
         cards.setdefault("custom", [])
         cards.setdefault("taglines", {})
+        cards.setdefault("team_lines", {})
         cards.setdefault("canva", {})
         if not isinstance(cards.get("saved"), dict):
             cards["saved"] = {}
@@ -11869,6 +11870,7 @@ class Store:
                 "stats": list(cards.get("stats") or CARD_DEFAULT_STATS),
                 "season": cards.get("season", ""),
                 "taglines": {k: v for k, v in cards["taglines"].items() if k in valid},
+                "team_lines": {k: dict(v) for k, v in cards["team_lines"].items() if k in valid},
                 "custom": [
                     {"id": t["id"], "name": t.get("name", ""), "layout": t.get("layout", "frame"), "version": t.get("version", "")}
                     for t in cards["custom"]
@@ -11914,6 +11916,18 @@ class Store:
                     cards["taglines"][pid] = text
                 else:
                     cards["taglines"].pop(pid, None)
+            if "team_line" in payload:
+                item = payload.get("team_line")
+                if not isinstance(item, dict):
+                    raise ValueError("Send a player and a team line")
+                pid = str(item.get("player_id") or "")
+                self._player_unlocked(pid)
+                text = clean_optional_text(item.get("text"), 40)
+                hide = item.get("hide") is True
+                if text or hide:
+                    cards["team_lines"][pid] = {"text": text, "hide": hide}
+                else:
+                    cards["team_lines"].pop(pid, None)
             if "canva_template" in payload:
                 item = payload.get("canva_template")
                 if not isinstance(item, dict):

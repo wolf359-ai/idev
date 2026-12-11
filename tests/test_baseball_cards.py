@@ -123,6 +123,27 @@ class CardSettingsStoreTests(unittest.TestCase):
         self.store.delete_player(self.ava["id"])
         self.assertEqual(self.store.card_settings()["taglines"], {})
 
+    def test_team_line_override_and_hide(self) -> None:
+        self.assertEqual(self.store.card_settings()["team_lines"], {})
+        pid = self.ava["id"]
+        s = self.store.update_card_settings({"team_line": {"player_id": pid, "text": "  Alpha   14U ", "hide": False}})
+        self.assertEqual(s["team_lines"], {pid: {"text": "Alpha 14U", "hide": False}})
+        s = self.store.update_card_settings({"team_line": {"player_id": pid, "text": "x" * 60, "hide": "yes"}})
+        self.assertEqual(s["team_lines"][pid], {"text": "x" * 40, "hide": False})
+        s = self.store.update_card_settings({"team_line": {"player_id": pid, "text": "", "hide": True}})
+        self.assertEqual(s["team_lines"], {pid: {"text": "", "hide": True}})
+        self.assertEqual(app.Store(self.store.path).card_settings()["team_lines"], {pid: {"text": "", "hide": True}})
+        s = self.store.update_card_settings({"team_line": {"player_id": pid, "text": "", "hide": False}})
+        self.assertEqual(s["team_lines"], {})
+        for bad in ({"team_line": "Alpha"}, {"team_line": ["x"]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.store.update_card_settings(bad)
+        with self.assertRaises(KeyError):
+            self.store.update_card_settings({"team_line": {"player_id": "player-nope", "text": "x"}})
+        self.store.update_card_settings({"team_line": {"player_id": pid, "text": "Alpha"}})
+        self.store.delete_player(pid)
+        self.assertEqual(self.store.card_settings()["team_lines"], {})
+
     def test_uploaded_designs(self) -> None:
         s = self.store.add_card_template(" Team frame ", "window", PNG)
         design = s["custom"][0]
