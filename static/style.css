@@ -1,4 +1,7 @@
-:root {
+/* The Branding page's live preview (.bp) takes the tokens of the background
+   being previewed, which can differ from the page's own until it's saved. */
+:root,
+.bp[data-mode="dark"] {
   /* Space between a card's text and the buttons that act on it. */
   --space-actions: 1.25rem;
   --bg: #080b11;
@@ -57,7 +60,8 @@
    for insets and chips inside cards. Status text uses the 700 step of each
    hue because the base success, warning and info shades fall under 4.5:1 on
    white; muted text is darkened a little so it still passes on gray-100. */
-:root[data-mode="light"] {
+:root[data-mode="light"],
+.bp[data-mode="light"] {
   --bg: #f9fafb;
   --bg-2: #f3f4f6;
   --panel: #ffffff;
@@ -2187,7 +2191,8 @@ textarea {
   transform: translateY(1px);
 }
 
-.btn-primary {
+.btn-primary,
+.bp :is(.bp-btn, .bp-btn-add, .bp-btn-brand) {
   background: linear-gradient(180deg, var(--cyan), color-mix(in srgb, var(--cyan) 85%, #000));
   border-color: transparent;
   color: var(--on-primary);
@@ -2206,7 +2211,8 @@ textarea {
 #open-team-info,
 #team-form .btn-primary,
 #preview-roster,
-#preview-stats {
+#preview-stats,
+.bp .bp-btn-add {
   background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 65%, #fff), var(--orange));
   color: var(--on-accent);
 }
@@ -4857,7 +4863,8 @@ html {
   background: linear-gradient(180deg, var(--panel), var(--panel-2));
 }
 
-.kpi::before {
+.kpi::before,
+.bp-kpi::before {
   content: "";
   position: absolute;
   top: 0;
@@ -13954,72 +13961,75 @@ input::-webkit-calendar-picker-indicator:hover {
   margin-top: 0.6rem;
 }
 
-/* The preview carries its own colors so unsaved changes never leak into the app. */
+/* The live preview's colors come from the app's own tokens and rules: the
+   real selectors are grouped with .bp ones (search for ".bp "), so only
+   layout and sizing live here. */
 .bp {
-  --bp-bg: #080b11;
-  --bp-side: #0a0e15;
-  --bp-panel: #10151f;
-  --bp-line: #1c2735;
-  --bp-ink: #e7eef6;
-  --bp-muted: #8494a5;
   display: grid;
   gap: 0.9rem;
-}
-
-.bp.bp-light {
-  --bp-bg: #f9fafb;
-  --bp-side: #ffffff;
-  --bp-panel: #ffffff;
-  --bp-line: #e5e7eb;
-  --bp-ink: #101828;
-  --bp-muted: #6a7282;
 }
 
 .bp-app {
   display: flex;
   min-height: 320px;
-  border: 1px solid var(--bp-line);
+  border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
-  background: var(--bp-bg);
-  color: var(--bp-ink);
+  background: var(--bg);
+  color: var(--ink);
 }
 
+/* The side padding is the marker bar's offset in .nav-item.active::before. */
 .bp-side {
-  width: 170px;
+  width: 180px;
   flex: none;
-  padding: 0.75rem;
-  background: var(--bp-side);
-  border-right: 1px solid var(--bp-line);
+  padding: 0.75rem 0.85rem;
+  border-right: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
 }
 
 .bp-side-head {
   padding-bottom: 0.6rem;
   margin-bottom: 0.6rem;
-  border-bottom: 1px solid var(--bp-line);
+  border-bottom: 1px solid var(--line-soft);
 }
 
 .bp-logo {
   display: block;
-  max-width: 140px;
+  max-width: min(140px, 100%);
   height: 44px;
   object-fit: contain;
   object-position: left center;
 }
 
 .bp-nav {
-  padding: 0.35rem 0.55rem;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
   margin-bottom: 2px;
-  border-left: 3px solid transparent;
-  border-radius: 6px;
-  color: var(--bp-muted);
+  color: var(--muted);
   font-size: 0.75rem;
+  font-weight: 600;
 }
 
-.bp-nav.on {
-  color: var(--bp-p);
-  border-left-color: var(--bp-a);
-  background: color-mix(in srgb, var(--bp-p) 14%, transparent);
+.bp-nav .ico {
+  width: 14px;
+  height: 14px;
+}
+
+.bp-badge {
+  min-width: 1.1rem;
+  margin-left: auto;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--orange);
+  color: var(--on-accent);
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1.1rem;
+  text-align: center;
 }
 
 .bp-main {
@@ -14028,23 +14038,25 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .bp-top {
+  position: relative;
   padding: 0.7rem 1rem;
-  border-bottom: 1px solid var(--bp-line);
+  border-bottom: 1px solid var(--line);
 }
 
 .bp-team {
+  color: var(--ink-strong);
   font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.06em;
 }
 
 .bp-accent {
-  color: var(--bp-a);
+  color: var(--orange);
 }
 
 .bp-sub {
   font-size: 0.7rem;
-  color: var(--bp-muted);
+  color: var(--ink-soft);
 }
 
 .bp-body {
@@ -14053,14 +14065,21 @@ input::-webkit-calendar-picker-indicator:hover {
   padding: 0.9rem 1rem;
 }
 
+.bp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .bp-eyebrow {
   font-size: 0.62rem;
   letter-spacing: 0.14em;
-  color: var(--bp-muted);
+  color: var(--muted);
 }
 
 .bp-h1 {
-  margin-top: -0.5rem;
   font-size: 1.3rem;
   font-weight: 800;
 }
@@ -14072,64 +14091,54 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 .bp-kpi {
+  position: relative;
+  overflow: hidden;
   display: grid;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--bp-line);
-  border-top: 3px solid var(--bp-p);
-  border-radius: 8px;
-  background: var(--bp-panel);
+  padding: 0.5rem 0.6rem 0.5rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
 }
 
 .bp-kpi span {
-  font-size: 0.65rem;
-  color: var(--bp-muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bp-kpi b {
-  font-size: 1rem;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--accent);
 }
 
-.bp-k-s {
-  border-top-color: var(--bp-s);
-}
-
-.bp-k-a {
-  border-top-color: var(--bp-a);
+.bp-kpi small {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .bp-bars {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.45rem;
 }
 
 .bp-bar {
   display: grid;
-  grid-template-columns: 4.5rem 1fr;
+  grid-template-columns: 6.5rem 1fr;
   align-items: center;
   gap: 0.5rem;
   font-size: 0.68rem;
-  color: var(--bp-muted);
-}
-.bp-bar i {
-  position: relative;
-  display: block;
-  height: 7px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--bp-muted) 18%, transparent);
-  overflow: hidden;
-}
-.bp-bar u,
-.bp-bar s {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 4px;
-  background: var(--bp-p);
+  color: var(--muted);
 }
 
-.bp-bar s {
-  height: 3px;
-  top: auto;
-  background: var(--bp-s);
+.bp-up {
+  color: var(--green);
 }
 
 .bp-actions {
@@ -14139,26 +14148,123 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0.5rem;
 }
 
-.bp-btn {
-  padding: 0.35rem 0.75rem;
-  border-radius: 6px;
-  background: var(--bp-p);
-  color: var(--bp-on-p);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
+.bp-btn,
+.bp-btn-add,
+.bp-btn-brand,
 .bp-btn-2 {
   padding: 0.35rem 0.75rem;
-  border: 1px solid var(--bp-line);
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--ink);
   font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .bp-link {
-  color: var(--bp-a);
+  color: var(--cyan);
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
+}
+
+.bp[data-focus="primary"] [data-brand-key~="primary"],
+.bp[data-focus="secondary"] [data-brand-key~="secondary"],
+.bp[data-focus="accent"] [data-brand-key~="accent"],
+.bp[data-focus="action"] [data-brand-key~="action"],
+.bp[data-focus="fixed"] [data-brand-key~="fixed"] {
+  outline: 2px dashed var(--ink);
+  outline-offset: 2px;
+}
+
+.bp[data-focus] .bp-top[data-brand-key] {
+  outline-offset: -3px;
+}
+
+.brand-key {
+  max-width: 880px;
+  margin-top: 1.1rem;
+}
+
+.brand-key-title {
+  margin-bottom: 0.55rem;
+  font-size: 0.9rem;
+}
+
+.brand-key-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brand-key-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+}
+
+.brand-key-row:hover {
+  border-color: var(--line-mid, var(--muted-2));
+}
+
+.brand-key-swatch {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(var(--tint), 0.18);
+}
+
+.brand-key-text {
+  display: grid;
+  gap: 0.15rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.brand-key-text b {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+
+.brand-key-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.brand-key-shade {
+  font-size: 0.74rem;
+  font-style: italic;
+}
+
+@media (max-width: 760px) {
+  .brand-key-list {
+    grid-template-columns: 1fr;
+  }
+
+  .bp-side {
+    width: 130px;
+  }
+
+  .bp-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .bp-bar {
+    grid-template-columns: 5rem 1fr;
+  }
 }
 
 .radar-ring {
@@ -14323,7 +14429,7 @@ input::-webkit-calendar-picker-indicator:hover {
   outline-offset: 5px;
 }
 
-:root[data-mode="light"] .brand-color {
+:root[data-mode="light"] :is(.brand-color, .brand-key-row) {
   border-color: var(--line);
   background: var(--panel);
 }
@@ -15250,7 +15356,8 @@ input::-webkit-calendar-picker-indicator:hover {
   filter: brightness(1.06);
 }
 
-.page-actions .btn.btn-brand {
+.page-actions .btn.btn-brand,
+.bp .bp-btn-brand {
   background: var(--brand-g);
   border: 0;
   color: #1a0f0c;
@@ -15269,13 +15376,15 @@ input::-webkit-calendar-picker-indicator:hover {
 /* 2. Active sidebar item: warm tint fading right, plus a glowing gradient bar
    on the sidebar's outer edge (offset equals the .side horizontal padding). */
 .nav-item.active,
-.app.collapsed .nav-item.active {
+.app.collapsed .nav-item.active,
+.bp .bp-nav.on {
   background: linear-gradient(90deg, rgba(247, 147, 30, 0.18), transparent);
   color: #fff;
   box-shadow: none;
 }
 
-.nav-item.active::before {
+.nav-item.active::before,
+.bp .bp-nav.on::before {
   content: "";
   position: absolute;
   left: -0.85rem;
@@ -15286,14 +15395,16 @@ input::-webkit-calendar-picker-indicator:hover {
   box-shadow: 0 0 14px var(--brand-a);
 }
 
-.nav-item.active .ico {
+.nav-item.active .ico,
+.bp .bp-nav.on .ico {
   color: var(--brand-y);
 }
 
 /* 3. Faint Alpha mark in the upper right, behind the header and panels, lit by
    a warm glow. The header is see-through so the mark runs to the top edge;
    panels are opaque, so below the header it shows only in the gaps. */
-.app-body {
+.app-body,
+.bp .bp-main {
   position: relative;
   isolation: isolate;
   background: radial-gradient(900px 420px at 78% -20px, rgba(247, 147, 30, 0.2), transparent 70%);
@@ -15319,7 +15430,8 @@ input::-webkit-calendar-picker-indicator:hover {
   background: transparent;
 }
 
-.app-body > .top::after {
+.app-body > .top::after,
+.bp .bp-top::after {
   content: "";
   position: absolute;
   left: 0;
@@ -15346,7 +15458,8 @@ input::-webkit-calendar-picker-indicator:hover {
 }
 
 /* Warm near-black palette from the design notes (dark mode only). */
-:root:not([data-mode="light"]) {
+:root:not([data-mode="light"]),
+.bp[data-mode="dark"] {
   --bg: #070709;
   --bg-2: #09090c;
   --panel: #111116;
@@ -15367,11 +15480,13 @@ input::-webkit-calendar-picker-indicator:hover {
   --btn-hover: #1b1b22;
 }
 
-:root:not([data-mode="light"]) .side {
+:root:not([data-mode="light"]) .side,
+.bp[data-mode="dark"] .bp-side {
   background: #0b0b0f;
 }
 
-:root:not([data-mode="light"]) .nav-item:not(.active) {
+:root:not([data-mode="light"]) .nav-item:not(.active),
+.bp[data-mode="dark"] .bp-nav:not(.on) {
   color: #cbbfc9;
 }
 
@@ -15388,11 +15503,13 @@ input::-webkit-calendar-picker-indicator:hover {
   background: var(--bg);
 }
 
-:root[data-mode="light"] .app-body {
+:root[data-mode="light"] .app-body,
+.bp[data-mode="light"] .bp-main {
   background: none;
 }
 
-:root[data-mode="light"] :is(.card, .side) {
+:root[data-mode="light"] :is(.card, .side),
+.bp[data-mode="light"] .bp-side {
   background: var(--panel);
 }
 
@@ -19828,7 +19945,8 @@ button.offer-ico:focus-visible {
 }
 
 /* Buttons */
-:root[data-mode="light"] .btn {
+:root[data-mode="light"] .btn,
+.bp[data-mode="light"] :is(.bp-btn, .bp-btn-add, .bp-btn-brand, .bp-btn-2) {
   border-color: var(--line-input);
   border-radius: 8px;
   background: var(--panel);
@@ -19848,7 +19966,8 @@ button.offer-ico:focus-visible {
   background: var(--panel-3);
 }
 
-:root[data-mode="light"] :is(.btn-primary:not(.page-actions .btn), .btn-brand, #open-add-player, #open-add-staff, #open-team-info, #preview-roster, #preview-stats) {
+:root[data-mode="light"] :is(.btn-primary:not(.page-actions .btn), .btn-brand, #open-add-player, #open-add-staff, #open-team-info, #preview-roster, #preview-stats),
+.bp[data-mode="light"] :is(.bp-btn, .bp-btn-add, .bp-btn-brand) {
   border: 1px solid var(--action);
   background: var(--action);
   color: var(--on-action);
@@ -19896,7 +20015,8 @@ button.offer-ico:focus-visible {
   color: var(--ink);
 }
 
-:root[data-mode="light"] .link-btn {
+:root[data-mode="light"] .link-btn,
+.bp[data-mode="light"] .bp-link {
   color: var(--action);
   text-underline-offset: 3px;
 }
@@ -20049,16 +20169,19 @@ button.offer-ico:focus-visible {
 }
 
 :root[data-mode="light"] .nav-item.active,
-:root[data-mode="light"] .app.collapsed .nav-item.active {
+:root[data-mode="light"] .app.collapsed .nav-item.active,
+.bp[data-mode="light"] .bp-nav.on {
   background: rgba(var(--tint), 0.07);
   color: var(--ink);
 }
 
-:root[data-mode="light"] .nav-item.active .ico {
+:root[data-mode="light"] .nav-item.active .ico,
+.bp[data-mode="light"] .bp-nav.on .ico {
   color: var(--ink);
 }
 
-:root[data-mode="light"] .nav-item.active::before {
+:root[data-mode="light"] .nav-item.active::before,
+.bp[data-mode="light"] .bp-nav.on::before {
   box-shadow: none;
 }
 
@@ -20206,7 +20329,8 @@ button.offer-ico:focus-visible {
   border-radius: 12px;
 }
 
-:root[data-mode="light"] :is(.tile, .kpi) {
+:root[data-mode="light"] :is(.tile, .kpi),
+.bp[data-mode="light"] .bp-kpi {
   background: var(--panel);
   box-shadow: var(--shadow-xs);
 }
