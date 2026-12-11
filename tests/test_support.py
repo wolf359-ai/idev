@@ -107,7 +107,7 @@ class FailingNotifier:
     def __init__(self) -> None:
         self.fail = True
 
-    def send_email(self, to, subject, body, html_body="", images=(), message_id=""):
+    def send_email(self, to, subject, body, html_body="", images=(), message_id="", reply_to=""):
         if self.fail:
             raise OSError("mailbox full")
 

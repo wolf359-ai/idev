@@ -28,7 +28,7 @@ class RecordingNotifier(app.Notifier):
         self.sent = []
         self.fail = fail
 
-    def send_email(self, to, subject, body, html_body="", images=(), message_id=""):
+    def send_email(self, to, subject, body, html_body="", images=(), message_id="", reply_to=""):
         if self.fail:
             raise self.fail
         self.sent.append(("email", to, self.smtp_host, self.smtp_user, self.smtp_password))

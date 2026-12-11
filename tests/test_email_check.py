@@ -29,8 +29,8 @@ class RefusingNotifier(test_parents.FakeNotifier):
         super().__init__()
         self.refuse: set[str] = set()
 
-    def send_email(self, to, subject, body, html_body="", images=(), cc=(), bcc=(), message_id=""):
-        super().send_email(to, subject, body, html_body, images, cc, bcc, message_id)
+    def send_email(self, to, subject, body, html_body="", images=(), cc=(), bcc=(), message_id="", reply_to=""):
+        super().send_email(to, subject, body, html_body, images, cc, bcc, message_id, reply_to)
         return [a for a in (to, *cc, *bcc) if a in self.refuse]
 
 
