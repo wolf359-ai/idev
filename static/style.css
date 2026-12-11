@@ -19575,6 +19575,10 @@ button.offer-ico:focus-visible {
   top: 1rem;
 }
 
+.letter-image-note:empty {
+  display: none;
+}
+
 .letter-form textarea,
 .letter-form input,
 .letter-form select {
