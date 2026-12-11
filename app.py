@@ -391,7 +391,7 @@ BRAND_DEFAULTS = {
 }
 BRAND_COLORS = ("primary", "secondary", "accent")
 BRAND_MODES = ("dark", "light")
-BRAND_IMAGES = ("logo", "icon")
+BRAND_IMAGES = ("logo", "logo_light", "icon")
 BRAND_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 MAX_BRAND_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_CLUB_NAME = 60
@@ -1492,6 +1492,17 @@ class Notifier:
             raise OSError(f"Twilio said: {reason}" if reason else f"Twilio answered {exc.code}") from exc
         except urllib.error.URLError as exc:
             raise OSError("couldn't reach Twilio; check the internet connection") from exc
+
+
+def brand_logo_path(brand: dict, background: str) -> str:
+    """The URL of the club logo for a dark or light background. Each falls
+    back to the other upload, then to the built-in logo."""
+    order = ("logo_light", "logo") if background == "light" else ("logo", "logo_light")
+    for kind in order:
+        version = brand.get(f"{kind}_version")
+        if version:
+            return f"/api/branding/{kind}?v={version}"
+    return "/static/logo.png"
 
 
 def branded_email_html(brand: dict, body: str, logo_cid: str = "") -> str:
@@ -3720,6 +3731,8 @@ SUPPORT_ACTIONS = (
     ("DELETE", r"/api/branding", "Reset branding to the default"),
     ("POST", r"/api/branding/(logo|icon)", "Uploaded the club {0}"),
     ("DELETE", r"/api/branding/(logo|icon)", "Removed the club {0}"),
+    ("POST", r"/api/branding/logo_light", "Uploaded the club logo for light backgrounds"),
+    ("DELETE", r"/api/branding/logo_light", "Removed the club logo for light backgrounds"),
     ("POST", r"/api/reports/send", "Sent progress reports"),
     ("POST", r"/api/reports/saved", "Saved a report"),
     ("PUT", r"/api/reports/saved/[^/]+", "Changed a saved report"),
@@ -4035,7 +4048,7 @@ ID_RE = r"[a-zA-Z0-9_-]{8,64}"
 
 
 SITE_ADMIN_WRITE_RE = re.compile(
-    r"/api/(?:branding(?:/(?:logo|icon))?"
+    r"/api/(?:branding(?:/(?:logo|logo_light|icon))?"
     r"|backups(?:/.*)?"
     r"|calendars(?:/.*)?|calendar-sync"
     r"|delivery(?:/.*)?"
@@ -4074,7 +4087,7 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC
         if path == "/api/tryout-templates" or path.startswith("/api/tryout-templates/preview/"):
             return PERM_CONTENT
-        if path == "/api/branding" or re.fullmatch(r"/api/branding/(?:logo|icon)", path):
+        if path == "/api/branding" or re.fullmatch(r"/api/branding/(?:logo|logo_light|icon)", path):
             return PERM_PUBLIC  # the login page shows the club's name, colors and logo
         if path == "/api/cards/canva/callback":
             # Canva sends the browser back here without the SameSite=Strict
@@ -10728,7 +10741,7 @@ class Store:
                 entry = next((e for e in self._tryout_entries_unlocked() if e.get("id") == payload.get("entry_id") and e.get("tryout_id") == tryout["id"]), None)
             team_label = clean_optional_text(payload.get("team_label"), 120) or template.get("team_name") or "Alpha 12U"
             values = self._tryout_values_unlocked(tryout, entry, team_label, coach)
-        logo = f"/api/branding/logo?v={brand['logo_version']}" if brand.get("logo_version") else "/static/logo.png"
+        logo = brand_logo_path(brand, "light")
         links = {"page": "#", "accept": "#", "decline": "#"} if kind == "offer" else None
         letter = tryout_letter(brand, template, values, logo, links)
         # The app's own pages forbid inline styles, so the preview is served
@@ -12390,13 +12403,17 @@ class Store:
         return branded_email_html(brand, body, "club-logo"), ((*logo, "club-logo"),)
 
     def _email_logo(self, brand: dict) -> tuple[bytes, str] | None:
-        """The club logo's bytes and image subtype, for an inline email image."""
+        """The club logo's bytes and image subtype, for an inline email image.
+        Emails are white, so the logo made for light backgrounds wins."""
         logo = STATIC_DIR / "logo.png"
         subtype = "png"
-        if brand.get("logo_version"):
+        for kind in ("logo_light", "logo"):
+            if not brand.get(f"{kind}_version"):
+                continue
             try:
-                logo, kind, _v = self.brand_image("logo")
-                subtype = kind.split("/", 1)[1]
+                logo, image_type, _v = self.brand_image(kind)
+                subtype = image_type.split("/", 1)[1]
+                break
             except KeyError:
                 logo = STATIC_DIR / "logo.png"
         try:
@@ -14757,7 +14774,7 @@ class Store:
             "checks": [{**c, "detail": redact_contact_details(c["detail"])} for c in self._support_checks()],
             "settings": {
                 "branding": {k: brand[k] for k in ("club_name", "primary", "secondary", "accent", "mode")}
-                | {"logo": bool(brand["logo_version"]), "icon": bool(brand["icon_version"])},
+                | {"logo": bool(brand["logo_version"]), "logo_light": bool(brand["logo_light_version"]), "icon": bool(brand["icon_version"])},
                 "email": {"set_up": notifier.email_ready, "host": getattr(notifier, "smtp_host", ""),
                           "port": getattr(notifier, "smtp_port", 0)},
                 "text": {"set_up": notifier.text_ready},
@@ -17427,7 +17444,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                     ("Content-Disposition", f'attachment; filename="idev-support-{stamp}.json"'),
                 ])
                 return
-            brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
+            brand_image = re.fullmatch(r"/api/branding/(logo|logo_light|icon)", path)
             if brand_image:
                 self._send_brand_image(brand_image.group(1))
                 return
@@ -18544,7 +18561,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/tryout-templates/import-file":
                 self._handle_template_import(parsed.query)
                 return
-            brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
+            brand_image = re.fullmatch(r"/api/branding/(logo|logo_light|icon)", path)
             if brand_image:
                 self._handle_brand_image_upload(session, brand_image.group(1))
                 return
@@ -19259,7 +19276,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             if backup_location:
                 send_json(self, 200, self.store.remove_backup_location(backup_location.group(1)))
                 return
-            brand_image = re.fullmatch(r"/api/branding/(logo|icon)", path)
+            brand_image = re.fullmatch(r"/api/branding/(logo|logo_light|icon)", path)
             if brand_image:
                 send_json(self, 200, self.store.remove_brand_image(brand_image.group(1), self._actor(session)))
                 return

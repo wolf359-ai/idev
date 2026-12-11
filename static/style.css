@@ -13776,8 +13776,53 @@ input::-webkit-calendar-picker-indicator:hover {
 
 .brand-logos {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
+}
+
+.brand-logo-title {
+  font-size: 0.8rem;
+}
+
+/* Each logo sits on the background it is meant for, whatever the app's mode. */
+.brand-logo-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.brand-logo-stage.on-dark {
+  background: #070709;
+}
+
+.brand-logos > .brand-logo-slot:not(.brand-icon-slot) {
+  padding-inline: 0.5rem;
+}
+
+.brand-logos > .brand-logo-slot:not(.brand-icon-slot) .row {
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.brand-logo-stage.on-light {
+  border-color: #dde3ea;
+  background: #ffffff;
+}
+
+.brand-logo-slot.brand-icon-slot {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.brand-icon-text {
+  display: grid;
+  gap: 0.1rem;
 }
 
 .brand-logo-slot {

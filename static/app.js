@@ -12031,6 +12031,7 @@
     accent: "#fdcb0e",
     mode: "dark",
     logo_version: "",
+    logo_light_version: "",
     icon_version: "",
   };
   const BRAND_COLOR_FIELDS = [
@@ -12051,8 +12052,16 @@
   let brand = { ...BRAND_DEFAULT };
   const brandEdit = { draft: null, suggestions: [], picked: "", busy: "", note: "", error: "" };
 
-  function brandLogoUrl() {
-    return brand.logo_version ? `/api/branding/logo?v=${encodeURIComponent(brand.logo_version)}` : "/static/logo.png";
+  // A club can upload one logo for dark backgrounds and one for light. Each
+  // falls back to the other, then to the built-in logo.
+  function brandLogoUrl(background = brand.mode === "light" ? "light" : "dark") {
+    const order = background === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
+    const kind = order.find((k) => brand[`${k}_version`]);
+    return kind ? `/api/branding/${kind}?v=${encodeURIComponent(brand[`${kind}_version`])}` : "/static/logo.png";
+  }
+
+  function brandLogoCustom() {
+    return Boolean(brand.logo_version || brand.logo_light_version);
   }
 
   function brandIconUrl() {
@@ -12106,7 +12115,7 @@
       else root.style.removeProperty(name);
     });
     document.title = `${brand.club_name} · player development`;
-    const custom = Boolean(brand.logo_version);
+    const custom = brandLogoCustom();
     document.querySelectorAll("img.logo, img.side-logo").forEach((img) => {
       if (img.getAttribute("src") !== brandLogoUrl()) img.src = brandLogoUrl();
       img.alt = `${brand.club_name} logo`;
@@ -12115,7 +12124,7 @@
     // The sign-in screen has its own glow-ready Alpha logo; a club logo replaces it.
     const lpLogo = document.getElementById("lp-logo");
     if (lpLogo) {
-      const src = custom ? brandLogoUrl() : "/static/login-logo.png";
+      const src = custom ? brandLogoUrl("dark") : "/static/login-logo.png";
       if (lpLogo.getAttribute("src") !== src) lpLogo.src = src;
       lpLogo.alt = brand.club_name;
       lpLogo.classList.toggle("brand-custom", custom);
@@ -12265,7 +12274,7 @@
   }
 
   async function refreshLogoSuggestions() {
-    brandEdit.suggestions = brand.logo_version ? await logoColors(brandLogoUrl()) : await logoColors("/static/logo.png");
+    brandEdit.suggestions = await logoColors(brandLogoUrl());
     if (shell.view === "site-admin") renderBranding();
   }
 
@@ -12293,8 +12302,8 @@
     renderBranding();
     try {
       applyBranding(await uploadImageFile(`/api/branding/${kind}`, file));
-      brandEdit.note = kind === "logo" ? "Logo updated." : "Icon updated.";
-      if (kind === "logo") refreshLogoSuggestions();
+      brandEdit.note = kind === "icon" ? "Icon updated." : "Logo updated.";
+      if (kind !== "icon") refreshLogoSuggestions();
     } catch (error) {
       brandEdit.error = error.message;
     }
@@ -12306,8 +12315,12 @@
     brandEdit.busy = kind;
     try {
       applyBranding(await request(`/api/branding/${kind}`, { method: "DELETE" }));
-      brandEdit.note = kind === "logo" ? "Back to the default logo." : "Icon removed. The menu uses the logo again.";
-      if (kind === "logo") refreshLogoSuggestions();
+      brandEdit.note = {
+        logo: brand.logo_light_version ? "Removed. Dark backgrounds use the light-background logo now." : "Back to the default logo.",
+        logo_light: brand.logo_version ? "Removed. Light backgrounds use the dark-background logo now." : "Back to the default logo.",
+        icon: "Icon removed. The menu uses the logo again.",
+      }[kind];
+      if (kind !== "icon") refreshLogoSuggestions();
     } catch (error) {
       brandEdit.error = error.message;
     }
@@ -12368,7 +12381,7 @@
         el(
           "div",
           { className: "bp-side" },
-          el("div", { className: "bp-side-head" }, el("img", { className: "bp-logo", src: brandLogoUrl(), alt: "" })),
+          el("div", { className: "bp-side-head" }, el("img", { className: "bp-logo", src: brandLogoUrl(mode), alt: "" })),
           nav.map(([label, icon], i) =>
             el(
               "div",
@@ -14117,8 +14130,27 @@
       input.addEventListener("change", () => uploadBrandImage(kind, input.files[0]));
       return input;
     };
-    const logoInput = fileInput("logo");
     const iconInput = fileInput("icon");
+    const logoSlot = (kind, background, title) => {
+      const input = fileInput(kind);
+      const own = Boolean(brand[`${kind}_version`]);
+      const other = background === "light" ? "dark" : "light";
+      const status = own ? "Your logo" : brandLogoCustom() ? `Using the ${other}-background logo` : "Default logo";
+      return el(
+        "div",
+        { className: "brand-logo-slot" },
+        el("b", { className: "brand-logo-title" }, title),
+        el("div", { className: `brand-logo-stage on-${background}` }, el("img", { src: brandLogoUrl(background), alt: `${title} logo`, className: "brand-logo-full" })),
+        el("span", { className: "meta" }, status),
+        el(
+          "div",
+          { className: "row" },
+          el("button", { type: "button", className: "btn btn-sm", onclick: () => input.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === kind ? "Uploading…" : own ? "Replace" : "Upload"),
+          own ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage(kind), disabled: Boolean(brandEdit.busy) }, "Remove") : null,
+        ),
+        input,
+      );
+    };
     const nameInput = el("input", { type: "text", value: d.club_name, maxlength: "60", id: "brand-club-name" });
     nameInput.addEventListener("input", () => {
       d.club_name = nameInput.value;
@@ -14156,26 +14188,15 @@
             el(
               "div",
               { className: "brand-logos" },
-              el(
-                "div",
-                { className: "brand-logo-slot" },
-                el("img", { src: brandLogoUrl(), alt: "Current logo", className: "brand-logo-full" }),
-                el("span", { className: "meta" }, brand.logo_version ? "Your logo" : "Default logo"),
-                el(
-                  "div",
-                  { className: "row" },
-                  el("button", { type: "button", className: "btn btn-sm", onclick: () => logoInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "logo" ? "Uploading…" : brand.logo_version ? "Replace" : "Upload"),
-                  brand.logo_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("logo") }, "Remove") : null,
-                ),
-                logoInput,
-              ),
+              logoSlot("logo", "dark", "Dark backgrounds"),
+              logoSlot("logo_light", "light", "Light backgrounds"),
               el(
                 "div",
                 { className: "brand-logo-slot brand-icon-slot" },
                 brand.icon_version
                   ? el("img", { src: brandIconUrl(), alt: "Current icon", className: "brand-logo-icon" })
                   : el("span", { className: "brand-icon-empty" }, "None"),
-                el("span", { className: "meta" }, "Square icon"),
+                el("span", { className: "brand-icon-text" }, el("b", { className: "brand-logo-title" }, "Square icon"), el("span", { className: "meta" }, "The minimized menu and the browser tab.")),
                 el(
                   "div",
                   { className: "row" },
@@ -14185,7 +14206,7 @@
                 iconInput,
               ),
             ),
-            el("p", { className: "meta" }, "PNG, JPEG or WebP, up to 2 MB. A wide logo with a transparent background works best. The icon is used for the minimized menu and the browser tab."),
+            el("p", { className: "meta" }, "PNG, JPEG or WebP, up to 2 MB. A wide logo with a transparent background works best. Add a light-background logo when your logo doesn't read on white (white lettering, for example): it's used in light mode, on printed reports and in emails. The sign-in page, dark mode and baseball cards use the dark-background logo. One logo alone is used everywhere."),
           ),
           el(
             "div",
@@ -16762,7 +16783,7 @@
     const info = cardTemplateInfo(tpl);
     return {
       photo: d.photo,
-      logo: brandLogoUrl(),
+      logo: brandLogoUrl("dark"),
       design: info.custom ? `/api/cards/templates/${encodeURIComponent(info.custom.id)}/image?v=${encodeURIComponent(info.custom.version)}` : "",
     };
   }
@@ -18023,7 +18044,7 @@
     const heading = (text, cls = "") => el("div", { className: `ev-h${cls ? ` ${cls}` : ""}` }, text);
     const names = (list) => (list.length ? list.join(" · ") : "Nothing flagged yet");
     const segments = (s, dots) => el("span", { className: dots ? "ev-dots" : "ev-blocks", "aria-label": `${fmtScore(s.now)} of 5` }, [1, 2, 3, 4, 5].map((n) => el("i", { className: Math.round(s.now) >= n ? "on" : "" })));
-    const logo = (cls = "") => el("img", { className: `ev-logo${cls ? ` ${cls}` : ""}`, src: brandLogoUrl(), alt: brand.club_name });
+    const logo = (cls = "") => el("img", { className: `ev-logo${cls ? ` ${cls}` : ""}`, src: brandLogoUrl("dark"), alt: brand.club_name });
     const coachLine = r.coach ? `${headCoachLabel(r)}: ${r.coach}` : p.team_name;
     const notesBox = (title) =>
       el(
@@ -18219,7 +18240,7 @@
           el("p", { className: "meta" }, [positionLabel(p), p.team_name, p.sport].filter(Boolean).join(" · "), ` · ${generated}`),
           r.coach ? el("p", { className: "meta rep-card-coach" }, `${headCoachLabel(r)}: ${r.coach}`) : null,
         ),
-        el("img", { className: "rep-card-logo", src: brandLogoUrl(), alt: brand.club_name }),
+        el("img", { className: "rep-card-logo", src: brandLogoUrl(rep.design === "matchday" ? "dark" : opts.print ? "light" : undefined), alt: brand.club_name }),
         opts.onClose ? el("button", { type: "button", className: "icon-btn", "aria-label": opts.closeLabel || "Close preview", onClick: opts.onClose }, shellIcon("x", "ico")) : null,
       ),
       useSummary
