@@ -309,6 +309,21 @@ class TryoutTests(unittest.TestCase):
         self.assertIn("Spring body for Jordan.", letter["text"])
         self.assertIn("Spring closing", letter["text"])
 
+    def test_links_in_a_letter_are_clickable_in_the_email(self) -> None:
+        template = {"subject": "Gear", "greeting": "", "closing": "",
+                    "body": "Order at [our store](https://shop.example.com/a?x=1&y=2) or see www.alpha.org.\n\n(Details: https://alpha.org/info).",
+                    "text": "Order: [store](https://shop.example.com)"}
+        letter = app.tryout_letter({"club_name": "Alpha"}, template, {"player": "Ava"})
+        self.assertIn('<a href="https://shop.example.com/a?x=1&amp;y=2" style="color:#0b57d0;text-decoration:underline">our store</a>', letter["html"])
+        self.assertIn('<a href="https://www.alpha.org" style="color:#0b57d0;text-decoration:underline">www.alpha.org</a>.', letter["html"])
+        self.assertIn('(Details: <a href="https://alpha.org/info" style="color:#0b57d0;text-decoration:underline">https://alpha.org/info</a>).', letter["html"])
+        self.assertIn("Order at our store (https://shop.example.com/a?x=1&y=2) or see www.alpha.org.", letter["text"])
+        self.assertEqual(letter["sms"], "Alpha: Order: store (https://shop.example.com)")
+        tricky = app.tryout_letter({"club_name": "Alpha"}, {**template, "body": 'See [x](javascript:alert(1)) and https://a.org/"><b>'}, {})
+        self.assertNotIn("javascript:alert(1)\"", tricky["html"])
+        self.assertNotIn("<b>", tricky["html"])
+        self.assertIn('<a href="https://a.org/" style="color:#0b57d0;text-decoration:underline">https://a.org/</a>&quot;&gt;&lt;b&gt;', tricky["html"])
+
     def test_pasted_images_show_in_the_preview_and_go_inline_in_the_email(self) -> None:
         png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
         conn = test_app.HTTPConnection(self.host, self.port, timeout=5)
