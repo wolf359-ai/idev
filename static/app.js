@@ -16398,6 +16398,7 @@
     const team = teamById(p.team_id) || {};
     const parts = String(p.name || "").trim().split(/\s+/);
     const last = parts.length > 1 ? parts.pop() : "";
+    const line = (s.team_lines || {})[p.id] || {};
     return {
       id: p.id,
       name: p.name || "",
@@ -16406,7 +16407,9 @@
       number: p.number === null || p.number === undefined || p.number === "" ? "" : String(p.number),
       position: p.position || "",
       position2: p.secondary_position || "",
-      team: team.name || "",
+      team: line.hide ? "" : line.text || team.name || "",
+      teamName: team.name || "",
+      teamHidden: Boolean(line.hide),
       sport: team.sport || "Softball",
       season: s.season || team.year || String(new Date().getFullYear()),
       tagline: (s.taglines || {})[p.id] || "",
@@ -16501,6 +16504,7 @@
     const firstSize = fitSize(d.last ? d.first.toUpperCase() : "", 74, 420, { family: SANS, weight: 900, style: "italic" });
     const top = 560;
     const lastY = top + Math.round(lastSize * 0.9);
+    const pillY = d.team ? 58 : 22;
     let streaks = "";
     for (let i = 0; i < 26; i++) {
       const x1 = (i * 97) % 760;
@@ -16529,7 +16533,7 @@
       <text x="${140}" y="${lastY}" font-family="${CONDENSED}" font-size="${lastSize}" fill="url(#lg-gold)" stroke="#1a0b02" stroke-width="${Math.max(3, lastSize / 14).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${xmlText((d.last || d.first).toUpperCase())}</text>
     </g>
     ${d.team ? `<text x="70" y="${lastY + 42}" font-family="${SANS}" font-weight="800" font-size="${fitSize(d.team.toUpperCase(), 30, d.number ? 480 : 610, { family: SANS, weight: 800, spacing: 2 })}" letter-spacing="2" fill="#ffd27a">${xmlText(d.team.toUpperCase())}</text>` : ""}
-    ${d.position ? `<rect x="64" y="${lastY + 58}" width="${Math.max(170, d.position.length * 19 + 50)}" height="46" rx="10" fill="#000" fill-opacity="0.55" stroke="#ffd27a" stroke-opacity="0.6"/><text x="${89}" y="${lastY + 90}" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="2" fill="#fff">${xmlText(d.position.toUpperCase())}</text>` : ""}
+    ${d.position ? `<rect x="64" y="${lastY + pillY}" width="${Math.max(170, d.position.length * 19 + 50)}" height="46" rx="10" fill="#000" fill-opacity="0.55" stroke="#ffd27a" stroke-opacity="0.6"/><text x="${89}" y="${lastY + pillY + 32}" font-family="${SANS}" font-weight="800" font-size="26" letter-spacing="2" fill="#fff">${xmlText(d.position.toUpperCase())}</text>` : ""}
     ${d.number ? `<g transform="translate(628 ${lastY - 10})"><path d="M0 -70 L61 -35 V35 L0 70 L-61 35 V-35 Z" fill="#0b0b0b" stroke="url(#lg-frame)" stroke-width="7"/><text y="20" text-anchor="middle" font-family="${CONDENSED}" font-size="${d.number.length > 2 ? 46 : 58}" fill="#fff">#${xmlText(d.number)}</text></g>` : ""}
     <path d="M70 858 H680 L700 878 V950 L680 970 H70 L50 950 V878 Z" fill="#000" fill-opacity="0.72" stroke="url(#lg-frame)" stroke-width="4"/>
     <text x="375" y="850" text-anchor="middle" font-family="${SANS}" font-weight="800" font-size="19" letter-spacing="5" fill="#ffd27a">${xmlText(`${d.season} SEASON STATS`)}</text>
@@ -16559,10 +16563,10 @@
   function bioLines(d) {
     return [
       ["Position", [d.position, d.position2].filter(Boolean).join(" / ") || "—"],
-      ["Team", d.team || "—"],
+      d.teamHidden ? null : ["Team", d.team || "—"],
       ["Number", d.number ? `#${d.number}` : "—"],
       ["Class of", d.grad || "—"],
-    ];
+    ].filter(Boolean);
   }
 
   function lightningBack(d, a, img) {
@@ -17537,6 +17541,13 @@
     const picked = reportPlayers().filter((x) => cards.picked.has(x.id));
     const tagline = d ? el("input", { value: d.tagline, maxlength: "40", placeholder: "Base Bandit", "aria-label": `Tagline for ${d.name}` }) : null;
     if (tagline) tagline.addEventListener("change", () => saveCardSettings({ tagline: { player_id: p.id, text: tagline.value } }, true));
+    const teamLine = d ? el("input", { value: ((cards.settings.team_lines || {})[p.id] || {}).text || d.teamName, maxlength: "40", placeholder: d.teamName || "Team name", disabled: d.teamHidden, "aria-label": `Team line for ${d.name}`, title: "Printed under the name. Clear it to go back to the team name." }) : null;
+    const teamShow = d ? el("input", { type: "checkbox", checked: !d.teamHidden, "aria-label": `Show the team line on ${d.name}'s card` }) : null;
+    if (teamLine) {
+      const teamLineText = () => (teamLine.value.trim() === d.teamName ? "" : teamLine.value);
+      teamLine.addEventListener("change", () => saveCardSettings({ team_line: { player_id: p.id, text: teamLineText(), hide: false } }, true));
+      teamShow.addEventListener("change", () => saveCardSettings({ team_line: { player_id: p.id, text: teamLineText(), hide: !teamShow.checked } }, true));
+    }
     const sideChip = (id, label) => el("button", { type: "button", className: "chip" + (cards.side === id ? " on" : ""), "aria-pressed": String(cards.side === id), onClick: () => {
       cards.side = id;
       renderCardsPage();
@@ -17571,6 +17582,7 @@
                 { className: "bb-preview-foot" },
                 el("div", { className: "chips", role: "group", "aria-label": "Card side" }, sideChip("both", "Front & back"), sideChip("front", "Front"), sideChip("back", "Back")),
                 el("label", { className: "bb-inline" }, "Tagline", tagline),
+                el("span", { className: "bb-inline" }, el("label", { className: "bb-inline" }, "Team line", teamLine), el("label", { className: "bb-inline bb-check" }, teamShow, "Show")),
                 d.photo ? null : el("span", { className: "meta" }, `${d.first || d.name} has no photo yet. Add one in Roster & Logins → Edit player.`),
               ),
               savedCardPanel(p),
