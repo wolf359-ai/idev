@@ -3892,11 +3892,41 @@
   }
 
   function letterFrame(cls) {
-    return el("iframe", { className: `letter-frame ${cls || ""}`, title: "Email preview", sandbox: "" });
+    return el("div", { className: `letter-frame ${cls || ""}`.trim(), role: "document", "aria-label": "Email preview" });
   }
 
+  // The letter is drawn in a shadow root rather than an iframe: some embedded
+  // browsers (Cursor's among them) leave a framed preview blank. The page's
+  // policy blocks inline style attributes, so each one is applied through
+  // element.style instead, after anything active is stripped out.
   function showLetter(frame, letter) {
-    frame.src = letter.preview_url;
+    // The server escapes every attribute value, so a raw quote only ever
+    // closes an attribute and this rename can't reach into the letter's text.
+    const html = String(letter.html || "").replace(/\sstyle=("[^"]*"|'[^']*')/gi, " data-letter-style=$1");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    doc.querySelectorAll("script, style, link, meta, iframe, object, embed, form, base").forEach((n) => n.remove());
+    const page = doc.createElement("div");
+    page.dataset.letterStyle = `${doc.body.dataset.letterStyle || ""};min-height:100%;box-sizing:border-box;line-height:normal;text-align:left`;
+    page.append(...doc.body.childNodes);
+    [page, ...page.querySelectorAll("*")].forEach((node) => {
+      for (const attr of [...node.attributes]) {
+        const name = attr.name.toLowerCase();
+        const unsafeUrl = (name === "href" || name === "src") && /^\s*(javascript|data):/i.test(attr.value) && !(name === "src" && /^\s*data:image\//i.test(attr.value));
+        if (name.startsWith("on") || unsafeUrl) node.removeAttribute(attr.name);
+      }
+    });
+    const root = frame.shadowRoot || frame.attachShadow({ mode: "open" });
+    root.replaceChildren(document.importNode(page, true));
+    root.querySelectorAll("[data-letter-style]").forEach((node) => {
+      node.style.cssText = node.dataset.letterStyle;
+      delete node.dataset.letterStyle;
+    });
+    if (!frame.dataset.inert) {
+      frame.dataset.inert = "1";
+      root.addEventListener("click", (event) => {
+        if (event.target.closest && event.target.closest("a")) event.preventDefault();
+      });
+    }
   }
 
   // Opens above the send dialog, which stays as it was underneath.
@@ -3904,7 +3934,7 @@
     const modal = document.getElementById("letter-preview-modal");
     document.getElementById("letter-preview-subject").textContent = `Subject: ${letter.subject}`;
     document.getElementById("letter-preview-note").textContent = note || "";
-    showLetter(modal.querySelector("iframe"), letter);
+    showLetter(modal.querySelector(".letter-frame"), letter);
     showDialog(modal);
     document.getElementById("close-letter-preview").focus();
   }
