@@ -1049,6 +1049,10 @@ h1, h2, h3, p {
   filter: drop-shadow(0 0 22px rgba(251, 122, 53, 0.3));
 }
 
+:root[data-mode="light"] .hero-num {
+  filter: none;
+}
+
 .hero-name {
   font-size: 1.6rem;
   font-weight: 800;
