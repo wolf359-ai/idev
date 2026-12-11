@@ -1104,9 +1104,7 @@ h1, h2, h3, p {
 }
 
 .hero .tile .note-list,
-.hero .tile .drill-list,
-.hero .tile .note-empty,
-.hero .tile .drill-empty {
+.hero .tile .note-empty {
   flex: 1 1 5rem;
   min-height: 5rem;
   max-height: none;
@@ -1477,42 +1475,6 @@ h1, h2, h3, p {
 .tile.blue .trend-spark { color: var(--blue); }
 .tile.red .trend-spark { color: var(--red); }
 
-/* "Skills Assigned" drills tile: a bulleted list with optional links. */
-.drill-tile {
-  gap: 0.4rem;
-}
-
-.drill-list {
-  list-style: none;
-  margin: 0.35rem 0 0;
-  padding: 0;
-  display: grid;
-}
-
-.drill-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-  padding: 0.4rem 0;
-  border-top: 1px solid var(--line-soft);
-  font-size: 0.86rem;
-  line-height: 1.25;
-  color: var(--ink);
-}
-
-.drill-item:first-child {
-  border-top: 0;
-  padding-top: 0.1rem;
-}
-
-.drill-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  gap: 0.15rem;
-  overflow-wrap: break-word;
-}
-
 /* Links read as links by color, weight and the arrow; the underline only
    appears on hover so the list stays calm. */
 .drill-link {
@@ -1532,11 +1494,6 @@ h1, h2, h3, p {
   font-size: 0.8em;
 }
 
-.drill-freq {
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
 /* Coaches click a notes or drills tile to open its edit window. */
 .tile-edit {
   cursor: pointer;
@@ -1552,14 +1509,10 @@ h1, h2, h3, p {
   outline-offset: 2px;
 }
 
-.tile-edit .note-static,
-.tile-edit .note-static:hover {
+.note-static,
+.note-static:hover {
   cursor: inherit;
   background: none;
-}
-
-.drill-empty {
-  font-size: 0.9rem;
 }
 
 /* Coach notes inside a tile: a running record, added with the + in the head. */

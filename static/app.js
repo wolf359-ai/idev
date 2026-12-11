@@ -5934,43 +5934,49 @@
   // "Skills Assigned" tile: a bulleted list of up to 10 development drills.
   const MAX_DRILLS = 10;
 
+  // Laid out like the Focus Area tile: the count as the big number, when a
+  // drill was last added, then the drills in the same compact list as notes.
   function drillsTile(player) {
     const readOnly = isReadOnly();
-    const drills = Array.isArray(player.drills) ? player.drills : [];
+    const drills = (Array.isArray(player.drills) ? player.drills : []).slice(0, MAX_DRILLS);
+    const latest = drills.map((d) => d.created_at || "").sort().pop();
+    const foot = drills.length ? (latest ? `Added ${new Date(latest).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "Assigned by your coach") : "None assigned yet";
+    const block = [el("div", { className: "note-block-head" }, "Drills")];
+    if (!drills.length) {
+      block.push(el("div", { className: "note-empty meta" }, "No drills yet."));
+    } else {
+      block.push(
+        el(
+          "ul",
+          { className: "note-list" },
+          drills.map((drill) => {
+            const label = safeLink(drill.link)
+              ? el(
+                  "a",
+                  {
+                    className: "drill-link",
+                    href: drill.link,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    onClick: () => logDrillOpen(player.id, drill.name),
+                  },
+                  drill.name,
+                  el("span", { className: "drill-link-ico", "aria-hidden": "true" }, "\u2197"),
+                  el("span", { className: "sr-only" }, " (opens in a new tab)"),
+                )
+              : drill.name;
+            return el("li", { className: "note-item" }, el("div", { className: "note-open note-static" }, el("span", { className: "note-preview", title: drill.name }, label)));
+          }),
+        ),
+      );
+    }
     const children = [
       el("span", { className: "ribbon" }),
       el("div", { className: "tile-label" }, "Skills Assigned"),
+      el("div", {}, el("span", { className: "tile-value" }, String(drills.length)), el("span", { className: "tile-unit" }, drills.length === 1 ? "drill" : "drills")),
+      el("div", { className: "tile-foot tile-foot-inline", title: foot }, foot),
+      el("div", { className: "note-block" }, ...block),
     ];
-    if (!drills.length) {
-      children.push(el("div", { className: "drill-empty meta" }, "No drills assigned yet."));
-    } else {
-      const list = el("ul", { className: "drill-list" });
-      drills.slice(0, MAX_DRILLS).forEach((drill) => {
-        const label = safeLink(drill.link)
-          ? el(
-              "a",
-              {
-                className: "drill-link",
-                href: drill.link,
-                target: "_blank",
-                rel: "noopener noreferrer",
-                onClick: () => logDrillOpen(player.id, drill.name),
-              },
-              drill.name,
-              el("span", { className: "drill-link-ico", "aria-hidden": "true" }, "\u2197"),
-              el("span", { className: "sr-only" }, " (opens in a new tab)"),
-            )
-          : el("span", { className: "drill-name" }, drill.name);
-        const freqText = String(drill.frequency || "").trim();
-        const item = el(
-          "li",
-          { className: "drill-item" },
-          el("span", { className: "drill-main" }, label, freqText ? el("span", { className: "drill-freq" }, freqText) : null),
-        );
-        list.append(item);
-      });
-      children.push(list);
-    }
     const tile = el("div", { className: "tile blue drill-tile" }, ...children);
     return readOnly ? tile : makeTileEditable(tile, "Add, edit or remove assigned drills", openTileDrills);
   }
