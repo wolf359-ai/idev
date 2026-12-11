@@ -110,6 +110,21 @@ class TunnelHttpTests(unittest.TestCase):
         self.assertEqual(key({"CF-Connecting-IP": "not-an-ip"}), "127.0.0.1")
         self.assertEqual(key({}), "127.0.0.1")
 
+    def test_login_limits_count_each_visitor_through_a_permanent_tunnel(self) -> None:
+        def key(headers: dict, address: str = "127.0.0.1") -> str:
+            handler = app.IdevHandler.__new__(app.IdevHandler)
+            handler.client_address = (address, 5000)
+            handler.headers = headers
+            return handler._client_key()
+
+        self.assertEqual(self.tunnel.url, "")
+        self.assertEqual(key({"CF-Connecting-IP": "203.0.113.9"}), "127.0.0.1")
+        with mock.patch.object(app, "PUBLIC_URL_ENV", "https://foothill.cutnine.app"):
+            self.assertEqual(key({"CF-Connecting-IP": "203.0.113.9"}), "203.0.113.9")
+            self.assertEqual(key({"CF-Connecting-IP": "203.0.113.9"}, "192.168.1.20"), "192.168.1.20")
+            with mock.patch.object(app.IdevHandler, "tunnel", None):
+                self.assertEqual(key({"CF-Connecting-IP": "198.51.100.4"}), "198.51.100.4")
+
     def test_only_the_coach_can_turn_it_on(self) -> None:
         self.sign_out()
         conn = HTTPConnection(self.host, self.port, timeout=5)

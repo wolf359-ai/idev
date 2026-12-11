@@ -17087,10 +17087,12 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     def _client_key(self) -> str:
         address = self.client_address[0] if self.client_address else "unknown"
-        # Everyone arriving through the tunnel connects from this computer;
+        # Everyone arriving through a tunnel (the quick public link, or a
+        # permanent one behind IDEV_PUBLIC_URL) connects from this computer;
         # Cloudflare passes on who they really are.
         visitor = str(self.headers.get("CF-Connecting-IP") or "").strip()
-        if visitor and address in ("127.0.0.1", "::1") and self.tunnel is not None and self.tunnel.public_url():
+        tunneled = bool(PUBLIC_URL_ENV) or (self.tunnel is not None and bool(self.tunnel.public_url()))
+        if visitor and address in ("127.0.0.1", "::1") and tunneled:
             try:
                 return str(ipaddress.ip_address(visitor))
             except ValueError:
