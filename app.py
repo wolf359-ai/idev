@@ -226,6 +226,8 @@ DEFAULT_TRYOUT_RUBRIC = (
 )
 MAX_MESSAGE_LEN = 2000
 MAX_MESSAGE_FILE_BYTES = 10 * 1024 * 1024
+# Mail servers cap a whole message (Yahoo and Gmail at 25 MB), and attachments grow by a third when encoded.
+MAX_EMAIL_FILE_BYTES = 15 * 1024 * 1024
 MAX_MESSAGE_RESOURCES = 5
 MAX_FAMILY_STARTS_PER_DAY = 10
 MESSAGE_FILE_TYPES = {
@@ -1450,10 +1452,11 @@ class Notifier:
 
     def send_email(
         self, to: str, subject: str, body: str, html_body: str = "", images: tuple = (),
-        cc: tuple = (), bcc: tuple = (), message_id: str = "", reply_to: str = "",
+        cc: tuple = (), bcc: tuple = (), message_id: str = "", reply_to: str = "", files: tuple = (),
     ) -> list[str]:
         """Send a plain-text email, with an HTML version when `html_body` is
-        given. `images` are (data, subtype, content_id) shown inline. `bcc`
+        given. `images` are (data, subtype, content_id) shown inline and
+        `files` are (data, file name, MIME type) attachments. `bcc`
         addresses get the message without appearing in its headers.
         `message_id` tags the email so a bounce can be matched to it, and
         `reply_to` sends the family's reply to the coach rather than to the
@@ -1479,6 +1482,9 @@ class Notifier:
             html_part = msg.get_payload()[1]
             for data, subtype, cid in images:
                 html_part.add_related(data, maintype="image", subtype=subtype, cid=f"<{cid}>")
+        for data, name, ctype in files:
+            maintype, _, subtype = str(ctype).partition("/")
+            msg.add_attachment(data, maintype=maintype or "application", subtype=subtype or "octet-stream", filename=name)
         context = ssl.create_default_context()
         if self.smtp_port == 465:
             with smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=20, context=context) as smtp:
@@ -3778,6 +3784,7 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/messages/[^/]+/replies", "Replied to a message"),
     ("PUT", r"/api/messages/[^/]+", "Edited a message"),
     ("POST", r"/api/messages/family", "Started a message to a coach"),
+    ("POST", r"/api/messages/delete", "Deleted messages"),
     ("POST", r"/api/channel/posts", "Posted in the team channel"),
     ("PUT", r"/api/channel/posts/[^/]+", "Edited a team channel post"),
     ("DELETE", r"/api/channel/posts/[^/]+", "Deleted a team channel post"),
@@ -4273,7 +4280,7 @@ def required_permission(method: str, path: str):
         if path == "/api/practice-plans" or re.fullmatch(rf"/api/practice-plans/{ID_RE}/(?:player-notes|template)", path):
             return PERM_CONTENT
         # Content actions: ratings, notes, drills, skills, alarms, messages.
-        if path in ("/api/skills", "/api/alarms", "/api/messages", "/api/messages/upload"):
+        if path in ("/api/skills", "/api/alarms", "/api/messages", "/api/messages/upload", "/api/messages/delete"):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/alarms/{ID_RE}/(?:nudge|send)", path):
             return PERM_CONTENT
@@ -11404,7 +11411,7 @@ class Store:
                 view["resource_links"] = links
         self._remove_message_files(dropped)
         if jobs:
-            self._run_deliveries(message["id"], jobs)
+            self._run_deliveries(message["id"], jobs, attachment=message.get("attachment"))
         return view
 
     @property
@@ -12545,13 +12552,14 @@ class Store:
 
     def send_branded_email(
         self, to: str, subject: str, body: str, copies: dict | None = None, ref: dict | None = None, reply_to: str = "",
+        files: tuple = (),
     ) -> list[str]:
         html_body, images = self._branded_email(body)
-        return self._send_email(to, subject, body, html_body, images, copies, ref, reply_to)
+        return self._send_email(to, subject, body, html_body, images, copies, ref, reply_to, files)
 
     def _send_email(
         self, to: str, subject: str, body: str, html_body: str, images: tuple,
-        copies: dict | None = None, ref: dict | None = None, reply_to: str = "",
+        copies: dict | None = None, ref: dict | None = None, reply_to: str = "", files: tuple = (),
     ) -> list[str]:
         """Send one email, tagged so a bounce can be traced back to it.
         Addresses that bounced before are skipped until they're changed or
@@ -12571,6 +12579,8 @@ class Store:
         message_id = email.utils.make_msgid(APP_NAME, domain=domain)
         copies = {k: v for k, v in copies.items() if v}
         extra = {"reply_to": reply_to} if reply_to else {}
+        if files:
+            extra["files"] = tuple(files)
         refused = refused_addresses(self.notifier.send_email(to, subject, body, html_body, images, message_id=message_id, **copies, **extra))
         with self.lock:
             self._remember_sent_unlocked(message_id, [to, *copies.get("cc", ()), *copies.get("bcc", ())], subject, ref)
@@ -12836,7 +12846,23 @@ class Store:
                     jobs.append(("text", number, "", text))
         return jobs
 
-    def _run_deliveries(self, message_id: str, jobs: list, collection: str = "messages") -> None:
+    def _email_files(self, attachment: dict | None) -> tuple:
+        """A message's photo or PDF as an email attachment, or nothing when
+        the file is gone or too big to mail (families can still open it in
+        the app)."""
+        entry = attachment or {}
+        if not entry.get("file"):
+            return ()
+        path = self.message_file_dir / Path(str(entry["file"])).name
+        try:
+            if path.stat().st_size > MAX_EMAIL_FILE_BYTES:
+                return ()
+            data = path.read_bytes()
+        except OSError:
+            return ()
+        return ((data, entry.get("name") or path.name, entry.get("type") or "application/octet-stream"),)
+
+    def _run_deliveries(self, message_id: str, jobs: list, collection: str = "messages", attachment: dict | None = None) -> None:
         with self.lock:
             record = next((m for m in self.data.get(collection) or [] if m.get("id") == message_id), {})
             author = {"created_by": record.get("created_by") or record.get("confirmed_by") or record.get("by") or "", "created_by_key": record.get("created_by_key", "")}
@@ -12845,10 +12871,13 @@ class Store:
         def work() -> None:
             sent = failed = 0
             problems = []
+            files = self._email_files(attachment) if any(j[0] == "email" for j in jobs) else ()
             for channel, address, subject, body in jobs:
                 try:
                     if channel == "email":
-                        refused = self.send_branded_email(address, subject, body, ref={"kind": collection, "id": message_id}, reply_to=reply_to)
+                        refused = self.send_branded_email(
+                            address, subject, body, ref={"kind": collection, "id": message_id}, reply_to=reply_to, files=files,
+                        )
                         if address.casefold() in {r.casefold() for r in refused}:
                             raise smtplib.SMTPRecipientsRefused({address: (550, b"refused")})
                     else:
@@ -13149,6 +13178,22 @@ class Store:
             ]
             self._save()
         self._remove_message_files(gone)
+
+    def delete_messages(self, ids: object) -> int:
+        """Delete several messages in one save, for the inbox's Select mode.
+        Ids already gone are skipped."""
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+            raise ValueError("Choose the messages to delete")
+        if len(ids) > MAX_BROADCASTS:
+            raise ValueError(f"Delete at most {MAX_BROADCASTS} messages at a time")
+        wanted = set(ids)
+        with self.lock:
+            gone = [m for m in self.data["messages"] if m.get("id") in wanted]
+            if gone:
+                self.data["messages"] = [m for m in self.data["messages"] if m.get("id") not in wanted]
+                self._save()
+        self._remove_message_files(gone)
+        return len(gone)
 
     def _message_targets_player(self, message: dict, player_id: str, team_id: str | None = None) -> bool:
         if message.get("audience") == "team":
@@ -19049,6 +19094,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                     raise PermissionError("Not allowed")
                 send_json(self, 200, {"marked": self.store.mark_replies_seen(
                     self._viewer_key(session), payload.get("ids"), self.store.team_scope(session), payload.get("threads"))})
+                return
+            if path == "/api/messages/delete":
+                send_json(self, 200, {"deleted": self.store.delete_messages(payload.get("ids"))})
                 return
             if path == "/api/messages":
                 send_json(
