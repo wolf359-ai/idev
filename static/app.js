@@ -23244,6 +23244,10 @@
       renderMyFamily();
       return;
     }
+    if (fam.importing && canFamilyEdit()) {
+      fill(pageView, pageTop("Import contacts", []), contactImportPanel());
+      return;
+    }
     if (fam.tab === "families" && !canFamilyView()) fam.tab = "all";
     const tabs = [
       ["all", "Everyone"],
@@ -23308,9 +23312,204 @@
     );
   }
 
+  const CONTACT_IMPORT_HELP = [
+    ["Gmail (Google Contacts)", "Go to contacts.google.com, tick the contacts you want (or open a label), then choose Export and pick Google CSV or vCard."],
+    ["Yahoo Mail", "Open Contacts from the icon at the top right of Yahoo Mail, open the More (…) menu, choose Export, and save the CSV file."],
+    ["Outlook", "Go to People, choose Manage contacts, then Export contacts, and save the CSV file."],
+    ["iPhone or Mac", "On a Mac, open Contacts, select the people, then File, Export, Export vCard. From an iPhone, use iCloud.com Contacts: select them, then Export vCard from the menu."],
+    ["A club spreadsheet", "Use columns like Player, First Name, Last Name, Relationship, Email and Phone. Save it as CSV (File, Download or Save as, CSV)."],
+  ];
+
+  function startContactImport() {
+    fam.importing = { step: "pick", rows: [], include: new Set(), notify: true, filter: "matched", search: "", error: "", busy: false };
+    renderFamily();
+  }
+
+  function readContactFile(file) {
+    const imp = fam.importing;
+    imp.error = "";
+    imp.busy = true;
+    renderFamily();
+    fetch(`/api/contacts/import-file?name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": state.csrf || "", "X-File-Name": encodeURIComponent(file.name) },
+      body: file,
+    })
+      .then((r) => r.json().then((data) => { if (!r.ok) throw new Error(data.error || "Couldn't read that file."); return data; }))
+      .then((data) => {
+        imp.kind = data.kind;
+        imp.fileName = file.name;
+        imp.rows = data.rows.map((row, i) => ({ ...row, key: i, kind: "family" }));
+        imp.include = new Set(imp.rows.filter((r) => importRowReady(r) && !r.existing).map((r) => r.key));
+        imp.filter = imp.rows.some((r) => r.player_ids.length) ? "matched" : "all";
+        imp.step = "review";
+      })
+      .catch((e) => { imp.error = e.message; })
+      .finally(() => { imp.busy = false; renderFamily(); });
+  }
+
+  function importRowReady(r) {
+    return Boolean(r.first_name.trim()) && Boolean(r.email || r.phone) && (r.kind === "outside" || r.player_ids.length > 0);
+  }
+
+  async function saveContactImport() {
+    const imp = fam.importing;
+    const picked = imp.rows.filter((r) => imp.include.has(r.key));
+    const notReady = picked.filter((r) => !importRowReady(r));
+    if (notReady.length) {
+      imp.error = `${notReady.length === 1 ? "One picked contact needs" : `${notReady.length} picked contacts need`} a first name, a phone or email, and a player (or Outside contact).`;
+      renderFamily();
+      return;
+    }
+    imp.error = "";
+    imp.busy = true;
+    renderFamily();
+    const result = { added: 0, problems: [] };
+    try {
+      for (let i = 0; i < picked.length; i += 200) {
+        const chunk = picked.slice(i, i + 200);
+        const rows = chunk.map((r) => ({ kind: r.kind, first_name: r.first_name, last_name: r.last_name, email: r.email, phone: r.phone, relationship: r.relationship, notes: r.notes, organization: r.organization, player_ids: r.player_ids }));
+        const data = await request("/api/contacts/import", { method: "POST", body: JSON.stringify({ rows, notify_email: imp.notify }) });
+        result.added += data.added;
+        result.problems.push(...data.problems);
+      }
+    } catch (e) {
+      imp.error = e.message;
+    }
+    imp.busy = false;
+    imp.result = result;
+    imp.step = "done";
+    await loadFamily(true);
+    renderFamily();
+  }
+
+  function contactImportPanel() {
+    const imp = fam.importing;
+    const close = () => { fam.importing = null; renderFamily(); };
+    const error = imp.error ? el("p", { className: "form-error", role: "alert" }, imp.error) : null;
+    if (imp.step === "pick") {
+      const file = el("input", { type: "file", accept: ".csv,.vcf,.txt,text/csv,text/vcard,text/x-vcard", "aria-label": "Contacts file", onChange: (e) => { if (e.target.files[0]) readContactFile(e.target.files[0]); } });
+      return el(
+        "section",
+        { className: "card contact-import" },
+        el("h2", {}, "Import contacts from a file"),
+        el("p", { className: "meta" }, "Export your contacts as a CSV or vCard (.vcf) file, then choose it here. You'll check each contact and pick their player before anything is saved."),
+        el("label", { className: "btn btn-primary contact-import-file" + (imp.busy ? " is-busy" : "") }, shellIcon("download", "ico"), imp.busy ? "Reading…" : "Choose a file", file),
+        error,
+        el("h3", {}, "How to export"),
+        el("div", { className: "contact-import-help" }, CONTACT_IMPORT_HELP.map(([name, how]) => el("details", {}, el("summary", {}, name), el("p", {}, how)))),
+        el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn", onClick: close }, "Cancel")),
+      );
+    }
+    if (imp.step === "done") {
+      const r = imp.result || { added: 0, problems: [] };
+      return el(
+        "section",
+        { className: "card contact-import" },
+        el("h2", {}, r.added === 1 ? "Added 1 contact" : `Added ${r.added} contacts`),
+        r.problems.length
+          ? el("div", {}, el("p", {}, `${r.problems.length === 1 ? "One contact wasn't" : `${r.problems.length} contacts weren't`} added:`), el("ul", {}, r.problems.map((p) => el("li", {}, `${p.name}: ${p.error}`))))
+          : null,
+        error,
+        el("div", { className: "row modal-actions" }, el("button", { type: "button", className: "btn btn-primary", onClick: close }, "Done"), el("button", { type: "button", className: "btn", onClick: startContactImport }, "Import another file")),
+      );
+    }
+    const players = (state.players || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const matchedN = imp.rows.filter((r) => r.player_ids.length).length;
+    const q = imp.search.trim().toLowerCase();
+    const shown = imp.rows.filter((r) => (imp.filter !== "matched" || r.player_ids.length) && (!q || `${r.first_name} ${r.last_name} ${r.email} ${r.phone}`.toLowerCase().includes(q)));
+    const rerender = (focusKey) => {
+      renderFamily();
+      if (focusKey) {
+        const next = pageView.querySelector(`[data-import-focus="${focusKey}"]`);
+        if (next) { next.focus(); if (next.setSelectionRange && next.type === "text") next.setSelectionRange(next.value.length, next.value.length); }
+      }
+    };
+    const text = (r, key, label, max) =>
+      el("input", { type: "text", maxlength: String(max), value: r[key], "aria-label": `${label} for row ${r.key + 1}`, dataset: { importFocus: `${r.key}-${key}` }, onChange: (e) => { r[key] = e.target.value.trim(); rerender(); } });
+    const playerPick = (r) => {
+      const value = r.kind === "outside" ? "outside" : r.player_ids[0] || "";
+      return el(
+        "select",
+        {
+          "aria-label": `Player for ${r.first_name} ${r.last_name}`.trim(),
+          onChange: (e) => {
+            const v = e.target.value;
+            if (v === "outside") { r.kind = "outside"; r.player_ids = []; }
+            else { r.kind = "family"; r.player_ids = v ? [v] : []; }
+            if (importRowReady(r)) imp.include.add(r.key);
+            rerender();
+          },
+        },
+        el("option", { value: "", selected: !value }, "Pick a player…"),
+        players.map((p) => el("option", { value: p.id, selected: value === p.id }, `${p.name}${(teamById(p.team_id) || {}).name ? ` · ${teamById(p.team_id).name}` : ""}`)),
+        el("option", { value: "outside", selected: value === "outside" }, "Outside contact (no player)"),
+      );
+    };
+    const status = (r) => {
+      const bits = [];
+      if (r.existing) bits.push(el("span", { className: "chip contact-import-dup" }, `Already listed as ${r.existing}`));
+      if (r.matched === "last name" && r.player_ids.length) bits.push(el("span", { className: "meta" }, "Matched by last name; check it"));
+      if (r.player_ids.length > 1) bits.push(el("span", { className: "meta" }, `Also ${r.player_ids.slice(1).map((id) => (playerById(id) || {}).name).filter(Boolean).join(", ")}`));
+      r.issues.filter((i) => !(i === "Needs a name" && r.first_name) && !(i === "No phone or email" && (r.email || r.phone))).forEach((i) => bits.push(el("span", { className: "meta contact-import-issue" }, i)));
+      return bits;
+    };
+    const allShownOn = shown.length > 0 && shown.every((r) => imp.include.has(r.key));
+    const rows = shown.map((r) =>
+      el(
+        "tr",
+        { className: imp.include.has(r.key) ? "" : "is-off" },
+        el("td", {}, el("input", { type: "checkbox", checked: imp.include.has(r.key), "aria-label": `Import ${r.first_name} ${r.last_name}`.trim(), onChange: (e) => { if (e.target.checked) imp.include.add(r.key); else imp.include.delete(r.key); rerender(); } })),
+        el("td", {}, text(r, "first_name", "First name", 60)),
+        el("td", {}, text(r, "last_name", "Last name", 60)),
+        el("td", {}, text(r, "relationship", "Relationship", 40)),
+        el("td", { className: "contact-import-reach" }, r.email ? el("div", {}, r.email) : null, r.phone ? el("div", { className: "meta" }, fmtPhone(r.phone)) : null),
+        el("td", {}, playerPick(r)),
+        el("td", {}, el("div", { className: "contact-import-status" }, status(r))),
+      ),
+    );
+    const pickedN = imp.include.size;
+    const filterBtn = (id, label) => el("button", { type: "button", className: "chip" + (imp.filter === id ? " on" : ""), "aria-pressed": String(imp.filter === id), onClick: () => { imp.filter = id; rerender(); } }, label);
+    return el(
+      "section",
+      { className: "card contact-import" },
+      el("h2", {}, `${imp.rows.length === 1 ? "1 contact" : `${imp.rows.length} contacts`} in ${imp.fileName}`),
+      el("p", { className: "meta" }, `Read as a ${imp.kind} file. ${matchedN ? `${matchedN} matched to players by name. ` : ""}Tick the ones to add and pick each one's player. Contacts already listed are left unticked.`),
+      el(
+        "div",
+        { className: "row contact-import-tools" },
+        filterBtn("matched", `Matched to a player (${matchedN})`),
+        filterBtn("all", `All (${imp.rows.length})`),
+        el("input", { type: "search", className: "contact-import-search", placeholder: "Search names, emails or phones", "aria-label": "Search the imported contacts", value: imp.search, dataset: { importFocus: "search" }, onInput: (e) => { imp.search = e.target.value; rerender("search"); } }),
+      ),
+      el(
+        "div",
+        { className: "table-wrap contact-import-wrap" },
+        el(
+          "table",
+          { className: "data-table contact-import-table" },
+          el("thead", {}, el("tr", {},
+            el("th", {}, el("input", { type: "checkbox", checked: allShownOn, "aria-label": "Tick every contact shown", onChange: (e) => { shown.forEach((r) => (e.target.checked ? imp.include.add(r.key) : imp.include.delete(r.key))); rerender(); } })),
+            ["First name", "Last name", "Relationship", "Email and phone", "Player", ""].map((h) => el("th", {}, h)))),
+          el("tbody", {}, rows.length ? rows : el("tr", {}, el("td", { colSpan: 7, className: "meta" }, "No contacts match."))),
+        ),
+      ),
+      el("label", { className: "check-row" }, el("input", { type: "checkbox", checked: imp.notify, onChange: (e) => { imp.notify = e.target.checked; } }), el("span", {}, "Send team emails to the imported contacts that have an email address")),
+      error,
+      el(
+        "div",
+        { className: "row modal-actions" },
+        el("button", { type: "button", className: "btn btn-primary", disabled: !pickedN || imp.busy, onClick: saveContactImport }, imp.busy ? "Importing…" : pickedN === 1 ? "Import 1 contact" : `Import ${pickedN} contacts`),
+        el("button", { type: "button", className: "btn", onClick: close }, "Cancel"),
+      ),
+    );
+  }
+
   function addContactButtons() {
     const out = [];
     if (canFamilyEdit()) out.push(el("button", { type: "button", className: "btn btn-primary", onClick: () => openContactModal(null, { mode: "staff" }) }, shellIcon("plus", "ico"), "Family contact"));
+    if (canFamilyEdit()) out.push(el("button", { type: "button", className: "btn", onClick: startContactImport }, shellIcon("download", "ico"), "Import"));
     if (canContent()) out.push(el("button", { type: "button", className: canFamilyEdit() ? "btn" : "btn btn-primary", onClick: () => openContactModal(null, { mode: "outside" }) }, shellIcon("plus", "ico"), "Outside contact"));
     return out;
   }
@@ -23978,7 +24177,8 @@
         el("label", { className: "check-row" }, el("input", { type: "checkbox", value: t.id, checked: teamPick.has(t.id) }), el("span", {}, t.name, el("span", { className: "meta" }, ` ${t.sport}`))),
       ),
     );
-    document.getElementById("contact-name").value = contact ? contact.name : "";
+    document.getElementById("contact-first-name").value = contact ? contact.first_name ?? contact.name : "";
+    document.getElementById("contact-last-name").value = contact ? contact.last_name || "" : "";
     document.getElementById("contact-relationship").value = contact ? contact.relationship || "" : "";
     document.getElementById("contact-phone").value = contact ? contact.phone || "" : "";
     document.getElementById("contact-email").value = contact ? contact.email || "" : "";
@@ -24002,7 +24202,7 @@
       drawContactPlayers();
     }
     showDialog(contactModal);
-    document.getElementById("contact-name").focus();
+    document.getElementById("contact-first-name").focus();
   }
 
   document.getElementById("cancel-contact").addEventListener("click", () => hideDialog(contactModal));
@@ -24059,7 +24259,8 @@
     event.preventDefault();
     const family = fam.mode === "family";
     const payload = {
-      name: document.getElementById("contact-name").value,
+      first_name: document.getElementById("contact-first-name").value,
+      last_name: document.getElementById("contact-last-name").value,
       relationship: document.getElementById("contact-relationship").value,
       phone: document.getElementById("contact-phone").value,
       email: document.getElementById("contact-email").value,

@@ -9017,6 +9017,95 @@ input::-webkit-calendar-picker-indicator:hover {
   gap: 0 0.75rem;
 }
 
+.contact-import h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.contact-import-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.contact-import-file input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.contact-import-file.is-busy {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.contact-import-help details {
+  border-top: 1px solid var(--line);
+  padding: 0.5rem 0;
+}
+
+.contact-import-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.contact-import-help p {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+}
+
+.contact-import-tools {
+  align-items: center;
+  margin: 0.75rem 0;
+}
+
+.contact-import-search {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+  margin-left: auto;
+}
+
+.contact-import-wrap {
+  max-height: 60vh;
+  overflow: auto;
+  margin-bottom: 0.75rem;
+}
+
+.contact-import-table td {
+  vertical-align: middle;
+}
+
+.contact-import-table input[type="text"] {
+  width: 100%;
+  min-width: 6rem;
+}
+
+.contact-import-table select {
+  min-width: 12rem;
+  max-width: 16rem;
+}
+
+.contact-import-table tr.is-off td:not(:first-child) {
+  opacity: 0.55;
+}
+
+.contact-import-reach {
+  white-space: nowrap;
+}
+
+.contact-import-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 10rem;
+}
+
+.contact-import-issue {
+  color: var(--warn, #c77700);
+}
+
 .contact-flags {
   display: flex;
   flex-wrap: wrap;

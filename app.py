@@ -48,6 +48,7 @@ import urllib.error
 import urllib.request
 
 import bounce_check
+import contact_import
 import drill_library
 import email_check
 import instance_config
@@ -861,6 +862,29 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 DELIVERY_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 TWILIO_SID_RE = re.compile(r"AC[0-9a-fA-F]{32}")
 TWILIO_SERVICE_RE = re.compile(r"MG[0-9a-fA-F]{32}")
+NAME_SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+
+
+def split_person_name(name: str) -> tuple[str, str]:
+    """First and last name from a full name: the last word is the last name
+    (with a Jr. or III kept on it), so "Brendan & Teressa Werner" gives
+    "Brendan & Teressa" and "Werner"."""
+    parts = name.split()
+    if len(parts) > 2 and parts[-1].rstrip(".").casefold() in NAME_SUFFIXES:
+        return " ".join(parts[:-2]), " ".join(parts[-2:])
+    if len(parts) < 2:
+        return name.strip(), ""
+    return " ".join(parts[:-1]), parts[-1]
+
+
+def contact_name_parts(contact: dict) -> dict:
+    """First and last name for contacts saved before they were kept apart."""
+    if "first_name" in contact:
+        return {}
+    first, last = split_person_name(contact.get("name") or "")
+    return {"first_name": first, "last_name": last}
+
+
 PHONE_RE = re.compile(r"^[0-9+().\-\s]*(?:(?:ext\.?|x)\s*[0-9]+)?$", re.IGNORECASE)
 
 POSITIONS = (
@@ -3806,7 +3830,7 @@ class SupportLog:
 SUPPORT_QUIET_PATHS = re.compile(
     r"/api/(?:ai|session/player|alarms/read|alarms/acks/seen|messages/read|channel/seen|channel/upload"
     r"|(?:alarms|messages)/[^/]+/read|(?:resources|store)/[^/]+/seen"
-    r"|players/[^/]+/activity|players/[^/]+/report-summary/prompt|cards/canva/autofill)"
+    r"|players/[^/]+/activity|players/[^/]+/report-summary/prompt|cards/canva/autofill|contacts/import-file)"
 )
 
 SUPPORT_ACTIONS = (
@@ -3868,6 +3892,7 @@ SUPPORT_ACTIONS = (
     ("POST", r"/api/fees/payments", "Recorded a payment"),
     ("DELETE", r"/api/fees/[^/]+", "Deleted a fee"),
     (None, r"/api/players/[^/]+/login", "Changed a player login"),
+    ("POST", r"/api/contacts/import", "Imported contacts"),
     (None, r"/api/contacts/[^/]+/login", "Changed a parent login"),
     (None, r"/api/staff/[^/]+/password", "Changed a staff password"),
     (None, r"/api/events/[^/]+/rsvp", "Answered an event RSVP"),
@@ -4266,6 +4291,8 @@ def required_permission(method: str, path: str):
         path == "/api/family" or re.fullmatch(rf"/api/family/{ID_RE}", path)
     ):
         return PERM_AUTHED  # players edit their own family (checked in the handler)
+    if method == "POST" and path in ("/api/contacts/import-file", "/api/contacts/import"):
+        return PERM_CONTENT  # family entries also need admin (checked in the store)
     if method in ("POST", "PUT", "DELETE") and (
         path == "/api/contacts" or re.fullmatch(rf"/api/contacts/{ID_RE}", path)
     ):
@@ -5030,7 +5057,17 @@ class Store:
 
     # -- family contacts -----------------------------------------------------
     def _contact_fields_unlocked(self, payload: dict) -> dict:
-        name = clean_text(payload.get("name"), "Name", 80)
+        if "first_name" in payload or "last_name" in payload:
+            first = " ".join(str(payload.get("first_name") or "").split())
+            last = " ".join(str(payload.get("last_name") or "").split())
+            if not first:
+                raise ValueError("Enter a first name")
+            if len(first) > 60 or len(last) > 60 or len(f"{first} {last}") > 80:
+                raise ValueError("Name must be 80 characters or fewer")
+            name = f"{first} {last}".strip()
+        else:
+            name = clean_text(payload.get("name"), "Name", 80)
+            first, last = split_person_name(name)
         relationship = " ".join(str(payload.get("relationship") or "").split())
         if len(relationship) > 40:
             raise ValueError("Relationship must be 40 characters or fewer")
@@ -5048,6 +5085,8 @@ class Store:
             raise ValueError(f"Notes must be {MAX_CONTACT_NOTES} characters or fewer")
         return {
             "name": name,
+            "first_name": first,
+            "last_name": last,
             "relationship": relationship,
             "phone": phone,
             "email": email,
@@ -5125,7 +5164,7 @@ class Store:
         return contact.get("kind") or "family"
 
     def _contact_public(self, contact: dict) -> dict:
-        view = {k: v for k, v in contact.items() if k != "password_hash"}
+        view = {**contact_name_parts(contact), **{k: v for k, v in contact.items() if k != "password_hash"}}
         hit = self._bounced_unlocked(contact.get("email", "")) if contact.get("email") else None
         if hit:
             view["email_bounced"] = {"at": hit.get("at", ""), "reason": hit.get("reason", "")}
@@ -5220,6 +5259,114 @@ class Store:
             self._save()
             return self._contact_public(contact)
 
+    def read_contact_import(self, filename: str, data: bytes, scope: set | None) -> dict:
+        """Contacts read from an exported file, not saved yet: each with its
+        name split, any phone or email that won't save cleared with a note,
+        the players it probably belongs to, and whether it's already listed."""
+        try:
+            kind, found = contact_import.parse_contacts(clean_optional_text(filename, 200), data)
+        except contact_import.ImportError_ as exc:
+            raise ValueError(str(exc)) from None
+        except Exception:  # a damaged or unusual file
+            raise ValueError("Couldn't read that file. Export the contacts again as CSV or vCard.") from None
+        with self.lock:
+            players = [p for p in self.data["players"] if scope is None or p.get("team_id") in scope]
+            emails, phones = {}, {}
+            for contact in self.data["contacts"]:
+                if contact.get("email"):
+                    emails.setdefault(contact["email"].casefold(), contact.get("name", ""))
+                digits = re.sub(r"\D", "", contact.get("phone") or "")[-10:]
+                if len(digits) >= 7:
+                    phones.setdefault(digits, contact.get("name", ""))
+        by_full = {}
+        by_last: dict[str, list[str]] = {}
+        for p in players:
+            full = " ".join((p.get("name") or "").split()).casefold()
+            by_full.setdefault(full, p["id"])
+            first, last = split_person_name(full)
+            by_full.setdefault(f"{first.split(' ')[0]} {last}".strip(), p["id"])
+            if last:
+                by_last.setdefault(last, []).append(p["id"])
+        rows = []
+        for row in found:
+            issues = []
+            first, last = row["first_name"], row["last_name"]
+            if not first and not last and row["name"]:
+                if "," in row["name"]:
+                    last, _, first = (part.strip() for part in row["name"].partition(","))
+                else:
+                    first, last = split_person_name(row["name"])
+            if not first and last:
+                first, last = last, ""
+            phone = " ".join(row["phone"].split())
+            if phone and (len(phone) > 40 or not PHONE_RE.match(phone) or len(re.sub(r"\D", "", phone)) < 7):
+                issues.append(f"Phone {phone} left out")
+                phone = ""
+            email = row["email"].strip()
+            if email and (len(email) > 254 or not EMAIL_RE.match(email)):
+                issues.append(f"Email {email} left out")
+                email = ""
+            if not first:
+                issues.append("Needs a name")
+            if not phone and not email:
+                issues.append("No phone or email")
+            player_ids, matched = [], ""
+            if row["player"]:
+                for piece in re.split(r"\s*(?:,|;|/|&|\band\b)\s*", row["player"].casefold()):
+                    piece = " ".join(piece.split())
+                    pid = by_full.get(piece) or (by_full.get(f"{split_person_name(piece)[0].split(' ')[0]} {split_person_name(piece)[1]}") if " " in piece else None)
+                    if pid and pid not in player_ids:
+                        player_ids.append(pid)
+                matched = "player" if player_ids else ""
+                if not player_ids:
+                    issues.append(f"No player named {row['player']}")
+            elif last and last.casefold() in by_last:
+                player_ids = list(by_last[last.casefold()])
+                matched = "last name"
+            digits = re.sub(r"\D", "", phone)[-10:]
+            already = emails.get(email.casefold()) if email else None
+            if not already and len(digits) >= 7:
+                already = phones.get(digits)
+            rows.append({
+                "first_name": first[:60], "last_name": last[:60], "email": email, "phone": phone,
+                "relationship": row["relationship"][:40], "notes": row["notes"][:MAX_CONTACT_NOTES],
+                "organization": row["organization"][:80], "player_ids": player_ids, "matched": matched,
+                "existing": already or "", "issues": issues,
+            })
+        return {"kind": kind, "rows": rows}
+
+    def import_contacts(self, payload: dict, by: str = "", can_family: bool = True, scope: set | None = None) -> dict:
+        """Save the contacts picked from an import, one at a time, so one bad
+        row doesn't stop the rest."""
+        rows = payload.get("rows")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("Pick at least one contact to import")
+        if len(rows) > contact_import.MAX_IMPORT_ROWS:
+            raise ValueError(f"Import at most {contact_import.MAX_IMPORT_ROWS} contacts at a time")
+        notify = bool(payload.get("notify_email"))
+        added, problems = 0, []
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            outside = row.get("kind") == "outside"
+            fields = {k: row.get(k) or "" for k in ("first_name", "last_name", "email", "phone", "relationship", "notes")}
+            fields["notify_email"] = notify and bool(fields["email"])
+            if outside:
+                fields.update(kind="outside", organization=row.get("organization") or "", category="Other",
+                              team_ids=sorted(scope) if scope is not None else [])
+                fields.pop("relationship")
+            else:
+                fields.update(kind="family", player_ids=row.get("player_ids") or [])
+            try:
+                if not str(fields["phone"]).strip() and not str(fields["email"]).strip():
+                    raise ValueError("Add a phone number or an email")
+                self.add_contact(fields, by, can_family, scope)
+                added += 1
+            except (ValueError, PermissionError) as exc:
+                name = f"{fields['first_name']} {fields['last_name']}".strip() or f"Row {index + 1}"
+                problems.append({"index": index, "name": name, "error": str(exc)})
+        return {"added": added, "problems": problems}
+
     def delete_contact(self, contact_id: str, can_family: bool = True, scope: set | None = None) -> None:
         with self.lock:
             contact = self._contact_unlocked(contact_id)
@@ -5230,7 +5377,7 @@ class Store:
 
     @staticmethod
     def _family_view(contact: dict, player_id: str) -> dict:
-        view = {k: v for k, v in contact.items() if k not in ("player_ids", "updated_by", "kind", "password_hash", "username")}
+        view = {**contact_name_parts(contact), **{k: v for k, v in contact.items() if k not in ("player_ids", "updated_by", "kind", "password_hash", "username")}}
         view["has_login"] = bool(contact.get("password_hash"))
         view["shared"] = len(contact.get("player_ids") or []) > 1
         return view
@@ -18526,6 +18673,21 @@ class IdevHandler(BaseHTTPRequestHandler):
         name = unquote(self.headers.get("X-File-Name", "") or parse_qs(query).get("name", [""])[0])
         send_json(self, 200, self.store.import_tryout_template(name, data))
 
+    def _handle_contact_import_file(self, session: dict | None, query: str) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0 or length > contact_import.MAX_IMPORT_BYTES:
+            self.close_connection = True
+            raise ValueError("That file is too big to import (5 MB at most)")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        name = unquote(self.headers.get("X-File-Name", "") or parse_qs(query).get("name", [""])[0])
+        send_json(self, 200, self.store.read_contact_import(name, data, self.store.team_scope(session)))
+
     def _handle_template_image_upload(self) -> None:
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -18929,6 +19091,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                     raise
                 self._handle_message_upload()
                 return
+            if path == "/api/contacts/import-file":
+                self._handle_contact_import_file(session, parsed.query)
+                return
             if path == "/api/tryout-templates/import-file":
                 self._handle_template_import(parsed.query)
                 return
@@ -19022,6 +19187,15 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self,
                     201,
                     self.store.add_message_reply(reply_match.group(1), payload, session, self._reply_name(session)),
+                )
+                return
+            if path == "/api/contacts/import":
+                send_json(
+                    self,
+                    200,
+                    self.store.import_contacts(
+                        payload, self._actor(session), session_is_admin(session), self.store.team_scope(session)
+                    ),
                 )
                 return
             if path == "/api/contacts":
