@@ -1582,7 +1582,7 @@ def branded_email_html(brand: dict, body: str, logo_cid: str = "", pictures: tup
     ) + "</p>"
     text = "".join(
         (shown if pictures else "") if p == EMAIL_PICTURES_MARKER
-        else f'<p style="margin:0 0 14px;line-height:1.5">{html.escape(p).replace(chr(10), "<br>")}</p>'
+        else f'<p style="margin:0 0 14px;line-height:1.5">{letter_links_html(p, lambda t: html.escape(t).replace(chr(10), "<br>"))}</p>'
         for p in paragraphs
     )
     head = (

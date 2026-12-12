@@ -324,6 +324,10 @@ class TryoutTests(unittest.TestCase):
         self.assertNotIn("<b>", tricky["html"])
         self.assertIn('<a href="https://a.org/" style="color:#0b57d0;text-decoration:underline">https://a.org/</a>&quot;&gt;&lt;b&gt;', tricky["html"])
 
+    def test_links_in_a_message_email_are_clickable(self) -> None:
+        page = app.branded_email_html({"club_name": "Alpha"}, "Sign up at https://alpha.org/signup.\n\nThanks", "")
+        self.assertIn('Sign up at <a href="https://alpha.org/signup" style="color:#0b57d0;text-decoration:underline">https://alpha.org/signup</a>.', page)
+
     def test_pasted_images_show_in_the_preview_and_go_inline_in_the_email(self) -> None:
         png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
         conn = test_app.HTTPConnection(self.host, self.port, timeout=5)
