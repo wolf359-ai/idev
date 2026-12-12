@@ -3924,7 +3924,11 @@
     if (!frame.dataset.inert) {
       frame.dataset.inert = "1";
       root.addEventListener("click", (event) => {
-        if (event.target.closest && event.target.closest("a")) event.preventDefault();
+        const a = event.target.closest && event.target.closest("a");
+        if (!a) return;
+        event.preventDefault();
+        const href = a.getAttribute("href") || "";
+        if (/^https?:\/\//i.test(href)) window.open(href, "_blank", "noopener");
       });
     }
   }
@@ -4293,6 +4297,53 @@
           error.classList.remove("hidden");
         });
     };
+    const insertBody = (text, at, end) => {
+      const input = inputs.body;
+      input.value = input.value.slice(0, at) + text + input.value.slice(end);
+      input.focus();
+      input.selectionStart = input.selectionEnd = at + text.length;
+      refresh();
+    };
+    const linkMarkup = (words, url) => {
+      const label = String(words || "").replace(/[[\]\n]+/g, " ").trim();
+      return label && label !== url ? `[${label}](${url})` : url;
+    };
+    const addLink = () => {
+      const input = inputs.body;
+      const at = input.selectionStart == null ? input.value.length : input.selectionStart;
+      const end = input.selectionEnd == null ? at : input.selectionEnd;
+      const picked = input.value.slice(at, end);
+      const typed = window.prompt(picked.trim() ? `Link "${picked.trim()}" to which web address?` : "Web address to link to", "https://");
+      if (typed == null) return;
+      let url = typed.trim();
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
+      if (!/^https?:\/\/[^\s()<>[\]]+\.[^\s()<>[\]]+$/i.test(url)) {
+        error.textContent = "That doesn't look like a web address, like https://example.com";
+        error.classList.remove("hidden");
+        return;
+      }
+      error.classList.add("hidden");
+      const words = picked.trim() || (window.prompt("Words to show for the link (leave blank to show the address)", "") || "");
+      const gap = !picked && at && /\S/.test(input.value[at - 1]) ? " " : "";
+      insertBody(gap + linkMarkup(words, url), at, end);
+    };
+    // Rich text copied from a web page or document keeps its links.
+    const pastedLinks = (data) => {
+      const markup = data && data.getData("text/html");
+      if (!markup || !/<a\s/i.test(markup)) return null;
+      const doc = new DOMParser().parseFromString(markup, "text/html");
+      let found = false;
+      doc.querySelectorAll("a[href]").forEach((a) => {
+        const url = a.getAttribute("href").trim();
+        if (!/^https?:\/\//i.test(url)) return;
+        found = true;
+        a.replaceWith(doc.createTextNode(linkMarkup(a.textContent, url)));
+      });
+      if (!found) return null;
+      doc.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+      doc.querySelectorAll("p, div, li, h1, h2, h3, h4, tr").forEach((b) => b.append("\n\n"));
+      return doc.body.textContent.replace(/[ \t\u00a0]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    };
     const imageFrom = (items) => [...(items || [])].map((it) => (it.kind === "file" ? it.getAsFile() : it)).find((f) => f && /^image\//.test(f.type));
     const close = () => { tplUi.edit = ""; tplUi.draft = null; tplUi.notes = []; renderResources(); };
     const save = () => {
@@ -4313,7 +4364,12 @@
       field("subject"),
       tokens,
       field("greeting", "Leave blank for no greeting. Today's date is added above it."),
-      field("body", content ? "Leave a blank line between paragraphs. Paste or drop an image (PNG, JPG or GIF, up to 3 MB) to put it in the letter." : "Leave a blank line between paragraphs."),
+      field("body", content ? "Leave a blank line between paragraphs. Paste or drop an image (PNG, JPG or GIF, up to 3 MB) to put it in the letter. Web addresses become links families can click." : "Leave a blank line between paragraphs."),
+      content
+        ? el("div", { className: "row letter-body-tools" },
+            el("button", { type: "button", className: "btn btn-sm", title: "Select words in the letter first to turn them into a link", onClick: addLink }, menuIcon("link"), "Add a link"),
+            el("span", { className: "meta" }, "Links show as [words](address) here and as clickable words in the email."))
+        : null,
       imageNote,
       field("text", "Short version for families who get texts"),
       el("fieldset", { className: "checkin-group" }, el("legend", {}, "Signature"), field("closing"), field("sign_name", "(shown in script)"), field("sign_title"), field("sign_phone"), field("sign_email")),
@@ -4326,7 +4382,13 @@
     if (content) {
       inputs.body.addEventListener("paste", (e) => {
         const file = imageFrom(e.clipboardData && e.clipboardData.items);
-        if (!file) return;
+        if (!file) {
+          const text = pastedLinks(e.clipboardData);
+          if (text == null) return;
+          e.preventDefault();
+          insertBody(text, inputs.body.selectionStart, inputs.body.selectionEnd);
+          return;
+        }
         e.preventDefault();
         addImage(file, inputs.body.selectionStart, inputs.body.selectionEnd);
       });

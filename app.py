@@ -37,6 +37,7 @@ import threading
 import time
 import traceback
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from http.cookies import CookieError, SimpleCookie
@@ -132,6 +133,39 @@ MAX_TRYOUT_HISTORY = 50
 TEMPLATE_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif"}
 MAX_TEMPLATE_IMAGE_BYTES = 3 * 1024 * 1024
 TEMPLATE_IMAGE_RE = re.compile(r"\[image:(timg-[0-9a-f]{24})\]")
+# [words](https://…) from the template editor's Link button, or a bare web address.
+TEMPLATE_LINK_RE = re.compile(r"\[([^\[\]\n]{1,200})\]\(((?:https?://|mailto:)[^\s()<>]{1,1000})\)|((?:https?://|www\.)[^\s<>\"'\[\]]{2,1000})", re.I)
+
+
+def _link_target(bare: str) -> tuple[str, str]:
+    """A bare address split from punctuation that ends its sentence."""
+    url = bare.rstrip(".,;:!?")
+    while url.endswith(")") and url.count(")") > url.count("("):
+        url = url[:-1]
+    return url, bare[len(url):]
+
+
+def letter_links_text(text: str) -> str:
+    """Template text for plain-text email, texts and the app: links read as
+    "words (address)"."""
+    return TEMPLATE_LINK_RE.sub(lambda m: f"{m.group(1)} ({m.group(2)})" if m.group(1) else m.group(0), text)
+
+
+def letter_links_html(text: str, plain: Callable[[str], str]) -> str:
+    """Template text as HTML with its links clickable; `plain` escapes the
+    text between them."""
+    out, at = [], 0
+    for m in TEMPLATE_LINK_RE.finditer(text):
+        out.append(plain(text[at:m.start()]))
+        at = m.end()
+        if m.group(1):
+            words, url, tail = m.group(1), m.group(2), ""
+        else:
+            words, tail = _link_target(m.group(3))
+            url = words if re.match(r"https?://", words, re.I) else f"https://{words}"
+        out.append(f'<a href="{html.escape(url)}" style="color:#0b57d0;text-decoration:underline">{html.escape(words)}</a>{plain(tail)}')
+    out.append(plain(text[at:]))
+    return "".join(out)
 TEMPLATE_BODY_LIMIT = 5000
 TRYOUT_TEMPLATE_FIELDS = (
     ("team_name", "Team name", 120, False),
@@ -1662,7 +1696,7 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
     foot = [fill(k) for k in ("foot_address", "foot_phone", "foot_email", "foot_website")]
     closing = fill("closing")
 
-    text_body = re.sub(r"\n{3,}", "\n\n", TEMPLATE_IMAGE_RE.sub("", body)).strip()
+    text_body = re.sub(r"\n{3,}", "\n\n", letter_links_text(TEMPLATE_IMAGE_RE.sub("", body))).strip()
     text_parts = [date_text, greeting, text_body]
     if links:
         text_parts.append(f"Please let us know if {values.get('player') or 'your player'} will join the team:\nAccept: {links['accept']}\nDecline: {links['decline']}")
@@ -1672,7 +1706,7 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
         text_parts.append(f"{club} · {footer_line}")
     plain = "\n\n".join(p for p in text_parts if p)
 
-    sms = fill("text").strip()
+    sms = letter_links_text(fill("text").strip())
     if links:
         sms = f"{sms} Accept or decline: {links['page']}"
     sms = f"{club}: {sms}"[:MAX_TEXT_LEN]
@@ -1684,7 +1718,7 @@ def tryout_letter(brand: dict, template: dict, values: dict, logo_src: str = "",
         return f'<img src="{esc(src)}" alt="" style="display:block;max-width:100%;height:auto;margin:4px 0;border:0">' if src else ""
 
     def para(p: str) -> str:
-        inner = TEMPLATE_IMAGE_RE.sub(picture, esc(p).replace(chr(10), "<br>"))
+        inner = letter_links_html(p, lambda t: TEMPLATE_IMAGE_RE.sub(picture, esc(t).replace(chr(10), "<br>")))
         inner = re.sub(r"^(?:<br>)+|(?:<br>)+$", "", inner)
         return f'<p style="margin:0 0 16px;line-height:1.45">{inner}</p>' if inner else ""
 
@@ -11314,7 +11348,7 @@ class Store:
         in the email."""
         team_name = next((t.get("name", "") for t in self.data["teams"] if t.get("id") == team_id), "") if team_id else ""
         player = next((p for p in self.data["players"] if p.get("id") == recipient_id), None) if audience == "player" else None
-        filled = fill_tokens(TEMPLATE_IMAGE_RE.sub("", text), self._letter_values_unlocked(player, team_name, by))
+        filled = letter_links_text(fill_tokens(TEMPLATE_IMAGE_RE.sub("", text), self._letter_values_unlocked(player, team_name, by)))
         return re.sub(r"\n{3,}", "\n\n", filled).strip() or "(see the email)"
 
     def _letter_delivery_jobs_unlocked(self, message: dict, jobs: list, letter: dict, text: str, by: str) -> list:

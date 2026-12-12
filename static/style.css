@@ -19678,6 +19678,21 @@ button.offer-ico:focus-visible {
   display: none;
 }
 
+.letter-body-tools {
+  align-items: center;
+}
+
+.letter-body-tools .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.letter-body-tools .btn .menu-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
 .letter-form textarea,
 .letter-form input,
 .letter-form select {
