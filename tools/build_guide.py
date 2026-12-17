@@ -59,20 +59,13 @@ PUBLIC = Profile("public", ROOT / "guide_src", WEBSITE, "guide", "../assets/", W
 ADMIN = Profile("admin", ROOT / "guide_src" / "admin", ADMIN_ROOT, "", "assets/", ADMIN_ROOT / "assets", "Administrator Guide", True)
 PROFILES = {"public": PUBLIC, "admin": ADMIN}
 
-BRAND_DEFS = """<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id="cutnineGrad" x1="18%" y1="88%" x2="88%" y2="22%">
-        <stop offset="0%" stop-color="#FC3D44"/>
-        <stop offset="52%" stop-color="#FB8B22"/>
-        <stop offset="100%" stop-color="#FFD321"/>
-      </linearGradient>
-    </defs>
-  </svg>"""
-
-EMBLEM = """<svg width="{size}" height="{size}" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-          <path d="M53 16 L47 10 Q43 6 39 10 L10 39 Q6 43 10 47 L39 76 Q43 80 47 76 L51 72" stroke="{ink}" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M62 39 L47 54 Q43 58 39 54 L33 48 Q29 44 33 40 L48 25 Q52 21 56 25 L82 51 Q86 55 82 59 L47 94" stroke="url(#cutnineGrad)" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>"""
+def logo_img(prefix: str, tone: str, height: int) -> str:
+    """The approved CutNine logo; tone is "light" on light backgrounds, "dark" on dark ones."""
+    width = round(height * (300 / 70 if tone == "light" else 300 / 65))
+    return (
+        f'<img class="brand-logo" src="{prefix}brand/cutnine-logo-{tone}.png" '
+        f'width="{width}" height="{height}" alt="CutNine">'
+    )
 
 
 class BuildError(Exception):
@@ -308,11 +301,8 @@ def header_html(site: Site) -> str:
         return f"""<header class="navbar">
     <div class="nav-inner">
       <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
-        {EMBLEM.format(size=42, ink="#11182A")}
-        <div class="brand-text-wrap">
-          <span class="brand-name">CUTNINE</span>
-          <span class="brand-sub">ADMINISTRATOR GUIDE</span>
-        </div>
+        {logo_img(site.profile.assets, "light", 40)}
+        <span class="brand-label">Administrator Guide</span>
       </a>
       <nav class="nav-links" aria-label="Guide">
         <a href="index.html">Overview</a>
@@ -326,11 +316,7 @@ def header_html(site: Site) -> str:
     return f"""<header class="navbar">
     <div class="nav-inner">
       <a href="../index.html" class="brand-lockup" aria-label="CutNine home">
-        {EMBLEM.format(size=42, ink="#11182A")}
-        <div class="brand-text-wrap">
-          <span class="brand-name">CUTNINE</span>
-          <span class="brand-sub">TEAM MANAGEMENT &amp; PLAYER ANALYTICS</span>
-        </div>
+        {logo_img(site.profile.assets, "light", 40)}
       </a>
       <nav class="nav-links" aria-label="Site">
         {links}
@@ -349,8 +335,7 @@ def footer_html(site: Site) -> str:
         return f"""<footer class="footer">
     <div class="footer-inner">
       <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
-        {EMBLEM.format(size=32, ink="#FFFFFF")}
-        <span style="color:#FFFFFF;font-weight:900;letter-spacing:0.05em;">CUTNINE</span>
+        {logo_img(site.profile.assets, "dark", 32)}
       </a>
       <div class="footer-links">
         <a href="index.html">Administrator Guide</a>
@@ -364,8 +349,7 @@ def footer_html(site: Site) -> str:
     return f"""<footer class="footer">
     <div class="footer-inner">
       <a href="../index.html" class="brand-lockup" aria-label="CutNine home">
-        {EMBLEM.format(size=32, ink="#FFFFFF")}
-        <span style="color:#FFFFFF;font-weight:900;letter-spacing:0.05em;">CUTNINE</span>
+        {logo_img(site.profile.assets, "dark", 32)}
       </a>
       <div class="footer-links">
         <a href="index.html">Help Center</a>
@@ -399,6 +383,7 @@ def head_html(site: Site, title: str, description: str) -> str:
 <title>{e(title)}</title>
 <meta name="description" content="{e(description)}">
 <meta name="theme-color" content="#11182A">{robots}
+<link rel="icon" type="image/png" href="{site.profile.assets}brand/cutnine-mark-light.png">
 <link rel="stylesheet" href="{site.profile.assets}guide.css">
 </head>"""
 
@@ -468,7 +453,6 @@ def article_page(site: Site, art: dict) -> str:
 
     return f"""{head_html(site, art["title"] + " | CutNine " + site.profile.label, art["summary"])}
 <body>
-  {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the guide</a>
   {header_html(site)}
   <div class="g-band"><div class="g-band-inner">
@@ -535,7 +519,6 @@ def home_page(site: Site) -> str:
     )
     return f"""{head_html(site, "CutNine " + site.profile.label + ": guides and video walkthroughs", cfg["home_description"])}
 <body>
-  {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the guide</a>
   {header_html(site)}
   <main id="main">
@@ -597,7 +580,6 @@ def videos_page(site: Site) -> str:
         cards.append(f'<div id="{v["slug"]}">{video_html(site, v["slug"], site.profile.assets)}{more}</div>')
     return f"""{head_html(site, "Video walkthroughs | CutNine " + site.profile.label, "Short captioned screen recordings of the most common CutNine jobs.")}
 <body>
-  {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the guide</a>
   {header_html(site)}
   <div class="g-band"><div class="g-band-inner">
@@ -622,7 +604,6 @@ def videos_page(site: Site) -> str:
 def search_page(site: Site) -> str:
     return f"""{head_html(site, "Search | CutNine " + site.profile.label, "Search every CutNine guide.")}
 <body>
-  {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the results</a>
   {header_html(site)}
   <div class="g-band"><div class="g-band-inner">
@@ -690,6 +671,10 @@ def build(out: Path, profile: Profile = PUBLIC) -> list[str]:
         for name in ("guide.css", "guide.js"):
             shutil.copyfile(WEBSITE / "assets" / name, out / "assets" / name)
             files.append(f"assets/{name}")
+        for logo in sorted((WEBSITE / "assets" / "brand").glob("*.png")):
+            (out / "assets" / "brand").mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(logo, out / "assets" / "brand" / logo.name)
+            files.append(f"assets/brand/{logo.name}")
     return sorted(files)
 
 
