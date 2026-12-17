@@ -1,0 +1,57 @@
+---
+title: Add coaches and staff, and choose what they can do
+category: people
+order: 1
+level: Beginner
+minutes: 6
+summary: Give assistant coaches, managers and helpers their own logins with the right access level, limited to the teams they work with.
+keywords: staff coach assistant manager full read-only site admin login access level role team password
+related: roles, player-parent-logins, setup-checklist
+---
+<p>The main <strong>coach</strong> login can do everything. Everyone else who helps runs on a <strong>staff</strong> login, so you never share one password. Each staff member has a <strong>role</strong> (a label such as Assistant Coach) and an <strong>access level</strong> (what they can actually do).</p>
+
+<h2>Add a staff member</h2>
+<ol class="steps">
+  <li>Open <strong>Team &amp; Staff</strong> and click the <strong>Staff</strong> tab.</li>
+  <li>Click <strong>Add staff</strong>.</li>
+  <li>Enter their <strong>Name</strong> and pick a <strong>Role</strong> from the list (Head Coach, Assistant Coach, Pitching Coach, Team Manager and others), or choose <strong>Other&hellip;</strong> to type your own.</li>
+  <li>Add their <strong>Email</strong> and <strong>Phone</strong>. Password reset codes go here, so use ones the person actually checks.</li>
+  <li>Choose the <strong>Admin access</strong> level (below).</li>
+  <li>Under <strong>Teams</strong>, tick the teams they work with. Leave all unticked to give access to every team.</li>
+  <li>To let them sign in, fill in a <strong>Username</strong> (3 to 32 characters) and <strong>Password</strong>. Leave both blank to list someone without a login.</li>
+  <li>Click <strong>Save staff</strong>.</li>
+</ol>
+{{shot:staff|The Staff tab listing staff by team with role, contact, login and access level|The Staff tab.}}
+{{shot:staff-add|The Add staff member form with name, role, contact, access level, teams and login fields|The Add staff member form.}}
+
+<h2>Access levels</h2>
+<table>
+  <thead><tr><th>Level</th><th>Can do</th></tr></thead>
+  <tbody>
+    <tr><td>Full</td><td>Everything except site-wide settings. Sees Team &amp; Staff and Roster &amp; Logins. Can add and edit family contacts.</td></tr>
+    <tr><td>Manager</td><td>Rate players, add notes, send messages, edit resources, schedule events and run tryouts. Can see family contacts for their own teams.</td></tr>
+    <tr><td>Assistant</td><td>Looks around, sees family contacts for their teams, but cannot add or change things.</td></tr>
+    <tr><td>Read-only</td><td>Sees schedules, ratings and resources. Does not see family contacts, and cannot change anything.</td></tr>
+  </tbody>
+</table>
+<p>The full comparison, including who can see Fees, Contacts and Messages, is in {{a:roles}}.</p>
+
+<h2>Site admin</h2>
+<p><strong>Site admin</strong> is an extra role you can give to Full staff. It unlocks everything in the Site Admin menu: branding, email and texting, payment settings and calendar sync. Only a Site admin can give or remove it. Tick the <strong>Site admin</strong> box on the Add staff form, which appears only when you are a Site admin yourself.</p>
+
+<h2>Change someone later</h2>
+<p>Right-click a staff row (or click its <strong>&hellip;</strong> button, or double-click) to:</p>
+<ul>
+  <li><strong>Edit details</strong>, including teams, role, username and password.</li>
+  <li>Change their <strong>access level</strong>. It takes effect immediately, even if they are signed in.</li>
+  <li><strong>Change password</strong>, <strong>Give sign-in access</strong>, or <strong>Revoke sign-in access</strong> (which signs them out everywhere).</li>
+  <li><strong>Remove from staff</strong>, which also signs them out.</li>
+</ul>
+
+<h2>Head coaches and family messages</h2>
+<ul>
+  <li>People whose role is <strong>Head Coach</strong> or <strong>Co-Head Coach</strong> are named on their team&rsquo;s progress reports, and they can send tryout offer and not-selected letters.</li>
+  <li>Families who tap <strong>Write to a coach</strong> reach the head coach by default. Tick <strong>Families can message this person directly</strong> on a staff member (who needs a login) to let families choose them too.</li>
+</ul>
+
+<div class="note warn"><span class="label">Heads up</span>Staff passwords are stored only as salted hashes, so nobody, including you, can read one back. If someone forgets theirs, set a new one with <strong>Change password</strong>.</div>

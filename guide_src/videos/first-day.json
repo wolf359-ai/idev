@@ -1,0 +1,38 @@
+{
+  "slug": "first-day",
+  "title": "Your first day: sign in and set up your club",
+  "summary": "From the sign-in page to a branded home page: the one-time password, choosing your own, and adding your club's name and logo.",
+  "order": 1,
+  "article": "first-sign-in",
+  "length": "0:48",
+  "steps": [
+    {
+      "t": "0:00",
+      "text": "Open your site's address. Sign in as coach with the one-time password you were given."
+    },
+    {
+      "t": "0:10",
+      "text": "The first sign-in asks you to choose your own password."
+    },
+    {
+      "t": "0:20",
+      "text": "You are in. Next, put your club's name and logo on it. Open Site Admin."
+    },
+    {
+      "t": "0:27",
+      "text": "On Branding, type your club name."
+    },
+    {
+      "t": "0:32",
+      "text": "Upload your logo. A square icon and a wide logo each have their own slot."
+    },
+    {
+      "t": "0:36",
+      "text": "Pick a color palette. The whole app, and every email it sends, takes on your colors."
+    },
+    {
+      "t": "0:43",
+      "text": "That is the first-day setup: signed in, and wearing your club's name."
+    }
+  ]
+}

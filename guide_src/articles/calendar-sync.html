@@ -1,0 +1,40 @@
+---
+title: Sync your GameChanger schedule
+category: season
+order: 2
+level: Intermediate
+minutes: 6
+summary: Paste each team's GameChanger calendar link once, and CutNine keeps games, times and fields up to date on its own.
+keywords: gamechanger calendar sync webcal ics schedule import link subscribe automatic cancelled games
+related: schedule, game-stats, new-season
+---
+<p>GameChanger can share a team&rsquo;s schedule as a calendar subscription link, the same kind your phone&rsquo;s calendar uses. CutNine reads that link and brings in every game.</p>
+
+<h2>Connect a team</h2>
+<ol class="steps">
+  <li>In the GameChanger app, open the team&rsquo;s <strong>Schedule</strong>, choose the option to sync or subscribe to your calendar, and copy the link. It usually starts with <code>webcal://</code>.</li>
+  <li>In CutNine, open <strong>Site Admin</strong> &rarr; <strong>Calendar sync</strong> and click <strong>Add a calendar</strong>.</li>
+  <li>Pick the team, paste the link, and click <strong>Add calendar</strong>.</li>
+</ol>
+{{shot:admin-calendar|The Calendar sync tab listing calendars by team with last synced time and Sync, Pause, Edit and Remove buttons|Site Admin, Calendar sync.}}
+<p>Add one calendar for each team or age group in GameChanger. A team can have more than one (for example league games and a tournament team). A game that appears on two of the same team&rsquo;s calendars is added only once.</p>
+
+<h2>How it keeps up</h2>
+<ul>
+  <li>Under <strong>Automatic sync</strong>, choose how often it checks: every 1, 3, 6, 12 or 24 hours, or off. The default is every 3 hours.</li>
+  <li><strong>Sync all now</strong> updates everything at once. Coaches can also click <strong>Sync GameChanger</strong> on the Schedule page whenever a game changes.</li>
+  <li>Each calendar shows when it last synced, what changed and any error. Use <strong>Sync</strong>, <strong>Pause</strong>, <strong>Edit</strong> (rename, replace the link or move it to another team) or <strong>Remove</strong>.</li>
+</ul>
+
+<h2>What you will see on the Schedule</h2>
+<ul>
+  <li>Games matched by GameChanger&rsquo;s own ID update in place when a time or field changes, instead of duplicating.</li>
+  <li>Synced games are read-only in CutNine. The popup says <em>From GameChanger. Change it there and it updates here.</em></li>
+  <li>A future game that disappears from GameChanger stays on the schedule marked <strong>Cancelled</strong>, and you can then delete it.</li>
+  <li>Removing a calendar asks whether to keep its games as ordinary, editable events or delete them.</li>
+</ul>
+
+<h2>No link? Upload a file</h2>
+<p>On <strong>Team &amp; Staff</strong> click <strong>Schedule</strong> on a team and upload a downloaded <code>.ics</code> calendar file. That is a one-time copy. It adds and updates games but never marks missing ones as cancelled, so upload again if the schedule changes.</p>
+
+<div class="note info"><span class="label">Good to know</span>Calendars for a past-season team are not synced. After {{a:new-season}}, edit the calendar to point at the new team.</div>

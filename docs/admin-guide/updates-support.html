@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Updates, the Support tab and getting help | CutNine Administrator Guide</title>
+<meta name="description" content="How CutNine updates itself, what the Support tab checks, and what to send when you need help.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/brand/cutnine-mark-light-512.png">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-light.svg" width="170" height="40" alt="CutNine">
+        <span class="brand-label">Administrator Guide</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Run and maintain</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html">What an administrator manages</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="updates-support.html" aria-current="page">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>Updates, the Support tab and getting help</h1>
+        <p class="g-lede">How CutNine updates itself, what the Support tab checks, and what to send when you need help.</p>
+        <div class="g-meta"><span class="chip intermediate">Intermediate</span><span>5 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<h2 id="updates">Updates</h2>
+<p>CutNine checks for a newer version each time you start it with the launcher (<strong>Start idev</strong>). If one exists, it downloads it, copies the new files over the program folder, and starts. Your data is in a different folder, so updates never touch it, and neither do <code>instance.json</code> or your backups.</p>
+<ul>
+  <li>To get an update, close CutNine and start it again. It does not update while running.</li>
+  <li>If you are offline, it says <em>Could not check for updates&hellip; Starting the version you have</em> and carries on.</li>
+  <li>Starting with <code>python3 app.py</code> directly skips the update check.</li>
+  <li>If CutNine is already running and you double-click the launcher again, it only opens the browser. Close the first window to get updates.</li>
+</ul>
+
+<h2 id="the-support-tab">The Support tab</h2>
+<p>Open <strong>Site Admin</strong>, which opens on <strong>Support</strong>. It has:</p>
+<ul>
+  <li><strong>App version</strong> and build, <strong>Last updated</strong>, <strong>Errors in last 7 days</strong> and <strong>Last backup</strong>.</li>
+  <li><strong>Health checks</strong>, each marked OK, Check, Problem or Not set up: data file, backups, full backups, saved files, disk space, email sending, text messages, GameChanger schedules, Canva and updates.</li>
+  <li>An <strong>Activity log</strong> of sign-ins, failed sign-ins, changes by coaches and families, backups, role changes and password-reset requests.</li>
+</ul>
+<figure class="shot"><a href="assets/shots/admin-support.webp" aria-label="Open the full-size screenshot: The Support tab with version tiles, health checks and an activity log"><img src="assets/shots/admin-support.webp" width="1280" height="800" loading="lazy" alt="The Support tab with version tiles, health checks and an activity log"></a><figcaption>The Support tab.</figcaption></figure>
+
+<h2 id="getting-help">Getting help</h2>
+<figure class="shot"><a href="assets/shots/help.webp" aria-label="Open the full-size screenshot: The in-app Help page with topic cards"><img src="assets/shots/help.webp" width="1280" height="800" loading="lazy" alt="The in-app Help page with topic cards"></a><figcaption>The in-app Help page.</figcaption></figure>
+<ol class="steps">
+  <li>Click <strong>Copy version info</strong> and paste it into your message. It names the version, build, when it last updated and how many errors there were recently.</li>
+  <li>Click <strong>Download support bundle</strong> and attach the file. It holds the version, health checks, your settings with passwords and keys removed, counts of teams, players and messages, and 30 days of errors and activity with email addresses and phone numbers redacted. It does <strong>not</strong> include player names, notes, ratings, photos or contact details, so it is safe to send.</li>
+  <li>Send both to whoever supports your install.</li>
+</ol>
+<p>The in-app <strong>Help</strong> page in the menu also has short explanations of each page.</p>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li><li><a href="backups.html">Back up your data and restore it</a></li><li><a href="install.html">Install and start CutNine on Windows or Mac</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="backups.html"><span class="dir">Previous</span><span class="ttl">Back up your data and restore it</span></a><a class="next" href="privacy-terms.html"><span class="dir">Next</span><span class="ttl">The Privacy Policy and Terms of Use</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#updates">Updates</a></li><li><a href="#the-support-tab">The Support tab</a></li><li><a href="#getting-help">Getting help</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-dark.svg" width="153" height="36" alt="CutNine">
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

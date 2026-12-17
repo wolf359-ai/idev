@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Install and start CutNine on Windows or Mac | CutNine Administrator Guide</title>
+<meta name="description" content="Download CutNine, start it with a double-click, and find the one-time password you need for your first sign-in.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/brand/cutnine-mark-light-512.png">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-light.svg" width="170" height="40" alt="CutNine">
+        <span class="brand-label">Administrator Guide</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Set up an instance</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html">What an administrator manages</a></li>
+<li><a href="install.html" aria-current="page">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>Install and start CutNine on Windows or Mac</h1>
+        <p class="g-lede">Download CutNine, start it with a double-click, and find the one-time password you need for your first sign-in.</p>
+        <div class="g-meta"><span class="chip beginner">Beginner</span><span>6 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>You need a computer that can stay on, an internet connection for the download, and about ten minutes. You do not need Git or any programming tools. The only thing to install first is Python.</p>
+
+<h2 id="before-you-start">Before you start</h2>
+<ul>
+  <li><strong>Pick the host computer.</strong> This is the computer that will run CutNine. Families can use it only while it is on, so choose one that is not your coach&rsquo;s personal laptop that goes home every night.</li>
+  <li><strong>A Windows PC or a Mac.</strong> Phones and tablets are for using CutNine, not for running it.</li>
+</ul>
+
+<h2 id="install-it">Install it</h2>
+<ol class="steps">
+  <li><strong>Install Python 3.</strong> Download it from <a href="https://www.python.org/downloads/">python.org/downloads</a>. On Windows, tick <strong>Add python.exe to PATH</strong> on the first screen of the installer, then click <strong>Install</strong>. The CutNine launchers do not install Python for you.</li>
+  <li><strong>Download CutNine.</strong> Download the program as a single zip file from <a href="https://github.com/wolf359-ai/idev/archive/refs/heads/main.zip">this link</a>.</li>
+  <li><strong>Unzip it.</strong> Right-click the zip and choose <strong>Extract All</strong> on Windows, or double-click it on a Mac. Move the folder somewhere permanent, such as your Documents folder. Do not run it from inside the zip.</li>
+  <li><strong>Start it.</strong> Open the folder and double-click the launcher for your computer:
+    <ul>
+      <li><strong>Windows:</strong> <code>Start idev.bat</code></li>
+      <li><strong>Mac:</strong> <code>Start idev.command</code></li>
+    </ul>
+  </li>
+  <li><strong>Leave the window open.</strong> A text window appears, checks for updates, and opens your web browser at <code>http://127.0.0.1:8765</code>. That window <em>is</em> CutNine running. Closing it stops CutNine.</li>
+</ol>
+
+<div class="note warn"><span class="label">Mac only</span>The first time, macOS may say <code>Start idev.command</code> &ldquo;cannot be opened because it is from an unidentified developer&rdquo;. Right-click (or Control-click) the file, choose <strong>Open</strong>, then click <strong>Open</strong> again. You only need to do this once.</div>
+
+<h2 id="what-the-window-shows">What the window shows</h2>
+<figure class="shot"><a href="assets/shots/terminal-start.webp" aria-label="Open the full-size screenshot: The start-up window printing the data folder, the address and a one-time coach password"><img src="assets/shots/terminal-start.webp" width="900" height="404" loading="lazy" alt="The start-up window printing the data folder, the address and a one-time coach password"></a><figcaption>The start-up window. The password in the box is different every time it prints. Yours will not match this one.</figcaption></figure>
+<p>Look for these three things:</p>
+<ul>
+  <li><strong>The address</strong>, <code>http://127.0.0.1:8765</code>. That only works on this computer.</li>
+  <li><strong>Where your data is saved</strong>, by default a folder named <code>idev data</code> inside Documents.</li>
+  <li><strong>The one-time coach password</strong>, shown as three groups of four letters and digits. You will type it on the sign-in page. <a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a> walks through that step.</li>
+</ul>
+<p>If you close the window before signing in, just start CutNine again. It prints a new one-time password each time until you choose your own.</p>
+
+<h2 id="updates">Updates</h2>
+<p>Each time you start CutNine from the launcher, it checks whether a newer version exists, downloads it if so, and starts the new version. It never touches your data folder. If the computer is offline it starts the version you already have. To get an update, close CutNine and start it again.</p>
+
+<h2 id="stop-it-and-start-it-again">Stop it, and start it again</h2>
+<ul>
+  <li><strong>To stop:</strong> close the window, or press <kbd>Ctrl</kbd> + <kbd>C</kbd> in it.</li>
+  <li><strong>To start again:</strong> double-click the same launcher. If CutNine is already running, the launcher just opens it in your browser.</li>
+</ul>
+
+<div class="note tip"><span class="label">Tip</span>Turn off sleep on the host computer (Windows: Settings &rarr; System &rarr; Power; Mac: System Settings &rarr; Battery or Energy). A computer that falls asleep takes CutNine offline for every family.</div>
+
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<table>
+  <thead><tr><th>You see</th><th>Do this</th></tr></thead>
+  <tbody>
+    <tr><td>&ldquo;Python 3 is not installed&rdquo;</td><td>Install Python from python.org (step 1), then start CutNine again. On Windows, make sure <strong>Add python.exe to PATH</strong> was ticked.</td></tr>
+    <tr><td>&ldquo;Port 8765 is already used&rdquo;</td><td>Another program, or another CutNine organization, is using that port. See <a href="multiple-organizations.html">Run more than one organization on one computer</a> to give each organization its own.</td></tr>
+    <tr><td>&ldquo;Another copy of idev is already using&hellip;&rdquo;</td><td>CutNine is already running with that data folder. Look for its window, or close it and start again.</td></tr>
+    <tr><td>&ldquo;Could not check for updates&rdquo;</td><td>Harmless. It started the version you have. Check the internet connection if you expected an update.</td></tr>
+  </tbody>
+</table>
+<p>More fixes are in <a href="troubleshooting.html">Troubleshooting a hosted instance</a>.</p>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li><li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li><li><a href="updates-support.html">Updates, the Support tab and getting help</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="overview.html"><span class="dir">Previous</span><span class="ttl">What an administrator manages</span></a><a class="next" href="first-sign-in.html"><span class="dir">Next</span><span class="ttl">Sign in to a new instance and choose the coach password</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#install-it">Install it</a></li><li><a href="#what-the-window-shows">What the window shows</a></li><li><a href="#updates">Updates</a></li><li><a href="#stop-it-and-start-it-again">Stop it, and start it again</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-dark.svg" width="153" height="36" alt="CutNine">
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

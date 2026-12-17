@@ -1,0 +1,53 @@
+---
+title: Use CutNine on a phone, and share a link outside your Wi-Fi
+category: setup
+order: 6
+level: Beginner
+minutes: 6
+summary: Open CutNine on a phone over Wi-Fi with a QR code, and know when to use the temporary public link versus a permanent address.
+keywords: phone iphone android qr code wifi public link trycloudflare tunnel home screen firewall mobile address
+related: cloudflare-address, troubleshooting
+---
+<p>CutNine runs on one computer, but it is a website, so any phone or tablet that can reach that computer can use it with a normal browser. There is nothing to install on the phone.</p>
+
+<div class="note warn"><span class="label">Testing only</span>The <strong>Use on your phone</strong> tab is for trying CutNine on your own phone. Families and coaches should use your organization&rsquo;s regular web address ({{a:cloudflare-address}}), not your computer&rsquo;s Wi-Fi address.</div>
+
+<h2>On the same Wi-Fi</h2>
+<ol class="steps">
+  <li>Connect the phone to the same Wi-Fi network as the computer running CutNine.</li>
+  <li>On the computer, open <strong>Site Admin</strong> &rarr; <strong>Use on your phone</strong>.</li>
+  <li>Point the phone&rsquo;s camera at the QR code and tap the link that appears. You can also type the address shown under the code into Safari or Chrome. <strong>Copy</strong> copies it.</li>
+  <li>Sign in as usual. On an iPhone, tap <strong>Share</strong> and then <strong>Add to Home Screen</strong> so it opens like an app.</li>
+</ol>
+{{shot:admin-phone|The Use on your phone tab showing a QR code and the address, with the Public link card below|Use on your phone, with the QR code for your Wi-Fi address.}}
+<p>The address looks like <code>http://192.168.1.20:8765</code>. If your router restarts, the number can change, so scan the code again.</p>
+
+<h3>If the page will not open</h3>
+<ul>
+  <li>The phone must be on the same Wi-Fi, not cellular data or a guest network.</li>
+  <li><strong>Mac:</strong> if macOS asks whether Python can accept incoming connections, click <strong>Allow</strong>. You can also check System Settings &rarr; Network &rarr; Firewall &rarr; Options.</li>
+  <li><strong>Windows:</strong> allow Python on <strong>Private</strong> networks under Windows Security &rarr; Firewall &amp; network protection &rarr; Allow an app through firewall.</li>
+  <li>The tab warns you if the coach password was set to <code>123</code> with <code>IDEV_ADMIN_PASSWORD</code>, or if CutNine was started with <code>IDEV_HOST=127.0.0.1</code>, which keeps it to this computer only.</li>
+</ul>
+
+<h2>The temporary public link</h2>
+<p>Use this to test from a phone on cellular data, or to try the <strong>Accept</strong> and <strong>Decline</strong> buttons in a tryout letter from a family&rsquo;s point of view.</p>
+<ol class="steps">
+  <li>On the same tab, find <strong>Public link (outside this Wi-Fi)</strong> and click <strong>Turn on public link</strong>.</li>
+  <li>The first time, CutNine downloads Cloudflare&rsquo;s <code>cloudflared</code> program (about 40 MB) unless you already have it. No Cloudflare account is needed.</li>
+  <li>A temporary <code>https://&hellip;.trycloudflare.com</code> address and QR code appear. Open it from any phone or network.</li>
+  <li>Click <strong>Turn off public link</strong> when you are done. It also stops when CutNine stops.</li>
+</ol>
+<ul>
+  <li>The address changes every time it starts. Letters and payment links sent while it is on use that address and stop working when it goes away, so never send real letters while the temporary link is on.</li>
+  <li>It will not start while the coach password is <code>123</code> or still the one-time password, because anyone on the internet could try it.</li>
+</ul>
+
+<h2>A permanent address</h2>
+<p>For real use, give your organization a fixed address such as <code>yourclub.cutnine.app</code>. Follow {{a:cloudflare-address}}, then set <code>public_url</code> in <code>instance.json</code>, or start CutNine with <code>IDEV_PUBLIC_URL=https://your.address</code>. Links in every email, text, letter and QR code then use that address. The phone tab then shows it with its own QR code.</p>
+
+<h2>What families need</h2>
+<ul>
+  <li>The address and their username and password from you ({{pub:player-parent-logins}}).</li>
+  <li>Nothing else. First sign-in asks them to agree to the Privacy Policy and Terms.</li>
+</ul>

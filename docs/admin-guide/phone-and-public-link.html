@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Use CutNine on a phone, and share a link outside your Wi-Fi | CutNine Administrator Guide</title>
+<meta name="description" content="Open CutNine on a phone over Wi-Fi with a QR code, and know when to use the temporary public link versus a permanent address.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/brand/cutnine-mark-light-512.png">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-light.svg" width="170" height="40" alt="CutNine">
+        <span class="brand-label">Administrator Guide</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Set up an instance</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html">What an administrator manages</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html" aria-current="page">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>Use CutNine on a phone, and share a link outside your Wi-Fi</h1>
+        <p class="g-lede">Open CutNine on a phone over Wi-Fi with a QR code, and know when to use the temporary public link versus a permanent address.</p>
+        <div class="g-meta"><span class="chip beginner">Beginner</span><span>6 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>CutNine runs on one computer, but it is a website, so any phone or tablet that can reach that computer can use it with a normal browser. There is nothing to install on the phone.</p>
+
+<div class="note warn"><span class="label">Testing only</span>The <strong>Use on your phone</strong> tab is for trying CutNine on your own phone. Families and coaches should use your organization&rsquo;s regular web address (<a href="cloudflare-address.html">Give each organization its own cutnine.app address</a>), not your computer&rsquo;s Wi-Fi address.</div>
+
+<h2 id="on-the-same-wi-fi">On the same Wi-Fi</h2>
+<ol class="steps">
+  <li>Connect the phone to the same Wi-Fi network as the computer running CutNine.</li>
+  <li>On the computer, open <strong>Site Admin</strong> &rarr; <strong>Use on your phone</strong>.</li>
+  <li>Point the phone&rsquo;s camera at the QR code and tap the link that appears. You can also type the address shown under the code into Safari or Chrome. <strong>Copy</strong> copies it.</li>
+  <li>Sign in as usual. On an iPhone, tap <strong>Share</strong> and then <strong>Add to Home Screen</strong> so it opens like an app.</li>
+</ol>
+<figure class="shot"><a href="assets/shots/admin-phone.webp" aria-label="Open the full-size screenshot: The Use on your phone tab showing a QR code and the address, with the Public link card below"><img src="assets/shots/admin-phone.webp" width="1280" height="800" loading="lazy" alt="The Use on your phone tab showing a QR code and the address, with the Public link card below"></a><figcaption>Use on your phone, with the QR code for your Wi-Fi address.</figcaption></figure>
+<p>The address looks like <code>http://192.168.1.20:8765</code>. If your router restarts, the number can change, so scan the code again.</p>
+
+<h3 id="if-the-page-will-not-open">If the page will not open</h3>
+<ul>
+  <li>The phone must be on the same Wi-Fi, not cellular data or a guest network.</li>
+  <li><strong>Mac:</strong> if macOS asks whether Python can accept incoming connections, click <strong>Allow</strong>. You can also check System Settings &rarr; Network &rarr; Firewall &rarr; Options.</li>
+  <li><strong>Windows:</strong> allow Python on <strong>Private</strong> networks under Windows Security &rarr; Firewall &amp; network protection &rarr; Allow an app through firewall.</li>
+  <li>The tab warns you if the coach password was set to <code>123</code> with <code>IDEV_ADMIN_PASSWORD</code>, or if CutNine was started with <code>IDEV_HOST=127.0.0.1</code>, which keeps it to this computer only.</li>
+</ul>
+
+<h2 id="the-temporary-public-link">The temporary public link</h2>
+<p>Use this to test from a phone on cellular data, or to try the <strong>Accept</strong> and <strong>Decline</strong> buttons in a tryout letter from a family&rsquo;s point of view.</p>
+<ol class="steps">
+  <li>On the same tab, find <strong>Public link (outside this Wi-Fi)</strong> and click <strong>Turn on public link</strong>.</li>
+  <li>The first time, CutNine downloads Cloudflare&rsquo;s <code>cloudflared</code> program (about 40 MB) unless you already have it. No Cloudflare account is needed.</li>
+  <li>A temporary <code>https://&hellip;.trycloudflare.com</code> address and QR code appear. Open it from any phone or network.</li>
+  <li>Click <strong>Turn off public link</strong> when you are done. It also stops when CutNine stops.</li>
+</ol>
+<ul>
+  <li>The address changes every time it starts. Letters and payment links sent while it is on use that address and stop working when it goes away, so never send real letters while the temporary link is on.</li>
+  <li>It will not start while the coach password is <code>123</code> or still the one-time password, because anyone on the internet could try it.</li>
+</ul>
+
+<h2 id="a-permanent-address">A permanent address</h2>
+<p>For real use, give your organization a fixed address such as <code>yourclub.cutnine.app</code>. Follow <a href="cloudflare-address.html">Give each organization its own cutnine.app address</a>, then set <code>public_url</code> in <code>instance.json</code>, or start CutNine with <code>IDEV_PUBLIC_URL=https://your.address</code>. Links in every email, text, letter and QR code then use that address. The phone tab then shows it with its own QR code.</p>
+
+<h2 id="what-families-need">What families need</h2>
+<ul>
+  <li>The address and their username and password from you (<a href="https://cutnine.app/guide/player-parent-logins.html">Give players and parents their own logins</a>).</li>
+  <li>Nothing else. First sign-in asks them to agree to the Privacy Policy and Terms.</li>
+</ul>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li><li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="multiple-organizations.html"><span class="dir">Previous</span><span class="ttl">Run more than one organization on one computer</span></a><a class="next" href="backups.html"><span class="dir">Next</span><span class="ttl">Back up your data and restore it</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#on-the-same-wi-fi">On the same Wi-Fi</a></li><li><a href="#the-temporary-public-link">The temporary public link</a></li><li><a href="#a-permanent-address">A permanent address</a></li><li><a href="#what-families-need">What families need</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-dark.svg" width="153" height="36" alt="CutNine">
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

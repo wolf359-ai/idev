@@ -1,0 +1,25 @@
+---
+title: The Privacy Policy and Terms of Use
+category: run
+order: 3
+level: Intermediate
+minutes: 4
+summary: What the built-in Privacy Policy and Terms cover, how families agree to them, and how to adapt them for your organization.
+keywords: privacy policy terms of use agree children coppa legal consent families lawyer
+related: 
+---
+<p>CutNine ships with a plain-language <strong>Privacy Policy</strong> and <strong>Terms of Use</strong>. They are linked at the bottom of the sign-in page, and your club name from Branding fills in wherever they say &ldquo;the club&rdquo;.</p>
+
+<h2>What they cover</h2>
+<ul>
+  <li><strong>Privacy:</strong> what is kept (players, family contacts, messages, fees, tryouts), who can see it, photos, outside services such as your email provider, Twilio, Stripe and GameChanger, where data is kept (on a computer your club controls, with backups), and children&rsquo;s privacy.</li>
+  <li><strong>Terms:</strong> who can use the app, accounts, being respectful, what you share, ratings and reports being opinions, fees and payments, ending access and changes.</li>
+</ul>
+
+<h2>How families agree</h2>
+<p>The first time a player or parent signs in, they see <strong>Before you continue</strong> with links to both pages. They must tick <strong>I&rsquo;ve read and agree to the Privacy Policy and Terms of Use</strong> and click <strong>Agree and continue</strong>. The date is saved on their login, and you can see it on the login in Roster &amp; Logins and on the parent login box in Contacts. Coaches and staff do not see this step.</p>
+
+<div class="note warn"><span class="label">Before families use it</span>These pages are plain-language drafts, not legal advice. Have your league or a lawyer read them before families sign in, and edit them to fit. They live in <code>static/privacy.html</code> and <code>static/terms.html</code> in your program folder. A program update replaces those files, so keep a copy of your edits.</div>
+
+<h2>Asking everyone to agree again</h2>
+<p>After you change the wording, update the date on both pages and the <code>TERMS_VERSION</code> value in <code>app.py</code>. Everyone then sees the agreement step again on their next sign-in.</p>

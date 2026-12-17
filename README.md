@@ -136,6 +136,25 @@ in [`docs/cloudflare-setup.html`](docs/cloudflare-setup.html) (open it in a
 browser). It sets up one Cloudflare Tunnel on the host computer with an address
 for each organization's port.
 
+## Help Center, Administrator Guide and website
+
+`website/` is the public cutnine.app site: the landing page (`website/index.html`)
+and the Help Center (`website/guide/`), with step-by-step articles, search and
+short captioned videos for the organizations that use CutNine. It says nothing
+about hosting CutNine. It is plain static files, so deploy the folder to
+Cloudflare Pages or any static host.
+
+Everything about hosting and managing CutNine (install, first sign-in to a new
+instance, addresses, backups, updates, troubleshooting) is in the Administrator
+Guide, `docs/admin-guide/index.html`. It is not under `website/`, so it is never
+published with the site.
+
+The articles are written in `guide_src/` (public) and `guide_src/admin/`
+(administrators) and built with `python3 tools/build_guide.py`.
+`tools/guide_capture/` re-shoots every screenshot and video from a throwaway demo
+club when a screen changes (`shots.py`, `first_run.py`, `videos.py`; they need
+Playwright, Pillow and ffmpeg).
+
 ## Run it from a terminal (optional)
 
 `python3 start.py` does the same as the launcher. To start without checking

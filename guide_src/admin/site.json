@@ -1,0 +1,99 @@
+{
+  "reviewed": "December 2026",
+  "public_guide_url": "https://cutnine.app/guide/",
+  "home_description": "For the people who host and manage CutNine: install an instance, give each organization its own address, back up, update and troubleshoot.",
+  "hero_lede": "Install and run CutNine instances, give each organization its own address, and keep them backed up and up to date. Not for public use.",
+  "journey_lede": "Pick the row that matches the job. Each one is a short path through the guides.",
+  "watch_lede": "Short screen recordings of administrator jobs. Each one is captioned, so you can watch with the sound off.",
+  "foot_help": "CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see",
+  "featured_video": "new-instance",
+  "popular": [
+    [
+      "install",
+      "Install"
+    ],
+    [
+      "first-sign-in",
+      "First sign-in"
+    ],
+    [
+      "cloudflare-address",
+      "Addresses"
+    ],
+    [
+      "backups",
+      "Backups"
+    ],
+    [
+      "updates-support",
+      "Updates"
+    ],
+    [
+      "troubleshooting",
+      "Troubleshooting"
+    ]
+  ],
+  "categories": [
+    {
+      "id": "setup",
+      "title": "Set up an instance"
+    },
+    {
+      "id": "run",
+      "title": "Run and maintain"
+    },
+    {
+      "id": "help",
+      "title": "Help"
+    }
+  ],
+  "stages": [
+    {
+      "id": "new",
+      "title": "I'm starting an instance for a new organization",
+      "blurb": "From downloading CutNine to a signed-in coach on its own address.",
+      "cta": "Start with the overview",
+      "articles": [
+        "overview",
+        "install",
+        "first-sign-in",
+        "cloudflare-address",
+        "phone-and-public-link"
+      ]
+    },
+    {
+      "id": "run",
+      "title": "I'm keeping instances running",
+      "blurb": "Several organizations on one computer, backups, updates, support bundles and the Privacy Policy and Terms.",
+      "cta": "Keep it running",
+      "articles": [
+        "multiple-organizations",
+        "backups",
+        "updates-support",
+        "privacy-terms",
+        "troubleshooting"
+      ]
+    }
+  ],
+  "stuck": {
+    "title": "Can't find it?",
+    "text": "Search above first. If a guide doesn't match what you see, the version number and the health checks in Site Admin → Support usually explain why.",
+    "links": [
+      [
+        "troubleshooting",
+        "Troubleshooting a hosted instance",
+        "Install, sign-in, address, email and update problems, with the fix for each."
+      ],
+      [
+        "updates-support",
+        "Updates and the support bundle",
+        "How to collect the support bundle. It leaves out player names, notes, ratings and contact details."
+      ],
+      [
+        "backups",
+        "Back up before anything risky",
+        "Scheduled backups to a place that is not only the host computer."
+      ]
+    ]
+  }
+}

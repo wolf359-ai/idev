@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Troubleshooting a hosted instance | CutNine Administrator Guide</title>
+<meta name="description" content="Fixes for the most common problems with installing, starting, signing in, addresses, email and updates on a host computer.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/brand/cutnine-mark-light-512.png">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-light.svg" width="170" height="40" alt="CutNine">
+        <span class="brand-label">Administrator Guide</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Help</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html">What an administrator manages</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html" aria-current="page">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>Troubleshooting a hosted instance</h1>
+        <p class="g-lede">Fixes for the most common problems with installing, starting, signing in, addresses, email and updates on a host computer.</p>
+        <div class="g-meta"><span class="chip beginner">Beginner</span><span>7 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>Find the symptom below. If your problem is not here, download the support bundle (<a href="updates-support.html">Updates, the Support tab and getting help</a>) and send it to whoever develops CutNine.</p>
+
+<h2 id="installing-and-starting">Installing and starting</h2>
+<table>
+  <thead><tr><th>You see</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>&ldquo;Python 3 is not installed&rdquo;</td><td>Install Python 3 from python.org. On Windows, tick <strong>Add python.exe to PATH</strong> before clicking Install. The launcher never installs it for you.</td></tr>
+    <tr><td>A Mac says the file &ldquo;cannot be opened because it is from an unidentified developer&rdquo;</td><td>Right-click (or Control-click) <strong>Start idev.command</strong>, choose <strong>Open</strong>, then <strong>Open</strong> again. You only do it once.</td></tr>
+    <tr><td>&ldquo;Port 8765 is already used by&hellip;&rdquo;</td><td>Another program, or another organization, is using that port. Give this organization a different <code>port</code> in <code>instance.json</code> (<a href="multiple-organizations.html">Run more than one organization on one computer</a>).</td></tr>
+    <tr><td>&ldquo;Another copy of idev is already using&hellip;&rdquo;</td><td>Only one copy can use a data folder at a time. Close the other window first.</td></tr>
+    <tr><td>&ldquo;idev is already running in another window&rdquo;</td><td>It opened your browser to the running copy. To get updates, close the first window, then start it again.</td></tr>
+    <tr><td>The page will not load at <code>127.0.0.1:8765</code></td><td>The window must stay open. If you closed it, start the launcher again.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="signing-in">Signing in</h2>
+<ul>
+  <li><strong>I lost the one-time password.</strong> It is printed in the launcher window each time CutNine starts, until you choose your own. Close CutNine and start it again for a new one.</li>
+  <li><strong>I forgot the coach password.</strong> The main coach password cannot be reset from the sign-in page. Close CutNine and start it from a terminal with <code>IDEV_ADMIN_PASSWORD="your-own-password" python3 app.py</code>. Do not use <code>123</code>. Then sign in with it.</li>
+  <li><strong>A staff member, player or parent forgot theirs.</strong> Use <strong>Forgot password?</strong> on the sign-in page once email or texting is set up (<a href="https://cutnine.app/guide/player-parent-logins.html">Give players and parents their own logins</a>). Otherwise set a new password for them in Team &amp; Staff, Roster &amp; Logins, or on the contact.</li>
+  <li><strong>Sign-in is blocked for a few minutes.</strong> Ten failed sign-ins in five minutes blocks that visitor for five minutes. Wait, then try again.</li>
+  <li><strong>I was signed out.</strong> Sessions end after 30 minutes idle, or 8 hours in total.</li>
+</ul>
+
+<h2 id="phones-and-addresses">Phones and addresses</h2>
+<ul>
+  <li><strong>The page will not open on a phone.</strong> Check same Wi-Fi, firewall permission, and that <code>IDEV_HOST</code> is not set to <code>127.0.0.1</code> (<a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a>).</li>
+  <li><strong>Families cannot reach the app from home.</strong> The Wi-Fi address only works on your network. Give each organization a permanent address (<a href="cloudflare-address.html">Give each organization its own cutnine.app address</a>).</li>
+  <li><strong>Cloudflare 1033 or 502.</strong> The tunnel is down, or the route points at the wrong port. See the table in <a href="cloudflare-address.html">Give each organization its own cutnine.app address</a>.</li>
+  <li><strong>Links in emails open <code>127.0.0.1</code> or <code>trycloudflare.com</code>.</strong> Set <code>public_url</code> in <code>instance.json</code> and restart.</li>
+</ul>
+
+<h2 id="email-and-texting">Email and texting</h2>
+<ul>
+  <li><strong>Test email does not arrive.</strong> Gmail, Yahoo and iCloud need an <em>app password</em>, not your normal one. Check spam, then check the Support tab&rsquo;s <strong>Email sending</strong> health check.</li>
+  <li><strong>Texts are not delivered.</strong> US carriers need your Twilio number registered for A2P 10DLC or toll-free verification. Also check that the contact has a 10-digit mobile number.</li>
+  <li><strong>A family got nothing.</strong> Messages go only to contacts set to <strong>By email</strong> or <strong>By text</strong>. A contact tagged <strong>Bounced</strong> is skipped until you fix the address or click <strong>Allow again</strong>. See <a href="https://cutnine.app/guide/email-texting.html">Connect email and texting</a>.</li>
+</ul>
+
+<h2 id="data-and-updates">Data and updates</h2>
+<ul>
+  <li><strong>Where is my data?</strong> In <code>Documents/idev data</code> (the launcher prints the exact path). Deleting or replacing the program folder does not touch it.</li>
+  <li><strong>It did not update.</strong> It checks at start. Offline? It carries on with the version you have. Start it with the launcher, not <code>python3 app.py</code>.</li>
+  <li><strong>I made a mistake and want yesterday back.</strong> Restore a backup (<a href="backups.html">Back up your data and restore it</a>). CutNine saves your current data first, so you can put it back.</li>
+  <li><strong>A synced game cannot be edited.</strong> Games from GameChanger are read-only. Change them in GameChanger (<a href="https://cutnine.app/guide/calendar-sync.html">Sync your GameChanger schedule</a>).</li>
+</ul>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="install.html">Install and start CutNine on Windows or Mac</a></li><li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li><li><a href="updates-support.html">Updates, the Support tab and getting help</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="privacy-terms.html"><span class="dir">Previous</span><span class="ttl">The Privacy Policy and Terms of Use</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#installing-and-starting">Installing and starting</a></li><li><a href="#signing-in">Signing in</a></li><li><a href="#phones-and-addresses">Phones and addresses</a></li><li><a href="#email-and-texting">Email and texting</a></li><li><a href="#data-and-updates">Data and updates</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-dark.svg" width="153" height="36" alt="CutNine">
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+---
+title: Collect dues and fees
+category: grow
+order: 2
+level: Intermediate
+minutes: 11
+summary: Create team fees with installments, record cash and app payments, let families pay by app or card, apply sibling discounts and send reminders.
+keywords: fees dues payments installments venmo zelle paypal cash app stripe card sibling discount waive reminders receipts csv treasurer
+related: roles, email-texting, contacts
+---
+<p><strong>Fees</strong> tracks who owes what. CutNine does not process money itself. Families pay through the apps you list or, if you add your own Stripe key, by card. You record or confirm each payment, and CutNine keeps the balances, statuses, reminders and receipts.</p>
+{{shot:fees|The Fees page with tiles for expected, collected, outstanding and overdue, and a card for Spring dues with a progress bar|Fees.}}
+
+<h2>Before you start</h2>
+<ul>
+  <li>The main coach login can always manage fees. Staff default to <strong>View only</strong>, even Full staff. On the Fees page, click <strong>Fee access</strong> to give a treasurer <strong>Manage fees</strong>.</li>
+  <li>A Site admin with Manage opens <strong>Payment settings</strong> (below). Whether families see Fees at all is a tick box in <strong>Site Admin &rarr; Payments &amp; fees</strong>.</li>
+</ul>
+
+<h2>Add a fee</h2>
+<ol class="steps">
+  <li>Click <strong>New fee</strong>.</li>
+  <li>Give it a <strong>Name</strong> such as &ldquo;Spring dues&rdquo; and a <strong>Type</strong>: <strong>Dues</strong> (one or more installments) or <strong>One-off</strong> (tournament, uniform, trip).</li>
+  <li>Choose <strong>Charge</strong>: <strong>A whole team</strong> or <strong>Chosen players</strong>. A whole-team fee covers whoever is on the team now, and players added later pick it up.</li>
+  <li>Enter the <strong>Amount per player</strong>.</li>
+  <li>Set the dates. For dues, add installments (up to 12) or <strong>Split evenly</strong>. They must add up exactly to the amount. A one-off has one due date.</li>
+  <li>Leave <strong>Sibling discount</strong> ticked if it should apply, add notes for families, and click <strong>Add fee</strong>.</li>
+</ol>
+{{shot:fee-new|The New fee window with name, type, charge, amount per player, installments and sibling discount|The New fee window.}}
+
+<h2>Record a payment</h2>
+<p>Click a fee to open its player table (Owes, Paid, Left, Next due, Status). On a player&rsquo;s <strong>&hellip;</strong> menu choose <strong>Record payment</strong>, then enter the amount, how they paid (cash, check, Venmo, Zelle, PayPal, Cash App, card or other), the date and a note. Payments apply to the oldest installment first.</p>
+<p>The same menu has <strong>Give a discount</strong>, <strong>Waive this fee</strong> and <strong>Send a reminder</strong>. A fee&rsquo;s own menu can <strong>Remind N unpaid</strong>, <strong>Archive</strong> or <strong>Delete</strong>. A fee with confirmed payments can only be archived.</p>
+
+<h2>Set up how families pay</h2>
+<p>The <strong>Payments &amp; fees</strong> tab in Site Admin has the switch that shows or hides Fees for families, and a shortcut to Payment settings.</p>
+{{shot:admin-payments|The Payments and fees tab in Site Admin with the Show Fees to players and families switch|Site Admin, Payments &amp; fees.}}
+<p>Open <strong>Payment settings</strong> on the Fees page, or <strong>Open payment settings</strong> on the Payments &amp; fees tab.</p>
+{{shot:fee-settings|The Payment settings window with Venmo, Zelle, PayPal and Cash App fields, other payment links, Stripe card payments, reminders and sibling discount|Payment settings.}}
+<ul>
+  <li><strong>Payment apps:</strong> your Venmo, Zelle, PayPal and Cash App handles. Families get a button. Venmo, PayPal and Cash App open pre-filled with the amount. Add <strong>Payment instructions</strong> such as &ldquo;Put your player&rsquo;s name in the note&rdquo;.</li>
+  <li><strong>Other payment links:</strong> up to six web addresses (a Zeffy, Square or school page), each starting with <code>https://</code>.</li>
+  <li><strong>Card payments (Stripe):</strong> paste your <em>own</em> Stripe secret key. Families go to Stripe&rsquo;s page, and money goes straight to your Stripe account. You choose whether the club pays the card fee or it is added for the family. CutNine never sees card numbers.</li>
+  <li><strong>Reminders and receipts:</strong> automatic reminders before a due date (default 3 days) and every 7 days while overdue. Use 0 to turn either off. Receipts are sent when a payment is confirmed.</li>
+  <li><strong>Sibling discount:</strong> percent or dollars off the second child, and optionally the third and later. Siblings are children who share a family contact, even across teams.</li>
+</ul>
+
+<h2>What families do</h2>
+<p>Families open <strong>Fees</strong>, see what they owe and when, and tap a pay button. After paying in an app they tap <strong>I&rsquo;ve already paid</strong>. It appears in an amber <strong>To confirm</strong> card, and you click <strong>Received</strong> (which counts it and sends a receipt) or <strong>Not received</strong>. A badge on Fees shows how many wait for you.</p>
+
+<div class="note warn"><span class="label">Heads up</span>Card payments are recorded when the family returns to CutNine after paying. If they close Stripe&rsquo;s page first, the payment is not counted, so check your Stripe dashboard and record it by hand with <strong>Paid with &rarr; Card</strong>. All amounts are US dollars.</div>
+
+<h2>Download your numbers</h2>
+<p>At the bottom of Fees, <strong>Download balances (CSV)</strong> and <strong>Download payments (CSV)</strong> open cleanly in Excel or Google Sheets.</p>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Back up your data and restore it | CutNine Administrator Guide</title>
+<meta name="description" content="Make full backups on a schedule to your computer, OneDrive, Google Drive or a USB drive, protect them with a password, and restore one if something goes wrong.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/brand/cutnine-mark-light-512.png">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-light.svg" width="170" height="40" alt="CutNine">
+        <span class="brand-label">Administrator Guide</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Run and maintain</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html">What an administrator manages</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html" aria-current="page">Back up your data and restore it</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>Back up your data and restore it</h1>
+        <p class="g-lede">Make full backups on a schedule to your computer, OneDrive, Google Drive or a USB drive, protect them with a password, and restore one if something goes wrong.</p>
+        <div class="g-meta"><span class="chip intermediate">Intermediate</span><span>8 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>Your data lives in one folder on the computer that runs CutNine. A backup is a full copy you can keep somewhere else. Make one before anything risky, and let a schedule make them for you.</p>
+<p>A backup holds <em>everything</em>: teams, players, ratings and notes, schedules, messages and attachments, resources, cards, photos, the store, contacts, logins and settings. That includes every password hash and key, so only Site admins can download or restore backups.</p>
+<figure class="shot"><a href="assets/shots/admin-backups.webp" aria-label="Open the full-size screenshot: The Backups tab with Download a backup and Back up now buttons, backup settings for locations, schedule and password, and a list of saved backups"><img src="assets/shots/admin-backups.webp" width="1280" height="800" loading="lazy" alt="The Backups tab with Download a backup and Back up now buttons, backup settings for locations, schedule and password, and a list of saved backups"></a><figcaption>Site Admin, Backups.</figcaption></figure>
+
+<h2 id="make-one-now">Make one now</h2>
+<ol class="steps">
+  <li>Open <strong>Site Admin</strong> and click the <strong>Backups</strong> tab.</li>
+  <li>Click <strong>Back up now</strong>. It saves to every backup location and confirms with the file name and size.</li>
+  <li>Click <strong>Download a backup</strong> instead if you want a copy in your browser&rsquo;s downloads folder.</li>
+</ol>
+
+<h2 id="set-up-automatic-backups">Set up automatic backups</h2>
+<p>Under <strong>Backup settings</strong>:</p>
+<ul>
+  <li><strong>Where backups go.</strong> Click <strong>Add a location</strong>. Choose this computer (<code>Documents/idev backups</code>), <strong>OneDrive</strong>, <strong>Google Drive</strong> (greyed out until that app is installed and signed in), or <strong>Another folder</strong> such as a USB drive or network folder. Every backup is saved to every location, up to six.</li>
+  <li><strong>Schedule.</strong> Choose <strong>Off</strong>, <strong>Daily</strong>, <strong>Weekly</strong> or <strong>Monthly</strong>, plus a time. Keep the newest 5, 10, 20, 30 or all backups in each place.</li>
+  <li><strong>Password.</strong> Tick <strong>Password protect backups</strong>, enter at least 8 characters, and type it again. Protected backups are encrypted <code>.idevbackup</code> files. Unprotected ones are plain <code>.zip</code> files.</li>
+</ul>
+<p>Click <strong>Save backup settings</strong>. A scheduled backup runs only while CutNine is running. If one is missed, it runs the next time CutNine starts, and a failed one retries an hour later and shows in the Support tab.</p>
+
+<div class="note warn"><span class="label">Important</span>Keep your backup password somewhere safe. Without it, protected backups cannot be opened by anyone, including CutNine. A new password applies only to new backups. An unprotected backup can be read by anyone who gets it, including saved email and texting passwords.</div>
+
+<h2 id="restore-a-backup">Restore a backup</h2>
+<ol class="steps">
+  <li>In <strong>Saved backups</strong>, click <strong>Restore</strong> beside the file, or <strong>Restore from a file&hellip;</strong> to pick a <code>.idevbackup</code> or <code>.zip</code> from anywhere.</li>
+  <li>If it is protected, type the <strong>Backup password</strong>.</li>
+  <li>Read the warning, then click <strong>Replace everything with this backup</strong>. The app reloads in a few seconds.</li>
+</ol>
+<p>Restoring replaces <strong>everything</strong> with the backup, but keeps your current backup settings. Before it does, CutNine saves your current data into <code>data_backups/before-restore-&hellip;zip</code> (the newest three are kept), so you can put it back if you chose the wrong file.</p>
+
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+  <li>The <strong>Activity log</strong> at the bottom lists every backup, download and restore, including failures.</li>
+  <li>If a location cannot be reached (an unplugged USB drive), CutNine skips it, saves elsewhere and reports the miss.</li>
+  <li>If your data folder is inside OneDrive or Google Drive, CutNine warns you, because that service then holds the live data without a password.</li>
+  <li>CutNine also keeps small automatic snapshots of <code>data.json</code> each time something is saved. They are on the same computer, so they help with mistakes, not with a lost computer. Full backups to another location are what protect you from that.</li>
+  <li>The Support tab&rsquo;s <strong>Full backups</strong> check reads &ldquo;None yet&rdquo; until you make your first one.</li>
+</ul>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="updates-support.html">Updates, the Support tab and getting help</a></li><li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li><li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="phone-and-public-link.html"><span class="dir">Previous</span><span class="ttl">Use CutNine on a phone, and share a link outside your Wi-Fi</span></a><a class="next" href="updates-support.html"><span class="dir">Next</span><span class="ttl">Updates, the Support tab and getting help</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#make-one-now">Make one now</a></li><li><a href="#set-up-automatic-backups">Set up automatic backups</a></li><li><a href="#restore-a-backup">Restore a backup</a></li><li><a href="#good-to-know">Good to know</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-dark.svg" width="153" height="36" alt="CutNine">
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>
