@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>List an organization on the Log In page | CutNine Administrator Guide</title>
+<meta name="description" content="Add each organization to the cutnine.app Log In page with one command, so families can type a code or use a short link. Pause an organization with a message when needed.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/brand/cutnine-mark-light-512.png">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-light.svg" width="182" height="40" alt="CutNine">
+        <span class="brand-label">Administrator Guide</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Set up an instance</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html">What an administrator manages</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+<li><a href="organization-login.html" aria-current="page">List an organization on the Log In page</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>List an organization on the Log In page</h1>
+        <p class="g-lede">Add each organization to the cutnine.app Log In page with one command, so families can type a code or use a short link. Pause an organization with a message when needed.</p>
+        <div class="g-meta"><span class="chip intermediate">Intermediate</span><span>8 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>Families and coaches start at <strong>cutnine.app</strong> and choose <strong>Log In</strong>. They type their organization&rsquo;s <strong>code</strong> (such as <code>foothill</code>) or its address (such as <code>foothill.cutnine.app</code>), and CutNine sends them to that organization&rsquo;s own sign-in page. Each organization also gets a <strong>short link</strong>, <code>cutnine.app/login/foothill/</code>, which you can put in emails, flyers and QR codes.</p>
+<p>The list of organizations is one file, <code>website/organizations.json</code>, and you change it with a small tool instead of editing it by hand. The tool checks every entry and rebuilds the short-link pages for you.</p>
+
+<h2 id="list-a-new-organization">List a new organization</h2>
+<p>Do this after the organization is running and has its own address (<a href="cloudflare-address.html">Give each organization its own cutnine.app address</a>).</p>
+<ol class="steps">
+  <li>Open a terminal in the CutNine program folder.</li>
+  <li>Run the add command with a short code, the organization&rsquo;s name and its address:
+<pre><code>python3 tools/organizations.py add foothill --name "Foothill Youth Baseball" --url https://foothill.cutnine.app</code></pre></li>
+  <li>The tool prints the short link, <code>https://cutnine.app/login/foothill/</code>, and writes the pages.</li>
+  <li>Publish the website folder the same way you publish the rest of cutnine.app. Nothing is live until you do.</li>
+  <li>Check it the way a visitor would:
+<pre><code>python3 tools/organizations.py resolve foothill.cutnine.app</code></pre>
+  It says where that visitor would be sent. Then open the short link yourself once.</li>
+</ol>
+
+<h2 id="choosing-a-code">Choosing a code</h2>
+<ul>
+  <li>Use 1 to 40 lowercase letters, numbers and hyphens, starting and ending with a letter or number. The sub-domain you chose in <a href="cloudflare-address.html">Give each organization its own cutnine.app address</a> is usually the best code.</li>
+  <li>Pick something families can read aloud and type on a phone. Avoid codes that look like other words in a web address. The tool refuses reserved words such as <code>login</code>, <code>admin</code>, <code>www</code>, <code>guide</code> and <code>help</code>.</li>
+  <li>Codes are not secret. The Log In page only sends people to a sign-in page. Passwords still protect the data.</li>
+</ul>
+
+<h2 id="what-visitors-can-type">What visitors can type</h2>
+<p>Any of these reaches the same organization, in any capitalization:</p>
+<ul>
+  <li>The code: <code>foothill</code></li>
+  <li>Its address: <code>foothill.cutnine.app</code> or <code>https://foothill.cutnine.app</code></li>
+  <li>The short link: <code>cutnine.app/login/foothill</code></li>
+  <li>An organization&rsquo;s own domain, if its <code>--url</code> uses one, such as <code>login.rivercity.org</code></li>
+</ul>
+<p>If the code is not on the list, the visitor sees &ldquo;We couldn&rsquo;t find that organization&rdquo; and is told to ask their coach or club director.</p>
+
+<h2 id="pause-and-resume-an-organization">Pause and resume an organization</h2>
+<p>Pausing keeps the organization on the list but shows a message page instead of sending anyone to its sign-in page. Use it for a late renewal, planned maintenance or a season that has not started.</p>
+<pre><code>python3 tools/organizations.py pause foothill --message "Registration is closed until March 1."
+python3 tools/organizations.py resume foothill</code></pre>
+<p>The message is optional, up to 200 characters, and plain text. Without one, visitors see &ldquo;Sign-in isn&rsquo;t available right now. Please contact your coach or club director.&rdquo; Publish after each change.</p>
+<div class="note warn"><span class="label">Heads up</span>Pausing only changes the Log In page. Anyone who already knows the organization&rsquo;s own address can still reach its sign-in page. To take an instance offline, stop its launcher (<a href="multiple-organizations.html">Run more than one organization on one computer</a>).</div>
+
+<h2 id="other-commands">Other commands</h2>
+<table>
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>list</code></td><td>Shows every organization, its status and its address.</td></tr>
+    <tr><td><code>update CODE --name "..." --url https://...</code></td><td>Changes a name or address. The code, and so the short link, stays the same.</td></tr>
+    <tr><td><code>remove CODE</code></td><td>Takes the organization off the list and deletes its short-link page.</td></tr>
+    <tr><td><code>build</code></td><td>Regenerates the pages from the list. The other commands do this for you.</td></tr>
+    <tr><td><code>check</code></td><td>Verifies the list and the pages agree. Run it before you publish. It exits with an error if something is out of step.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<ul>
+  <li><strong>&ldquo;Code is reserved&rdquo; or &ldquo;already used&rdquo;.</strong> Choose another code. Two organizations cannot share a code or an address.</li>
+  <li><strong>The address is refused.</strong> It must start with <code>https://</code> and be only the address, with no path after it. Only <code>localhost</code> may use <code>http://</code>, for testing.</li>
+  <li><strong>The short link shows a 404.</strong> The short-link page was not published. Run <code>check</code>, then publish the whole website folder again.</li>
+  <li><strong>The Log In page says it can&rsquo;t load the list.</strong> <code>organizations.json</code> was not published next to the Log In page, or the visitor is offline.</li>
+</ul>
+<div class="note tip"><span class="label">Tip</span>Add the organization to the Log In page as the last step of setting it up. Then give the coach the short link along with the one-time password.</div>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li><li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li><li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="phone-and-public-link.html"><span class="dir">Previous</span><span class="ttl">Use CutNine on a phone, and share a link outside your Wi-Fi</span></a><a class="next" href="backups.html"><span class="dir">Next</span><span class="ttl">Back up your data and restore it</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#list-a-new-organization">List a new organization</a></li><li><a href="#choosing-a-code">Choosing a code</a></li><li><a href="#what-visitors-can-type">What visitors can type</a></li><li><a href="#pause-and-resume-an-organization">Pause and resume an organization</a></li><li><a href="#other-commands">Other commands</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-dark.svg" width="164" height="36" alt="CutNine">
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

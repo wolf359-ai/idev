@@ -1073,7 +1073,7 @@
 
       <div class="nav-actions">
         <a href="guide/index.html" class="nav-help-mobile">Help</a>
-        <button class="btn-ghost" onclick="openModal('Log In to CutNine')">Log In</button>
+        <a class="btn-ghost" href="login/index.html">Log In</a>
         <button class="btn-primary" onclick="openModal('Start Your Season Free')">Start Free</button>
       </div>
     </div>
@@ -1621,7 +1621,7 @@
   }
 
   function openFromHash() {
-    if (location.hash === "#login") openModal("Log In to CutNine");
+    if (location.hash === "#login") location.replace("login/index.html");
     else if (location.hash === "#signup") openModal("Start Your Season Free");
   }
   window.addEventListener("hashchange", openFromHash);

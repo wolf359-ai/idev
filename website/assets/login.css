@@ -1,0 +1,57 @@
+/* Organization login page. Builds on guide.css for the bar, buttons and footer. */
+.login-page { min-height: 100vh; display: flex; flex-direction: column; background: var(--navy-950); }
+.login-stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 3rem 1.25rem 4rem;
+  background:
+    radial-gradient(60rem 28rem at 85% -10%, rgba(252, 61, 68, 0.16), transparent 60%),
+    radial-gradient(48rem 24rem at 0% 110%, rgba(255, 211, 33, 0.10), transparent 60%),
+    var(--navy-950);
+}
+.login-card {
+  width: 100%;
+  max-width: 460px;
+  background: var(--white);
+  border-radius: 16px;
+  padding: 2rem 2rem 2.1rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.login-card h1 { font-size: 1.6rem; line-height: 1.2; font-weight: 800; color: var(--navy-900); margin-bottom: 1.25rem; text-wrap: balance; }
+.login-form label { display: block; font-weight: 700; font-size: 0.92rem; margin-bottom: 0.4rem; color: var(--navy-900); }
+.login-form input {
+  width: 100%;
+  font: inherit;
+  font-size: 1.05rem;
+  padding: 0.8rem 0.95rem;
+  border: 1.5px solid var(--slate-300);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--navy-900);
+}
+.login-form input::placeholder { color: var(--slate-400); }
+.login-form input:focus-visible { outline: 3px solid var(--orange); outline-offset: 1px; border-color: var(--orange); }
+.login-form input[aria-invalid="true"] { border-color: #B4232C; }
+.login-help { margin-top: 0.55rem; font-size: 0.88rem; color: var(--slate-600); line-height: 1.5; }
+.login-error { margin-top: 0.7rem; font-size: 0.92rem; font-weight: 600; color: #9B1C25; }
+.login-go { width: 100%; margin-top: 1.25rem; padding: 0.85rem 1.25rem; font-size: 1rem; text-align: center; }
+.login-note { color: var(--slate-600); line-height: 1.6; margin-bottom: 1.4rem; }
+.login-card .btn-outline { width: 100%; text-align: center; padding: 0.8rem 1.1rem; }
+.login-card[aria-busy="true"] .login-note { color: var(--slate-500); }
+.login-aside { margin: 1.5rem auto 0; max-width: 460px; text-align: center; color: var(--slate-400); font-size: 0.92rem; line-height: 1.7; }
+.login-aside a { color: var(--slate-200); text-underline-offset: 3px; }
+.login-aside a:hover { color: var(--white); }
+.login-card-wrap { width: 100%; max-width: 460px; }
+
+@media (max-width: 560px) {
+  .login-stage { padding: 1.5rem 1rem 3rem; align-items: start; }
+  .login-card { padding: 1.5rem 1.25rem 1.6rem; }
+  .login-card h1 { font-size: 1.35rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-card { animation: login-rise 0.35s var(--ease) both; }
+  @keyframes login-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+
+.login-page .navbar { background: var(--white); backdrop-filter: none; }
