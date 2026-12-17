@@ -1,0 +1,36 @@
+---
+title: Updates, the Support tab and getting help
+category: admin
+order: 6
+level: Intermediate
+minutes: 5
+summary: How CutNine updates itself, what the Support tab checks, and what to send when you need help.
+keywords: update version support bundle health checks activity log errors launcher github upgrade help
+related: troubleshooting, backups, install
+---
+<h2>Updates</h2>
+<p>CutNine checks for a newer version each time you start it with the launcher (<strong>Start idev</strong>). If one exists, it downloads it, copies the new files over the program folder, and starts. Your data is in a different folder, so updates never touch it, and neither do <code>instance.json</code> or your backups.</p>
+<ul>
+  <li>To get an update, close CutNine and start it again. It does not update while running.</li>
+  <li>If you are offline, it says <em>Could not check for updates&hellip; Starting the version you have</em> and carries on.</li>
+  <li>Starting with <code>python3 app.py</code> directly skips the update check.</li>
+  <li>If CutNine is already running and you double-click the launcher again, it only opens the browser. Close the first window to get updates.</li>
+</ul>
+
+<h2>The Support tab</h2>
+<p>Open <strong>Site Admin</strong>, which opens on <strong>Support</strong>. It has:</p>
+<ul>
+  <li><strong>App version</strong> and build, <strong>Last updated</strong>, <strong>Errors in last 7 days</strong> and <strong>Last backup</strong>.</li>
+  <li><strong>Health checks</strong>, each marked OK, Check, Problem or Not set up: data file, backups, full backups, saved files, disk space, email sending, text messages, GameChanger schedules, Canva and updates.</li>
+  <li>An <strong>Activity log</strong> of sign-ins, failed sign-ins, changes by coaches and families, backups, role changes and password-reset requests.</li>
+</ul>
+{{shot:admin-support|The Support tab with version tiles, health checks and an activity log|The Support tab.}}
+
+<h2>Getting help</h2>
+{{shot:help|The in-app Help page with topic cards|The in-app Help page.}}
+<ol class="steps">
+  <li>Click <strong>Copy version info</strong> and paste it into your message. It names the version, build, when it last updated and how many errors there were recently.</li>
+  <li>Click <strong>Download support bundle</strong> and attach the file. It holds the version, health checks, your settings with passwords and keys removed, counts of teams, players and messages, and 30 days of errors and activity with email addresses and phone numbers redacted. It does <strong>not</strong> include player names, notes, ratings, photos or contact details, so it is safe to send.</li>
+  <li>Send both to whoever supports your install.</li>
+</ol>
+<p>The in-app <strong>Help</strong> page in the menu also has short explanations of each page.</p>

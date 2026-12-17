@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Give each organization its own cutnine.app address | CutNine Help Center</title>
+<meta name="description" content="Use one Cloudflare Tunnel on the host computer to publish every organization at its own https address, with no router changes.">
+<meta name="theme-color" content="#11182A">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="cutnineGrad" x1="18%" y1="88%" x2="88%" y2="22%">
+        <stop offset="0%" stop-color="#FC3D44"/>
+        <stop offset="52%" stop-color="#FB8B22"/>
+        <stop offset="100%" stop-color="#FFD321"/>
+      </linearGradient>
+    </defs>
+  </svg>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="../index.html" class="brand-lockup" aria-label="CutNine home">
+        <svg width="42" height="42" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <path d="M53 16 L47 10 Q43 6 39 10 L10 39 Q6 43 10 47 L39 76 Q43 80 47 76 L51 72" stroke="#11182A" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M62 39 L47 54 Q43 58 39 54 L33 48 Q29 44 33 40 L48 25 Q52 21 56 25 L82 51 Q86 55 82 59 L47 94" stroke="url(#cutnineGrad)" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="brand-text-wrap">
+          <span class="brand-name">CUTNINE</span>
+          <span class="brand-sub">TEAM MANAGEMENT &amp; PLAYER ANALYTICS</span>
+        </div>
+      </a>
+      <nav class="nav-links" aria-label="Site">
+        <a href="../index.html#features">Features</a>
+        <a href="../index.html#features">Player Analytics</a>
+        <a href="../index.html#features">Clubs &amp; Leagues</a>
+        <a href="../index.html#pricing">Pricing</a>
+        <a href="index.html" aria-current="page">Help Center</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn-ghost" href="../index.html#login">Log In</a>
+        <a class="btn-primary" href="../index.html#signup">Start Free</a>
+      </div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Help Center</a><span class="sep" aria-hidden="true">/</span><span>Administration</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Get started</h2><ul>
+<li><a href="what-is-cutnine.html">What CutNine is and how it fits together</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in for the first time and choose your password</a></li>
+<li><a href="setup-checklist.html">Your first-week setup checklist</a></li>
+<li><a href="branding.html">Brand CutNine with your club&#x27;s name, logo and colors</a></li>
+<li><a href="teams-and-players.html">Add teams and players, or import a roster</a></li>
+</ul>
+<h2>People and access</h2><ul>
+<li><a href="staff.html">Add coaches and staff, and choose what they can do</a></li>
+<li><a href="player-parent-logins.html">Give players and parents their own logins</a></li>
+<li><a href="roles.html">Who can see and do what</a></li>
+<li><a href="contacts.html">Family contacts, outside contacts and importing contacts</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+</ul>
+<h2>Run the season</h2><ul>
+<li><a href="schedule.html">Build your schedule and track who is coming</a></li>
+<li><a href="calendar-sync.html">Sync your GameChanger schedule</a></li>
+<li><a href="rate-players.html">Rate skills and track progress over time</a></li>
+<li><a href="goals-checkins.html">Set goals and ask players to check in</a></li>
+<li><a href="practice-plans.html">Plan practices and use the drill library</a></li>
+<li><a href="resources.html">Share documents, waivers and training videos</a></li>
+<li><a href="game-stats.html">Import GameChanger stats</a></li>
+<li><a href="reports.html">Reports, progress reports and player cards</a></li>
+</ul>
+<h2>Talk to families</h2><ul>
+<li><a href="messages.html">Send messages, announcements and run the team channel</a></li>
+<li><a href="email-texting.html">Connect email and texting</a></li>
+<li><a href="reminders.html">Send reminders that ask people to confirm</a></li>
+</ul>
+<h2>Tryouts, money and growth</h2><ul>
+<li><a href="tryouts.html">Run tryouts from sign-up to results letters</a></li>
+<li><a href="fees.html">Collect dues and fees</a></li>
+<li><a href="store-fundraising.html">Share the team store and run fundraisers</a></li>
+<li><a href="social.html">Write posts and newsletters once and share everywhere</a></li>
+</ul>
+<h2>Administration</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="new-season.html">Start a new season without losing history</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="cloudflare-address.html" aria-current="page">Give each organization its own cutnine.app address</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>Give each organization its own cutnine.app address</h1>
+        <p class="g-lede">Use one Cloudflare Tunnel on the host computer to publish every organization at its own https address, with no router changes.</p>
+        <div class="g-meta"><span class="chip advanced">Advanced</span><span>15 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>A Cloudflare Tunnel lets one computer publish many organizations safely. It makes an outbound connection to Cloudflare, so you do not open any ports on your router or need a fixed IP address. Cloudflare then sends each address, such as <code>foothill.cutnine.app</code>, to the right local port.</p>
+<p>This guide covers the host&rsquo;s side. A longer version of these steps is in <code>docs/cloudflare-setup.html</code> in your program folder.</p>
+
+<h2 id="before-you-start">Before you start</h2>
+<ul>
+  <li>A free Cloudflare account, and access to wherever <code>cutnine.app</code> is registered.</li>
+  <li>A computer that stays on and awake. Turn off sleep, or families will see an error when it naps.</li>
+  <li>Each organization folder has an <code>instance.json</code> with its own <code>port</code> and <code>public_url</code> (<a href="multiple-organizations.html">Run more than one organization on one computer</a>).</li>
+  <li>Every coach password is changed. No <code>123</code> and no one-time password.</li>
+</ul>
+
+<h2 id="set-it-up">Set it up</h2>
+<ol class="steps">
+  <li><strong>Add the domain to Cloudflare</strong> (skip if it already says Active). In the Cloudflare dashboard choose <strong>Add a domain</strong>, enter <code>cutnine.app</code>, pick the Free plan, keep any existing email (MX) records, and change the nameservers at your registrar to the two Cloudflare gives you. Wait for the &ldquo;active&rdquo; email, which takes under an hour to a day.</li>
+  <li><strong>HTTPS settings.</strong> Under the domain&rsquo;s <strong>SSL/TLS &rarr; Edge Certificates</strong>, turn on <strong>Always Use HTTPS</strong> and <strong>Automatic HTTPS Rewrites</strong>, and set <strong>Minimum TLS Version</strong> to 1.2. Do not set <code>IDEV_HTTPS</code> for tunnel addresses.</li>
+  <li><strong>Create the tunnel.</strong> In <strong>Networking &rarr; Tunnels</strong> (older accounts: Zero Trust &rarr; Networks &rarr; Tunnels) choose <strong>Create a tunnel</strong>, pick Cloudflared, name it such as <code>cutnine-host</code>, and choose your operating system. Cloudflare shows an install command that contains a token.</li>
+  <li><strong>Install the connector as a service</strong> on the host. On Windows, open Command Prompt or PowerShell with <strong>Run as administrator</strong> and paste the command. On a Mac, run <code>brew install cloudflared</code> first and then paste the <code>sudo cloudflared service install &hellip;</code> command. Wait for <em>connected</em>. Treat the token like a password.</li>
+  <li><strong>Add a route for each organization.</strong> On the tunnel&rsquo;s <strong>Routes</strong> tab choose <strong>Add route</strong> &rarr; <strong>Published application</strong>. Subdomain <code>foothill</code>, domain <code>cutnine.app</code>, path blank, service <code>http://127.0.0.1:8766</code>. Use <code>127.0.0.1</code>, not <code>localhost</code>, which can fail with a 502. Keep to one subdomain level.</li>
+  <li><strong>Check each address.</strong> Make sure that organization is running. With Wi-Fi off, open <code>https://foothill.cutnine.app</code> on a phone, confirm the branded sign-in page with a padlock, and sign in as coach. <strong>Site Admin &rarr; Use on your phone</strong> should now show that address. Send yourself a test message and tap its link.</li>
+</ol>
+
+<h2 id="adding-or-removing-one-later">Adding or removing one later</h2>
+<ul>
+  <li><strong>Add:</strong> a fresh folder, an <code>instance.json</code> with the next free port, start it once and set a real password, then add a route to that port.</li>
+  <li><strong>Remove:</strong> make a full backup first, then delete its route, and delete its <code>CNAME</code> under <strong>DNS &rarr; Records</strong> if it is left behind.</li>
+  <li>Bare <code>cutnine.app</code> and <code>www</code> belong to the main website. Avoid the organization subdomains <code>www</code>, <code>app</code>, <code>admin</code>, <code>api</code>, <code>mail</code> and <code>status</code>.</li>
+</ul>
+
+<h2 id="keep-it-safe">Keep it safe</h2>
+<ul>
+  <li>Use real passwords. Failed sign-ins are rate-limited by the visitor&rsquo;s real address.</li>
+  <li>Turn on two-factor sign-in for the Cloudflare account.</li>
+  <li>If you enable Bot Fight Mode and some families&rsquo; links stop opening, turn it off.</li>
+  <li>Update <code>cloudflared</code> every few months (Windows: install the latest over the old one. Mac: <code>brew upgrade cloudflared</code>).</li>
+</ul>
+
+<h2 id="if-it-does-not-work">If it does not work</h2>
+<table>
+  <thead><tr><th>You see</th><th>Likely cause</th></tr></thead>
+  <tbody>
+    <tr><td>A DNS error</td><td>The domain is not Active yet, or the route was not saved.</td></tr>
+    <tr><td>Cloudflare error 1033</td><td>The tunnel is not connected. Check that the host is awake and restart the service.</td></tr>
+    <tr><td>502 Bad Gateway</td><td>That organization is not running, or the route uses the wrong port or <code>localhost</code>.</td></tr>
+    <tr><td>The wrong organization opens</td><td>Two routes have swapped ports.</td></tr>
+    <tr><td>Emails open <code>127.0.0.1</code> or <code>trycloudflare.com</code></td><td><code>public_url</code> is missing. Add it, restart, and turn off the temporary public link.</td></tr>
+    <tr><td>Signed in, then back at sign-in</td><td>Cookies blocked, or <code>IDEV_HTTPS</code> is set when it should not be.</td></tr>
+  </tbody>
+</table>
+
+<div class="note info"><span class="label">Good to know</span>Sending email <em>from</em> an address on your domain (such as <code>team@yourclub.cutnine.app</code>) is not available yet. Today each organization sends through its own mailbox, as described in <a href="email-texting.html">Connect email and texting</a>.</div>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li><li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="multiple-organizations.html"><span class="dir">Previous</span><span class="ttl">Run more than one organization on one computer</span></a><a class="next" href="privacy-terms.html"><span class="dir">Next</span><span class="ttl">The Privacy Policy and Terms of Use</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin &rarr; Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#set-it-up">Set it up</a></li><li><a href="#adding-or-removing-one-later">Adding or removing one later</a></li><li><a href="#keep-it-safe">Keep it safe</a></li><li><a href="#if-it-does-not-work">If it does not work</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="../index.html" class="brand-lockup" aria-label="CutNine home">
+        <svg width="32" height="32" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <path d="M53 16 L47 10 Q43 6 39 10 L10 39 Q6 43 10 47 L39 76 Q43 80 47 76 L51 72" stroke="#FFFFFF" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M62 39 L47 54 Q43 58 39 54 L33 48 Q29 44 33 40 L48 25 Q52 21 56 25 L82 51 Q86 55 82 59 L47 94" stroke="url(#cutnineGrad)" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span style="color:#FFFFFF;font-weight:900;letter-spacing:0.05em;">CUTNINE</span>
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Help Center</a>
+        <a href="install.html">Install</a>
+        <a href="setup-checklist.html">Setup checklist</a>
+        <a href="videos.html">Videos</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>&copy; 2026 CutNine Sports Inc.</div>
+    </div>
+  </footer>
+  <script src="../assets/search-index.js"></script>
+<script src="../assets/guide.js"></script>
+</body>
+</html>

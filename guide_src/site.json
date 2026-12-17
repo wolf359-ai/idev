@@ -1,0 +1,54 @@
+{
+  "reviewed": "December 2026",
+  "home_description": "Step-by-step guides, short video walkthroughs and checklists for CutNine, from installing it and signing in for the first time to running tryouts, fees and a whole club.",
+  "hero_lede": "Step-by-step guides, short videos and checklists for every stage, from your first sign-in to running a whole club.",
+  "journey_lede": "Pick the row that sounds like you. Each one is a short path through the guides, in the order most organizations need them.",
+  "featured_video": "first-day",
+  "popular": [
+    ["install", "Install"],
+    ["teams-and-players", "Add players"],
+    ["email-texting", "Email setup"],
+    ["tryouts", "Tryouts"],
+    ["fees", "Fees"],
+    ["backups", "Backups"]
+  ],
+  "categories": [
+    {"id": "start", "title": "Get started"},
+    {"id": "people", "title": "People and access"},
+    {"id": "season", "title": "Run the season"},
+    {"id": "talk", "title": "Talk to families"},
+    {"id": "grow", "title": "Tryouts, money and growth"},
+    {"id": "admin", "title": "Administration"},
+    {"id": "help", "title": "Help"}
+  ],
+  "stages": [
+    {
+      "id": "new",
+      "title": "I'm starting a new organization",
+      "blurb": "From downloading CutNine to a branded site with your first team and players.",
+      "cta": "Start with the overview",
+      "articles": ["what-is-cutnine", "install", "first-sign-in", "setup-checklist", "branding", "teams-and-players"]
+    },
+    {
+      "id": "people",
+      "title": "I'm bringing in coaches and families",
+      "blurb": "Staff logins, player and parent logins, contacts, and the email and text setup that reaches families.",
+      "cta": "Add your people",
+      "articles": ["staff", "player-parent-logins", "contacts", "phone-and-public-link", "email-texting", "messages"]
+    },
+    {
+      "id": "season",
+      "title": "I'm running the season",
+      "blurb": "Schedules, ratings, practice plans, goals, reminders and the reports families see.",
+      "cta": "Run the season",
+      "articles": ["schedule", "rate-players", "practice-plans", "goals-checkins", "reminders", "reports"]
+    },
+    {
+      "id": "grow",
+      "title": "I'm growing or running a club",
+      "blurb": "Tryouts, fees, fundraising, more than one organization on one computer, backups and new seasons.",
+      "cta": "Grow your club",
+      "articles": ["tryouts", "fees", "store-fundraising", "multiple-organizations", "cloudflare-address", "backups", "new-season"]
+    }
+  ]
+}

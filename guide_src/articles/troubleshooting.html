@@ -1,0 +1,56 @@
+---
+title: Troubleshooting
+category: help
+order: 1
+level: Beginner
+minutes: 7
+summary: Fixes for the most common problems with installing, signing in, phones, email, addresses and updates.
+keywords: troubleshooting problem error cannot open python port locked out password forgot 502 1033 email not sending text phone page won't load update stuck
+related: install, first-sign-in, updates-support
+---
+<p>Find the symptom below. If your problem is not here, send your support bundle to whoever supports your install ({{a:updates-support}}).</p>
+
+<h2>Installing and starting</h2>
+<table>
+  <thead><tr><th>You see</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>&ldquo;Python 3 is not installed&rdquo;</td><td>Install Python 3 from python.org. On Windows, tick <strong>Add python.exe to PATH</strong> before clicking Install. The launcher never installs it for you.</td></tr>
+    <tr><td>A Mac says the file &ldquo;cannot be opened because it is from an unidentified developer&rdquo;</td><td>Right-click (or Control-click) <strong>Start idev.command</strong>, choose <strong>Open</strong>, then <strong>Open</strong> again. You only do it once.</td></tr>
+    <tr><td>&ldquo;Port 8765 is already used by&hellip;&rdquo;</td><td>Another program, or another organization, is using that port. Give this organization a different <code>port</code> in <code>instance.json</code> ({{a:multiple-organizations}}).</td></tr>
+    <tr><td>&ldquo;Another copy of idev is already using&hellip;&rdquo;</td><td>Only one copy can use a data folder at a time. Close the other window first.</td></tr>
+    <tr><td>&ldquo;idev is already running in another window&rdquo;</td><td>It opened your browser to the running copy. To get updates, close the first window, then start it again.</td></tr>
+    <tr><td>The page will not load at <code>127.0.0.1:8765</code></td><td>The window must stay open. If you closed it, start the launcher again.</td></tr>
+  </tbody>
+</table>
+
+<h2>Signing in</h2>
+<ul>
+  <li><strong>I lost the one-time password.</strong> It is printed in the launcher window each time CutNine starts, until you choose your own. Close CutNine and start it again for a new one.</li>
+  <li><strong>I forgot the coach password.</strong> The main coach password cannot be reset from the sign-in page. Close CutNine and start it from a terminal with <code>IDEV_ADMIN_PASSWORD="your-own-password" python3 app.py</code>. Do not use <code>123</code>. Then sign in with it.</li>
+  <li><strong>A staff member, player or parent forgot theirs.</strong> Use <strong>Forgot password?</strong> on the sign-in page once email or texting is set up ({{a:player-parent-logins}}). Otherwise set a new password for them in Team &amp; Staff, Roster &amp; Logins, or on the contact.</li>
+  <li><strong>Sign-in is blocked for a few minutes.</strong> Ten failed sign-ins in five minutes blocks that visitor for five minutes. Wait, then try again.</li>
+  <li><strong>I was signed out.</strong> Sessions end after 30 minutes idle, or 8 hours in total.</li>
+</ul>
+
+<h2>Phones and addresses</h2>
+<ul>
+  <li><strong>The page will not open on a phone.</strong> Check same Wi-Fi, firewall permission, and that <code>IDEV_HOST</code> is not set to <code>127.0.0.1</code> ({{a:phone-and-public-link}}).</li>
+  <li><strong>Families cannot reach the app from home.</strong> The Wi-Fi address only works on your network. Give each organization a permanent address ({{a:cloudflare-address}}).</li>
+  <li><strong>Cloudflare 1033 or 502.</strong> The tunnel is down, or the route points at the wrong port. See the table in {{a:cloudflare-address}}.</li>
+  <li><strong>Links in emails open <code>127.0.0.1</code> or <code>trycloudflare.com</code>.</strong> Set <code>public_url</code> in <code>instance.json</code> and restart.</li>
+</ul>
+
+<h2>Email and texting</h2>
+<ul>
+  <li><strong>Test email does not arrive.</strong> Gmail, Yahoo and iCloud need an <em>app password</em>, not your normal one. Check spam, then check the Support tab&rsquo;s <strong>Email sending</strong> health check.</li>
+  <li><strong>Texts are not delivered.</strong> US carriers need your Twilio number registered for A2P 10DLC or toll-free verification. Also check that the contact has a 10-digit mobile number.</li>
+  <li><strong>A family got nothing.</strong> Messages go only to contacts set to <strong>By email</strong> or <strong>By text</strong>. A contact tagged <strong>Bounced</strong> is skipped until you fix the address or click <strong>Allow again</strong>. See {{a:email-texting}}.</li>
+</ul>
+
+<h2>Data and updates</h2>
+<ul>
+  <li><strong>Where is my data?</strong> In <code>Documents/idev data</code> (the launcher prints the exact path). Deleting or replacing the program folder does not touch it.</li>
+  <li><strong>It did not update.</strong> It checks at start. Offline? It carries on with the version you have. Start it with the launcher, not <code>python3 app.py</code>.</li>
+  <li><strong>I made a mistake and want yesterday back.</strong> Restore a backup ({{a:backups}}). CutNine saves your current data first, so you can put it back.</li>
+  <li><strong>A synced game cannot be edited.</strong> Games from GameChanger are read-only. Change them in GameChanger ({{a:calendar-sync}}).</li>
+</ul>

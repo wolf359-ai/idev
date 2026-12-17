@@ -1,0 +1,49 @@
+---
+title: Sign in for the first time and choose your password
+category: start
+order: 3
+level: Beginner
+minutes: 5
+summary: Use the one-time password from the start-up window, choose your own coach password, and learn what to do if you lose it.
+keywords: sign in login password coach one-time username forgot password session timeout lockout
+related: install, setup-checklist, player-parent-logins
+---
+<p>A new copy of CutNine has one login to begin with: the <strong>coach</strong> login. It starts with a random one-time password so there is never a default password such as <code>123</code> that someone could guess.</p>
+
+{{video:first-day}}
+
+<h2>Sign in with the one-time password</h2>
+<ol class="steps">
+  <li>Start CutNine as described in {{a:install}}. Your browser opens to the sign-in page. If it does not, go to <code>http://127.0.0.1:8765</code>.</li>
+  <li>Find the one-time password in the start-up window. It sits under the line that reads <em>First-time setup. Sign in with this one-time password</em>.</li>
+  <li>Type <code>coach</code> as the <strong>Username</strong> and the one-time password as the <strong>Password</strong>, then click <strong>Sign in</strong>.</li>
+</ol>
+{{shot:login|The sign-in page with Username and Password fields, a Remember me box and Forgot password link|The sign-in page. It shows your organization's logo once you set one under Branding.}}
+
+<h2>Choose your own password</h2>
+<p>The page changes to <strong>Choose your password</strong>. Until you finish this step, CutNine refuses every other request, so there is nothing else to do first.</p>
+<ol class="steps">
+  <li>Type a <strong>New password</strong> of at least 8 characters, and type it again under <strong>Confirm password</strong>. It cannot be <code>123</code> or the same as the username.</li>
+  <li>Click <strong>Save and continue</strong>. You land on Home, signed in as the coach.</li>
+</ol>
+{{shot:choose-password|The Choose your password screen with New password and Confirm password fields|The one-time step that replaces the temporary password.}}
+
+<div class="note warn"><span class="label">Keep it safe</span>The coach password cannot be reset with <strong>Forgot password?</strong> because it is set on the computer where CutNine runs. Store it somewhere your organization can find it, such as a shared password manager.</div>
+
+<h2>What you will see on a new install</h2>
+<ul>
+  <li>The club name <strong>Alpha</strong> and Alpha&rsquo;s colors, until you change them in {{a:branding}}.</li>
+  <li>A couple of sample players, starter skills, drills and resources so there is something to click. Delete the sample players once you add your own.</li>
+</ul>
+
+<h2>Good to know</h2>
+<ul>
+  <li><strong>Sessions end.</strong> After 30 minutes without activity, or 8 hours in total, you are asked to sign in again.</li>
+  <li><strong>Too many wrong tries.</strong> Ten failed sign-ins within five minutes lock that visitor out for five minutes.</li>
+  <li><strong>Remember me</strong> remembers your username on that browser only, not your password.</li>
+  <li><strong>Lost the password and still signed in?</strong> You can only change it from the computer where CutNine runs. If you are locked out entirely, a technical helper can set a new one by starting CutNine with the <code>IDEV_ADMIN_PASSWORD</code> setting. See {{a:troubleshooting}}.</li>
+  <li><strong>Everyone else</strong> signs in with their own username and password. Staff are added in {{a:staff}}; players and parents in {{a:player-parent-logins}}.</li>
+</ul>
+
+<h2>Next</h2>
+<p>Open the {{a:setup-checklist}} and work down it. Branding is the quickest win.</p>

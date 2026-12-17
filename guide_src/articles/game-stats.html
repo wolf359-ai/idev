@@ -1,0 +1,41 @@
+---
+title: Import GameChanger stats
+category: season
+order: 7
+level: Intermediate
+minutes: 7
+summary: Fill in every player's season totals from a GameChanger Stats export, preview the changes, and undo or go back to an earlier file if needed.
+keywords: game stats gamechanger import csv export avg obp slg ops fielding undo history season totals batting
+related: calendar-sync, rate-players, reports
+---
+<p>Rather than typing each player&rsquo;s season totals, export them from GameChanger and import the file. <strong>Game stats</strong> is a tab in <strong>Player Development</strong>, visible to coaches and staff. Coaches and Full staff import.</p>
+{{shot:dev-stats|The Game stats tab with a sortable table of players and their games played, at bats, hits, home runs, RBI, average and OPS|Game stats, with Import CSV at the top.}}
+
+<h2>Import a file</h2>
+<ol class="steps">
+  <li>In GameChanger, open your team, go to <strong>Stats</strong> and choose <strong>Export Stats</strong>. Save the CSV.</li>
+  <li>In CutNine, open <strong>Player Development</strong> &rarr; <strong>Game stats</strong> and click <strong>Import CSV</strong>.</li>
+  <li>Pick the <strong>team</strong> the file is for, then choose the CSV (or paste it).</li>
+  <li>Read the preview. It shows each matched player&rsquo;s old and new GP, AB, H, HR, RBI, AVG, OPS and E.</li>
+  <li>Tick any players in the file who are not on the roster yet to add them to the team with their stats (they start as Utility), then click <strong>Update N players</strong>.</li>
+</ol>
+
+<h2>How rows are matched</h2>
+<ul>
+  <li>By name (<code>First</code> and <code>Last</code>, <code>Name</code>, or <code>Last, First</code>) <strong>and</strong> jersey number, because teammates can share a number. A roster player with no number is matched by name alone.</li>
+  <li>If the name matches but the number does not, the preview lists the row with both numbers so you can fix the roster or the file and import again.</li>
+  <li>If the file&rsquo;s players belong to a different team than the one you picked, the preview says so and offers a button to switch.</li>
+  <li>Batting comes only from GameChanger&rsquo;s Batting columns, and putouts, assists, errors and double plays from its Fielding columns, so pitching totals never overwrite a hitter&rsquo;s line.</li>
+</ul>
+<p>Each import <strong>replaces</strong> the imported totals, so import the full-season export, not a single game.</p>
+
+<h2>Undo and history</h2>
+<p>Every import first saves each player&rsquo;s stats as they were. <strong>Import history</strong> under the table lists who imported which file, when, and for which team.</p>
+<ul>
+  <li><strong>Undo</strong> the latest import. Every player goes back to what they had, and players the import added are removed unless they have ratings, notes, a login or a photo by then.</li>
+  <li><strong>File</strong> downloads the CSV that was imported (the last 10 are kept).</li>
+  <li><strong>Go back to this file</strong> puts every player back on the numbers an earlier import gave them.</li>
+</ul>
+<p>Undo is refused if a player&rsquo;s stats were edited by hand since, or a new season started. Click a player&rsquo;s name in the table to see or edit every stat by hand.</p>
+
+<div class="note info"><span class="label">Good to know</span>AVG, OBP, SLG, OPS and FLD% are calculated for you. After a new season, you can import stats for the past team too, and they go into each player&rsquo;s record for that season ({{a:new-season}}).</div>

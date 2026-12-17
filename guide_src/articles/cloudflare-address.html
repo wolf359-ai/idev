@@ -1,0 +1,60 @@
+---
+title: Give each organization its own cutnine.app address
+category: admin
+order: 4
+level: Advanced
+minutes: 15
+summary: Use one Cloudflare Tunnel on the host computer to publish every organization at its own https address, with no router changes.
+keywords: cloudflare tunnel domain subdomain dns https public url cutnine.app host cloudflared route 502 1033 service
+related: multiple-organizations, phone-and-public-link, troubleshooting
+---
+<p>A Cloudflare Tunnel lets one computer publish many organizations safely. It makes an outbound connection to Cloudflare, so you do not open any ports on your router or need a fixed IP address. Cloudflare then sends each address, such as <code>foothill.cutnine.app</code>, to the right local port.</p>
+<p>This guide covers the host&rsquo;s side. A longer version of these steps is in <code>docs/cloudflare-setup.html</code> in your program folder.</p>
+
+<h2>Before you start</h2>
+<ul>
+  <li>A free Cloudflare account, and access to wherever <code>cutnine.app</code> is registered.</li>
+  <li>A computer that stays on and awake. Turn off sleep, or families will see an error when it naps.</li>
+  <li>Each organization folder has an <code>instance.json</code> with its own <code>port</code> and <code>public_url</code> ({{a:multiple-organizations}}).</li>
+  <li>Every coach password is changed. No <code>123</code> and no one-time password.</li>
+</ul>
+
+<h2>Set it up</h2>
+<ol class="steps">
+  <li><strong>Add the domain to Cloudflare</strong> (skip if it already says Active). In the Cloudflare dashboard choose <strong>Add a domain</strong>, enter <code>cutnine.app</code>, pick the Free plan, keep any existing email (MX) records, and change the nameservers at your registrar to the two Cloudflare gives you. Wait for the &ldquo;active&rdquo; email, which takes under an hour to a day.</li>
+  <li><strong>HTTPS settings.</strong> Under the domain&rsquo;s <strong>SSL/TLS &rarr; Edge Certificates</strong>, turn on <strong>Always Use HTTPS</strong> and <strong>Automatic HTTPS Rewrites</strong>, and set <strong>Minimum TLS Version</strong> to 1.2. Do not set <code>IDEV_HTTPS</code> for tunnel addresses.</li>
+  <li><strong>Create the tunnel.</strong> In <strong>Networking &rarr; Tunnels</strong> (older accounts: Zero Trust &rarr; Networks &rarr; Tunnels) choose <strong>Create a tunnel</strong>, pick Cloudflared, name it such as <code>cutnine-host</code>, and choose your operating system. Cloudflare shows an install command that contains a token.</li>
+  <li><strong>Install the connector as a service</strong> on the host. On Windows, open Command Prompt or PowerShell with <strong>Run as administrator</strong> and paste the command. On a Mac, run <code>brew install cloudflared</code> first and then paste the <code>sudo cloudflared service install &hellip;</code> command. Wait for <em>connected</em>. Treat the token like a password.</li>
+  <li><strong>Add a route for each organization.</strong> On the tunnel&rsquo;s <strong>Routes</strong> tab choose <strong>Add route</strong> &rarr; <strong>Published application</strong>. Subdomain <code>foothill</code>, domain <code>cutnine.app</code>, path blank, service <code>http://127.0.0.1:8766</code>. Use <code>127.0.0.1</code>, not <code>localhost</code>, which can fail with a 502. Keep to one subdomain level.</li>
+  <li><strong>Check each address.</strong> Make sure that organization is running. With Wi-Fi off, open <code>https://foothill.cutnine.app</code> on a phone, confirm the branded sign-in page with a padlock, and sign in as coach. <strong>Site Admin &rarr; Use on your phone</strong> should now show that address. Send yourself a test message and tap its link.</li>
+</ol>
+
+<h2>Adding or removing one later</h2>
+<ul>
+  <li><strong>Add:</strong> a fresh folder, an <code>instance.json</code> with the next free port, start it once and set a real password, then add a route to that port.</li>
+  <li><strong>Remove:</strong> make a full backup first, then delete its route, and delete its <code>CNAME</code> under <strong>DNS &rarr; Records</strong> if it is left behind.</li>
+  <li>Bare <code>cutnine.app</code> and <code>www</code> belong to the main website. Avoid the organization subdomains <code>www</code>, <code>app</code>, <code>admin</code>, <code>api</code>, <code>mail</code> and <code>status</code>.</li>
+</ul>
+
+<h2>Keep it safe</h2>
+<ul>
+  <li>Use real passwords. Failed sign-ins are rate-limited by the visitor&rsquo;s real address.</li>
+  <li>Turn on two-factor sign-in for the Cloudflare account.</li>
+  <li>If you enable Bot Fight Mode and some families&rsquo; links stop opening, turn it off.</li>
+  <li>Update <code>cloudflared</code> every few months (Windows: install the latest over the old one. Mac: <code>brew upgrade cloudflared</code>).</li>
+</ul>
+
+<h2>If it does not work</h2>
+<table>
+  <thead><tr><th>You see</th><th>Likely cause</th></tr></thead>
+  <tbody>
+    <tr><td>A DNS error</td><td>The domain is not Active yet, or the route was not saved.</td></tr>
+    <tr><td>Cloudflare error 1033</td><td>The tunnel is not connected. Check that the host is awake and restart the service.</td></tr>
+    <tr><td>502 Bad Gateway</td><td>That organization is not running, or the route uses the wrong port or <code>localhost</code>.</td></tr>
+    <tr><td>The wrong organization opens</td><td>Two routes have swapped ports.</td></tr>
+    <tr><td>Emails open <code>127.0.0.1</code> or <code>trycloudflare.com</code></td><td><code>public_url</code> is missing. Add it, restart, and turn off the temporary public link.</td></tr>
+    <tr><td>Signed in, then back at sign-in</td><td>Cookies blocked, or <code>IDEV_HTTPS</code> is set when it should not be.</td></tr>
+  </tbody>
+</table>
+
+<div class="note info"><span class="label">Good to know</span>Sending email <em>from</em> an address on your domain (such as <code>team@yourclub.cutnine.app</code>) is not available yet. Today each organization sends through its own mailbox, as described in {{a:email-texting}}.</div>

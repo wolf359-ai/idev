@@ -1,0 +1,42 @@
+---
+title: Connect email and texting
+category: talk
+order: 2
+level: Intermediate
+minutes: 10
+summary: Link a mailbox such as Gmail so messages and reports reach families by email, add Twilio for texts, and handle bounces.
+keywords: email texting twilio smtp gmail yahoo icloud outlook app password test bounce reply-to site admin sms notifications
+related: messages, reminders, contacts
+---
+<p>Without this step, CutNine works fully inside the app: families read their messages when they sign in. Connecting email and texting also sends a copy to their inbox or phone, and powers <strong>Forgot password</strong> codes. Only Site admins can change these settings.</p>
+{{shot:admin-email|The Email and texting tab with provider choice, email address and password fields, and a Twilio texting section|Site Admin, Email &amp; texting.}}
+
+<h2>Connect email</h2>
+<ol class="steps">
+  <li>Open <strong>Site Admin</strong> &rarr; <strong>Email &amp; texting</strong>.</li>
+  <li>Pick your provider (Gmail, Yahoo, iCloud or Outlook). For any other, choose <strong>Other</strong> and fill in <strong>Server settings</strong>.</li>
+  <li>Enter the email address and password. Gmail, Yahoo and iCloud need an <strong>app password</strong>, not your normal one. For Gmail, turn on 2-Step Verification in your Google Account, create an app password at <code>myaccount.google.com/apppasswords</code> and paste the 16-letter code. For Yahoo, use Account Info &rarr; Account Security &rarr; Generate app password.</li>
+  <li>Click <strong>Send test email</strong> and check that it arrives.</li>
+</ol>
+<p>Passwords are stored in the data file on your computer and are never sent back to the browser. Leave the box blank to keep the saved one. <strong>Turn off email</strong> removes it.</p>
+
+<h2>Connect texting</h2>
+<p>Texts go through <a href="https://www.twilio.com">Twilio</a>, a paid service.</p>
+<ol class="steps">
+  <li>Sign up with Twilio and buy a phone number.</li>
+  <li>Copy the <strong>Account SID</strong> and <strong>Auth Token</strong> from the Twilio Console into CutNine. A Messaging Service SID beginning <code>MG</code> works in place of the phone number.</li>
+  <li>Click the test button to send yourself a text.</li>
+</ol>
+<div class="note warn"><span class="label">US carriers</span>US carriers only deliver texts from numbers registered for A2P 10DLC (or toll-free verification). You do that registration in the Twilio Console, and it can take days. Plan for it before your first tryout.</div>
+
+<h2>Who gets what</h2>
+<ul>
+  <li>Email and texts go only to family contacts who are set to receive them (<strong>By email</strong>, <strong>By text</strong>) on their contact ({{a:contacts}}). Only tick texts if the family agreed.</li>
+  <li>Every email is sent from the one mailbox you connected, because mail providers only let you send from the address you sign in with. When a staff member with an email on their profile writes a message or reminder, <strong>Reply-To</strong> is their address, so a reply goes to them.</li>
+  <li>Emails link to the right page of the app when you have a public address ({{a:phone-and-public-link}}).</li>
+</ul>
+
+<h2>Bounces</h2>
+<p>A typo on a real domain is accepted when sent and only fails later. About once an hour CutNine reads the connected mailbox (Gmail, Yahoo, iCloud and AOL, not Outlook yet), matches each bounce to the email it answers, and marks it failed with the reason. It only reads. Bounces stay in the mailbox. If the mailbox does not exist, the contact gets a <strong>Bounced</strong> tag and CutNine stops sending until you fix the address or click <strong>Allow again</strong>. <strong>Bounced email</strong> on this tab shows recent bounces and has a <strong>Check now</strong> button.</p>
+
+<div class="note info"><span class="label">Not available yet</span>Sending from an address on your own domain, such as <code>team@yourclub.cutnine.app</code>, is not available. Today each organization sends through its own mailbox.</div>
