@@ -332,7 +332,7 @@ def header_html(site: Site) -> str:
         <a href="index.html" aria-current="page">Help Center</a>
       </nav>
       <div class="nav-actions">
-        <a class="btn-ghost" href="../index.html#login">Log In</a>
+        <a class="btn-ghost" href="../login/index.html">Log In</a>
         <a class="btn-primary" href="../index.html#signup">Start Free</a>
       </div>
     </div>

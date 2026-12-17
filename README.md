@@ -149,6 +149,13 @@ instance, addresses, backups, updates, troubleshooting) is in the Administrator
 Guide, `docs/admin-guide/index.html`. It is not under `website/`, so it is never
 published with the site.
 
+The website's **Log In** button opens `website/login/`, where visitors type their
+organization's code or address and are sent to that organization's own sign-in page.
+Each organization also has a short link, `cutnine.app/login/<code>/`, and can be
+paused with a message. The list is `website/organizations.json`, managed with
+`python3 tools/organizations.py add|update|pause|resume|remove|list|resolve|check`
+(see the Administrator Guide article "List an organization on the Log In page").
+
 The articles are written in `guide_src/` (public) and `guide_src/admin/`
 (administrators) and built with `python3 tools/build_guide.py`.
 `tools/guide_capture/` re-shoots every screenshot and video from a throwaway demo
