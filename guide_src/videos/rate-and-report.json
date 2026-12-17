@@ -1,0 +1,34 @@
+{
+  "title": "Rate a player and preview her report",
+  "article": "rate-players",
+  "order": 4,
+  "summary": "Set a skill rating in a click, then open a progress report the way a family would see it.",
+  "slug": "rate-and-report",
+  "length": "0:34",
+  "steps": [
+    {
+      "t": "0:03",
+      "text": "Open Player Development and choose a player."
+    },
+    {
+      "t": "0:08",
+      "text": "Each skill is rated from 1 to 5. Click a circle to set the score. Click the left half for a half point."
+    },
+    {
+      "t": "0:13",
+      "text": "Every rating is saved with its date, so the progress chart builds itself."
+    },
+    {
+      "t": "0:19",
+      "text": "When the season has some history, open Reports."
+    },
+    {
+      "t": "0:23",
+      "text": "Preview a player's report to see what her family will receive."
+    },
+    {
+      "t": "0:29",
+      "text": "Ratings, measurements and goals, ready to print or send to the family."
+    }
+  ]
+}

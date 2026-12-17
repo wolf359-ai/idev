@@ -1,0 +1,38 @@
+{
+  "title": "Run a tryout from sign-up to results",
+  "article": "tryouts",
+  "order": 6,
+  "summary": "Open a tryout, check players in and read the Results board.",
+  "slug": "run-tryouts",
+  "length": "0:42",
+  "steps": [
+    {
+      "t": "0:03",
+      "text": "Tryouts has its own home. Open a tryout to see everyone who signed up."
+    },
+    {
+      "t": "0:08",
+      "text": "Check players in as they arrive. Share the sign-up link or QR code so families can register."
+    },
+    {
+      "t": "0:14",
+      "text": "Score each player against your rubric, 1 to 5 per item. Every coach's scores are averaged."
+    },
+    {
+      "t": "0:20",
+      "text": "The Results board ranks everyone by their scores, so selection is a conversation about data."
+    },
+    {
+      "t": "0:23",
+      "text": "To send results, tick players, or the top box for everyone, and click Send."
+    },
+    {
+      "t": "0:30",
+      "text": "Choose a made-the-team letter, a not-selected letter, or a plain message."
+    },
+    {
+      "t": "0:35",
+      "text": "Pick a template and adjust the wording for this send. The offer email carries Accept and Decline buttons."
+    }
+  ]
+}

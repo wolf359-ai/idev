@@ -1,0 +1,30 @@
+{
+  "title": "Send a message to a team",
+  "article": "messages",
+  "order": 5,
+  "summary": "Write one message to a whole team from Messages.",
+  "slug": "send-message",
+  "length": "0:30",
+  "steps": [
+    {
+      "t": "0:03",
+      "text": "Open Messages and choose New message."
+    },
+    {
+      "t": "0:07",
+      "text": "Choose who gets it: every team, one team, hand-picked players, or staff."
+    },
+    {
+      "t": "0:12",
+      "text": "Write your message."
+    },
+    {
+      "t": "0:20",
+      "text": "Attach a photo or PDF, or add something from Resources, if it helps."
+    },
+    {
+      "t": "0:25",
+      "text": "Players and families see it in their inbox, and replies come back to you here."
+    }
+  ]
+}

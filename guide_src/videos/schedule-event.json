@@ -1,0 +1,30 @@
+{
+  "title": "Put a game on the schedule",
+  "article": "schedule",
+  "order": 3,
+  "summary": "Add a game with its time, place and notes, and see it appear on the calendar.",
+  "slug": "schedule-event",
+  "length": "0:37",
+  "steps": [
+    {
+      "t": "0:03",
+      "text": "Open Schedule. Everything for the season lives on one calendar."
+    },
+    {
+      "t": "0:07",
+      "text": "Choose the team and the kind of event, then give it a title."
+    },
+    {
+      "t": "0:15",
+      "text": "Set the date, the start and end times, and where to be."
+    },
+    {
+      "t": "0:28",
+      "text": "Players and families see it on their calendars. Click any event for the details."
+    },
+    {
+      "t": "0:33",
+      "text": "The pop-up shows who is going, who can't make it and who hasn't answered. Edit or delete it from here."
+    }
+  ]
+}
