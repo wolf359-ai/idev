@@ -6383,7 +6383,10 @@ html {
 
 /* Each Cutnine logo comes in a white-text version for dark themes and a
    dark-text version for light themes. */
-.logo-on-light,
+.logo-on-light {
+  display: none;
+}
+
 :root[data-mode="light"] .radar-label {
   fill: #344054;
 }
