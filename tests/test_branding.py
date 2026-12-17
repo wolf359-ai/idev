@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -128,6 +129,71 @@ class BrandedEmailTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
+
+    def test_login_style_defaults_and_validation(self) -> None:
+        view = self.store.branding()
+        self.assertEqual(view["login"], app.LOGIN_DEFAULTS)
+        self.assertFalse(view["custom"])
+        view = self.store.update_branding(
+            {"login": {"bg": "#0A1B2C", "embers": "lively", "corners": "rounded", "title": "  Hello   Hawks ", "sub": ""}},
+            by="Tom",
+        )
+        login = view["login"]
+        self.assertEqual((login["bg"], login["embers"], login["corners"], login["title"]), ("#0a1b2c", "lively", "rounded", "Hello Hawks"))
+        self.assertEqual(login["sub"], app.LOGIN_DEFAULTS["sub"])
+        self.assertTrue(view["custom"])
+        self.assertEqual(
+            self.store.data["branding"]["login"],
+            {"bg": "#0a1b2c", "embers": "lively", "corners": "rounded", "title": "Hello Hawks"},
+        )
+        for bad in (
+            {"login": {"bg": "navy"}},
+            {"login": {"embers": "wild"}},
+            {"login": {"font": "comic"}},
+            {"login": {"title": "x" * 61}},
+            {"login": {"sub": "x" * 121}},
+            {"login": "dark"},
+        ):
+            with self.assertRaises(ValueError, msg=bad):
+                self.store.update_branding(bad)
+        self.assertEqual(self.store.branding()["login"]["bg"], "#0a1b2c")
+
+    def test_login_style_merges_and_returns_to_defaults(self) -> None:
+        self.store.update_branding({"login": {"glow": "strong", "trace": "off"}})
+        view = self.store.update_branding({"login": {"glow": "normal", "flash": "off", "unknown": "x"}})
+        self.assertEqual((view["login"]["glow"], view["login"]["trace"], view["login"]["flash"]), ("normal", "off", "off"))
+        self.assertEqual(self.store.data["branding"]["login"], {"trace": "off", "flash": "off"})
+        view = self.store.update_branding({"login": {"trace": "on", "flash": "on"}})
+        self.assertEqual(view["login"], app.LOGIN_DEFAULTS)
+        self.assertFalse(view["custom"])
+        self.store.update_branding({"club_name": "Rockets"})
+        self.assertEqual(self.store.branding()["login"], app.LOGIN_DEFAULTS)
+
+    def test_login_style_does_not_touch_other_branding_and_reset_clears_it(self) -> None:
+        self.store.update_branding({"club_name": "Rockets", "login": {"panel": "#ffffff"}})
+        self.store.update_branding({"accent": "#ff0000"})
+        view = self.store.branding()
+        self.assertEqual((view["club_name"], view["login"]["panel"]), ("Rockets", "#ffffff"))
+        view = self.store.reset_branding("Coach")
+        self.assertEqual(view["login"], app.LOGIN_DEFAULTS)
+
+    def test_corrupt_stored_login_style_falls_back(self) -> None:
+        self.store.data["branding"] = {"login": {"bg": "red", "embers": 5, "title": ["x"], "font": "serif", "sub": "y" * 500}}
+        login = self.store.branding()["login"]
+        self.assertEqual((login["bg"], login["embers"], login["title"], login["sub"]), (
+            app.LOGIN_DEFAULTS["bg"], "normal", app.LOGIN_DEFAULTS["title"], app.LOGIN_DEFAULTS["sub"]))
+        self.assertEqual(login["font"], "serif")
+        self.store.data["branding"] = {"login": "nope"}
+        self.assertEqual(self.store.branding()["login"], app.LOGIN_DEFAULTS)
+
+    def test_script_defaults_match_server_defaults(self) -> None:
+        """static/login-style.js keeps its own copy of the defaults."""
+        script = (ROOT / "static" / "login-style.js").read_text(encoding="utf-8")
+        block = script[script.index("const DEFAULTS = {") : script.index("};", script.index("const DEFAULTS = {"))]
+        found = dict(re.findall(r'(\w+): "([^"]*)"', block))
+        self.assertEqual(found, app.LOGIN_DEFAULTS)
+        for key, options in app.LOGIN_CHOICES.items():
+            self.assertIn(app.LOGIN_DEFAULTS[key], options)
 
     def test_html_uses_club_name_color_and_escapes_text(self) -> None:
         self.store.update_branding({"club_name": "River <Hawks>", "accent": "#123abc"}, "coach")
@@ -259,6 +325,48 @@ class BrandingHttpTests(unittest.TestCase):
         self.login_coach()
         status, view = self.call("DELETE", "/api/branding")
         self.assertEqual((status, view["club_name"], view["logo_version"]), (200, "Alpha", ""))
+
+    def test_login_style_over_http(self) -> None:
+        status, view = self.call("PUT", "/api/branding", {"login": {"mid": "#22c55e", "embers": "off", "title": "Go Hawks"}})
+        self.assertEqual(status, 200, view)
+        status, view = self.call("PUT", "/api/branding", {"login": {"mid": "green"}})
+        self.assertEqual(status, 400)
+        _s, teams = self.call("GET", "/api/teams")
+        _s, ava = self.call("POST", "/api/players", {"name": "Ava", "position": "Pitcher", "team_id": teams["teams"][0]["id"]})
+        self.give_player_login(ava["id"], "ava7", "player-pass")
+        self.sign_out()
+        status, view = self.call("GET", "/api/branding")
+        self.assertEqual((status, view["login"]["mid"], view["login"]["embers"], view["login"]["title"]), (200, "#22c55e", "off", "Go Hawks"))
+        status, _ = self.call("PUT", "/api/branding", {"login": {"embers": "lively"}})
+        self.assertIn(status, (401, 403))
+        self.login_player("ava7", "player-pass")
+        status, _ = self.call("PUT", "/api/branding", {"login": {"embers": "lively"}})
+        self.assertEqual(status, 403)
+        self.sign_out()
+        self.login_coach()
+        _s, view = self.call("GET", "/api/branding")
+        self.assertEqual(view["login"]["embers"], "off")
+
+    def test_only_the_preview_page_may_be_framed_by_the_app(self) -> None:
+        for path, ancestors in (
+            ("/static/login-preview.html", "frame-ancestors 'self'"),
+            ("/", "frame-ancestors 'none'"),
+            ("/static/privacy.html", "frame-ancestors 'none'"),
+        ):
+            conn = HTTPConnection(self.host, self.port, timeout=5)
+            conn.request("GET", path)
+            response = conn.getresponse()
+            response.read()
+            self.assertEqual(response.status, 200, path)
+            self.assertIn(ancestors, response.getheader("Content-Security-Policy"), path)
+            conn.close()
+        for path in ("/static/login-style.js", "/static/login-preview.js"):
+            conn = HTTPConnection(self.host, self.port, timeout=5)
+            conn.request("GET", path)
+            response = conn.getresponse()
+            response.read()
+            self.assertEqual((response.status, response.getheader("Content-Type").split(";")[0]), (200, "application/javascript"), path)
+            conn.close()
 
     def test_light_background_logo_routes(self) -> None:
         status, view = self.call("POST", "/api/branding/logo_light", raw=PNG)
