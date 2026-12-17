@@ -136,6 +136,21 @@ class WebsiteLoginTests(unittest.TestCase):
         status, location, cookie, _page = self.post({"username": app.ADMIN_USERNAME, "password": PASSWORD})
         self.assertEqual((status, location, cookie), (303, "/?website_signin=blocked", None))
 
+    def test_refused_form_never_leaks_into_the_next_request(self) -> None:
+        conn = HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("POST", app.WEBSITE_LOGIN_PATH, body=urlencode({"username": "coach", "password": "Secret-99"}),
+                     headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": "https://evil.example"})
+        response = conn.getresponse()
+        response.read()
+        self.assertEqual(response.status, 303)
+        self.assertEqual(response.getheader("Connection"), "close")
+        conn.request("GET", "/?website_signin=unavailable")
+        follow = conn.getresponse()
+        page = follow.read().decode("utf-8", errors="replace")
+        conn.close()
+        self.assertEqual(follow.status, 200)
+        self.assertNotIn("Secret-99", page)
+
     def test_needs_no_security_token_but_reaches_nothing_else(self) -> None:
         conn = HTTPConnection(self.host, self.port, timeout=5)
         conn.request("POST", "/login/other", body=b"", headers={"Origin": WEBSITE})
