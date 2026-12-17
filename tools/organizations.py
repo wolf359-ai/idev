@@ -205,7 +205,7 @@ def page(depth: int, code: str | None = None) -> str:
   <header class="navbar">
     <div class="nav-inner">
       <a href="{up}index.html" class="brand-lockup" aria-label="CutNine home">
-        <img class="brand-logo" src="{up}assets/brand/cutnine-logo-light.svg" width="182" height="40" alt="CutNine">
+        <img class="brand-logo" src="{up}assets/brand/cutnine-logo-light.svg" width="170" height="40" alt="CutNine">
       </a>
       <div class="nav-actions">
         <a class="btn-ghost" href="{up}guide/index.html">Help Center</a>
