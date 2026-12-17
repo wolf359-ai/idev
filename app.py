@@ -800,6 +800,25 @@ ADMIN_PASSWORD_ENV = os.environ.get("IDEV_ADMIN_PASSWORD")
 # in emails and texts. Without it, a quick tunnel's address is used while one
 # runs, and otherwise the address the coach opened idev at.
 PUBLIC_URL_ENV = os.environ.get("IDEV_PUBLIC_URL", "").strip().rstrip("/")
+# Web addresses whose Log In form may sign people in here (the CutNine
+# website). "off" turns signing in from the website off.
+WEBSITE_ORIGINS_DEFAULT = "https://cutnine.app https://www.cutnine.app"
+
+
+def website_origins(raw: str | None) -> frozenset[str]:
+    text = (raw if raw is not None else WEBSITE_ORIGINS_DEFAULT).strip()
+    if text.lower() in {"", "off", "none", "no", "0"}:
+        return frozenset()
+    origins = set()
+    for item in re.split(r"[\s,]+", text):
+        parsed = urlparse(item.strip())
+        if parsed.scheme in ("http", "https") and parsed.hostname and not parsed.path.strip("/"):
+            origins.add(f"{parsed.scheme}://{parsed.netloc.lower()}")
+    return frozenset(origins)
+
+
+WEBSITE_ORIGINS = website_origins(os.environ.get("IDEV_WEBSITE_ORIGINS"))
+WEBSITE_LOGIN_PATH = "/login/website"
 # The coach signs in with this username plus the admin password.
 ADMIN_USERNAME = os.environ.get("IDEV_ADMIN_USERNAME", "coach").strip() or "coach"
 
@@ -4329,7 +4348,7 @@ def required_permission(method: str, path: str):
             return (PERM_PLAYER_VIEW, match.group(1))
         # Roster/staff/skills listings: any coach or staff member may browse.
         return PERM_VIEW
-    if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout", "/api/public/offer"):
+    if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout", "/api/public/offer", WEBSITE_LOGIN_PATH):
         return PERM_PUBLIC
     if method in ("POST", "PUT", "DELETE") and site_admin_write(path):
         return PERM_SITE_ADMIN
@@ -17909,6 +17928,52 @@ class IdevHandler(BaseHTTPRequestHandler):
         return True
 
     # -- auth actions ------------------------------------------------------
+    def _authenticate(self, username: object, password: object) -> dict | None:
+        """The session details for a username and password, or None."""
+        # One username + password box resolves to a role: coach, then staff,
+        # then player, then parent (who browses as one of their players). First match wins so the check is deterministic.
+        if self.store.verify_admin_credentials(username, password):
+            return {"role": "coach", "player_id": None}
+        member = self.store.find_staff_by_credentials(username, password)
+        if member:
+            return {
+                "role": "staff",
+                "player_id": None,
+                "staff_id": member["id"],
+                "access_level": member.get("access_level", ""),
+                "site_admin": staff_is_site_admin(member),
+                "staff_name": member.get("name", ""),
+            }
+        found = self.store.find_player_by_login(username, password)
+        if found:
+            return {"role": "player", "player_id": found}
+        parent = self.store.find_parent_by_login(username, password)
+        if parent:
+            return {
+                "role": "player",
+                "player_id": parent["player_ids"][0],
+                "parent_contact_id": parent["id"],
+                "parent_name": parent["name"],
+            }
+        return None
+
+    def _start_session(self, details: dict, how: str = "Signed in") -> tuple[str, dict]:
+        # Regenerate the session identifier on login; drop any prior session.
+        self.session_manager.destroy(self._cookie_sid())
+        sid, created = self.session_manager.create(
+            details["role"],
+            details.get("player_id"),
+            self.headers.get("User-Agent", ""),
+            staff_id=details.get("staff_id", ""),
+            access_level=details.get("access_level", ""),
+            staff_name=details.get("staff_name", ""),
+            parent_contact_id=details.get("parent_contact_id", ""),
+            parent_name=details.get("parent_name", ""),
+            site_admin=details.get("site_admin", False),
+        )
+        self.store.support.activity(*self._support_who(created), how)
+        return sid, created
+
     def _handle_login(self) -> None:
         key = self._client_key()
         if self.rate_limiter.is_blocked(key):
@@ -17916,65 +17981,88 @@ class IdevHandler(BaseHTTPRequestHandler):
             return
         payload = json_body(self)
         username = payload.get("username")
-        password = payload.get("password")
-        role = None
-        player_id = None
-        staff_id = ""
-        access_level = ""
-        site_admin = False
-        staff_name = ""
-        parent_contact_id = ""
-        parent_name = ""
-        # One username + password box resolves to a role: coach, then staff,
-        # then player, then parent (who browses as one of their players). First match wins so the check is deterministic.
-        if self.store.verify_admin_credentials(username, password):
-            role = "coach"
-        else:
-            member = self.store.find_staff_by_credentials(username, password)
-            if member:
-                role = "staff"
-                staff_id = member["id"]
-                access_level = member.get("access_level", "")
-                site_admin = staff_is_site_admin(member)
-                staff_name = member.get("name", "")
-            else:
-                found = self.store.find_player_by_login(username, password)
-                if found:
-                    role = "player"
-                    player_id = found
-                else:
-                    parent = self.store.find_parent_by_login(username, password)
-                    if parent:
-                        role = "player"
-                        player_id = parent["player_ids"][0]
-                        parent_contact_id = parent["id"]
-                        parent_name = parent["name"]
-        if role is None:
+        details = self._authenticate(username, payload.get("password"))
+        if details is None:
             self.rate_limiter.record_failure(key)
             self.store.support.activity(str(username or "")[:40] or "(blank)", "", "Sign-in failed")
             send_json(self, 401, {"error": "Invalid sign-in details"})
             return
         self.rate_limiter.clear(key)
-        # Regenerate the session identifier on login; drop any prior session.
-        self.session_manager.destroy(self._cookie_sid())
-        sid, created = self.session_manager.create(
-            role,
-            player_id,
-            self.headers.get("User-Agent", ""),
-            staff_id=staff_id,
-            access_level=access_level,
-            staff_name=staff_name,
-            parent_contact_id=parent_contact_id,
-            parent_name=parent_name,
-            site_admin=site_admin,
-        )
-        self.store.support.activity(*self._support_who(created), "Signed in")
+        sid, created = self._start_session(details)
         send_json(
             self,
             200,
             self._session_payload(created),
             extra_headers=[("Set-Cookie", self._session_cookie_header(sid))],
         )
+
+    def _website_login_back(self, reason: str) -> None:
+        """Send the visitor to this organization's own sign-in page with a short reason."""
+        self.send_response(303)
+        self.send_header("Location", f"/?website_signin={reason}")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+
+    def _handle_website_login(self) -> None:
+        """Sign in from the Log In form on the CutNine website.
+
+        The browser posts the form here as a normal page load. Only the
+        website's own address may do this (the browser always sends Origin on
+        such a post), so another site can't sign someone in behind their back.
+        Anything that goes wrong lands on this organization's own sign-in page."""
+        origin = str(self.headers.get("Origin") or "").strip().lower()
+        if not WEBSITE_ORIGINS or origin not in WEBSITE_ORIGINS:
+            self._website_login_back("unavailable")
+            return
+        key = self._client_key()
+        if self.rate_limiter.is_blocked(key):
+            self._website_login_back("blocked")
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        kind = str(self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if kind != "application/x-www-form-urlencoded" or not 0 < length <= 4096:
+            self._website_login_back("unavailable")
+            return
+        try:
+            form = parse_qs(self.rfile.read(length).decode("utf-8"), max_num_fields=10)
+        except (UnicodeDecodeError, ValueError):
+            self._website_login_back("unavailable")
+            return
+        username = (form.get("username") or [""])[0]
+        details = self._authenticate(username, (form.get("password") or [""])[0])
+        if details is None:
+            self.rate_limiter.record_failure(key)
+            self.store.support.activity(str(username or "")[:40] or "(blank)", "", "Sign-in failed (from the website)")
+            self._website_login_back("failed")
+            return
+        self.rate_limiter.clear(key)
+        sid, _created = self._start_session(details, "Signed in (from the website)")
+        # Answer with a page that moves on by itself: that next step starts on
+        # this organization's own address, so the browser sends the new
+        # SameSite=Strict cookie with it even when the website is another site.
+        body = (
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            "<meta http-equiv=\"refresh\" content=\"0;url=/\"><title>Signing in…</title></head>"
+            "<body style=\"font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;"
+            "display:grid;place-items:center;min-height:100vh;margin:0\">"
+            "<p>Signing you in… <a href=\"/\" style=\"color:#fb8b22\">Continue</a></p></body></html>"
+        ).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Set-Cookie", self._session_cookie_header(sid))
+        self.end_headers()
+        self.wfile.write(body)
 
     def _handle_password_forgot(self) -> None:
         if not self.store.resets.client_allowed(self._client_key()):
@@ -19158,6 +19246,9 @@ class IdevHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/login":
                 self._handle_login()
+                return
+            if path == WEBSITE_LOGIN_PATH:
+                self._handle_website_login()
                 return
             if path == "/api/logout":
                 self._handle_logout()
