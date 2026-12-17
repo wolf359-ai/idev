@@ -383,7 +383,9 @@ def head_html(site: Site, title: str, description: str) -> str:
 <title>{e(title)}</title>
 <meta name="description" content="{e(description)}">
 <meta name="theme-color" content="#11182A">{robots}
-<link rel="icon" type="image/png" href="{site.profile.assets}brand/cutnine-mark-light.png">
+<link rel="icon" type="image/svg+xml" href="{site.profile.assets}brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="{site.profile.assets}brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="{site.profile.assets}brand/cutnine-mark-light-512.png">
 <link rel="stylesheet" href="{site.profile.assets}guide.css">
 </head>"""
 
@@ -671,7 +673,7 @@ def build(out: Path, profile: Profile = PUBLIC) -> list[str]:
         for name in ("guide.css", "guide.js"):
             shutil.copyfile(WEBSITE / "assets" / name, out / "assets" / name)
             files.append(f"assets/{name}")
-        for logo in sorted((WEBSITE / "assets" / "brand").glob("*.png")):
+        for logo in sorted(p for p in (WEBSITE / "assets" / "brand").iterdir() if p.suffix in (".png", ".svg")):
             (out / "assets" / "brand").mkdir(parents=True, exist_ok=True)
             shutil.copyfile(logo, out / "assets" / "brand" / logo.name)
             files.append(f"assets/brand/{logo.name}")
