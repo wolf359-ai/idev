@@ -59,7 +59,7 @@ PUBLIC = Profile("public", ROOT / "guide_src", WEBSITE, "guide", "../assets/", W
 ADMIN = Profile("admin", ROOT / "guide_src" / "admin", ADMIN_ROOT, "", "assets/", ADMIN_ROOT / "assets", "Administrator Guide", True)
 PROFILES = {"public": PUBLIC, "admin": ADMIN}
 
-LOGO_RATIO = 588 / 129
+LOGO_RATIO = 562.48 / 132.73
 
 
 def logo_img(prefix: str, tone: str, height: int, tagline: bool = False) -> str:
