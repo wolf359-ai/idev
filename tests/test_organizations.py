@@ -196,6 +196,21 @@ class BrowserLookupTests(unittest.TestCase):
         result = subprocess.run([NODE, "-e", script, str(SITE / "assets" / "login.js")], capture_output=True, text=True, timeout=30)
         self.assertEqual(json.loads(result.stdout), [True, True, False, False, False, False])
 
+    def test_sign_in_form_posts_to_the_organizations_server(self):
+        script = (
+            "const l=require(process.argv[1]);"
+            "console.log(JSON.stringify(['https://foothill.cutnine.app','https://club.example.org/app/',"
+            "'http://localhost:8765','javascript:alert(1)'].map(u=>l.loginAction(u))));"
+        )
+        result = subprocess.run([NODE, "-e", script, str(SITE / "assets" / "login.js")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [
+            "https://foothill.cutnine.app/login/website",
+            "https://club.example.org/login/website",
+            "http://localhost:8765/login/website",
+            "",
+        ])
+
 
 class WebsiteWiringTests(unittest.TestCase):
     def test_committed_registry_and_pages_are_in_step(self):
