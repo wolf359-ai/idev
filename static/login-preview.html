@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sign-in page preview</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="lp-preview-body">
+  <section class="lp" id="lp">
+    <canvas class="lp-embers" id="lp-embers" aria-hidden="true"></canvas>
+    <div class="lp-hero"><img class="lp-logo" id="lp-logo" src="/static/login-logo.png" alt=""></div>
+
+    <div class="lp-glow"><div class="lp-edge"><div class="lp-sheet"><div class="lp-card">
+      <form class="lp-form" id="pv-form" novalidate>
+        <h1 class="lp-title" id="pv-title">Welcome back</h1>
+        <p class="lp-sub" id="pv-sub">Sign in to continue.</p>
+        <div class="lp-group">
+          <label for="pv-user">Username</label>
+          <div class="lp-field"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+            <input id="pv-user" type="text" autocomplete="off" placeholder="Enter your username">
+          </div></div>
+        </div>
+        <div class="lp-group">
+          <label for="pv-pass">Password</label>
+          <div class="lp-field"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <input id="pv-pass" type="password" autocomplete="off" placeholder="Enter your password">
+          </div></div>
+        </div>
+        <div class="lp-row">
+          <label class="lp-check"><input type="checkbox"><span class="lp-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Remember me</label>
+          <button type="button" class="lp-link">Forgot password?</button>
+        </div>
+        <button type="submit" class="lp-btn" id="pv-submit"><span>Sign in</span></button>
+        <p class="lp-foot"><span id="pv-new">New to the club?</span><button type="button" class="lp-link">Request access</button></p>
+      </form>
+    </div>
+    <footer class="lp-legal">
+      <nav class="lp-legal-links" aria-label="Legal"><a href="#">Privacy</a><span aria-hidden="true">·</span><a href="#">Terms</a></nav>
+      <p class="lp-made"><img class="lp-made-mark on-dark" src="/static/cutnine-mark-dark.svg" alt="" width="16" height="16"><img class="lp-made-mark on-light" src="/static/cutnine-mark-light.svg" alt="" width="16" height="16">© 2026 Cutnine. All rights reserved.</p>
+    </footer>
+    </div></div></div>
+  </section>
+  <div class="lp-flash" id="lp-flash"></div>
+  <script src="/static/login-style.js"></script>
+  <script src="/static/login-preview.js"></script>
+</body>
+</html>

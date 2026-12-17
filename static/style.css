@@ -3177,7 +3177,7 @@ textarea {
 }
 
 body:has(.lp:not(.hidden)) {
-  background: #000;
+  background: var(--lp-page, #000);
 }
 
 .lp {
@@ -3195,6 +3195,24 @@ body:has(.lp:not(.hidden)) {
   --lp-ink: #1a0f0c;
   --lp-brand: linear-gradient(100deg, #fdcb0e 0%, #f7931e 45%, #e0502b 100%);
   --lp-font: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* An administrator can restyle the sign-in page (Site Admin > Branding).
+     login-style.js overrides these on the element; what differs from the
+     defaults below is all it sets. Glows use r,g,b triples so their strength
+     can scale with --lp-glowk. */
+  --lp-bg: #080504;
+  --lp-glow: 247, 147, 30;
+  --lp-glow2: 217, 90, 43;
+  --lp-hot: 253, 203, 14;
+  --lp-shade: 232, 112, 47;
+  --lp-lines: 255, 170, 60;
+  --lp-edge: linear-gradient(90deg, #fdcb0e, #f7931e 38%, #ef4d3c 75%, #b8452a);
+  --lp-edge-v: linear-gradient(180deg, #fdcb0e, #f7931e 40%, #ef4d3c 80%, #b8452a);
+  --lp-trace: linear-gradient(90deg, #fdcb0e, #f7931e, #ef4d3c, #fdcb0e);
+  --lp-flash-core: #fff3b0;
+  --lp-glowk: 1;
+  --lp-patk: 1;
+  --lp-logo-k: 1;
+  --lp-scheme: dark;
   position: relative;
   max-width: 430px;
   /* Large viewport units: Safari's toolbars must not squeeze the hero. */
@@ -3204,15 +3222,15 @@ body:has(.lp:not(.hidden)) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  color-scheme: dark;
+  color-scheme: var(--lp-scheme);
   color: var(--lp-text);
   font-family: var(--lp-font);
   -webkit-font-smoothing: antialiased;
   background:
-    radial-gradient(70% 38% at 50% 24%, rgba(247, 147, 30, 0.26), rgba(217, 90, 43, 0.1) 55%, transparent 75%),
-    repeating-linear-gradient(-58deg, rgba(255, 170, 60, 0.035) 0 1px, transparent 1px 26px),
-    #080504;
-  box-shadow: 0 0 80px rgba(232, 112, 47, 0.12);
+    radial-gradient(70% 38% at 50% 24%, rgba(var(--lp-glow), calc(0.26 * var(--lp-glowk))), rgba(var(--lp-glow2), calc(0.1 * var(--lp-glowk))) 55%, transparent 75%),
+    repeating-linear-gradient(-58deg, rgba(var(--lp-lines), calc(0.035 * var(--lp-patk))) 0 1px, transparent 1px 26px),
+    var(--lp-bg);
+  box-shadow: 0 0 80px rgba(var(--lp-shade), calc(0.12 * var(--lp-glowk)));
 }
 
 .lp-embers {
@@ -3240,33 +3258,33 @@ body:has(.lp:not(.hidden)) {
 
 .lp-logo {
   display: block;
-  width: min(58vw, 250px);
+  width: calc(min(58vw, 250px) * var(--lp-logo-k));
   height: auto;
-  filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45));
+  filter: drop-shadow(0 0 26px rgba(var(--lp-glow), calc(0.45 * var(--lp-glowk))));
   animation:
     lp-ignite 1.4s ease-out both,
     lp-flare 6s 1.4s ease-in-out infinite;
 }
 
 .lp-logo.brand-custom {
-  max-height: 200px;
+  max-height: calc(200px * var(--lp-logo-k));
   object-fit: contain;
 }
 
 @keyframes lp-ignite {
   0% {
     opacity: 0;
-    filter: drop-shadow(0 0 0 rgba(247, 147, 30, 0)) brightness(2.2);
+    filter: drop-shadow(0 0 0 rgba(var(--lp-glow), 0)) brightness(2.2);
   }
 
   30% {
     opacity: 1;
-    filter: drop-shadow(0 0 60px rgba(253, 203, 14, 0.9)) brightness(1.6);
+    filter: drop-shadow(0 0 60px rgba(var(--lp-hot), calc(0.9 * var(--lp-glowk)))) brightness(1.6);
   }
 
   100% {
     opacity: 1;
-    filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45)) brightness(1);
+    filter: drop-shadow(0 0 26px rgba(var(--lp-glow), calc(0.45 * var(--lp-glowk)))) brightness(1);
   }
 }
 
@@ -3275,16 +3293,16 @@ body:has(.lp:not(.hidden)) {
   0%,
   78%,
   100% {
-    filter: drop-shadow(0 0 26px rgba(247, 147, 30, 0.45)) brightness(1);
+    filter: drop-shadow(0 0 26px rgba(var(--lp-glow), calc(0.45 * var(--lp-glowk)))) brightness(1);
   }
 
   86% {
-    filter: drop-shadow(0 0 60px rgba(253, 203, 14, 0.9)) brightness(1.6);
+    filter: drop-shadow(0 0 60px rgba(var(--lp-hot), calc(0.9 * var(--lp-glowk)))) brightness(1.6);
   }
 }
 
 .lp-glow {
-  filter: drop-shadow(0 -4px 14px rgba(247, 147, 30, 0.5));
+  filter: drop-shadow(0 -4px 14px rgba(var(--lp-glow), calc(0.5 * var(--lp-glowk))));
   animation: lp-rise 0.7s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -3302,7 +3320,7 @@ body:has(.lp:not(.hidden)) {
 
 .lp-edge {
   padding-top: 3px;
-  background: linear-gradient(90deg, #fdcb0e, #f7931e 38%, #ef4d3c 75%, #b8452a);
+  background: var(--lp-edge);
 }
 
 .lp-sheet {
@@ -3353,7 +3371,7 @@ body:has(.lp:not(.hidden)) {
 }
 
 .lp-field:focus-within {
-  background: linear-gradient(90deg, #fdcb0e, #f7931e, #ef4d3c, #fdcb0e);
+  background: var(--lp-trace);
   background-size: 300% 100%;
   animation: lp-trace 2.2s linear infinite;
 }
@@ -3556,7 +3574,7 @@ body:has(.lp:not(.hidden)) {
   margin: 0;
   padding: 12px 14px;
   border-left: 3px solid var(--lp-err);
-  background: rgba(255, 138, 107, 0.09);
+  background: color-mix(in srgb, var(--lp-err) 9%, transparent);
   color: var(--lp-text);
   font-size: 14px;
   line-height: 1.4;
@@ -3604,7 +3622,7 @@ body:has(.lp:not(.hidden)) {
   align-items: center;
   gap: 6px;
   margin: 0;
-  color: #fff;
+  color: var(--lp-made, #fff);
   font-size: 12px;
 }
 
@@ -3612,6 +3630,15 @@ body:has(.lp:not(.hidden)) {
   flex: none;
   width: 16px;
   height: 16px;
+}
+
+.lp-made-mark.on-light,
+.lp[data-scheme="light"] .lp-made-mark.on-dark {
+  display: none;
+}
+
+.lp[data-scheme="light"] .lp-made-mark.on-light {
+  display: inline;
 }
 
 .lp-legal-links {
@@ -3780,7 +3807,7 @@ body:has(.lp:not(.hidden)) {
   z-index: 50;
   opacity: 0;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 30%, #fff3b0, #fdcb0e 40%, #f7931e);
+  background: radial-gradient(circle at 50% 30%, var(--lp-flash-core), var(--lp-yellow) 40%, var(--lp-amber));
 }
 
 .lp-flash.go {
@@ -3799,6 +3826,9 @@ body:has(.lp:not(.hidden)) {
    which means they don't inherit its custom properties. */
 .lp-toast,
 .lp-flash {
+  --lp-yellow: #fdcb0e;
+  --lp-amber: #f7931e;
+  --lp-flash-core: #fff3b0;
   --lp-brand: linear-gradient(100deg, #fdcb0e 0%, #f7931e 45%, #e0502b 100%);
   --lp-ink: #1a0f0c;
   --lp-font: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -3837,7 +3867,7 @@ body:has(.lp:not(.hidden)) {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     grid-template-rows: minmax(40px, 1fr) auto minmax(40px, 1fr);
-    background: linear-gradient(90deg, #080504 calc(100% * 1.15 / 2.15), var(--lp-panel) 0);
+    background: linear-gradient(90deg, var(--lp-bg) calc(100% * 1.15 / 2.15), var(--lp-panel) 0);
     box-shadow: none;
   }
 
@@ -3861,9 +3891,9 @@ body:has(.lp:not(.hidden)) {
     justify-items: center;
     padding: 0 48px;
     background:
-      radial-gradient(60% 50% at 50% 42%, rgba(247, 147, 30, 0.3), rgba(217, 90, 43, 0.12) 55%, transparent 78%),
-      repeating-linear-gradient(-58deg, rgba(255, 170, 60, 0.04) 0 1px, transparent 1px 34px),
-      #080504;
+      radial-gradient(60% 50% at 50% 42%, rgba(var(--lp-glow), calc(0.3 * var(--lp-glowk))), rgba(var(--lp-glow2), calc(0.12 * var(--lp-glowk))) 55%, transparent 78%),
+      repeating-linear-gradient(-58deg, rgba(var(--lp-lines), calc(0.04 * var(--lp-patk))) 0 1px, transparent 1px 34px),
+      var(--lp-bg);
   }
 
   .lp-logo {
@@ -3871,8 +3901,8 @@ body:has(.lp:not(.hidden)) {
     z-index: 2;
     grid-row: 2;
     align-self: start;
-    width: min(30vw, 440px);
-    filter: drop-shadow(0 0 36px rgba(247, 147, 30, 0.5));
+    width: calc(min(30vw, 440px) * var(--lp-logo-k));
+    filter: drop-shadow(0 0 36px rgba(var(--lp-glow), calc(0.5 * var(--lp-glowk))));
   }
 
   .lp-logo {
@@ -3904,7 +3934,7 @@ body:has(.lp:not(.hidden)) {
   }
 
   .lp-logo.brand-custom {
-    max-height: 360px;
+    max-height: calc(360px * var(--lp-logo-k));
   }
 
   .lp-glow,
@@ -3932,8 +3962,8 @@ body:has(.lp:not(.hidden)) {
     position: absolute;
     inset: 0 auto 0 0;
     width: 3px;
-    background: linear-gradient(180deg, #fdcb0e, #f7931e 40%, #ef4d3c 80%, #b8452a);
-    box-shadow: 0 0 18px 2px rgba(247, 147, 30, 0.5);
+    background: var(--lp-edge-v);
+    box-shadow: 0 0 18px 2px rgba(var(--lp-glow), calc(0.5 * var(--lp-glowk)));
   }
 
   .lp-sheet {
@@ -3978,7 +4008,7 @@ body:has(.lp:not(.hidden)) {
   }
 
   .lp-flash {
-    background: radial-gradient(circle at 30% 45%, #fff3b0, #fdcb0e 40%, #f7931e);
+    background: radial-gradient(circle at 30% 45%, var(--lp-flash-core), var(--lp-yellow) 40%, var(--lp-amber));
   }
 }
 
@@ -3992,11 +4022,11 @@ body:has(.lp:not(.hidden)) {
   }
 
   .lp-logo {
-    width: min(44vw, 170px);
+    width: calc(min(44vw, 170px) * var(--lp-logo-k));
   }
 
   .lp-logo.brand-custom {
-    max-height: 140px;
+    max-height: calc(140px * var(--lp-logo-k));
   }
 
   .lp-glow,
@@ -4046,17 +4076,17 @@ body:has(.lp:not(.hidden)) {
 @keyframes lp-ignite-wide {
   0% {
     opacity: 0;
-    filter: drop-shadow(0 0 0 rgba(247, 147, 30, 0)) brightness(2.2);
+    filter: drop-shadow(0 0 0 rgba(var(--lp-glow), 0)) brightness(2.2);
   }
 
   30% {
     opacity: 1;
-    filter: drop-shadow(0 0 80px rgba(253, 203, 14, 0.9)) brightness(1.6);
+    filter: drop-shadow(0 0 80px rgba(var(--lp-hot), calc(0.9 * var(--lp-glowk)))) brightness(1.6);
   }
 
   100% {
     opacity: 1;
-    filter: drop-shadow(0 0 36px rgba(247, 147, 30, 0.5)) brightness(1);
+    filter: drop-shadow(0 0 36px rgba(var(--lp-glow), calc(0.5 * var(--lp-glowk)))) brightness(1);
   }
 }
 
@@ -4072,6 +4102,55 @@ body:has(.lp:not(.hidden)) {
   }
 }
 
+/* Choices an administrator makes for the sign-in page (Site Admin > Branding).
+   login-style.js sets these data attributes on .lp; the defaults need none. */
+.lp[data-font="system"] { --lp-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.lp[data-font="serif"] { --lp-font: Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.lp[data-font="rounded"] { --lp-font: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, "Segoe UI", system-ui, sans-serif; }
+.lp[data-font="mono"] { --lp-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+.lp[data-embers="off"] .lp-embers { display: none; }
+
+@keyframes lp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.lp[data-logo="fade"] .lp-logo { animation: lp-fade-in 1s ease-out both; }
+.lp[data-logo="none"] .lp-logo { animation: none; }
+
+@media (max-width: 900px) {
+  .lp[data-panel="fade"] .lp-glow { animation: lp-fade-in 0.7s 0.2s ease-out both; }
+  .lp[data-panel="none"] .lp-glow { animation: none; }
+}
+
+@media (min-width: 901px) {
+  .lp[data-panel="fade"] .lp-card { animation: lp-fade-in 0.7s 0.2s ease-out both; }
+  .lp[data-panel="none"] .lp-card { animation: none; }
+  .lp[data-edge="off"] .lp-edge::before { display: none; }
+}
+
+.lp[data-trace="off"] .lp-field:focus-within { animation: none; background: var(--lp-amber); }
+.lp[data-trace="off"] .lp-field.bad:focus-within { background: var(--lp-err); }
+
+.lp[data-edge="off"] .lp-edge { padding-top: 0; background: none; }
+
+.lp[data-corners="rounded"] .lp-field,
+.lp[data-corners="rounded"] .lp-field-in,
+.lp[data-corners="rounded"] .lp-box,
+.lp[data-corners="rounded"] .lp-box::before,
+.lp[data-corners="square"] .lp-field,
+.lp[data-corners="square"] .lp-field-in,
+.lp[data-corners="square"] .lp-box,
+.lp[data-corners="square"] .lp-box::before { clip-path: none; }
+.lp[data-corners="rounded"] .lp-field { border-radius: 12px; }
+.lp[data-corners="rounded"] .lp-field-in { border-radius: 10.5px; }
+.lp[data-corners="rounded"] .lp-btn { border-radius: 12px; }
+.lp[data-corners="rounded"] .lp-box,
+.lp[data-corners="rounded"] .lp-box::before { border-radius: 5px; }
+.lp[data-corners="rounded"] .lp-alert,
+.lp[data-corners="rounded"] .lp-status { border-radius: 8px; }
+
 @media (prefers-reduced-motion: reduce) {
   .lp-form.shake,
   .lp-form.enter,
@@ -4079,6 +4158,9 @@ body:has(.lp:not(.hidden)) {
   .lp-logo,
   .lp-glow,
   .lp-field:focus-within,
+  .lp[data-logo] .lp-logo,
+  .lp[data-panel] .lp-glow,
+  .lp[data-panel] .lp-card,
   .lp-flash.go {
     animation: none;
   }
@@ -6383,7 +6465,10 @@ html {
 
 /* Each Cutnine logo comes in a white-text version for dark themes and a
    dark-text version for light themes. */
-.logo-on-light,
+.logo-on-light {
+  display: none;
+}
+
 :root[data-mode="light"] .radar-label {
   fill: #344054;
 }
@@ -20784,4 +20869,132 @@ button.offer-ico:focus-visible {
   border-color: var(--line);
   background: var(--panel-3);
   color: var(--ink);
+}
+
+/* ---------- Site Admin > Branding: sign-in page style ---------- */
+.login-style {
+  display: grid;
+  gap: 1.1rem;
+  padding: 1.1rem 1.2rem;
+}
+
+.login-style > * {
+  min-width: 0;
+}
+
+.login-style-head h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.05rem;
+}
+
+.login-style-head p {
+  margin: 0;
+  max-width: 62rem;
+}
+
+.lps-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.lps-side,
+.lps-controls {
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+}
+
+.lps-main {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+
+.lps-colors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.lps-choices {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.lps-choice {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+}
+
+.lps-seg {
+  flex-wrap: wrap;
+  justify-self: start;
+}
+
+.lps-text {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.lps-text input {
+  width: 100%;
+}
+
+.lps-preview {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.lps-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.lps-stage {
+  display: grid;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0.75rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.lps-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.lps-frame {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  background: #000;
+}
+
+@media (max-width: 1100px) {
+  .lps-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lps-main {
+    position: static;
+    order: -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .lps-colors {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

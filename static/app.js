@@ -9021,14 +9021,7 @@
     const canvas = document.getElementById("lp-embers");
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     let toastTimer = 0;
-    let raf = 0;
-    let running = false;
-    let sparks = [];
-    let W = 0;
-    let H = 0;
-    let wide = false;
-    let last = 0;
-    const colors = ["253,203,14", "247,147,30", "239,77,60"];
+    const engine = LoginStyle.createEmbers(canvas, () => brand.login);
 
     function fieldError(input, message) {
       const box = loginView.querySelector(`.lp-field[data-field="${input.id}"]`);
@@ -9051,7 +9044,7 @@
     }
 
     function flash() {
-      if (still.matches) return;
+      if (still.matches || (brand.login && brand.login.flash === "off")) return;
       flashEl.classList.remove("go");
       void flashEl.offsetWidth;
       flashEl.classList.add("go");
@@ -9064,109 +9057,9 @@
       toastTimer = window.setTimeout(() => toastEl.classList.remove("on"), 2400);
     }
 
-    function spawn(anywhere) {
-      return {
-        x: Math.random() * W,
-        y: anywhere ? Math.random() * H : H + 10,
-        r: Math.random() * 1.8 + 0.6,
-        v: Math.random() * 0.5 + 0.25,
-        sw: Math.random() * Math.PI * 2,
-        sa: Math.random() * 0.5 + 0.2,
-        a: Math.random() * 0.6 + 0.25,
-        col: colors[(Math.random() * 3) | 0],
-      };
-    }
-
-    // Desktop sparks are paced against the panel height (0.85-2.55% of it per second,
-    // mostly 1.7%), fade in where they're born and are gone by the top fifth.
-    function spawnWide(anywhere) {
-      const rate = 0.0085 + 0.017 * ((Math.random() + Math.random()) / 2);
-      return {
-        x: Math.random() * W,
-        y: anywhere ? H * (0.25 + Math.random() * 0.75) : H * (0.45 + Math.random() * 0.55),
-        r: Math.random() * 1.1 + 0.6,
-        v: H * rate,
-        drift: (Math.random() - 0.5) * W * 0.0025,
-        sw: Math.random() * Math.PI * 2,
-        swRate: (Math.PI * 2) / (14 + Math.random() * 19),
-        sa: W * (0.008 + Math.random() * 0.012),
-        a: Math.random() * 0.4 + 0.6,
-        tw: Math.random() * Math.PI * 2,
-        twRate: 2 + Math.random() * 3,
-        age: anywhere ? 1 : 0,
-        col: colors[(Math.random() * 3) | 0],
-      };
-    }
-
-    function size() {
-      const box = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = box.width;
-      H = box.height;
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
-      canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
-      wide = window.matchMedia("(min-width: 901px)").matches;
-      sparks = wide
-        ? Array.from({ length: Math.max(30, Math.min(100, Math.round((W * H) / 9000))) }, () => spawnWide(true))
-        : Array.from({ length: Math.max(24, Math.min(70, Math.round((W * H) / 16000))) }, () => spawn(true));
-    }
-
-    function draw(ctx, e, alpha) {
-      ctx.beginPath();
-      ctx.fillStyle = `rgba(${e.col},${alpha.toFixed(3)})`;
-      ctx.shadowColor = `rgba(${e.col},.8)`;
-      ctx.shadowBlur = 6;
-      ctx.arc(e.x, e.y, e.r, 0, 6.283);
-      ctx.fill();
-    }
-
-    function tick(now) {
-      const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, W, H);
-      if (wide) {
-        const dt = last && now ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
-        last = now || 0;
-        sparks.forEach((e, i) => {
-          e.age += dt;
-          e.y -= e.v * dt;
-          e.sw += e.swRate * dt;
-          e.tw += e.twRate * dt;
-          e.x += e.drift * dt + Math.cos(e.sw) * e.swRate * e.sa * dt;
-          const rise = Math.min(1, Math.max(0, (e.y - H * 0.2) / (H * 0.15)));
-          const born = Math.min(1, e.age / 0.8);
-          draw(ctx, e, e.a * rise * born * (0.7 + 0.3 * Math.sin(e.tw)));
-          if (e.y < H * 0.2) sparks[i] = spawnWide(false);
-        });
-      } else {
-        sparks.forEach((e, i) => {
-          e.y -= e.v;
-          e.sw += 0.02;
-          e.x += Math.sin(e.sw) * e.sa;
-          draw(ctx, e, e.a * Math.min(1, Math.max(0, e.y / H)));
-          if (e.y < -10) sparks[i] = spawn(false);
-        });
-      }
-      raf = window.requestAnimationFrame(tick);
-    }
-
     function embers(on) {
-      running = on && !still.matches;
-      window.cancelAnimationFrame(raf);
-      if (!running) return;
-      size();
-      last = 0;
-      tick();
+      engine.set(on);
     }
-
-    window.addEventListener("resize", () => {
-      if (running) size();
-    });
-    document.addEventListener("visibilitychange", () => {
-      window.cancelAnimationFrame(raf);
-      last = 0;
-      if (running && !document.hidden) tick();
-    });
 
     function alert(message) {
       alertEl.textContent = message || "";
@@ -9218,7 +9111,7 @@
       });
     });
 
-    return { fieldError, busy, idle, flash, toast, embers, reset, alert, shake, enter };
+    return { fieldError, busy, idle, flash, toast, embers, refreshEmbers: engine.refresh, reset, alert, shake, enter };
   })();
 
   if (loginForm) {
@@ -12326,6 +12219,7 @@
     }
     const lpNew = document.getElementById("lp-new");
     if (lpNew) lpNew.textContent = `New to ${brand.club_name}?`;
+    applyLoginStyle();
     // The watermark is the Alpha bolt; a club with its own logo doesn't get it.
     const watermark = document.getElementById("watermark");
     if (watermark) watermark.classList.toggle("hidden", custom);
@@ -12337,6 +12231,21 @@
     }
     const favicon = document.querySelector('link[rel="icon"]');
     if (favicon) favicon.href = brandIconUrl() || brandLogoUrl();
+  }
+
+  // The sign-in page's own look (colors, motion, style and wording).
+  function applyLoginStyle() {
+    const view = LoginStyle.apply(loginView, brand.login);
+    LoginStyle.apply(document.getElementById("lp-flash"), brand.login);
+    LoginStyle.apply(document.getElementById("lp-toast"), brand.login);
+    const root = document.documentElement;
+    if (view.bg !== LoginStyle.DEFAULTS.bg) root.style.setProperty("--lp-page", view.bg);
+    else root.style.removeProperty("--lp-page");
+    const title = document.getElementById("login-title");
+    const sub = document.getElementById("login-sub");
+    if (title) title.textContent = view.title;
+    if (sub) sub.textContent = view.sub;
+    loginFx.refreshEmbers();
   }
 
   async function loadBranding() {
@@ -14292,6 +14201,411 @@
 
   new MutationObserver(lockSiteAdmin).observe(pageView, { childList: true, subtree: true });
 
+  // ----- Site Admin > Branding: the sign-in page's look -----
+  const LOGIN_COLOR_FIELDS = [
+    ["bg", "Page background", "Behind the logo."],
+    ["panel", "Sign-in panel", "The box with the form."],
+    ["text", "Text", "Headings, field text and labels."],
+    ["start", "Gradient start", "Left end of the Sign in button, the line above the panel, field highlights and the logo glow."],
+    ["mid", "Gradient middle", "Links, icons and the glow around the logo."],
+    ["end", "Gradient end", "Right end of the button and the line above the panel."],
+  ];
+  const LOGIN_CHOICE_GROUPS = [
+    {
+      title: "Motion",
+      items: [
+        ["embers", "Drifting sparks", [["off", "Off"], ["calm", "Calm"], ["normal", "Normal"], ["lively", "Lively"]], "Sparks that float up behind the logo."],
+        ["logo_anim", "Logo entrance", [["ignite", "Ignite"], ["fade", "Fade in"], ["none", "None"]], "Ignite lights the logo up and flares it every few seconds."],
+        ["panel_anim", "Panel entrance", [["rise", "Slide in"], ["fade", "Fade in"], ["none", "None"]], "How the sign-in panel arrives."],
+        ["trace", "Field highlight", [["on", "Moving"], ["off", "Steady"]], "The line that runs around a field you click into."],
+        ["flash", "Success flash", [["on", "On"], ["off", "Off"]], "The flash of light after a successful sign-in."],
+      ],
+    },
+    {
+      title: "Style",
+      items: [
+        ["glow", "Glow", [["off", "None"], ["normal", "Normal"], ["strong", "Strong"]], "The halo behind the logo and panel."],
+        ["pattern", "Diagonal lines", [["on", "On"], ["off", "Off"]], "The faint lines across the background."],
+        ["edge", "Panel edge line", [["on", "On"], ["off", "Off"]], "The gradient line along the panel."],
+        ["corners", "Corners", [["cut", "Cut"], ["rounded", "Rounded"], ["square", "Square"]], "Fields and buttons."],
+        ["font", "Lettering", [["chakra", "Chakra Petch"], ["system", "Plain"], ["serif", "Serif"], ["rounded", "Rounded"], ["mono", "Typewriter"]], "Plain, serif, rounded and typewriter use fonts already on the device."],
+        ["logo_size", "Logo size", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]], "The club logo above the panel."],
+      ],
+    },
+  ];
+  const LOGIN_PRESETS = [
+    { name: "Alpha (default)", bg: "#080504", panel: "#120b09", text: "#fff4ea", start: "#fdcb0e", mid: "#f7931e", end: "#ef4d3c" },
+    { name: "Midnight", bg: "#050b1a", panel: "#0b1530", text: "#eaf2ff", start: "#7dd3fc", mid: "#3b82f6", end: "#6366f1" },
+    { name: "Forest", bg: "#04110b", panel: "#08170f", text: "#ecfdf5", start: "#bef264", mid: "#34d399", end: "#059669" },
+    { name: "Crimson", bg: "#12060a", panel: "#1a0a10", text: "#fff1f2", start: "#fda4af", mid: "#f43f5e", end: "#be123c" },
+    { name: "Royal", bg: "#0c0618", panel: "#140b26", text: "#f5f3ff", start: "#c4b5fd", mid: "#a78bfa", end: "#7c3aed" },
+    { name: "Graphite", bg: "#0b0c0e", panel: "#14161a", text: "#f3f4f6", start: "#e5e7eb", mid: "#9ca3af", end: "#4b5563" },
+    { name: "Daylight", bg: "#e8eef6", panel: "#ffffff", text: "#101828", start: "#38bdf8", mid: "#2563eb", end: "#1e3a8a", glow: "off" },
+  ];
+  const LOGIN_DEVICES = {
+    computer: { label: "Computer", width: 1280, height: 760 },
+    phone: { label: "Phone", width: 390, height: 780 },
+  };
+  const loginEdit = { draft: null, busy: false, note: "", error: "", device: "computer", frame: null, observer: null };
+
+  function loginSaved() {
+    return LoginStyle.resolve(brand.login);
+  }
+
+  function loginDraft() {
+    if (!loginEdit.draft) loginEdit.draft = { ...loginSaved() };
+    return loginEdit.draft;
+  }
+
+  function loginDirty() {
+    const saved = loginSaved();
+    const d = loginDraft();
+    return Object.keys(saved).some((key) => String(d[key]).toLowerCase() !== String(saved[key]).toLowerCase());
+  }
+
+  function loginCustom(d) {
+    return Object.keys(LoginStyle.DEFAULTS).some((key) => String(d[key]).toLowerCase() !== String(LoginStyle.DEFAULTS[key]).toLowerCase());
+  }
+
+  function postLoginPreview() {
+    const frame = loginEdit.frame;
+    if (!frame || !frame.contentWindow || !frame.dataset.ready) return;
+    frame.contentWindow.postMessage(
+      { type: "login-style", login: loginDraft(), club: brand.club_name, logo: brandLoginLogo(), custom: brandLogoCustom() },
+      window.location.origin,
+    );
+  }
+
+  function brandLoginLogo() {
+    return brandLogoCustom() ? brandLogoUrl("dark") : "/static/login-logo.png";
+  }
+
+  function fitLoginFrame(stage) {
+    const frame = loginEdit.frame;
+    if (!frame || !stage.isConnected) return;
+    const device = LOGIN_DEVICES[loginEdit.device];
+    const room = stage.clientWidth;
+    const scale = loginEdit.device === "phone" ? 0.62 : Math.min(1, room / device.width);
+    frame.style.width = `${device.width}px`;
+    frame.style.height = `${device.height}px`;
+    frame.style.transform = `scale(${scale})`;
+    const box = frame.parentElement;
+    box.style.width = `${device.width * scale}px`;
+    box.style.height = `${device.height * scale}px`;
+  }
+
+  function loginPreviewPane() {
+    const frame = el("iframe", { className: "lps-frame", src: "/static/login-preview.html", title: "Preview of the sign-in page", loading: "eager" });
+    loginEdit.frame = frame;
+    const box = el("div", { className: "lps-box" }, frame);
+    const stage = el("div", { className: "lps-stage" }, box);
+    if (loginEdit.observer) loginEdit.observer.disconnect();
+    if (window.ResizeObserver) {
+      loginEdit.observer = new ResizeObserver(() => fitLoginFrame(stage));
+      loginEdit.observer.observe(stage);
+    }
+    window.requestAnimationFrame(() => fitLoginFrame(stage));
+    const devices = el(
+      "div",
+      { className: "seg", role: "group", "aria-label": "Preview size" },
+      Object.entries(LOGIN_DEVICES).map(([key, device]) =>
+        el(
+          "button",
+          {
+            type: "button",
+            className: `seg-btn${loginEdit.device === key ? " on" : ""}`,
+            "aria-pressed": String(loginEdit.device === key),
+            onclick: () => {
+              loginEdit.device = key;
+              devices.querySelectorAll(".seg-btn").forEach((b, i) => {
+                const on = Object.keys(LOGIN_DEVICES)[i] === key;
+                b.classList.toggle("on", on);
+                b.setAttribute("aria-pressed", String(on));
+              });
+              fitLoginFrame(stage);
+              frame.contentWindow.location.reload();
+              frame.dataset.ready = "";
+            },
+          },
+          device.label,
+        ),
+      ),
+    );
+    const replay = el(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-sm",
+        onclick: () => {
+          frame.dataset.ready = "";
+          frame.contentWindow.location.reload();
+        },
+      },
+      "Replay entrance",
+    );
+    return el(
+      "div",
+      { className: "lps-preview" },
+      el("div", { className: "lps-preview-bar" }, devices, replay),
+      stage,
+      el("p", { className: "meta" }, "Click a field or the Sign in button in the preview to try the highlight and the success flash."),
+    );
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin || !event.data || event.data.type !== "login-preview-ready") return;
+    const frame = loginEdit.frame;
+    if (!frame || event.source !== frame.contentWindow) return;
+    frame.dataset.ready = "1";
+    postLoginPreview();
+  });
+
+  function loginColorField(key, label, help, refresh) {
+    const d = loginDraft();
+    const text = el("input", { type: "text", value: d[key], maxlength: "7", spellcheck: "false", "aria-label": `${label} color code` });
+    const picker = el("input", { type: "color", value: d[key], "aria-label": `${label} color` });
+    const set = (value) => {
+      d[key] = value.toLowerCase();
+      loginEdit.note = "";
+      refresh();
+    };
+    picker.addEventListener("input", () => {
+      text.value = picker.value;
+      d[key] = picker.value.toLowerCase();
+      loginEdit.note = "";
+      postLoginPreview();
+      syncLoginActions();
+    });
+    picker.addEventListener("change", () => set(picker.value));
+    text.addEventListener("change", () => {
+      const v = text.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1");
+      if (hexRgb(v)) set(v);
+      else text.value = d[key];
+    });
+    return el(
+      "div",
+      { className: "brand-color" },
+      el("div", { className: "brand-color-head" }, el("b", {}, label), el("span", { className: "meta" }, help)),
+      el("div", { className: "brand-color-inputs" }, picker, text),
+    );
+  }
+
+  function loginChoice(key, label, options, help, refresh) {
+    const d = loginDraft();
+    return el(
+      "div",
+      { className: "lps-choice" },
+      el("div", { className: "brand-color-head" }, el("b", {}, label), el("span", { className: "meta" }, help)),
+      el(
+        "div",
+        { className: "seg lps-seg", role: "group", "aria-label": label },
+        options.map(([value, text]) =>
+          el(
+            "button",
+            {
+              type: "button",
+              className: `seg-btn${d[key] === value ? " on" : ""}`,
+              "aria-pressed": String(d[key] === value),
+              onclick: () => {
+                d[key] = value;
+                loginEdit.note = "";
+                refresh();
+              },
+            },
+            text,
+          ),
+        ),
+      ),
+    );
+  }
+
+  let loginActions = null;
+  function syncLoginActions() {
+    if (!loginActions) return;
+    const d = loginDraft();
+    const dirty = loginDirty();
+    loginActions.save.disabled = loginEdit.busy || !dirty || !d.title.trim() || !d.sub.trim();
+    loginActions.save.textContent = loginEdit.busy ? "Saving…" : "Save sign-in page";
+    loginActions.discard.classList.toggle("hidden", !dirty);
+    loginActions.reset.disabled = loginEdit.busy || !loginCustom(d);
+  }
+
+  async function saveLoginStyle() {
+    const d = loginDraft();
+    loginEdit.busy = true;
+    loginEdit.error = "";
+    syncLoginActions();
+    try {
+      applyBranding(await request("/api/branding", { method: "PUT", body: JSON.stringify({ login: d }) }));
+      loginEdit.draft = null;
+      loginEdit.note = "Sign-in page saved. Everyone sees it the next time the page loads.";
+    } catch (error) {
+      loginEdit.error = error.message;
+    }
+    loginEdit.busy = false;
+    if (shell.view === "site-admin") renderBranding();
+  }
+
+  function loginStyleCard() {
+    const d = loginDraft();
+    const controls = el("div", { className: "lps-controls" });
+    const feedback = el("div", { className: "lps-feedback" });
+    const refresh = () => {
+      drawControls();
+      postLoginPreview();
+      syncLoginActions();
+    };
+    function drawControls() {
+      const presetOn = (p) => LOGIN_COLOR_FIELDS.every(([key]) => d[key].toLowerCase() === p[key]);
+      const ratio = LoginStyle.contrast(d.text, d.panel);
+      const cards = [
+        el(
+          "div",
+          { className: "brand-block" },
+          el("b", {}, "Color schemes"),
+          el(
+            "div",
+            { className: "brand-presets" },
+            LOGIN_PRESETS.map((p) =>
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: `brand-preset${presetOn(p) ? " on" : ""}`,
+                  "aria-pressed": String(presetOn(p)),
+                  onclick: () => {
+                    LOGIN_COLOR_FIELDS.forEach(([key]) => {
+                      d[key] = p[key];
+                    });
+                    d.glow = p.glow || "normal";
+                    loginEdit.note = "";
+                    refresh();
+                  },
+                },
+                el("span", { className: "brand-dots" }, [p.bg, p.panel, p.mid, p.end].map((c) => el("i", { style: `background:${c}` }))),
+                p.name,
+              ),
+            ),
+          ),
+        ),
+        el(
+          "div",
+          { className: "brand-block" },
+          el("b", {}, "Colors"),
+          el("div", { className: "lps-colors" }, LOGIN_COLOR_FIELDS.map(([key, label, help]) => loginColorField(key, label, help, refresh))),
+          ratio < 4.5
+            ? el(
+                "p",
+                { className: "brand-warn" },
+                `The text is hard to read on the panel (${ratio.toFixed(1)}:1, aim for 4.5:1). `,
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-sm",
+                    onclick: () => {
+                      d.text = LoginStyle.luminance(d.panel) < 0.4 ? "#ffffff" : "#111111";
+                      refresh();
+                    },
+                  },
+                  "Use a readable text color",
+                ),
+              )
+            : null,
+        ),
+        ...LOGIN_CHOICE_GROUPS.map((group) =>
+          el(
+            "div",
+            { className: "brand-block" },
+            el("b", {}, group.title),
+            el("div", { className: "lps-choices" }, group.items.map(([key, label, options, help]) => loginChoice(key, label, options, help, refresh))),
+          ),
+        ),
+        el(
+          "div",
+          { className: "brand-block" },
+          el("b", {}, "Wording"),
+          el(
+            "label",
+            { className: "lps-text" },
+            el("span", { className: "meta" }, "Heading"),
+            loginTextInput("title", 60),
+          ),
+          el(
+            "label",
+            { className: "lps-text" },
+            el("span", { className: "meta" }, "Line under the heading"),
+            loginTextInput("sub", 120),
+          ),
+        ),
+      ];
+      fill(controls, ...cards);
+    }
+    function loginTextInput(key, max) {
+      const input = el("input", { type: "text", value: d[key], maxlength: String(max) });
+      input.addEventListener("input", () => {
+        d[key] = input.value;
+        loginEdit.note = "";
+        postLoginPreview();
+        syncLoginActions();
+      });
+      return input;
+    }
+    drawControls();
+
+    const save = el("button", { type: "button", className: "btn btn-primary", onclick: saveLoginStyle }, "Save sign-in page");
+    const discard = el(
+      "button",
+      {
+        type: "button",
+        className: "btn",
+        onclick: () => {
+          loginEdit.draft = null;
+          loginEdit.note = "";
+          renderBranding();
+        },
+      },
+      "Discard changes",
+    );
+    const reset = el(
+      "button",
+      {
+        type: "button",
+        className: "btn",
+        onclick: () => {
+          Object.assign(d, LoginStyle.DEFAULTS);
+          loginEdit.note = "";
+          refresh();
+        },
+      },
+      "Reset to default",
+    );
+    loginActions = { save, discard, reset };
+    syncLoginActions();
+    fill(
+      feedback,
+      loginEdit.error ? el("p", { className: "error", role: "alert" }, loginEdit.error) : null,
+      loginEdit.note ? el("p", { className: "brand-note", role: "status" }, loginEdit.note) : null,
+    );
+    return el(
+      "section",
+      { className: "card login-style" },
+      el(
+        "div",
+        { className: "login-style-head" },
+        el("h2", {}, "Sign-in page"),
+        el("p", { className: "meta" }, "What everyone sees before they sign in. Change its colors, motion and style. The preview shows your changes as you make them; Reset to default puts the original look back. Your club name and logos above are used here too."),
+      ),
+      el(
+        "div",
+        { className: "lps-layout" },
+        el("div", { className: "lps-side" }, controls),
+        el("div", { className: "lps-main" }, loginPreviewPane()),
+      ),
+      el("div", { className: "brand-foot" }, feedback, el("div", { className: "row brand-save" }, save, discard, reset)),
+    );
+  }
+
   function renderBranding() {
     if (shell.view !== "site-admin") return;
     if (siteAdmin.tab === "support") {
@@ -14545,7 +14859,7 @@
         "div",
         { className: "site-admin-head" },
         siteAdminTabs(),
-        el("p", { className: "meta" }, "The club name, logos, colors and background everyone sees, including on reports, emails and the login page."),
+        el("p", { className: "meta" }, "The club name, logos, colors and background everyone sees, including on reports and emails, and the look of the sign-in page."),
       ),
       el(
         "div",
@@ -14560,6 +14874,7 @@
           brandKey(d),
         ),
       ),
+      loginStyleCard(),
     );
   }
 
@@ -14583,7 +14898,7 @@
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
             ["Reports", "Ready-made reports for management, coaching, staff, families and tryouts, each with team and period filters, printing and CSV download. Use the pills at the top to show one kind. Tryout analysis ranks every player at a tryout and compares scores skill by skill. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
-            ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app before you save. On a light background, a color that would be hard to read is shown a little darker."],
+            ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app before you save. On a light background, a color that would be hard to read is shown a little darker. The same page has a Sign-in page section for the colors, motion (sparks, logo, panel and field effects), corners, lettering and wording of the page everyone sees before signing in."],
             ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
             ["Calendar sync", `Site Admin → Calendar sync brings GameChanger schedules into ${APP_NAME}. Add a calendar link for each team or age group (a team can have several, like league games and tournaments), choose how often they sync, and sync, pause, edit or remove each one. Games on two of a team's calendars are only added once.`],
             ["Backups", `Site Admin → Backups makes full backups of everything in ${APP_NAME}, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save each backup to one or more places (this computer, OneDrive or Google Drive through their apps on this computer, or other folders) and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data.`],
