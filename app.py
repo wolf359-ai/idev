@@ -17998,9 +17998,13 @@ class IdevHandler(BaseHTTPRequestHandler):
 
     def _website_login_back(self, reason: str) -> None:
         """Send the visitor to this organization's own sign-in page with a short reason."""
+        # The form may be left unread, and a kept-alive connection would read
+        # it (password included) as the start of the browser's next request.
+        self.close_connection = True
         self.send_response(303)
         self.send_header("Location", f"/?website_signin={reason}")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
         self.send_header("Content-Length", "0")
         self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
