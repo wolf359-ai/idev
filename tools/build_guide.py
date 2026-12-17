@@ -59,13 +59,22 @@ PUBLIC = Profile("public", ROOT / "guide_src", WEBSITE, "guide", "../assets/", W
 ADMIN = Profile("admin", ROOT / "guide_src" / "admin", ADMIN_ROOT, "", "assets/", ADMIN_ROOT / "assets", "Administrator Guide", True)
 PROFILES = {"public": PUBLIC, "admin": ADMIN}
 
-def logo_img(prefix: str, tone: str, height: int) -> str:
-    """The approved CutNine logo; tone is "light" on light backgrounds, "dark" on dark ones."""
-    width = round(height * (300 / 70 if tone == "light" else 300 / 65))
+LOGO_RATIO = 588 / 129
+
+
+def logo_img(prefix: str, tone: str, height: int, tagline: bool = False) -> str:
+    """The CutNine logo as SVG; tone is "light" on light backgrounds, "dark" on dark ones."""
+    name = f"cutnine-logo-tagline-{tone}" if tagline else f"cutnine-logo-{tone}"
     return (
-        f'<img class="brand-logo" src="{prefix}brand/cutnine-logo-{tone}.png" '
-        f'width="{width}" height="{height}" alt="CutNine">'
+        f'<img class="brand-logo" src="{prefix}brand/{name}.svg" '
+        f'width="{round(height * LOGO_RATIO)}" height="{height}" alt="CutNine">'
     )
+
+
+def logo_picture(prefix: str, tone: str, height: int) -> str:
+    """Header logo: the plain logo on narrow screens, the one with the slogan once there is room."""
+    wide = f"{prefix}brand/cutnine-logo-tagline-{tone}.svg"
+    return f'<picture><source media="(min-width: 1100px)" srcset="{wide}">{logo_img(prefix, tone, height)}</picture>'
 
 
 class BuildError(Exception):
@@ -316,7 +325,7 @@ def header_html(site: Site) -> str:
     return f"""<header class="navbar">
     <div class="nav-inner">
       <a href="../index.html" class="brand-lockup" aria-label="CutNine home">
-        {logo_img(site.profile.assets, "light", 40)}
+        {logo_picture(site.profile.assets, "light", 40)}
       </a>
       <nav class="nav-links" aria-label="Site">
         {links}
@@ -335,7 +344,7 @@ def footer_html(site: Site) -> str:
         return f"""<footer class="footer">
     <div class="footer-inner">
       <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
-        {logo_img(site.profile.assets, "dark", 32)}
+        {logo_img(site.profile.assets, "dark", 36)}
       </a>
       <div class="footer-links">
         <a href="index.html">Administrator Guide</a>
@@ -349,7 +358,7 @@ def footer_html(site: Site) -> str:
     return f"""<footer class="footer">
     <div class="footer-inner">
       <a href="../index.html" class="brand-lockup" aria-label="CutNine home">
-        {logo_img(site.profile.assets, "dark", 32)}
+        {logo_img(site.profile.assets, "dark", 48, tagline=True)}
       </a>
       <div class="footer-links">
         <a href="index.html">Help Center</a>

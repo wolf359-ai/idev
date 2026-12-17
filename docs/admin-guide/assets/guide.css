@@ -81,7 +81,9 @@ img, video { max-width: 100%; display: block; }
 }
 .brand-lockup { display: inline-flex; align-items: center; gap: 0.75rem; text-decoration: none; }
 .brand-logo { display: block; height: 40px; width: auto; }
-.footer .brand-logo { height: 32px; }
+.footer .brand-logo { height: 48px; }
+.footer .brand-logo:not([src*="tagline"]) { height: 36px; }
+@media (min-width: 1100px) { .navbar picture .brand-logo { height: 56px; } }
 .brand-label { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; color: var(--slate-600); padding-left: 0.75rem; border-left: 1px solid var(--slate-300, #CBD5E1); line-height: 1.2; }
 .nav-links { display: flex; align-items: center; gap: 2rem; font-size: 0.92rem; font-weight: 600; color: var(--slate-600); }
 .nav-links a { text-decoration: none; padding: 0.25rem 0; border-bottom: 2px solid transparent; }
@@ -413,6 +415,8 @@ figure.vid .time { font-variant-numeric: tabular-nums; color: var(--slate-500); 
 @media (max-width: 560px) {
   .nav-inner { padding: 0.7rem 1rem; }
   .brand-logo { height: 32px; }
+  .footer .brand-logo { height: 40px; }
+  .footer .brand-logo:not([src*="tagline"]) { height: 32px; }
   .brand-label { display: none; }
   .nav-actions { gap: 0.25rem; }
   .nav-actions a { white-space: nowrap; }

@@ -123,6 +123,17 @@ class GuideSiteTests(unittest.TestCase):
         for page in GUIDE.glob("*.html"):
             self.assertIn("../index.html", page.read_text(encoding="utf-8"), page.name)
 
+    def test_logos_are_vector_and_outlined(self):
+        brand = SITE / "assets" / "brand"
+        for name in ("logo-light", "logo-dark", "logo-tagline-light", "logo-tagline-dark", "mark-light", "mark-dark"):
+            svg = (brand / f"cutnine-{name}.svg").read_text(encoding="utf-8")
+            self.assertTrue(svg.startswith("<svg"), name)
+            self.assertNotIn("<text", svg, f"{name} must not depend on an installed font")
+            self.assertNotIn("<image", svg, f"{name} must be real vector art")
+        self.assertEqual(sorted(p.name for p in brand.glob("*.png")), ["cutnine-mark-light-512.png"])
+        for page in [SITE / "index.html", *GUIDE.glob("*.html"), *ADMIN.glob("*.html")]:
+            self.assertNotRegex(page.read_text(encoding="utf-8"), r"cutnine-logo-[a-z-]+\.png", page.name)
+
     def test_search_index_covers_every_article(self):
         index = (SITE / "assets" / "search-index.js").read_text(encoding="utf-8")
         slugs = {p.stem for p in (ROOT / "guide_src" / "articles").glob("*.html")}
