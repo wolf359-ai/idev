@@ -23,6 +23,24 @@ BASE = f"http://127.0.0.1:{PORT}"
 CHROME = os.environ.get("CHROME_PATH") or ("/usr/bin/google-chrome" if Path("/usr/bin/google-chrome").exists() else None)
 COACH_PASSWORD = "Riverbend-2027"
 
+PUBLIC_SHOTS = REPO / "website" / "assets" / "shots"
+ADMIN_SHOTS = REPO / "docs" / "admin-guide" / "assets" / "shots"
+PUBLIC_VIDEOS = REPO / "website" / "assets" / "video"
+ADMIN_VIDEOS = REPO / "docs" / "admin-guide" / "assets" / "video"
+# The public Help Center is for the organizations that use CutNine. Screens about
+# hosting it (install window, backups, Support tab, phone and public link) belong
+# to the Administrator Guide, which is never published.
+ADMIN_ONLY_SHOTS = {"terminal-start", "admin-backups", "admin-support", "admin-phone", "help"}
+BOTH_SHOTS = {"login", "choose-password"}
+
+
+def shot_dirs(name: str) -> list[Path]:
+    if name in ADMIN_ONLY_SHOTS:
+        return [ADMIN_SHOTS]
+    if name in BOTH_SHOTS:
+        return [PUBLIC_SHOTS, ADMIN_SHOTS]
+    return [PUBLIC_SHOTS]
+
 
 @contextlib.contextmanager
 def server(data: str):

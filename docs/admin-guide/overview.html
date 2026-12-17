@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>What an administrator manages | CutNine Administrator Guide</title>
+<meta name="description" content="How CutNine is hosted, one instance for each organization, and which guide to open for each administrator job.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="cutnineGrad" x1="18%" y1="88%" x2="88%" y2="22%">
+        <stop offset="0%" stop-color="#FC3D44"/>
+        <stop offset="52%" stop-color="#FB8B22"/>
+        <stop offset="100%" stop-color="#FFD321"/>
+      </linearGradient>
+    </defs>
+  </svg>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <svg width="42" height="42" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <path d="M53 16 L47 10 Q43 6 39 10 L10 39 Q6 43 10 47 L39 76 Q43 80 47 76 L51 72" stroke="#11182A" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M62 39 L47 54 Q43 58 39 54 L33 48 Q29 44 33 40 L48 25 Q52 21 56 25 L82 51 Q86 55 82 59 L47 94" stroke="url(#cutnineGrad)" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="brand-text-wrap">
+          <span class="brand-name">CUTNINE</span>
+          <span class="brand-sub">ADMINISTRATOR GUIDE</span>
+        </div>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Set up an instance</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html" aria-current="page">What an administrator manages</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>What an administrator manages</h1>
+        <p class="g-lede">How CutNine is hosted, one instance for each organization, and which guide to open for each administrator job.</p>
+        <div class="g-meta"><span class="chip beginner">Beginner</span><span>4 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>This guide is for the people who <strong>host and manage</strong> CutNine for organizations. Coaches, staff, players and parents never need it. They use the public Help Center (<a href="https://cutnine.app/guide/what-is-cutnine.html">What CutNine is and how it fits together</a>).</p>
+
+<div class="note info"><span class="label">Name note</span>The program&rsquo;s screens, launcher files and data folder still say <strong>idev</strong>. You will see that name in the window that opens when CutNine starts and in file names like <code>Start idev.bat</code>. It is the same product.</div>
+
+<h2 id="how-it-runs">How it runs</h2>
+<p>CutNine is a program you download and start with a double-click. It runs on a computer you control, and everyone else opens it in an ordinary web browser, on a phone or a computer. There is nothing for families to install.</p>
+<ul>
+  <li><strong>One instance per organization.</strong> Each organization has its own copy of the program folder, its own data, its own logins, its own port and its own web address. Nothing is shared between them.</li>
+  <li><strong>The data stays on the host computer.</strong> Everything is saved in a folder there (for example <code>Documents/idev data</code>). Updates never touch it, or <code>instance.json</code>, or backups.</li>
+  <li><strong>The host computer has to be on.</strong> An organization can reach CutNine only while the computer running it is switched on, awake and online. That includes scheduled reminders, which are sent while CutNine is running.</li>
+  <li><strong>Settings live in <code>instance.json</code>.</strong> It sets the organization&rsquo;s name, port, data folder and public address.</li>
+</ul>
+
+<h2 id="which-guide-for-which-job">Which guide for which job</h2>
+<table>
+  <thead><tr><th>Job</th><th>Guide</th></tr></thead>
+  <tbody>
+    <tr><td>Start a new instance for an organization</td><td><a href="install.html">Install and start CutNine on Windows or Mac</a>, then <a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></td></tr>
+    <tr><td>Give an organization its own cutnine.app address</td><td><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></td></tr>
+    <tr><td>Run several organizations on one computer</td><td><a href="multiple-organizations.html">Run more than one organization on one computer</a></td></tr>
+    <tr><td>Try an instance on a phone, or share a temporary link</td><td><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></td></tr>
+    <tr><td>Back up and restore an organization&rsquo;s data</td><td><a href="backups.html">Back up your data and restore it</a></td></tr>
+    <tr><td>Update, check health and collect a support bundle</td><td><a href="updates-support.html">Updates, the Support tab and getting help</a></td></tr>
+    <tr><td>Review or change the Privacy Policy and Terms</td><td><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></td></tr>
+    <tr><td>Fix a problem on the host</td><td><a href="troubleshooting.html">Troubleshooting a hosted instance</a></td></tr>
+  </tbody>
+</table>
+
+<h2 id="what-organizations-do-themselves">What organizations do themselves</h2>
+<p>Once an instance is running and the coach has signed in, the organization&rsquo;s own staff do the rest from the public Help Center: <a href="https://cutnine.app/guide/branding.html">branding</a>, <a href="https://cutnine.app/guide/teams-and-players.html">teams and players</a>, <a href="https://cutnine.app/guide/staff.html">staff</a>, <a href="https://cutnine.app/guide/email-texting.html">email and texting</a>, <a href="https://cutnine.app/guide/schedule.html">the schedule</a>, <a href="https://cutnine.app/guide/tryouts.html">tryouts</a> and so on. Start them with <a href="https://cutnine.app/guide/first-sign-in.html">Sign in for the first time and choose your password</a> and the <a href="https://cutnine.app/guide/setup-checklist.html">Your first-week setup checklist</a>.</p>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="install.html">Install and start CutNine on Windows or Mac</a></li><li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li><li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="next" href="install.html"><span class="dir">Next</span><span class="ttl">Install and start CutNine on Windows or Mac</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#how-it-runs">How it runs</a></li><li><a href="#which-guide-for-which-job">Which guide for which job</a></li><li><a href="#what-organizations-do-themselves">What organizations do themselves</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <svg width="32" height="32" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <path d="M53 16 L47 10 Q43 6 39 10 L10 39 Q6 43 10 47 L39 76 Q43 80 47 76 L51 72" stroke="#FFFFFF" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M62 39 L47 54 Q43 58 39 54 L33 48 Q29 44 33 40 L48 25 Q52 21 56 25 L82 51 Q86 55 82 59 L47 94" stroke="url(#cutnineGrad)" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span style="color:#FFFFFF;font-weight:900;letter-spacing:0.05em;">CUTNINE</span>
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

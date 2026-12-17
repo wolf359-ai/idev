@@ -54,7 +54,6 @@
 <div class="g-side-list" id="g-side-list">
 <h2>Get started</h2><ul>
 <li><a href="what-is-cutnine.html" aria-current="page">What CutNine is and how it fits together</a></li>
-<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
 <li><a href="first-sign-in.html">Sign in for the first time and choose your password</a></li>
 <li><a href="setup-checklist.html">Your first-week setup checklist</a></li>
 <li><a href="branding.html">Brand CutNine with your club&#x27;s name, logo and colors</a></li>
@@ -65,10 +64,11 @@
 <li><a href="player-parent-logins.html">Give players and parents their own logins</a></li>
 <li><a href="roles.html">Who can see and do what</a></li>
 <li><a href="contacts.html">Family contacts, outside contacts and importing contacts</a></li>
-<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+<li><a href="use-on-a-phone.html">Use CutNine on a phone</a></li>
 </ul>
 <h2>Run the season</h2><ul>
 <li><a href="schedule.html">Build your schedule and track who is coming</a></li>
+<li><a href="new-season.html">Start a new season without losing history</a></li>
 <li><a href="calendar-sync.html">Sync your GameChanger schedule</a></li>
 <li><a href="rate-players.html">Rate skills and track progress over time</a></li>
 <li><a href="goals-checkins.html">Set goals and ask players to check in</a></li>
@@ -88,14 +88,6 @@
 <li><a href="store-fundraising.html">Share the team store and run fundraisers</a></li>
 <li><a href="social.html">Write posts and newsletters once and share everywhere</a></li>
 </ul>
-<h2>Administration</h2><ul>
-<li><a href="backups.html">Back up your data and restore it</a></li>
-<li><a href="new-season.html">Start a new season without losing history</a></li>
-<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
-<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
-<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
-<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
-</ul>
 <h2>Help</h2><ul>
 <li><a href="troubleshooting.html">Troubleshooting</a></li>
 </ul>
@@ -108,26 +100,24 @@
         <div class="prose">
 <p>CutNine is team management for baseball and fastpitch softball: schedules, player ratings and progress, messages to families, tryouts, fees, a team store and more, all in one place. Coaches, staff, players and parents each sign in and see only what applies to them.</p>
 
-<div class="note info"><span class="label">Name note</span>The program&rsquo;s screens, launcher files and data folder still say <strong>idev</strong>. You will see that name in the window that opens when you start it and in file names like <code>Start idev.bat</code>. It is the same product. This guide says CutNine, and spells out the idev names wherever you will meet them.</div>
-
-<h2 id="how-it-runs">How it runs</h2>
-<p>CutNine is <strong>self-hosted</strong>. You download it, double-click a launcher, and it runs on a computer your organization controls. Everyone else opens it in an ordinary web browser, on a phone or a computer. There is nothing for families to install.</p>
+<h2 id="how-you-use-it">How you use it</h2>
+<p>CutNine is a website. Everyone opens it in an ordinary web browser, on a phone or a computer, and signs in with their own username and password. There is nothing for families to install, and your CutNine administrator looks after hosting, updates and backups.</p>
 <ul>
-  <li><strong>Your data stays with you.</strong> Everything is saved in a folder on that computer (for example <code>Documents/idev data</code>). Updates never touch it.</li>
-  <li><strong>The computer has to be on.</strong> Families can reach CutNine only while the computer running it is switched on, awake and online. Many organizations use a spare desktop or laptop that stays plugged in.</li>
-  <li><strong>One copy per organization.</strong> If you run several organizations, each gets its own folder, port and data. See <a href="multiple-organizations.html">Run more than one organization on one computer</a>.</li>
+  <li><strong>Your organization has its own site.</strong> It has your name, logo and colors, and its own data and logins. Nothing is shared with any other organization.</li>
+  <li><strong>Your data is yours.</strong> Teams, players, ratings, notes, messages and contacts belong to your organization and are visible only to the people you give logins to.</li>
+  <li><strong>The screens may say idev.</strong> Some screens and file names still use the program&rsquo;s earlier name, <strong>idev</strong>. It is the same product.</li>
 </ul>
 
 <h2 id="the-building-blocks">The building blocks</h2>
 <table>
   <thead><tr><th>Term</th><th>What it means</th></tr></thead>
   <tbody>
-    <tr><td>Organization</td><td>Your club or league: one copy of CutNine, with one name, logo and set of colors.</td></tr>
+    <tr><td>Organization</td><td>Your club or league: one CutNine site, with one name, logo and set of colors.</td></tr>
     <tr><td>Team</td><td>A group of players for one season, such as &ldquo;Riverbend 12U&rdquo;. A team is softball or baseball. One organization can have many teams of both.</td></tr>
     <tr><td>Player</td><td>One athlete on one team. Ratings, notes, stats and goals belong to the player and carry over when the team starts a new season.</td></tr>
     <tr><td>Staff</td><td>Coaches and helpers. Each has an access level (Full, Manager, Assistant or Read-only) and can be limited to certain teams.</td></tr>
     <tr><td>Coach login</td><td>The main administrator login. It always exists, and it is the one you use first.</td></tr>
-    <tr><td>Site admin</td><td>A role for staff who manage email, backups, branding and other site-wide settings.</td></tr>
+    <tr><td>Site admin</td><td>A role for staff who manage email, branding and other site-wide settings.</td></tr>
     <tr><td>Family</td><td>Players and parents with their own logins. Each family sees only their own player.</td></tr>
   </tbody>
 </table>
@@ -153,7 +143,7 @@
     <tr><td>Tryouts</td><td>Sign-ups, check-in, scoring and offers.</td><td><a href="tryouts.html">Run tryouts from sign-up to results letters</a></td></tr>
     <tr><td>Contacts</td><td>Families, staff and outside contacts.</td><td><a href="contacts.html">Family contacts, outside contacts and importing contacts</a></td></tr>
     <tr><td>Messages, Reminders</td><td>Talk to families.</td><td><a href="messages.html">Send messages, announcements and run the team channel</a>, <a href="reminders.html">Send reminders that ask people to confirm</a></td></tr>
-    <tr><td>Site Admin</td><td>Branding, email, backups, phone access.</td><td><a href="backups.html">Back up your data and restore it</a>, <a href="email-texting.html">Connect email and texting</a></td></tr>
+    <tr><td>Site Admin</td><td>Branding, email and texting, payments, calendar sync.</td><td><a href="branding.html">Brand CutNine with your club's name, logo and colors</a>, <a href="email-texting.html">Connect email and texting</a></td></tr>
   </tbody>
 </table>
 
@@ -165,14 +155,14 @@
 </ul>
 
 <h2 id="where-to-go-next">Where to go next</h2>
-<p>If you are starting from nothing, follow <a href="install.html">Install and start CutNine on Windows or Mac</a>, then <a href="first-sign-in.html">Sign in for the first time and choose your password</a>, then work through the <a href="setup-checklist.html">Your first-week setup checklist</a>.</p>
+<p>If you are starting from nothing, follow <a href="first-sign-in.html">Sign in for the first time and choose your password</a>, then work through the <a href="setup-checklist.html">Your first-week setup checklist</a>.</p>
         </div>
       </article>
-      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="install.html">Install and start CutNine on Windows or Mac</a></li><li><a href="roles.html">Who can see and do what</a></li><li><a href="setup-checklist.html">Your first-week setup checklist</a></li></ul></section>
-      <nav class="pager" aria-label="More guides"><a class="next" href="install.html"><span class="dir">Next</span><span class="ttl">Install and start CutNine on Windows or Mac</span></a></nav>
-      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin &rarr; Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="first-sign-in.html">Sign in for the first time and choose your password</a></li><li><a href="roles.html">Who can see and do what</a></li><li><a href="setup-checklist.html">Your first-week setup checklist</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="next" href="first-sign-in.html"><span class="dir">Next</span><span class="ttl">Sign in for the first time and choose your password</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> Buttons and menus move as CutNine improves. If a screen looks different from the one here, try the search above, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
     </main>
-    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#how-it-runs">How it runs</a></li><li><a href="#the-building-blocks">The building blocks</a></li><li><a href="#where-each-job-lives">Where each job lives</a></li><li><a href="#what-cutnine-does-not-do">What CutNine does not do</a></li><li><a href="#where-to-go-next">Where to go next</a></li></ul></aside>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#how-you-use-it">How you use it</a></li><li><a href="#the-building-blocks">The building blocks</a></li><li><a href="#where-each-job-lives">Where each job lives</a></li><li><a href="#what-cutnine-does-not-do">What CutNine does not do</a></li><li><a href="#where-to-go-next">Where to go next</a></li></ul></aside>
   </div>
   <footer class="footer">
     <div class="footer-inner">
@@ -185,7 +175,7 @@
       </a>
       <div class="footer-links">
         <a href="index.html">Help Center</a>
-        <a href="install.html">Install</a>
+        <a href="first-sign-in.html">Sign in</a>
         <a href="setup-checklist.html">Setup checklist</a>
         <a href="videos.html">Videos</a>
         <a href="troubleshooting.html">Troubleshooting</a>

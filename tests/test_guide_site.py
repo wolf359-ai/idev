@@ -15,6 +15,13 @@ from urllib.parse import unquote, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "website"
 GUIDE = SITE / "guide"
+ADMIN = ROOT / "docs" / "admin-guide"
+
+# Hosting the program is the administrators' job, so none of this may appear on the public site.
+HOSTING_TERMS = (
+    "instance.json", "Start idev", "launcher", "trycloudflare", "cloudflared", "Documents/idev",
+    "IDEV_", "support bundle", "127.0.0.1", "python3 app.py", "Cloudflare Tunnel",
+)
 
 
 class LinkCollector(HTMLParser):
@@ -48,8 +55,8 @@ class GuideSiteTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_every_page_has_title_and_no_leftover_tokens(self):
-        pages = sorted(GUIDE.glob("*.html"))
-        self.assertGreaterEqual(len(pages), 30)
+        pages = sorted(GUIDE.glob("*.html")) + sorted(ADMIN.glob("*.html"))
+        self.assertGreaterEqual(len(pages), 40)
         for page in pages:
             text = page.read_text(encoding="utf-8")
             self.assertRegex(text, r"<title>[^<]+</title>", page.name)
@@ -57,7 +64,7 @@ class GuideSiteTests(unittest.TestCase):
             self.assertNotIn("}}", text.replace("}}}", ""), page.name)
 
     def test_links_images_and_videos_resolve(self):
-        pages = sorted(GUIDE.glob("*.html")) + [SITE / "index.html"]
+        pages = sorted(GUIDE.glob("*.html")) + sorted(ADMIN.glob("*.html")) + [SITE / "index.html"]
         ids = {p: parse(p).ids for p in pages}
         for page in pages:
             for tag, ref in parse(page).refs:
@@ -72,15 +79,41 @@ class GuideSiteTests(unittest.TestCase):
                     self.assertIn(parsed.fragment, ids[target], f"{page.name}: {ref}")
 
     def test_every_video_has_a_file_poster_and_steps(self):
-        metas = sorted((ROOT / "guide_src" / "videos").glob("*.json"))
+        for meta_dir, media in (
+            (ROOT / "guide_src" / "videos", SITE / "assets" / "video"),
+            (ROOT / "guide_src" / "admin" / "videos", ADMIN / "assets" / "video"),
+        ):
+            self.check_videos(meta_dir, media)
+
+    def check_videos(self, meta_dir, media):
+        metas = sorted(meta_dir.glob("*.json"))
         self.assertTrue(metas)
         for meta_path in metas:
             meta = json.loads(meta_path.read_text())
             slug = meta["slug"]
-            self.assertTrue((SITE / "assets" / "video" / f"{slug}.mp4").exists(), slug)
-            self.assertTrue((SITE / "assets" / "video" / f"{slug}.jpg").exists(), slug)
+            self.assertTrue((media / f"{slug}.mp4").exists(), slug)
+            self.assertTrue((media / f"{slug}.jpg").exists(), slug)
             self.assertRegex(meta["length"], r"^\d+:\d\d$")
             self.assertTrue(meta["steps"], slug)
+
+    def test_public_site_has_no_hosting_instructions(self):
+        for page in list(GUIDE.glob("*.html")) + [SITE / "index.html"] + [SITE / "assets" / "search-index.js"]:
+            text = page.read_text(encoding="utf-8")
+            for term in HOSTING_TERMS:
+                self.assertNotIn(term, text, f"{page.name} mentions {term!r}; that belongs in the Administrator Guide")
+        for name in ("install", "backups", "cloudflare-address", "multiple-organizations", "updates-support", "phone-and-public-link", "privacy-terms"):
+            self.assertFalse((GUIDE / f"{name}.html").exists(), name)
+        for shot in ("terminal-start", "admin-backups", "admin-support", "admin-phone", "help"):
+            self.assertFalse((SITE / "assets" / "shots" / f"{shot}.webp").exists(), shot)
+        self.assertFalse((SITE / "assets" / "video" / "new-instance.mp4").exists())
+
+    def test_administrator_guide_is_separate_and_not_indexed(self):
+        for name in ("index", "install", "backups", "cloudflare-address", "multiple-organizations", "updates-support", "troubleshooting"):
+            page = ADMIN / f"{name}.html"
+            self.assertTrue(page.exists(), name)
+            self.assertIn('name="robots" content="noindex, nofollow"', page.read_text(encoding="utf-8"), name)
+        landing = (SITE / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("admin-guide", landing)
 
     def test_landing_page_links_to_the_guide(self):
         landing = (SITE / "index.html").read_text(encoding="utf-8")

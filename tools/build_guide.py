@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""Build the CutNine Help Center (website/guide) from the fragments in guide_src.
+"""Build the CutNine guides from the fragments in guide_src.
 
-    python3 tools/build_guide.py            write website/guide and the search index
-    python3 tools/build_guide.py --check    exit 1 if the committed output is out of date
+Two separate sites come from one builder:
+
+    public   guide_src/            ->  website/guide/        the public Help Center for
+                                       organizations that use CutNine
+    admin    guide_src/admin/      ->  docs/admin-guide/     the Administrator Guide for the
+                                       people who host and manage CutNine (not published)
+
+    python3 tools/build_guide.py                 write both
+    python3 tools/build_guide.py --only admin    write one of them
+    python3 tools/build_guide.py --check         exit 1 if committed output is out of date
 
 Each article is guide_src/articles/<slug>.html: a small front matter block
 (title, category, order, level, minutes, summary, keywords, related) followed by
@@ -11,6 +19,7 @@ the article body. In a body, these tokens are replaced:
     {{shot:name|Alt text|Caption}}   a screenshot from website/assets/shots/name.webp
     {{video:slug}}                   a walkthrough from guide_src/videos/slug.json
     {{a:slug}} / {{a:slug|text}}     a link to another article
+    {{pub:slug}}                     (admin guide only) a link to a public Help Center article
 
 The builder fails on a missing image, video, article or category, so a broken
 reference never ships. Only the standard library and (for image sizes) Pillow are used.
@@ -24,15 +33,31 @@ import re
 import shutil
 import sys
 import tempfile
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "guide_src"
 WEBSITE = ROOT / "website"
-ASSETS = WEBSITE / "assets"
-SHOTS = ASSETS / "shots"
-VIDEOS = ASSETS / "video"
+ADMIN_ROOT = ROOT / "docs" / "admin-guide"
+
+
+@dataclass(frozen=True)
+class Profile:
+    key: str
+    src: Path
+    root: Path  # the folder the build writes into (and --check compares against)
+    pages: str  # folder under root that holds the pages ("" means root itself)
+    assets: str  # prefix from a page to the assets folder
+    asset_root: Path  # where this guide's screenshots and videos live
+    label: str  # "Help Center" or "Administrator Guide"
+    copies_shared_assets: bool = False
+    public_articles: tuple = field(default=(), compare=False)
+
+
+PUBLIC = Profile("public", ROOT / "guide_src", WEBSITE, "guide", "../assets/", WEBSITE / "assets", "Help Center")
+ADMIN = Profile("admin", ROOT / "guide_src" / "admin", ADMIN_ROOT, "", "assets/", ADMIN_ROOT / "assets", "Administrator Guide", True)
+PROFILES = {"public": PUBLIC, "admin": ADMIN}
 
 BRAND_DEFS = """<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs>
@@ -107,7 +132,13 @@ def slugify(text: str) -> str:
 
 
 class Site:
-    def __init__(self) -> None:
+    def __init__(self, profile: Profile = PUBLIC) -> None:
+        self.profile = profile
+        SRC = profile.src
+        self.public_slugs: set[str] = set()
+        if profile.key == "admin":
+            self.public_titles = {p.stem: parse_fragment(p)[0]["title"] for p in (PUBLIC.src / "articles").glob("*.html")}
+            self.public_slugs = set(self.public_titles)
         self.cfg = json.loads((SRC / "site.json").read_text(encoding="utf-8"))
         self.categories = {c["id"]: c for c in self.cfg["categories"]}
         self.articles: dict[str, dict] = {}
@@ -145,6 +176,8 @@ class Site:
             for rel in filter(None, (r.strip() for r in self.articles[slug].get("related", "").split(","))):
                 self.need(rel, f"{slug} related")
         self.need_video(self.cfg["featured_video"], "featured_video")
+        for slug, _title, _blurb in self.cfg["stuck"]["links"]:
+            self.need(slug, "stuck links")
 
     def need(self, slug: str, where: str) -> dict:
         if slug not in self.articles:
@@ -173,12 +206,12 @@ def image_size(path: Path) -> tuple[int, int]:
         return img.size
 
 
-def shot_html(name: str, alt: str, caption: str, prefix: str) -> str:
-    path = SHOTS / f"{name}.webp"
+def shot_html(site: Site, name: str, alt: str, caption: str, prefix: str) -> str:
+    path = site.profile.asset_root / "shots" / f"{name}.webp"
     if not path.exists():
-        raise BuildError(f"missing screenshot website/assets/shots/{name}.webp")
+        raise BuildError(f"missing screenshot {path.relative_to(ROOT)}")
     w, h = image_size(path)
-    src = f"{prefix}assets/shots/{name}.webp"
+    src = f"{prefix}shots/{name}.webp"
     cap = f"<figcaption>{e(caption)}</figcaption>" if caption else ""
     return (
         f'<figure class="shot"><a href="{src}" aria-label="Open the full-size screenshot: {e(alt)}">'
@@ -188,18 +221,19 @@ def shot_html(name: str, alt: str, caption: str, prefix: str) -> str:
 
 def video_html(site: Site, slug: str, prefix: str, with_title: bool = True) -> str:
     v = site.need_video(slug, "video")
-    mp4, poster = VIDEOS / f"{slug}.mp4", VIDEOS / f"{slug}.jpg"
+    folder = site.profile.asset_root / "video"
+    mp4, poster = folder / f"{slug}.mp4", folder / f"{slug}.jpg"
     if not mp4.exists() or not poster.exists():
-        raise BuildError(f"missing video files for '{slug}' in website/assets/video")
+        raise BuildError(f"missing video files for '{slug}' in {folder.relative_to(ROOT)}")
     steps = "".join(
         f'<li><span class="time">{e(s["t"])}</span>{e(s["text"])}</li>' for s in v["steps"]
     )
     title = f'<span class="vid-title">{e(v["title"])} <span class="chip">{e(v["length"])}</span></span>' if with_title else ""
     return (
         f'<figure class="vid">{title}'
-        f'<video controls preload="metadata" playsinline poster="{prefix}assets/video/{slug}.jpg" '
+        f'<video controls preload="metadata" playsinline poster="{prefix}video/{slug}.jpg" '
         f'width="1280" height="720" aria-label="{e(v["title"])}">'
-        f'<source src="{prefix}assets/video/{slug}.mp4" type="video/mp4">'
+        f'<source src="{prefix}video/{slug}.mp4" type="video/mp4">'
         f'Your browser can\'t play this video. The steps are listed below.</video>'
         f'<figcaption>{e(v["summary"])} Each step is captioned on screen, so sound is optional.</figcaption>'
         f'<details><summary>Read the steps</summary><ol>{steps}</ol></details></figure>'
@@ -214,7 +248,7 @@ def render_body(site: Site, art: dict, prefix: str) -> tuple[str, list[tuple[str
         name = parts[0]
         alt = parts[1] if len(parts) > 1 else name
         cap = parts[2] if len(parts) > 2 else ""
-        return shot_html(name, alt, cap, prefix)
+        return shot_html(site, name, alt, cap, prefix)
 
     def vid(m: re.Match) -> str:
         return video_html(site, m.group(1).strip(), prefix)
@@ -227,7 +261,15 @@ def render_body(site: Site, art: dict, prefix: str) -> tuple[str, list[tuple[str
 
     body = re.sub(r"\{\{shot:([^}]*)\}\}", shot, body)
     body = re.sub(r"\{\{video:([^}]*)\}\}", vid, body)
+    def pub(m: re.Match) -> str:
+        parts = [p.strip() for p in m.group(1).split("|")]
+        if parts[0] not in site.public_slugs:
+            raise BuildError(f"{art['slug']}: unknown public article '{parts[0]}'")
+        text = parts[1] if len(parts) > 1 else site.public_titles[parts[0]]
+        return f'<a href="{site.cfg["public_guide_url"]}{parts[0]}.html">{text}</a>'
+
     body = re.sub(r"\{\{a:([^}]*)\}\}", link, body)
+    body = re.sub(r"\{\{pub:([^}]*)\}\}", pub, body)
     if "{{" in body:
         raise BuildError(f"{art['slug']}: unresolved token near {body[body.index('{{'):][:40]!r}")
 
@@ -261,7 +303,25 @@ NAV_LINKS = [
 ]
 
 
-def header_html() -> str:
+def header_html(site: Site) -> str:
+    if site.profile.key == "admin":
+        return f"""<header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        {EMBLEM.format(size=42, ink="#11182A")}
+        <div class="brand-text-wrap">
+          <span class="brand-name">CUTNINE</span>
+          <span class="brand-sub">ADMINISTRATOR GUIDE</span>
+        </div>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="{e(site.cfg["public_guide_url"])}index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>"""
     links = "\n        ".join(f'<a href="{href}">{text}</a>' for text, href in NAV_LINKS)
     return f"""<header class="navbar">
     <div class="nav-inner">
@@ -285,6 +345,22 @@ def header_html() -> str:
 
 
 def footer_html(site: Site) -> str:
+    if site.profile.key == "admin":
+        return f"""<footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        {EMBLEM.format(size=32, ink="#FFFFFF")}
+        <span style="color:#FFFFFF;font-weight:900;letter-spacing:0.05em;">CUTNINE</span>
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>"""
     return f"""<footer class="footer">
     <div class="footer-inner">
       <a href="../index.html" class="brand-lockup" aria-label="CutNine home">
@@ -293,7 +369,7 @@ def footer_html(site: Site) -> str:
       </a>
       <div class="footer-links">
         <a href="index.html">Help Center</a>
-        <a href="install.html">Install</a>
+        <a href="first-sign-in.html">Sign in</a>
         <a href="setup-checklist.html">Setup checklist</a>
         <a href="videos.html">Videos</a>
         <a href="troubleshooting.html">Troubleshooting</a>
@@ -313,7 +389,8 @@ def search_form(extra: str = "", form_id: str = "") -> str:
     )
 
 
-def head_html(title: str, description: str) -> str:
+def head_html(site: Site, title: str, description: str) -> str:
+    robots = '\n<meta name="robots" content="noindex, nofollow">' if site.profile.key == "admin" else ""
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -321,16 +398,14 @@ def head_html(title: str, description: str) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{e(title)}</title>
 <meta name="description" content="{e(description)}">
-<meta name="theme-color" content="#11182A">
-<link rel="stylesheet" href="../assets/guide.css">
+<meta name="theme-color" content="#11182A">{robots}
+<link rel="stylesheet" href="{site.profile.assets}guide.css">
 </head>"""
 
 
-def scripts_html() -> str:
-    return (
-        '<script src="../assets/search-index.js"></script>\n'
-        '<script src="../assets/guide.js"></script>'
-    )
+def scripts_html(site: Site) -> str:
+    a = site.profile.assets
+    return f'<script src="{a}search-index.js"></script>\n<script src="{a}guide.js"></script>'
 
 
 def sidebar_html(site: Site, current: str | None) -> str:
@@ -358,7 +433,7 @@ def level_chip(level: str) -> str:
 
 
 def article_page(site: Site, art: dict) -> str:
-    body, toc = render_body(site, art, "../")
+    body, toc = render_body(site, art, site.profile.assets)
     cat = site.categories[art["category"]]
     idx = site.ordered.index(art)
     prev_a = site.ordered[idx - 1] if idx > 0 else None
@@ -387,18 +462,17 @@ def article_page(site: Site, art: dict) -> str:
         rel = f'<section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul>{items}</ul></section>'
 
     help_box = (
-        '<p class="g-foot-help"><strong>Something here doesn\'t match your screen?</strong> '
-        'CutNine updates itself each time it starts, so a button may have moved. Check the version under '
-        'Site Admin &rarr; Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>'
+        f'<p class="g-foot-help"><strong>Something here doesn\'t match your screen?</strong> '
+        f'{site.cfg["foot_help"]} <a href="troubleshooting.html">Troubleshooting</a>.</p>'
     )
 
-    return f"""{head_html(art["title"] + " | CutNine Help Center", art["summary"])}
+    return f"""{head_html(site, art["title"] + " | CutNine " + site.profile.label, art["summary"])}
 <body>
   {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the guide</a>
-  {header_html()}
+  {header_html(site)}
   <div class="g-band"><div class="g-band-inner">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Help Center</a><span class="sep" aria-hidden="true">/</span><span>{e(cat["title"])}</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">{site.profile.label}</a><span class="sep" aria-hidden="true">/</span><span>{e(cat["title"])}</span></nav>
     {search_form()}
   </div></div>
   <div class="g-shell">
@@ -419,7 +493,7 @@ def article_page(site: Site, art: dict) -> str:
     {toc_html}
   </div>
   {footer_html(site)}
-  {scripts_html()}
+  {scripts_html(site)}
 </body>
 </html>
 """
@@ -445,7 +519,7 @@ def home_page(site: Site) -> str:
     feat = site.need_video(cfg["featured_video"], "featured")
     others = [v for v in site.video_order if v["slug"] != feat["slug"]][:5]
     vlist = "".join(
-        f'<li><a href="videos.html#{v["slug"]}"><img src="../assets/video/{v["slug"]}.jpg" alt="" width="224" height="126" loading="lazy">'
+        f'<li><a href="videos.html#{v["slug"]}"><img src="{site.profile.assets}video/{v["slug"]}.jpg" alt="" width="224" height="126" loading="lazy">'
         f'<span><span class="t">{e(v["title"])}</span><br><span class="d">{e(v["length"])}</span></span></a></li>'
         for v in others
     )
@@ -456,15 +530,18 @@ def home_page(site: Site) -> str:
             items = "".join(f'<li><a href="{a["slug"]}.html">{e(a["title"])}</a></li>' for a in arts)
             cols.append(f'<section><h3>{e(cat["title"])}</h3><ul>{items}</ul></section>')
     total = len(site.articles)
-    return f"""{head_html("CutNine Help Center: guides and video walkthroughs", cfg["home_description"])}
+    stuck_links = "".join(
+        f'<li><a href="{slug}.html">{e(title)}</a><span>{e(blurb)}</span></li>' for slug, title, blurb in cfg["stuck"]["links"]
+    )
+    return f"""{head_html(site, "CutNine " + site.profile.label + ": guides and video walkthroughs", cfg["home_description"])}
 <body>
   {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the guide</a>
-  {header_html()}
+  {header_html(site)}
   <main id="main">
     <section class="gh-hero">
       <div class="gh-hero-inner">
-        <h1>CutNine Help Center</h1>
+        <h1>CutNine {site.profile.label}</h1>
         <p class="lede">{e(cfg["hero_lede"])}</p>
         {search_form()}
         <p class="gh-popular"><span>Popular:</span>{pop}</p>
@@ -480,9 +557,9 @@ def home_page(site: Site) -> str:
 
     <section class="gh-section alt" aria-labelledby="watch-h">
       <div class="gh-wrap">
-        <div class="gh-head"><h2 id="watch-h">Watch it done</h2><p>Short screen recordings of the jobs people ask about most. Each one is captioned, so you can watch with the sound off.</p></div>
+        <div class="gh-head"><h2 id="watch-h">Watch it done</h2><p>{e(cfg["watch_lede"])}</p></div>
         <div class="vid-feature">
-          <div>{video_html(site, feat["slug"], "../")}</div>
+          <div>{video_html(site, feat["slug"], site.profile.assets)}</div>
           <div><ul class="vid-list">{vlist}</ul><p style="margin-top:1rem"><a class="btn-outline" href="videos.html">All video walkthroughs</a></p></div>
         </div>
       </div>
@@ -498,19 +575,15 @@ def home_page(site: Site) -> str:
     <section class="stuck" aria-labelledby="stuck-h">
       <div class="gh-wrap">
         <div>
-          <h2 id="stuck-h">Can&rsquo;t find it?</h2>
-          <p>Search above first. If a guide doesn&rsquo;t match what you see, the version number and the health checks in Site Admin &rarr; Support usually explain why.</p>
+          <h2 id="stuck-h">{e(cfg["stuck"]["title"])}</h2>
+          <p>{e(cfg["stuck"]["text"])}</p>
         </div>
-        <ul>
-          <li><a href="troubleshooting.html">Troubleshooting and common questions</a><span>Sign-in, email, phone and install problems, with the fix for each.</span></li>
-          <li><a href="updates-support.html">Get help from the person who supports your install</a><span>How to download the support bundle. It leaves out player names, notes, ratings and contact details.</span></li>
-          <li><a href="setup-checklist.html">Work through the first-week checklist</a><span>Ticks are saved in your browser, so you can come back to it.</span></li>
-        </ul>
+        <ul>{stuck_links}</ul>
       </div>
     </section>
   </main>
   {footer_html(site)}
-  {scripts_html()}
+  {scripts_html(site)}
 </body>
 </html>
 """
@@ -521,39 +594,39 @@ def videos_page(site: Site) -> str:
     for v in site.video_order:
         art = site.articles.get(v.get("article", ""))
         more = f'<p style="margin-top:.4rem"><a href="{art["slug"]}.html">Read the full guide: {e(art["title"])}</a></p>' if art else ""
-        cards.append(f'<div id="{v["slug"]}">{video_html(site, v["slug"], "../")}{more}</div>')
-    return f"""{head_html("Video walkthroughs | CutNine Help Center", "Short captioned screen recordings of the most common CutNine jobs.")}
+        cards.append(f'<div id="{v["slug"]}">{video_html(site, v["slug"], site.profile.assets)}{more}</div>')
+    return f"""{head_html(site, "Video walkthroughs | CutNine " + site.profile.label, "Short captioned screen recordings of the most common CutNine jobs.")}
 <body>
   {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the guide</a>
-  {header_html()}
+  {header_html(site)}
   <div class="g-band"><div class="g-band-inner">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Help Center</a><span class="sep" aria-hidden="true">/</span><span>Video walkthroughs</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">{site.profile.label}</a><span class="sep" aria-hidden="true">/</span><span>Video walkthroughs</span></nav>
     {search_form()}
   </div></div>
   <div class="g-shell" style="grid-template-columns:260px minmax(0,1fr)">
     {sidebar_html(site, None)}
     <main id="main" class="g-main" style="max-width:none">
       <h1>Video walkthroughs</h1>
-      <p class="g-lede">Short screen recordings of the jobs people ask about most. They use made-up players and a made-up club, and each step is captioned on screen.</p>
+      <p class="g-lede">{e(site.cfg["watch_lede"])} They use made-up players and a made-up club.</p>
       <div class="vid-grid" style="margin-top:2rem;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">{"".join(cards)}</div>
     </main>
   </div>
   {footer_html(site)}
-  {scripts_html()}
+  {scripts_html(site)}
 </body>
 </html>
 """
 
 
 def search_page(site: Site) -> str:
-    return f"""{head_html("Search | CutNine Help Center", "Search every CutNine guide.")}
+    return f"""{head_html(site, "Search | CutNine " + site.profile.label, "Search every CutNine guide.")}
 <body>
   {BRAND_DEFS}
   <a class="skip" href="#main">Skip to the results</a>
-  {header_html()}
+  {header_html(site)}
   <div class="g-band"><div class="g-band-inner">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Help Center</a><span class="sep" aria-hidden="true">/</span><span>Search</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">{site.profile.label}</a><span class="sep" aria-hidden="true">/</span><span>Search</span></nav>
     {search_form(form_id="sr-form")}
   </div></div>
   <div class="g-shell" style="grid-template-columns:260px minmax(0,1fr)">
@@ -566,7 +639,7 @@ def search_page(site: Site) -> str:
     </main>
   </div>
   {footer_html(site)}
-  {scripts_html()}
+  {scripts_html(site)}
 </body>
 </html>
 """
@@ -575,7 +648,7 @@ def search_page(site: Site) -> str:
 def search_index(site: Site) -> str:
     docs = []
     for art in site.ordered:
-        body, toc = render_body(site, art, "../")
+        body, toc = render_body(site, art, site.profile.assets)
         docs.append(
             {
                 "url": f"{art['slug']}.html",
@@ -594,55 +667,72 @@ def search_index(site: Site) -> str:
 # ------------------------------------------------------------------ build
 
 
-def build(out: Path) -> list[str]:
-    """Write the guide into `out` (a website folder). Returns the files written."""
-    site = Site()
-    guide = out / "guide"
-    shutil.rmtree(guide, ignore_errors=True)
-    guide.mkdir(parents=True)
+def build(out: Path, profile: Profile = PUBLIC) -> list[str]:
+    """Write one guide into `out` (a copy of the profile's root folder). Returns the files written."""
+    site = Site(profile)
+    pages_dir = out / profile.pages if profile.pages else out
+    if profile.pages:
+        shutil.rmtree(pages_dir, ignore_errors=True)
+    else:
+        for old in pages_dir.glob("*.html"):
+            old.unlink()
+    pages_dir.mkdir(parents=True, exist_ok=True)
     (out / "assets").mkdir(parents=True, exist_ok=True)
     pages = {"index.html": home_page(site), "videos.html": videos_page(site), "search.html": search_page(site)}
     for art in site.ordered:
         pages[f"{art['slug']}.html"] = article_page(site, art)
+    prefix = f"{profile.pages}/" if profile.pages else ""
     for name, content in pages.items():
-        (guide / name).write_text(content, encoding="utf-8")
+        (pages_dir / name).write_text(content, encoding="utf-8")
     (out / "assets" / "search-index.js").write_text(search_index(site), encoding="utf-8")
-    return sorted([f"guide/{n}" for n in pages] + ["assets/search-index.js"])
+    files = [f"{prefix}{n}" for n in pages] + ["assets/search-index.js"]
+    if profile.copies_shared_assets:
+        for name in ("guide.css", "guide.js"):
+            shutil.copyfile(WEBSITE / "assets" / name, out / "assets" / name)
+            files.append(f"assets/{name}")
+    return sorted(files)
 
 
-def check() -> int:
+def check(profile: Profile) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_out = Path(tmp)
-        files = build(tmp_out)
+        files = build(tmp_out, profile)
         stale = []
         for rel in files:
-            built, current = tmp_out / rel, WEBSITE / rel
+            built, current = tmp_out / rel, profile.root / rel
             if not current.exists() or current.read_bytes() != built.read_bytes():
                 stale.append(rel)
-        live = {p.relative_to(WEBSITE).as_posix() for p in (WEBSITE / "guide").glob("*.html")}
+        folder = profile.root / profile.pages if profile.pages else profile.root
+        prefix = f"{profile.pages}/" if profile.pages else ""
+        live = {f"{prefix}{p.name}" for p in folder.glob("*.html")}
         stale += sorted(live - set(files))
     if stale:
-        print("The Help Center is out of date. Run: python3 tools/build_guide.py")
+        print(f"The {profile.label} is out of date. Run: python3 tools/build_guide.py")
         for rel in stale:
             print("  ", rel)
         return 1
-    print(f"Help Center is up to date ({len(files)} files).")
+    print(f"{profile.label} is up to date ({len(files)} files).")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--check", action="store_true", help="fail if website/guide is out of date")
+    parser.add_argument("--check", action="store_true", help="fail if the committed output is out of date")
+    parser.add_argument("--only", choices=sorted(PROFILES), help="build just one of the guides")
     args = parser.parse_args()
+    chosen = [PROFILES[args.only]] if args.only else list(PROFILES.values())
+    status = 0
     try:
-        if args.check:
-            return check()
-        files = build(WEBSITE)
+        for profile in chosen:
+            if args.check:
+                status |= check(profile)
+            else:
+                files = build(profile.root, profile)
+                print(f"Wrote {len(files)} files for the {profile.label} under {profile.root.relative_to(ROOT)}/")
     except BuildError as err:
         print(f"Build failed: {err}", file=sys.stderr)
         return 2
-    print(f"Wrote {len(files)} files under website/")
-    return 0
+    return status
 
 
 if __name__ == "__main__":

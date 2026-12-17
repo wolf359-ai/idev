@@ -1,54 +1,138 @@
 {
   "reviewed": "December 2026",
-  "home_description": "Step-by-step guides, short video walkthroughs and checklists for CutNine, from installing it and signing in for the first time to running tryouts, fees and a whole club.",
+  "home_description": "Step-by-step guides, short video walkthroughs and checklists for CutNine, from your first sign-in to running tryouts, fees and a whole club.",
   "hero_lede": "Step-by-step guides, short videos and checklists for every stage, from your first sign-in to running a whole club.",
   "journey_lede": "Pick the row that sounds like you. Each one is a short path through the guides, in the order most organizations need them.",
   "featured_video": "first-day",
   "popular": [
-    ["install", "Install"],
-    ["teams-and-players", "Add players"],
-    ["email-texting", "Email setup"],
-    ["tryouts", "Tryouts"],
-    ["fees", "Fees"],
-    ["backups", "Backups"]
+    [
+      "first-sign-in",
+      "Sign in"
+    ],
+    [
+      "teams-and-players",
+      "Add players"
+    ],
+    [
+      "email-texting",
+      "Email setup"
+    ],
+    [
+      "tryouts",
+      "Tryouts"
+    ],
+    [
+      "fees",
+      "Fees"
+    ],
+    [
+      "reports",
+      "Reports"
+    ]
   ],
   "categories": [
-    {"id": "start", "title": "Get started"},
-    {"id": "people", "title": "People and access"},
-    {"id": "season", "title": "Run the season"},
-    {"id": "talk", "title": "Talk to families"},
-    {"id": "grow", "title": "Tryouts, money and growth"},
-    {"id": "admin", "title": "Administration"},
-    {"id": "help", "title": "Help"}
+    {
+      "id": "start",
+      "title": "Get started"
+    },
+    {
+      "id": "people",
+      "title": "People and access"
+    },
+    {
+      "id": "season",
+      "title": "Run the season"
+    },
+    {
+      "id": "talk",
+      "title": "Talk to families"
+    },
+    {
+      "id": "grow",
+      "title": "Tryouts, money and growth"
+    },
+    {
+      "id": "help",
+      "title": "Help"
+    }
   ],
   "stages": [
     {
       "id": "new",
       "title": "I'm starting a new organization",
-      "blurb": "From downloading CutNine to a branded site with your first team and players.",
+      "blurb": "From your first sign-in to a branded site with your first team and players.",
       "cta": "Start with the overview",
-      "articles": ["what-is-cutnine", "install", "first-sign-in", "setup-checklist", "branding", "teams-and-players"]
+      "articles": [
+        "what-is-cutnine",
+        "first-sign-in",
+        "setup-checklist",
+        "branding",
+        "teams-and-players"
+      ]
     },
     {
       "id": "people",
       "title": "I'm bringing in coaches and families",
       "blurb": "Staff logins, player and parent logins, contacts, and the email and text setup that reaches families.",
       "cta": "Add your people",
-      "articles": ["staff", "player-parent-logins", "contacts", "phone-and-public-link", "email-texting", "messages"]
+      "articles": [
+        "staff",
+        "player-parent-logins",
+        "contacts",
+        "use-on-a-phone",
+        "email-texting",
+        "messages"
+      ]
     },
     {
       "id": "season",
       "title": "I'm running the season",
       "blurb": "Schedules, ratings, practice plans, goals, reminders and the reports families see.",
       "cta": "Run the season",
-      "articles": ["schedule", "rate-players", "practice-plans", "goals-checkins", "reminders", "reports"]
+      "articles": [
+        "schedule",
+        "rate-players",
+        "practice-plans",
+        "goals-checkins",
+        "reminders",
+        "reports"
+      ]
     },
     {
       "id": "grow",
       "title": "I'm growing or running a club",
-      "blurb": "Tryouts, fees, fundraising, more than one organization on one computer, backups and new seasons.",
+      "blurb": "Tryouts, fees, fundraising, social posts and starting a new season without losing history.",
       "cta": "Grow your club",
-      "articles": ["tryouts", "fees", "store-fundraising", "multiple-organizations", "cloudflare-address", "backups", "new-season"]
+      "articles": [
+        "tryouts",
+        "fees",
+        "store-fundraising",
+        "social",
+        "new-season"
+      ]
     }
-  ]
+  ],
+  "watch_lede": "Short screen recordings of the jobs people ask about most. Each one is captioned, so you can watch with the sound off.",
+  "foot_help": "Buttons and menus move as CutNine improves. If a screen looks different from the one here, try the search above, then see",
+  "stuck": {
+    "title": "Can't find it?",
+    "text": "Search above first. If a guide doesn't match what you see, the screen may have changed since it was written. Ask the person who looks after your CutNine site.",
+    "links": [
+      [
+        "troubleshooting",
+        "Troubleshooting and common questions",
+        "Sign-in, email and phone problems, with the fix for each."
+      ],
+      [
+        "first-sign-in",
+        "Sign in for the first time",
+        "Use the one-time password you were given, then choose your own."
+      ],
+      [
+        "setup-checklist",
+        "Work through the first-week checklist",
+        "Ticks are saved in your browser, so you can come back to it."
+      ]
+    ]
+  }
 }

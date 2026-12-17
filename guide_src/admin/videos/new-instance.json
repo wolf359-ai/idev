@@ -1,0 +1,42 @@
+{
+  "slug": "new-instance",
+  "title": "Start a new instance: launcher, first sign-in and branding",
+  "summary": "From the launcher window to a branded home page: the one-time password, choosing the coach password, and adding the organization's name and logo.",
+  "order": 1,
+  "article": "first-sign-in",
+  "length": "0:54",
+  "steps": [
+    {
+      "t": "0:00",
+      "text": "Start idev from its launcher. A window opens and prints the address and a one-time password."
+    },
+    {
+      "t": "0:07",
+      "text": "Open the address in your browser. Sign in as coach with the one-time password."
+    },
+    {
+      "t": "0:16",
+      "text": "The first sign-in asks you to choose your own password."
+    },
+    {
+      "t": "0:27",
+      "text": "You are in. Next, put your club's name and logo on it. Open Site Admin."
+    },
+    {
+      "t": "0:33",
+      "text": "On Branding, type your club name."
+    },
+    {
+      "t": "0:38",
+      "text": "Upload your logo. A square icon and a wide logo each have their own slot."
+    },
+    {
+      "t": "0:42",
+      "text": "Pick a color palette. The whole app, and every email it sends, takes on your colors."
+    },
+    {
+      "t": "0:49",
+      "text": "That is the first-day setup: installed, signed in, and wearing your club's name."
+    }
+  ]
+}

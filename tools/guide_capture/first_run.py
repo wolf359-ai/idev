@@ -27,8 +27,9 @@ def save(png: bytes, name: str, width: int | None = None) -> None:
     img = Image.open(io.BytesIO(png)).convert("RGB")
     if width and img.width > width:
         img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
-    OUT.mkdir(parents=True, exist_ok=True)
-    img.save(OUT / f"{name}.webp", "WEBP", quality=84, method=6)
+    for folder in harness.shot_dirs(name):
+        folder.mkdir(parents=True, exist_ok=True)
+        img.save(folder / f"{name}.webp", "WEBP", quality=84, method=6)
     print(f"  saved {name} {img.size}")
 
 

@@ -1,0 +1,40 @@
+---
+title: What an administrator manages
+category: setup
+order: 1
+level: Beginner
+minutes: 4
+summary: How CutNine is hosted, one instance for each organization, and which guide to open for each administrator job.
+keywords: administrator host instance organization overview self-hosted data folder instance.json port address idev
+related: install, first-sign-in, cloudflare-address
+---
+<p>This guide is for the people who <strong>host and manage</strong> CutNine for organizations. Coaches, staff, players and parents never need it. They use the public Help Center ({{pub:what-is-cutnine}}).</p>
+
+<div class="note info"><span class="label">Name note</span>The program&rsquo;s screens, launcher files and data folder still say <strong>idev</strong>. You will see that name in the window that opens when CutNine starts and in file names like <code>Start idev.bat</code>. It is the same product.</div>
+
+<h2>How it runs</h2>
+<p>CutNine is a program you download and start with a double-click. It runs on a computer you control, and everyone else opens it in an ordinary web browser, on a phone or a computer. There is nothing for families to install.</p>
+<ul>
+  <li><strong>One instance per organization.</strong> Each organization has its own copy of the program folder, its own data, its own logins, its own port and its own web address. Nothing is shared between them.</li>
+  <li><strong>The data stays on the host computer.</strong> Everything is saved in a folder there (for example <code>Documents/idev data</code>). Updates never touch it, or <code>instance.json</code>, or backups.</li>
+  <li><strong>The host computer has to be on.</strong> An organization can reach CutNine only while the computer running it is switched on, awake and online. That includes scheduled reminders, which are sent while CutNine is running.</li>
+  <li><strong>Settings live in <code>instance.json</code>.</strong> It sets the organization&rsquo;s name, port, data folder and public address.</li>
+</ul>
+
+<h2>Which guide for which job</h2>
+<table>
+  <thead><tr><th>Job</th><th>Guide</th></tr></thead>
+  <tbody>
+    <tr><td>Start a new instance for an organization</td><td>{{a:install}}, then {{a:first-sign-in}}</td></tr>
+    <tr><td>Give an organization its own cutnine.app address</td><td>{{a:cloudflare-address}}</td></tr>
+    <tr><td>Run several organizations on one computer</td><td>{{a:multiple-organizations}}</td></tr>
+    <tr><td>Try an instance on a phone, or share a temporary link</td><td>{{a:phone-and-public-link}}</td></tr>
+    <tr><td>Back up and restore an organization&rsquo;s data</td><td>{{a:backups}}</td></tr>
+    <tr><td>Update, check health and collect a support bundle</td><td>{{a:updates-support}}</td></tr>
+    <tr><td>Review or change the Privacy Policy and Terms</td><td>{{a:privacy-terms}}</td></tr>
+    <tr><td>Fix a problem on the host</td><td>{{a:troubleshooting}}</td></tr>
+  </tbody>
+</table>
+
+<h2>What organizations do themselves</h2>
+<p>Once an instance is running and the coach has signed in, the organization&rsquo;s own staff do the rest from the public Help Center: {{pub:branding|branding}}, {{pub:teams-and-players|teams and players}}, {{pub:staff|staff}}, {{pub:email-texting|email and texting}}, {{pub:schedule|the schedule}}, {{pub:tryouts|tryouts}} and so on. Start them with {{pub:first-sign-in}} and the {{pub:setup-checklist}}.</p>

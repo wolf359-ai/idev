@@ -25,8 +25,8 @@ import first_run  # noqa: E402
 import harness  # noqa: E402
 import seed  # noqa: E402
 
-VIDEO_DIR = harness.REPO / "website" / "assets" / "video"
 META_DIR = harness.REPO / "guide_src" / "videos"
+ADMIN_META_DIR = harness.REPO / "guide_src" / "admin" / "videos"
 TMP = Path("/tmp/guide-capture/video")
 LEAD = 0.3
 LOGO = Path("/tmp/guide-capture/logo.png")
@@ -114,9 +114,9 @@ class Rec:
         self.page.wait_for_timeout(int(pause * 1000))
 
 
-def encode(webm: Path, slug: str, trim: float) -> float:
-    VIDEO_DIR.mkdir(parents=True, exist_ok=True)
-    mp4 = VIDEO_DIR / f"{slug}.mp4"
+def encode(webm: Path, slug: str, trim: float, folder: Path) -> float:
+    folder.mkdir(parents=True, exist_ok=True)
+    mp4 = folder / f"{slug}.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{max(trim, 0):.2f}", "-i", str(webm), "-vf", "scale=1280:-2,fps=24",
                     "-c:v", "libx264", "-crf", "29", "-preset", "slow", "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart", "-an", str(mp4)], check=True)
@@ -124,19 +124,20 @@ def encode(webm: Path, slug: str, trim: float) -> float:
                          capture_output=True, text=True, check=True)
     seconds = float(out.stdout.strip())
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "3.5", "-i", str(mp4), "-frames:v", "1", "-q:v", "4",
-                    str(VIDEO_DIR / f"{slug}.jpg")], check=True)
+                    str(folder / f"{slug}.jpg")], check=True)
     print(f"  {slug}: {seconds:.1f}s, {mp4.stat().st_size // 1024} KB")
     return seconds
 
 
-def finish(context, page, rec: Rec, meta: dict):
+def finish(context, page, rec: Rec, meta: dict, admin: bool = False):
     video = page.video
     context.close()
     path = Path(video.path())
-    seconds = encode(path, meta["slug"], rec.t0 - rec.born - LEAD)
+    seconds = encode(path, meta["slug"], rec.t0 - rec.born - LEAD, harness.ADMIN_VIDEOS if admin else harness.PUBLIC_VIDEOS)
     meta = dict(meta, length=fmt(seconds), steps=rec.steps)
-    META_DIR.mkdir(parents=True, exist_ok=True)
-    (META_DIR / f"{meta['slug']}.json").write_text(json.dumps(meta, indent=2) + "\n")
+    meta_dir = ADMIN_META_DIR if admin else META_DIR
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    (meta_dir / f"{meta['slug']}.json").write_text(json.dumps(meta, indent=2) + "\n")
 
 
 def new_recording(browser, state=None):
@@ -159,21 +160,30 @@ def nav(rec: Rec, key: str):
 
 # ---------------------------------------------------------------- first-day
 
-def video_first_day(pw, one_time, log_path):
+def video_first_day(pw, one_time, log_path, admin: bool):
+    """admin=True records the Administrator Guide's version, which starts at the launcher
+    window. The public version starts at the sign-in page, because organizations are given
+    an address and a one-time password rather than running the launcher themselves."""
     browser = pw.chromium.launch(executable_path=harness.CHROME)
     context, page, rec = new_recording(browser)
-    printed = [
-        ln.rstrip().replace(f":{harness.PORT}", ":8765").replace("/tmp/guide-capture/video-data/data.json", "/Users/you/Documents/idev data/data.json")
-        for ln in Path(log_path).read_text().splitlines() if not ln.startswith("127.0.0.1")
-    ]
-    page.set_content(first_run.terminal_html(["Checking for updates...", "idev is up to date.", ""] + printed))
-    rec.t0 = time.time()
-    rec.caption("Start idev from its launcher. A window opens and prints the address and a one-time password.", 4.5)
-    rec.caption("Keep that window open while you use the app.", 2.5, log=False)
-
-    page.goto(harness.BASE + "/")
-    page.wait_for_selector("#login-username")
-    rec.caption("Open the address in your browser. Sign in as coach with the one-time password.", 2.2)
+    if admin:
+        printed = [
+            ln.rstrip().replace(f":{harness.PORT}", ":8765").replace("/tmp/guide-capture/video-data/data.json", "/Users/you/Documents/idev data/data.json")
+            for ln in Path(log_path).read_text().splitlines() if not ln.startswith("127.0.0.1")
+        ]
+        page.set_content(first_run.terminal_html(["Checking for updates...", "idev is up to date.", ""] + printed))
+        rec.t0 = time.time()
+        rec.caption("Start idev from its launcher. A window opens and prints the address and a one-time password.", 4.5)
+        rec.caption("Keep that window open while the organization uses the app.", 2.5, log=False)
+        page.goto(harness.BASE + "/")
+        page.wait_for_selector("#login-username")
+        rec.caption("Open the address in a browser. Sign in as coach with the one-time password.", 2.2)
+    else:
+        page.goto(harness.BASE + "/")
+        page.wait_for_selector("#login-username")
+        page.wait_for_timeout(1200)
+        rec.t0 = time.time()
+        rec.caption("Open your site's address. Sign in as coach with the one-time password you were given.", 3.2)
     rec.type(page.locator("#login-username"), "coach")
     rec.type(page.locator("#login-password"), one_time)
     rec.click(page.locator("#login-submit"), 1.2)
@@ -199,12 +209,21 @@ def video_first_day(pw, one_time, log_path):
     rec.caption("Pick a color palette. The whole app, and every email it sends, takes on your colors.", 2.6)
     rec.click(page.locator(".brand-preset").nth(1), 1.2)
     rec.click(page.get_by_role("button", name="Save branding").first, 1.8)
-    rec.caption("That is the first-day setup: installed, signed in, and wearing your club's name.", 3.2)
-    finish(context, page, rec, {
-        "slug": "first-day", "title": "Your first day: sign in and set up your club",
-        "summary": "From the launcher window to a branded home page: the one-time password, choosing your own, and adding your club's name and logo.",
-        "order": 1, "article": "first-sign-in",
-    })
+    if admin:
+        rec.caption("That is the first-day setup: installed, signed in, and wearing the organization's name.", 3.2)
+        meta = {
+            "slug": "new-instance", "title": "Start a new instance: launcher, first sign-in and branding",
+            "summary": "From the launcher window to a branded home page: the one-time password, choosing the coach password, and adding the organization's name and logo.",
+            "order": 1, "article": "first-sign-in",
+        }
+    else:
+        rec.caption("That is the first-day setup: signed in, and wearing your club's name.", 3.2)
+        meta = {
+            "slug": "first-day", "title": "Your first day: sign in and set up your club",
+            "summary": "From the sign-in page to a branded home page: the one-time password, choosing your own, and adding your club's name and logo.",
+            "order": 1, "article": "first-sign-in",
+        }
+    finish(context, page, rec, meta, admin=admin)
     browser.close()
 
 
@@ -363,15 +382,17 @@ def run_seeded(pw, wanted):
 def main(argv: list[str]) -> int:
     wanted = set(argv)
     with sync_playwright() as pw:
-        if not wanted or "first-day" in wanted:
-            print("first-day")
+        for slug, admin in (("first-day", False), ("new-instance", True)):
+            if wanted and slug not in wanted:
+                continue
+            print(slug)
             with harness.server("/tmp/guide-capture/video-data") as (one_time, log_path):
                 LOGO.parent.mkdir(parents=True, exist_ok=True)
                 b = pw.chromium.launch(executable_path=harness.CHROME)
                 pg = b.new_page()
                 LOGO.write_bytes(seed.logo_png(pg))
                 b.close()
-                video_first_day(pw, one_time, log_path)
+                video_first_day(pw, one_time, log_path, admin)
         run_seeded(pw, wanted)
     return 0
 
