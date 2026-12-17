@@ -48,8 +48,13 @@
     return "";
   }
 
+  function loginAction(url) {
+    var safe = safeUrl(url);
+    return safe ? new URL("/login/website", safe).href : "";
+  }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { parse: parse, find: find, safeUrl: safeUrl };
+    module.exports = { parse: parse, find: find, safeUrl: safeUrl, loginAction: loginAction };
     return;
   }
 
@@ -59,6 +64,18 @@
   var registryUrl = body.getAttribute("data-registry") || "organizations.json";
   var linkedCode = body.getAttribute("data-org") || "";
   var registry = null;
+  var REMEMBER_KEY = "cutnine.organization";
+
+  function remembered() {
+    try { return window.localStorage.getItem(REMEMBER_KEY) || ""; } catch (e) { return ""; }
+  }
+
+  function remember(code) {
+    try {
+      if (code) window.localStorage.setItem(REMEMBER_KEY, code);
+      else window.localStorage.removeItem(REMEMBER_KEY);
+    } catch (e) { /* private browsing */ }
+  }
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -100,7 +117,7 @@
       if (!input.value.trim()) { finder("Enter your organization code or address.", input.value); return; }
       var org = find(registry, input.value);
       if (!org) { finder("We couldn't find that organization. Check the code with your coach or club director.", input.value); return; }
-      route(org);
+      if (org.status === "paused") paused(org); else signin(org);
     });
     show([heading("Log in to your organization"), form]);
     var field = document.getElementById("org-input");
@@ -108,9 +125,58 @@
     return field;
   }
 
+  function field(id, label, attrs) {
+    var input = el("input", Object.assign({ id: id, required: "" }, attrs));
+    return [el("label", { for: id, text: label }), input];
+  }
+
+  function signin(org, message) {
+    var action = loginAction(org.url);
+    if (!action) { finder("That organization's address isn't set up correctly. Please contact your club director."); return; }
+    var error = el("p", { id: "signin-error", class: "login-error", role: "alert", text: message || "" });
+    if (!message) error.hidden = true;
+    var submit = el("button", { type: "submit", class: "btn-primary login-go", text: "Sign in" });
+    var change = el("button", { type: "button", class: "login-change", text: "Change" });
+    change.addEventListener("click", function () { remember(""); finder(); });
+    var form = el("form", { class: "login-form", method: "post", action: action, novalidate: "" }, [
+      el("p", { class: "login-org" }, [el("span", { text: org.name }), change]),
+      el("div", { class: "login-field" }, field("signin-username", "Username", {
+        name: "username", type: "text", autocomplete: "username", autocapitalize: "none", autocorrect: "off", spellcheck: "false"
+      })),
+      el("div", { class: "login-field" }, field("signin-password", "Password", {
+        name: "password", type: "password", autocomplete: "current-password"
+      })),
+      error,
+      submit
+    ]);
+    form.addEventListener("submit", function (e) {
+      var user = form.elements.username.value.trim();
+      if (!user || !form.elements.password.value) {
+        e.preventDefault();
+        error.textContent = "Enter your username and password.";
+        error.hidden = false;
+        (user ? form.elements.password : form.elements.username).focus();
+        return;
+      }
+      remember(org.code);
+      submit.disabled = true;
+      submit.textContent = "Signing in…";
+    });
+    var own = safeUrl(org.url);
+    show([
+      heading("Log in"),
+      form,
+      el("p", { class: "login-links" }, [
+        el("a", { href: own, text: "Forgot password?" }),
+        el("a", { href: own, text: "Use " + org.name + "\u2019s own sign-in page" })
+      ])
+    ]);
+    document.getElementById("signin-username").focus();
+  }
+
   function paused(org) {
     var again = el("button", { type: "button", class: "btn-outline", text: "Try a different organization" });
-    again.addEventListener("click", function () { finder(); });
+    again.addEventListener("click", function () { remember(""); finder(); });
     show([
       heading(org.name + " is paused"),
       el("p", { class: "login-note", text: org.message || "Sign-in isn't available right now. Please contact your coach or club director." }),
@@ -160,14 +226,21 @@
       .then(function (data) {
         registry = data;
         if (linkedCode) {
-          var org = find(registry, linkedCode);
-          if (org) route(org); else notFound();
-        } else {
-          finder();
+          var linked = find(registry, linkedCode);
+          if (linked) route(linked); else notFound();
+          return;
         }
+        var known = remembered() && find(registry, remembered());
+        if (!known) finder();
+        else if (known.status === "paused") paused(known);
+        else signin(known);
       })
       .catch(unavailable);
   }
+
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted && registry && !linkedCode) load();
+  });
 
   load();
 })(this);

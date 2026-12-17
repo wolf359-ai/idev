@@ -150,8 +150,11 @@ Guide, `docs/admin-guide/index.html`. It is not under `website/`, so it is never
 published with the site.
 
 The website's **Log In** button opens `website/login/`, where visitors type their
-organization's code or address and are sent to that organization's own sign-in page.
-Each organization also has a short link, `cutnine.app/login/<code>/`, and can be
+organization's code or address, then their username and password. The form posts
+straight to that organization's server (`POST /login/website`), which only accepts it
+from the origins in `IDEV_WEBSITE_ORIGINS` (default `https://cutnine.app
+https://www.cutnine.app`; `off` turns it off). A wrong password lands on the
+organization's own sign-in page with a note. Each organization also has a short link, `cutnine.app/login/<code>/`, and can be
 paused with a message. The list is `website/organizations.json`, managed with
 `python3 tools/organizations.py add|update|pause|resume|remove|list|resolve|check`
 (see the Administrator Guide article "List an organization on the Log In page").

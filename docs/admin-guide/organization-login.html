@@ -61,6 +61,7 @@
         <div class="g-meta"><span class="chip intermediate">Intermediate</span><span>8 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
         <div class="prose">
 <p>Families and coaches start at <strong>cutnine.app</strong> and choose <strong>Log In</strong>. They type their organization&rsquo;s <strong>code</strong> (such as <code>foothill</code>) or its address (such as <code>foothill.cutnine.app</code>), and CutNine sends them to that organization&rsquo;s own sign-in page. Each organization also gets a <strong>short link</strong>, <code>cutnine.app/login/foothill/</code>, which you can put in emails, flyers and QR codes.</p>
+<p>After the code, the Log In page asks for the <strong>username and password</strong> and signs the visitor straight in, so they never have to see a second sign-in page. It remembers the organization on that browser, so returning visitors only type their username and password. Short links skip this and open the organization&rsquo;s own sign-in page, which keeps working exactly as before.</p>
 <p>The list of organizations is one file, <code>website/organizations.json</code>, and you change it with a small tool instead of editing it by hand. The tool checks every entry and rebuilds the short-link pages for you.</p>
 
 <h2 id="list-a-new-organization">List a new organization</h2>
@@ -100,6 +101,17 @@ python3 tools/organizations.py resume foothill</code></pre>
 <p>The message is optional, up to 200 characters, and plain text. Without one, visitors see &ldquo;Sign-in isn&rsquo;t available right now. Please contact your coach or club director.&rdquo; Publish after each change.</p>
 <div class="note warn"><span class="label">Heads up</span>Pausing only changes the Log In page. Anyone who already knows the organization&rsquo;s own address can still reach its sign-in page. To take an instance offline, stop its launcher (<a href="multiple-organizations.html">Run more than one organization on one computer</a>).</div>
 
+<h2 id="how-signing-in-from-cutnine-app-works">How signing in from cutnine.app works</h2>
+<p>The username and password go straight from the visitor&rsquo;s browser to the organization&rsquo;s own server over HTTPS. The cutnine.app website never sees or stores them, and nothing is put in a web address.</p>
+<ul>
+  <li>The organization&rsquo;s server only accepts these sign-ins when they come from the CutNine website, <code>https://cutnine.app</code> or <code>https://www.cutnine.app</code>. A form on any other site is refused.</li>
+  <li>The same lockout applies as on the organization&rsquo;s own page: ten wrong tries in five minutes block that visitor for five minutes.</li>
+  <li>If the password is wrong, or sign-in is blocked or turned off, the visitor lands on the organization&rsquo;s own sign-in page with a note saying why, and can sign in there.</li>
+  <li>Each sign-in shows in the organization&rsquo;s activity log as &ldquo;Signed in (from the website)&rdquo;.</li>
+</ul>
+<p>To change which websites may sign people in, start the organization with <code>IDEV_WEBSITE_ORIGINS</code> set to a space-separated list of addresses, such as <code>https://cutnine.app https://login.rivercity.org</code>. Set it to <code>off</code> to turn sign-in from a website off for that organization. Its own sign-in page and short link still work.</p>
+<div class="note warn"><span class="label">Heads up</span>Older CutNine versions don&rsquo;t accept sign-in from the website. Update an organization (<a href="updates-support.html">Updates, the Support tab and getting help</a>) before you list it. Otherwise visitors who sign in on cutnine.app see a plain error from the organization&rsquo;s server and need to use its short link instead.</div>
+
 <h2 id="other-commands">Other commands</h2>
 <table>
   <thead><tr><th>Command</th><th>What it does</th></tr></thead>
@@ -117,6 +129,8 @@ python3 tools/organizations.py resume foothill</code></pre>
   <li><strong>&ldquo;Code is reserved&rdquo; or &ldquo;already used&rdquo;.</strong> Choose another code. Two organizations cannot share a code or an address.</li>
   <li><strong>The address is refused.</strong> It must start with <code>https://</code> and be only the address, with no path after it. Only <code>localhost</code> may use <code>http://</code>, for testing.</li>
   <li><strong>The short link shows a 404.</strong> The short-link page was not published. Run <code>check</code>, then publish the whole website folder again.</li>
+  <li><strong>Visitors always land on the organization&rsquo;s page with &ldquo;Signing in from the CutNine website isn&rsquo;t available&rdquo;.</strong> <code>IDEV_WEBSITE_ORIGINS</code> doesn&rsquo;t include the website&rsquo;s address, or is <code>off</code>. Fix the setting and restart the organization.</li>
+  <li><strong>Visitors see a plain error after typing their password on cutnine.app.</strong> The organization runs a CutNine version from before sign-in from the website. Update it.</li>
   <li><strong>The Log In page says it can&rsquo;t load the list.</strong> <code>organizations.json</code> was not published next to the Log In page, or the visitor is offline.</li>
 </ul>
 <div class="note tip"><span class="label">Tip</span>Add the organization to the Log In page as the last step of setting it up. Then give the coach the short link along with the one-time password.</div>
@@ -126,7 +140,7 @@ python3 tools/organizations.py resume foothill</code></pre>
       <nav class="pager" aria-label="More guides"><a class="prev" href="phone-and-public-link.html"><span class="dir">Previous</span><span class="ttl">Use CutNine on a phone, and share a link outside your Wi-Fi</span></a><a class="next" href="backups.html"><span class="dir">Next</span><span class="ttl">Back up your data and restore it</span></a></nav>
       <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
     </main>
-    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#list-a-new-organization">List a new organization</a></li><li><a href="#choosing-a-code">Choosing a code</a></li><li><a href="#what-visitors-can-type">What visitors can type</a></li><li><a href="#pause-and-resume-an-organization">Pause and resume an organization</a></li><li><a href="#other-commands">Other commands</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ul></aside>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#list-a-new-organization">List a new organization</a></li><li><a href="#choosing-a-code">Choosing a code</a></li><li><a href="#what-visitors-can-type">What visitors can type</a></li><li><a href="#pause-and-resume-an-organization">Pause and resume an organization</a></li><li><a href="#how-signing-in-from-cutnine-app-works">How signing in from cutnine.app works</a></li><li><a href="#other-commands">Other commands</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li></ul></aside>
   </div>
   <footer class="footer">
     <div class="footer-inner">

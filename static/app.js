@@ -8996,17 +8996,37 @@
     }
   }
 
+  // The CutNine website's Log In form sends people back here when it can't
+  // sign them in, with ?website_signin=<reason>.
+  const WEBSITE_SIGNIN_MESSAGES = {
+    failed: "That username or password didn't work. Check them and try again here.",
+    blocked: "Too many attempts. Wait a few minutes and try again.",
+    unavailable: "Signing in from the CutNine website isn't available for this team. Sign in here instead.",
+  };
+
+  function takeWebsiteSignin() {
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get("website_signin");
+    if (!reason) return "";
+    params.delete("website_signin");
+    const rest = params.toString();
+    history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+    return WEBSITE_SIGNIN_MESSAGES[reason] || "";
+  }
+
   async function bootstrap() {
+    const websiteNote = takeWebsiteSignin();
     try {
       const session = await request("/api/session");
       if (session && session.authenticated) {
         applySession(session);
-      } else {
-        showLogin();
+        return;
       }
     } catch (_error) {
-      showLogin();
+      // fall through to the sign-in page
     }
+    showLogin();
+    if (websiteNote) loginFx.alert(websiteNote);
   }
 
   // Look and feel of the sign-in screen: field errors, the "charging"
