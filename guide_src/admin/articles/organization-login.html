@@ -1,0 +1,70 @@
+---
+title: List an organization on the Log In page
+category: setup
+order: 7
+level: Intermediate
+minutes: 8
+summary: Add each organization to the cutnine.app Log In page with one command, so families can type a code or use a short link. Pause an organization with a message when needed.
+keywords: log in login page organization code short link deep link paused pause organizations.json tools/organizations.py cutnine.app find organization
+related: cloudflare-address, multiple-organizations, first-sign-in
+---
+<p>Families and coaches start at <strong>cutnine.app</strong> and choose <strong>Log In</strong>. They type their organization&rsquo;s <strong>code</strong> (such as <code>foothill</code>) or its address (such as <code>foothill.cutnine.app</code>), and CutNine sends them to that organization&rsquo;s own sign-in page. Each organization also gets a <strong>short link</strong>, <code>cutnine.app/login/foothill/</code>, which you can put in emails, flyers and QR codes.</p>
+<p>The list of organizations is one file, <code>website/organizations.json</code>, and you change it with a small tool instead of editing it by hand. The tool checks every entry and rebuilds the short-link pages for you.</p>
+
+<h2>List a new organization</h2>
+<p>Do this after the organization is running and has its own address ({{a:cloudflare-address}}).</p>
+<ol class="steps">
+  <li>Open a terminal in the CutNine program folder.</li>
+  <li>Run the add command with a short code, the organization&rsquo;s name and its address:
+<pre><code>python3 tools/organizations.py add foothill --name "Foothill Youth Baseball" --url https://foothill.cutnine.app</code></pre></li>
+  <li>The tool prints the short link, <code>https://cutnine.app/login/foothill/</code>, and writes the pages.</li>
+  <li>Publish the website folder the same way you publish the rest of cutnine.app. Nothing is live until you do.</li>
+  <li>Check it the way a visitor would:
+<pre><code>python3 tools/organizations.py resolve foothill.cutnine.app</code></pre>
+  It says where that visitor would be sent. Then open the short link yourself once.</li>
+</ol>
+
+<h2>Choosing a code</h2>
+<ul>
+  <li>Use 1 to 40 lowercase letters, numbers and hyphens, starting and ending with a letter or number. The sub-domain you chose in {{a:cloudflare-address}} is usually the best code.</li>
+  <li>Pick something families can read aloud and type on a phone. Avoid codes that look like other words in a web address. The tool refuses reserved words such as <code>login</code>, <code>admin</code>, <code>www</code>, <code>guide</code> and <code>help</code>.</li>
+  <li>Codes are not secret. The Log In page only sends people to a sign-in page. Passwords still protect the data.</li>
+</ul>
+
+<h2>What visitors can type</h2>
+<p>Any of these reaches the same organization, in any capitalization:</p>
+<ul>
+  <li>The code: <code>foothill</code></li>
+  <li>Its address: <code>foothill.cutnine.app</code> or <code>https://foothill.cutnine.app</code></li>
+  <li>The short link: <code>cutnine.app/login/foothill</code></li>
+  <li>An organization&rsquo;s own domain, if its <code>--url</code> uses one, such as <code>login.rivercity.org</code></li>
+</ul>
+<p>If the code is not on the list, the visitor sees &ldquo;We couldn&rsquo;t find that organization&rdquo; and is told to ask their coach or club director.</p>
+
+<h2>Pause and resume an organization</h2>
+<p>Pausing keeps the organization on the list but shows a message page instead of sending anyone to its sign-in page. Use it for a late renewal, planned maintenance or a season that has not started.</p>
+<pre><code>python3 tools/organizations.py pause foothill --message "Registration is closed until March 1."
+python3 tools/organizations.py resume foothill</code></pre>
+<p>The message is optional, up to 200 characters, and plain text. Without one, visitors see &ldquo;Sign-in isn&rsquo;t available right now. Please contact your coach or club director.&rdquo; Publish after each change.</p>
+<div class="note warn"><span class="label">Heads up</span>Pausing only changes the Log In page. Anyone who already knows the organization&rsquo;s own address can still reach its sign-in page. To take an instance offline, stop its launcher ({{a:multiple-organizations}}).</div>
+
+<h2>Other commands</h2>
+<table>
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>list</code></td><td>Shows every organization, its status and its address.</td></tr>
+    <tr><td><code>update CODE --name "..." --url https://...</code></td><td>Changes a name or address. The code, and so the short link, stays the same.</td></tr>
+    <tr><td><code>remove CODE</code></td><td>Takes the organization off the list and deletes its short-link page.</td></tr>
+    <tr><td><code>build</code></td><td>Regenerates the pages from the list. The other commands do this for you.</td></tr>
+    <tr><td><code>check</code></td><td>Verifies the list and the pages agree. Run it before you publish. It exits with an error if something is out of step.</td></tr>
+  </tbody>
+</table>
+
+<h2>If something goes wrong</h2>
+<ul>
+  <li><strong>&ldquo;Code is reserved&rdquo; or &ldquo;already used&rdquo;.</strong> Choose another code. Two organizations cannot share a code or an address.</li>
+  <li><strong>The address is refused.</strong> It must start with <code>https://</code> and be only the address, with no path after it. Only <code>localhost</code> may use <code>http://</code>, for testing.</li>
+  <li><strong>The short link shows a 404.</strong> The short-link page was not published. Run <code>check</code>, then publish the whole website folder again.</li>
+  <li><strong>The Log In page says it can&rsquo;t load the list.</strong> <code>organizations.json</code> was not published next to the Log In page, or the visitor is offline.</li>
+</ul>
+<div class="note tip"><span class="label">Tip</span>Add the organization to the Log In page as the last step of setting it up. Then give the coach the short link along with the one-time password.</div>

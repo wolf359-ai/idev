@@ -58,6 +58,7 @@
         "install",
         "first-sign-in",
         "cloudflare-address",
+        "organization-login",
         "phone-and-public-link"
       ]
     },
