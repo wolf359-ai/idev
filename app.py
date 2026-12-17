@@ -443,6 +443,45 @@ BRAND_DEFAULTS = {
     "mode": "dark",
 }
 BRAND_COLORS = ("primary", "secondary", "accent")
+# The sign-in page's own look. It keeps a palette of its own in every mode, so
+# an administrator can restyle it without touching the rest of the app. Only
+# values that differ from these defaults are stored.
+LOGIN_DEFAULTS = {
+    "bg": "#080504",
+    "panel": "#120b09",
+    "text": "#fff4ea",
+    "start": "#fdcb0e",
+    "mid": "#f7931e",
+    "end": "#ef4d3c",
+    "embers": "normal",
+    "logo_anim": "ignite",
+    "panel_anim": "rise",
+    "trace": "on",
+    "flash": "on",
+    "glow": "normal",
+    "pattern": "on",
+    "edge": "on",
+    "corners": "cut",
+    "font": "chakra",
+    "logo_size": "normal",
+    "title": "Welcome back",
+    "sub": "Sign in to continue.",
+}
+LOGIN_COLORS = ("bg", "panel", "text", "start", "mid", "end")
+LOGIN_CHOICES = {
+    "embers": ("off", "calm", "normal", "lively"),
+    "logo_anim": ("ignite", "fade", "none"),
+    "panel_anim": ("rise", "fade", "none"),
+    "trace": ("on", "off"),
+    "flash": ("on", "off"),
+    "glow": ("off", "normal", "strong"),
+    "pattern": ("on", "off"),
+    "edge": ("on", "off"),
+    "corners": ("cut", "rounded", "square"),
+    "font": ("chakra", "system", "serif", "rounded", "mono"),
+    "logo_size": ("small", "normal", "large"),
+}
+LOGIN_TEXT_LIMITS = {"title": 60, "sub": 120}
 BRAND_MODES = ("dark", "light")
 BRAND_IMAGES = ("logo", "logo_light", "icon")
 BRAND_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
@@ -1576,6 +1615,55 @@ class Notifier:
             raise OSError(f"Twilio said: {reason}" if reason else f"Twilio answered {exc.code}") from exc
         except urllib.error.URLError as exc:
             raise OSError("couldn't reach Twilio; check the internet connection") from exc
+
+
+def login_style(stored: object) -> dict:
+    """The sign-in page's look with defaults filled in. Anything in the data
+    file that is not a valid value falls back to the default."""
+    stored = stored if isinstance(stored, dict) else {}
+    view = dict(LOGIN_DEFAULTS)
+    for key in LOGIN_COLORS:
+        value = str(stored.get(key) or "").strip().lower()
+        if re.fullmatch(r"#[0-9a-f]{6}", value):
+            view[key] = value
+    for key, options in LOGIN_CHOICES.items():
+        if stored.get(key) in options:
+            view[key] = stored[key]
+    for key, limit in LOGIN_TEXT_LIMITS.items():
+        text = " ".join(stored[key].split()) if isinstance(stored.get(key), str) else ""
+        if text and len(text) <= limit:
+            view[key] = text
+    return view
+
+
+def clean_login_changes(payload: object) -> dict:
+    """Check the sign-in page settings an administrator sends. Unknown keys
+    are ignored; a bad value is an error, so nothing is half saved."""
+    if not isinstance(payload, dict):
+        raise ValueError("Send the sign-in page settings")
+    labels = {
+        "bg": "page background", "panel": "sign-in panel", "text": "text",
+        "start": "gradient start", "mid": "gradient middle", "end": "gradient end",
+    }
+    changes: dict = {}
+    for key in LOGIN_COLORS:
+        if key in payload:
+            value = str(payload.get(key) or "").strip().lower()
+            if not re.fullmatch(r"#[0-9a-f]{6}", value):
+                raise ValueError(f"The {labels[key]} color must look like #1a2b3c")
+            changes[key] = value
+    for key, options in LOGIN_CHOICES.items():
+        if key in payload:
+            if payload.get(key) not in options:
+                raise ValueError(f"Pick one of: {', '.join(options)} for {key.replace('_', ' ')}")
+            changes[key] = payload[key]
+    for key, limit in LOGIN_TEXT_LIMITS.items():
+        if key in payload:
+            text = " ".join(str(payload.get(key) or "").split())
+            if len(text) > limit:
+                raise ValueError(f"Keep the sign-in {'heading' if key == 'title' else 'line'} to {limit} characters")
+            changes[key] = text or LOGIN_DEFAULTS[key]
+    return changes
 
 
 def brand_logo_path(brand: dict, background: str) -> str:
@@ -15754,9 +15842,10 @@ class Store:
         for kind in BRAND_IMAGES:
             image = stored.get(kind)
             view[f"{kind}_version"] = image.get("version", "") if isinstance(image, dict) and image.get("stored") else ""
+        view["login"] = login_style(stored.get("login"))
         view["custom"] = any(
             stored.get(key) not in (None, "", BRAND_DEFAULTS.get(key)) for key in (*BRAND_DEFAULTS, *BRAND_IMAGES)
-        )
+        ) or view["login"] != LOGIN_DEFAULTS
         view["updated_at"] = str(stored.get("updated_at") or "")
         view["updated_by"] = str(stored.get("updated_by") or "")
         return view
@@ -15782,9 +15871,14 @@ class Store:
             if payload.get("mode") not in BRAND_MODES:
                 raise ValueError("Pick a dark or light background")
             changes["mode"] = payload["mode"]
+        login_changes = clean_login_changes(payload["login"]) if "login" in payload else None
         with self.lock:
             branding = self._branding_unlocked()
             branding.update(changes)
+            if login_changes is not None:
+                kept = {k: v for k, v in login_style(branding.get("login")).items() if v != LOGIN_DEFAULTS[k]}
+                kept.update(login_changes)
+                branding["login"] = {k: v for k, v in kept.items() if v != LOGIN_DEFAULTS[k]}
             branding["updated_at"] = utc_now()
             branding["updated_by"] = str(by)[:80]
             self._save()
@@ -17534,6 +17628,7 @@ def send_bytes(
     status: int,
     body: bytes,
     content_type: str,
+    frame_self: bool = False,
 ) -> None:
     handler.send_response(status)
     handler.send_header("Content-Type", content_type)
@@ -17545,7 +17640,8 @@ def send_bytes(
             "Content-Security-Policy",
             "default-src 'self'; img-src 'self' blob: data: https://*.canva.com; "
             "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; "
-            "base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
+            "base-uri 'none'; object-src 'none'; "
+            + ("frame-ancestors 'self'" if frame_self else "frame-ancestors 'none'"),
         )
         handler.send_header("Referrer-Policy", "no-referrer")
     handler.end_headers()
@@ -18302,7 +18398,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             static_path = safe_static_path(path)
             if static_path:
                 content_type = CONTENT_TYPES.get(static_path.suffix, "application/octet-stream")
-                send_bytes(self, 200, static_path.read_bytes(), content_type)
+                send_bytes(
+                    self, 200, static_path.read_bytes(), content_type,
+                    frame_self=static_path.name == "login-preview.html",
+                )
                 return
             send_json(self, 404, {"error": "Not found"})
         except PermissionError as exc:

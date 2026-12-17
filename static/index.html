@@ -14,8 +14,8 @@
 
     <div class="lp-glow"><div class="lp-edge"><div class="lp-sheet"><div class="lp-card">
       <form id="login-form" class="lp-form" novalidate>
-        <h1 class="lp-title">Welcome back</h1>
-        <p class="lp-sub">Sign in to continue.</p>
+        <h1 class="lp-title" id="login-title">Welcome back</h1>
+        <p class="lp-sub" id="login-sub">Sign in to continue.</p>
         <p class="lp-alert hidden" id="login-alert" role="alert"></p>
         <div class="lp-group">
           <label for="login-username">Username</label>
@@ -131,7 +131,7 @@
     </div>
     <footer class="lp-legal">
       <nav class="lp-legal-links" aria-label="Legal"><a href="/static/privacy.html" target="_blank" rel="noopener">Privacy</a><span aria-hidden="true">·</span><a href="/static/terms.html" target="_blank" rel="noopener">Terms</a></nav>
-      <p class="lp-made"><img class="lp-made-mark" src="/static/cutnine-mark-dark.png" alt="" width="16" height="16">© 2026 Cutnine. All rights reserved.</p>
+      <p class="lp-made"><img class="lp-made-mark on-dark" src="/static/cutnine-mark-dark.png" alt="" width="16" height="16"><img class="lp-made-mark on-light" src="/static/cutnine-mark-light.png" alt="" width="16" height="16">© 2026 Cutnine. All rights reserved.</p>
     </footer>
     </div></div></div>
   </section>
@@ -1595,6 +1595,7 @@
     </dialog>
   </div>
   <div id="print-root" class="print-root" aria-hidden="true"></div>
+  <script src="/static/login-style.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
