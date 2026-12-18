@@ -16966,6 +16966,15 @@ class Store:
         with self.lock:
             return bool(self.data.get("auth", {}).get("admin_setup"))
 
+    def require_new_admin_password(self) -> None:
+        """Make the next start issue a fresh one-time coach password, which
+        replaces the current one (the Host Console's Reset coach password)."""
+        with self.lock:
+            auth = self.data.setdefault("auth", {})
+            auth["admin_setup"] = True
+            auth["admin_one_time"] = True
+            self._save()
+
     def admin_password_weak(self) -> bool:
         return self.admin_setup_needed() or self.verify_admin_password(DEFAULT_ADMIN_PASSWORD)
 
@@ -20465,6 +20474,13 @@ def main() -> None:
             f"Another copy of {APP_NAME} is already using {DATA_PATH.parent}. "
             "Give each organization its own data_folder in instance.json."
         )
+    if "--reset-coach-password" in sys.argv[1:]:
+        if not DATA_PATH.exists():
+            raise SystemExit("There's no data yet, so there's no coach password to reset.")
+        Store(DATA_PATH).require_new_admin_password()
+        print("The coach password was reset. A one-time password is printed at the next start.", flush=True)
+        data_lock.close()
+        return
     new_site = not DATA_PATH.exists()
     store = Store(DATA_PATH)
     if new_site:
