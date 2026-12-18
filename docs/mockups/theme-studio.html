@@ -220,7 +220,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   flex: 1; min-height: 0; margin: 0 1rem 1rem; border-radius: 14px; border: 1px solid var(--line-soft); position: relative; overflow: hidden;
   background-color: var(--panel-2);
   background-image: radial-gradient(rgba(var(--tint), 0.09) 1px, transparent 1px); background-size: 18px 18px;
-  display: grid; place-items: center;
+  display: grid; place-items: start center; padding-top: 20px;
 }
 .frame-box { position: relative; }
 .frame { position: absolute; top: 0; left: 0; transform-origin: 0 0; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25), 0 30px 60px rgba(0, 0, 0, 0.35); background: #000; }
@@ -390,7 +390,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   .app { height: auto; }
   .studio-grid { grid-template-columns: 1fr; }
   .editor { border-right: 0; overflow: visible; padding: 1rem 0.9rem 1.5rem; }
-  .preview { height: 82vh; }
+  .preview { height: 52vh; }
   .preview-bar { flex-wrap: wrap; padding: 0.75rem 1rem; }
   .preview-bar .hint, .vsep, .mock-note { display: none; }
   .preview-bar h2 { margin-right: auto; }
