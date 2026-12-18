@@ -466,8 +466,18 @@ LOGIN_DEFAULTS = {
     "logo_size": "normal",
     "title": "Welcome back",
     "sub": "Sign in to continue.",
+    "layout": "split",
+    "link": "Request access",
+    # Light mode colors. Empty means the page uses its dark mode color.
+    "light_bg": "",
+    "light_panel": "",
+    "light_text": "",
+    "light_start": "",
+    "light_mid": "",
+    "light_end": "",
 }
 LOGIN_COLORS = ("bg", "panel", "text", "start", "mid", "end")
+LOGIN_LIGHT_COLORS = tuple(f"light_{key}" for key in LOGIN_COLORS)
 LOGIN_CHOICES = {
     "embers": ("off", "calm", "normal", "lively"),
     "logo_anim": ("ignite", "fade", "none"),
@@ -480,16 +490,27 @@ LOGIN_CHOICES = {
     "corners": ("cut", "rounded", "square"),
     "font": ("chakra", "system", "serif", "rounded", "mono"),
     "logo_size": ("small", "normal", "large"),
+    "layout": ("split", "centered", "minimal"),
 }
-LOGIN_TEXT_LIMITS = {"title": 60, "sub": 120}
-BRAND_MODES = ("dark", "light")
-BRAND_IMAGES = ("logo", "logo_light", "icon")
+LOGIN_TEXT_LIMITS = {"title": 60, "sub": 120, "link": 30}
+# "auto" follows each device's light or dark setting.
+BRAND_MODES = ("dark", "light", "auto")
+# How the site looks when it's added to a phone's home screen.
+MOBILE_DEFAULTS = {"short_name": "", "app_icon_bg": "#0b1220", "bar": "app", "bar_color": "#3b82f6"}
+MOBILE_BARS = ("app", "primary", "custom")
+MAX_SHORT_NAME = 12
+# home_icon is the finished home-screen tile (the app icon on its background
+# color). Theme Studio draws it in the browser when a theme is published.
+BRAND_IMAGES = ("logo", "logo_light", "icon", "app_icon", "cover", "home_icon")
 # How a brand-new organization's site starts. Sites that already have data,
 # and Store objects created any other way, keep the built-in defaults above.
 STARTER_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "new-organization"
 STARTER_TEMPLATE_BY = "New organization template"
 BRAND_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 MAX_BRAND_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_BRAND_COVER_BYTES = 6 * 1024 * 1024
+# Theme Studio uploads wait here until a draft or the live theme uses them.
+THEME_UPLOAD_KEEP_HOURS = 24
 MAX_CLUB_NAME = 60
 SOCIAL_KINDS = ("post", "newsletter")
 SOCIAL_CHANNELS = ("app", "facebook", "instagram", "tiktok", "x", "linkedin")
@@ -1645,7 +1666,7 @@ def login_style(stored: object) -> dict:
     file that is not a valid value falls back to the default."""
     stored = stored if isinstance(stored, dict) else {}
     view = dict(LOGIN_DEFAULTS)
-    for key in LOGIN_COLORS:
+    for key in (*LOGIN_COLORS, *LOGIN_LIGHT_COLORS):
         value = str(stored.get(key) or "").strip().lower()
         if re.fullmatch(r"#[0-9a-f]{6}", value):
             view[key] = value
@@ -1675,18 +1696,98 @@ def clean_login_changes(payload: object) -> dict:
             if not re.fullmatch(r"#[0-9a-f]{6}", value):
                 raise ValueError(f"The {labels[key]} color must look like #1a2b3c")
             changes[key] = value
+    for key in LOGIN_LIGHT_COLORS:
+        if key in payload:
+            value = str(payload.get(key) or "").strip().lower()
+            if value and not re.fullmatch(r"#[0-9a-f]{6}", value):
+                raise ValueError(f"The light mode {labels[key[6:]]} color must look like #1a2b3c")
+            changes[key] = value
     for key, options in LOGIN_CHOICES.items():
         if key in payload:
             if payload.get(key) not in options:
                 raise ValueError(f"Pick one of: {', '.join(options)} for {key.replace('_', ' ')}")
             changes[key] = payload[key]
+    names = {"title": "heading", "sub": "line", "link": "link"}
     for key, limit in LOGIN_TEXT_LIMITS.items():
         if key in payload:
             text = " ".join(str(payload.get(key) or "").split())
             if len(text) > limit:
-                raise ValueError(f"Keep the sign-in {'heading' if key == 'title' else 'line'} to {limit} characters")
+                raise ValueError(f"Keep the sign-in {names[key]} to {limit} characters")
             changes[key] = text or LOGIN_DEFAULTS[key]
     return changes
+
+
+def mobile_style(stored: object) -> dict:
+    """The home-screen settings with defaults filled in."""
+    stored = stored if isinstance(stored, dict) else {}
+    view = dict(MOBILE_DEFAULTS)
+    name = " ".join(str(stored.get("short_name") or "").split())
+    if name and len(name) <= MAX_SHORT_NAME:
+        view["short_name"] = name
+    for key in ("app_icon_bg", "bar_color"):
+        value = str(stored.get(key) or "").strip().lower()
+        if re.fullmatch(r"#[0-9a-f]{6}", value):
+            view[key] = value
+    if stored.get("bar") in MOBILE_BARS:
+        view["bar"] = stored["bar"]
+    return view
+
+
+def clean_brand_changes(payload: object) -> tuple[dict, dict | None]:
+    """Check the branding settings an administrator sends: the club's
+    settings, and the sign-in page's (None when none were sent)."""
+    if not isinstance(payload, dict):
+        raise ValueError("Send the branding settings")
+    changes: dict = {}
+    if "club_name" in payload:
+        name = " ".join(str(payload.get("club_name") or "").split())
+        if not name:
+            raise ValueError("Enter the club name")
+        if len(name) > MAX_CLUB_NAME:
+            raise ValueError(f"Keep the club name to {MAX_CLUB_NAME} characters")
+        changes["club_name"] = name
+    for key in BRAND_COLORS:
+        if key in payload:
+            value = str(payload.get(key) or "").strip().lower()
+            if not re.fullmatch(r"#[0-9a-f]{6}", value):
+                raise ValueError(f"The {key} color must look like #1a2b3c")
+            changes[key] = value
+    if "mode" in payload:
+        if payload.get("mode") not in BRAND_MODES:
+            raise ValueError("Pick Dark, Light or Match device")
+        changes["mode"] = payload["mode"]
+    if "short_name" in payload:
+        name = " ".join(str(payload.get("short_name") or "").split())
+        if len(name) > MAX_SHORT_NAME:
+            raise ValueError(f"Keep the name under the icon to {MAX_SHORT_NAME} characters")
+        changes["short_name"] = name
+    labels = {"app_icon_bg": "icon background", "bar_color": "status bar"}
+    for key, label in labels.items():
+        if key in payload:
+            value = str(payload.get(key) or "").strip().lower()
+            if not re.fullmatch(r"#[0-9a-f]{6}", value):
+                raise ValueError(f"The {label} color must look like #1a2b3c")
+            changes[key] = value
+    if "bar" in payload:
+        if payload.get("bar") not in MOBILE_BARS:
+            raise ValueError("Pick Match app, Primary or Custom for the status bar")
+        changes["bar"] = payload["bar"]
+    login_changes = clean_login_changes(payload["login"]) if "login" in payload else None
+    return changes, login_changes
+
+
+# The app's page background in each mode, from the tokens in style.css.
+APP_SURFACES = {"dark": "#070709", "light": "#f9fafb"}
+
+
+def status_bar_color(brand: dict) -> str:
+    """The phone status bar color. "Match app" follows the page background;
+    with Match device it uses the dark one, since a phone picks the mode later."""
+    if brand.get("bar") == "primary":
+        return brand.get("primary") or BRAND_DEFAULTS["primary"]
+    if brand.get("bar") == "custom":
+        return brand.get("bar_color") or MOBILE_DEFAULTS["bar_color"]
+    return APP_SURFACES["light" if brand.get("mode") == "light" else "dark"]
 
 
 def brand_logo_path(brand: dict, background: str) -> str:
@@ -3941,11 +4042,15 @@ class SupportLog:
 SUPPORT_QUIET_PATHS = re.compile(
     r"/api/(?:ai|session/player|alarms/read|alarms/acks/seen|messages/read|channel/seen|channel/upload"
     r"|(?:alarms|messages)/[^/]+/read|(?:resources|store)/[^/]+/seen"
-    r"|players/[^/]+/activity|players/[^/]+/report-summary/prompt|cards/canva/autofill|contacts/import-file)"
+    r"|players/[^/]+/activity|players/[^/]+/report-summary/prompt|cards/canva/autofill|contacts/import-file"
+    r"|theme-studio/images/[^/]+)"
 )
 
 SUPPORT_ACTIONS = (
     ("PUT", r"/api/branding", "Changed branding"),
+    ("POST", r"/api/theme-studio/publish", "Published a theme in Theme Studio"),
+    ("PUT", r"/api/theme-studio/draft", "Saved a Theme Studio draft"),
+    ("DELETE", r"/api/theme-studio/draft", "Discarded the Theme Studio draft"),
     ("DELETE", r"/api/branding", "Reset branding to the default"),
     ("POST", r"/api/branding/(logo|icon)", "Uploaded the club {0}"),
     ("DELETE", r"/api/branding/(logo|icon)", "Removed the club {0}"),
@@ -4269,6 +4374,7 @@ ID_RE = r"[a-zA-Z0-9_-]{8,64}"
 
 SITE_ADMIN_WRITE_RE = re.compile(
     r"/api/(?:branding(?:/(?:logo|logo_light|icon))?"
+    r"|theme-studio/(?:draft|publish|images/[a-z_]+)"
     r"|backups(?:/.*)?"
     r"|calendars(?:/.*)?|calendar-sync"
     r"|delivery(?:/.*)?"
@@ -4277,6 +4383,7 @@ SITE_ADMIN_WRITE_RE = re.compile(
 
 
 SITE_ADMIN_ONLY = "Only a Site admin can change these settings"
+BRAND_IMAGE_PATH = r"/api/branding/(" + "|".join(BRAND_IMAGES) + r")"
 
 
 def mask_secret(value: str) -> str:
@@ -4307,8 +4414,10 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC
         if path == "/api/tryout-templates":
             return PERM_CONTENT
-        if path == "/api/branding" or re.fullmatch(r"/api/branding/(?:logo|logo_light|icon)", path):
+        if path == "/api/branding" or re.fullmatch(BRAND_IMAGE_PATH, path):
             return PERM_PUBLIC  # the login page shows the club's name, colors and logo
+        if path == "/api/theme-studio" or path.startswith("/api/theme-studio/"):
+            return PERM_SITE_ADMIN  # drafts stay private until they're published
         if path == "/api/cards/canva/callback":
             # Canva sends the browser back here without the SameSite=Strict
             # session cookie; the one-time state value proves who started it.
@@ -4673,6 +4782,9 @@ class Store:
         branding = raw.get("branding")
         if isinstance(branding, dict):
             data["branding"] = branding
+        for key in ("branding_draft", "branding_uploads"):
+            if isinstance(raw.get(key), dict):
+                data[key] = raw[key]
         fee_settings = raw.get("fee_settings")
         if isinstance(fee_settings, dict):
             data["fee_settings"] = fee_settings
@@ -15852,16 +15964,7 @@ class Store:
         which logo images are set. Safe to show before sign-in."""
         with self.lock:
             stored = dict(self._branding_unlocked())
-        view = dict(BRAND_DEFAULTS)
-        name = str(stored.get("club_name") or "").strip()
-        if name:
-            view["club_name"] = name[:MAX_CLUB_NAME]
-        for key in BRAND_COLORS:
-            value = str(stored.get(key) or "")
-            if re.fullmatch(r"#[0-9a-f]{6}", value):
-                view[key] = value
-        if stored.get("mode") in BRAND_MODES:
-            view["mode"] = stored["mode"]
+        view = self._brand_view_unlocked(stored)
         for kind in BRAND_IMAGES:
             image = stored.get(kind)
             view[f"{kind}_version"] = image.get("version", "") if isinstance(image, dict) and image.get("stored") else ""
@@ -15872,45 +15975,274 @@ class Store:
         view["starter"] = bool(starter)
         view["starter_login"] = login_style(starter.get("login")) if starter else dict(LOGIN_DEFAULTS)
         view["custom"] = any(
-            stored.get(key) not in (None, "", BRAND_DEFAULTS.get(key)) for key in (*BRAND_DEFAULTS, *BRAND_IMAGES)
+            stored.get(key) not in (None, "", BRAND_DEFAULTS.get(key), MOBILE_DEFAULTS.get(key))
+            for key in (*BRAND_DEFAULTS, *MOBILE_DEFAULTS, *BRAND_IMAGES)
         ) or view["login"] != LOGIN_DEFAULTS
         view["updated_at"] = str(stored.get("updated_at") or "")
         view["updated_by"] = str(stored.get("updated_by") or "")
         return view
 
     def update_branding(self, payload: dict, by: str = "") -> dict:
-        if not isinstance(payload, dict):
-            raise ValueError("Send the branding settings")
-        changes: dict = {}
-        if "club_name" in payload:
-            name = " ".join(str(payload.get("club_name") or "").split())
-            if not name:
-                raise ValueError("Enter the club name")
-            if len(name) > MAX_CLUB_NAME:
-                raise ValueError(f"Keep the club name to {MAX_CLUB_NAME} characters")
-            changes["club_name"] = name
-        for key in BRAND_COLORS:
-            if key in payload:
-                value = str(payload.get(key) or "").strip().lower()
-                if not re.fullmatch(r"#[0-9a-f]{6}", value):
-                    raise ValueError(f"The {key} color must look like #1a2b3c")
-                changes[key] = value
-        if "mode" in payload:
-            if payload.get("mode") not in BRAND_MODES:
-                raise ValueError("Pick a dark or light background")
-            changes["mode"] = payload["mode"]
-        login_changes = clean_login_changes(payload["login"]) if "login" in payload else None
+        changes, login_changes = clean_brand_changes(payload)
         with self.lock:
             branding = self._branding_unlocked()
-            branding.update(changes)
-            if login_changes is not None:
-                kept = {k: v for k, v in login_style(branding.get("login")).items() if v != LOGIN_DEFAULTS[k]}
-                kept.update(login_changes)
-                branding["login"] = {k: v for k, v in kept.items() if v != LOGIN_DEFAULTS[k]}
+            self._apply_brand_changes_unlocked(branding, changes, login_changes)
             branding["updated_at"] = utc_now()
             branding["updated_by"] = str(by)[:80]
             self._save()
         return self.branding()
+
+    @staticmethod
+    def _apply_brand_changes_unlocked(branding: dict, changes: dict, login_changes: dict | None) -> None:
+        branding.update(changes)
+        if login_changes is not None:
+            kept = {k: v for k, v in login_style(branding.get("login")).items() if v != LOGIN_DEFAULTS[k]}
+            kept.update(login_changes)
+            branding["login"] = {k: v for k, v in kept.items() if v != LOGIN_DEFAULTS[k]}
+
+    # ----- Theme Studio: drafts and publishing -----
+    # A theme is every branding setting plus, under "images", one reference
+    # per picture: the live picture's version, a Theme Studio upload, or ""
+    # for none. Drafts are seen only by Site admins until they're published.
+
+    def _theme_uploads_unlocked(self) -> dict:
+        uploads = self.data.get("branding_uploads")
+        if not isinstance(uploads, dict):
+            uploads = self.data["branding_uploads"] = {}
+        return uploads
+
+    def _live_theme_unlocked(self) -> dict:
+        stored = self._branding_unlocked()
+        theme = {key: value for key, value in self._brand_view_unlocked(stored).items() if key in (*BRAND_DEFAULTS, *MOBILE_DEFAULTS)}
+        theme["login"] = login_style(stored.get("login"))
+        theme["images"] = {
+            kind: str(stored[kind].get("version") or "") if isinstance(stored.get(kind), dict) and stored[kind].get("stored") else ""
+            for kind in BRAND_IMAGES
+        }
+        return theme
+
+    @staticmethod
+    def _brand_view_unlocked(stored: dict) -> dict:
+        view = dict(BRAND_DEFAULTS)
+        name = str(stored.get("club_name") or "").strip()
+        if name:
+            view["club_name"] = name[:MAX_CLUB_NAME]
+        for key in BRAND_COLORS:
+            value = str(stored.get(key) or "")
+            if re.fullmatch(r"#[0-9a-f]{6}", value):
+                view[key] = value
+        if stored.get("mode") in BRAND_MODES:
+            view["mode"] = stored["mode"]
+        view.update(mobile_style(stored))
+        return view
+
+    def _clean_theme(self, payload: object) -> tuple[dict, dict, dict]:
+        """Check a whole theme. Returns the settings, the sign-in page
+        settings and, per picture, the image record it points to (or None)."""
+        if not isinstance(payload, dict):
+            raise ValueError("Send the theme")
+        settings = {key: payload[key] for key in (*BRAND_DEFAULTS, *MOBILE_DEFAULTS) if key in payload}
+        changes, login_changes = clean_brand_changes({**settings, "login": payload.get("login") or {}})
+        images = payload.get("images") if isinstance(payload.get("images"), dict) else {}
+        with self.lock:
+            live = self._branding_unlocked()
+            uploads = self._theme_uploads_unlocked()
+            resolved: dict = {}
+            for kind in BRAND_IMAGES:
+                ref = str(images.get(kind) or "")
+                current = live.get(kind) if isinstance(live.get(kind), dict) else None
+                if not ref:
+                    resolved[kind] = None
+                elif current and current.get("stored") and current.get("version") == ref:
+                    resolved[kind] = dict(current)
+                elif isinstance(uploads.get(ref), dict) and uploads[ref].get("kind") == kind:
+                    upload = uploads[ref]
+                    resolved[kind] = {"stored": upload["stored"], "type": upload["type"], "size": upload["size"], "version": ref}
+                else:
+                    raise ValueError("A picture in this theme is no longer available. Upload it again.")
+        return changes, login_changes, resolved
+
+    def _theme_from(self, changes: dict, login_changes: dict, images: dict) -> dict:
+        theme = self._brand_view_unlocked(changes)
+        theme["login"] = login_style(login_changes)
+        theme["images"] = {kind: (image or {}).get("version", "") for kind, image in images.items()}
+        return theme
+
+    def _draft_unlocked(self) -> dict:
+        draft = self.data.get("branding_draft")
+        return draft if isinstance(draft, dict) and isinstance(draft.get("theme"), dict) else {}
+
+    def web_manifest(self) -> dict:
+        """What a phone uses when the site is added to its home screen."""
+        brand = self.branding()
+        name = brand["club_name"]
+        icons = []
+        for kind in ("home_icon", "app_icon", "icon"):
+            if brand[f"{kind}_version"]:
+                _path, image_type, version = self.brand_image(kind)
+                icons.append({"src": f"/api/branding/{kind}?v={version}", "sizes": "512x512" if kind == "home_icon" else "any", "type": image_type})
+                break
+        if not icons:
+            icons.append({"src": "/static/logo.png", "sizes": "any", "type": "image/png"})
+        return {
+            "name": name,
+            "short_name": brand["short_name"] or name[:MAX_SHORT_NAME],
+            "start_url": "/",
+            "scope": "/",
+            "display": "browser",
+            "background_color": brand["app_icon_bg"],
+            "theme_color": status_bar_color(brand),
+            "icons": icons,
+        }
+
+    def home_icon_url(self) -> str:
+        brand = self.branding()
+        for kind in ("home_icon", "app_icon", "icon"):
+            if brand[f"{kind}_version"]:
+                return f"/api/branding/{kind}?v={brand[f'{kind}_version']}"
+        return "/static/logo.png"
+
+    def theme_studio(self) -> dict:
+        """What Theme Studio opens with: the live theme, the saved draft (if
+        any) and the starting theme that Start over goes back to."""
+        with self.lock:
+            live = self._live_theme_unlocked()
+            draft = dict(self._draft_unlocked())
+            starter = self._starter_unlocked()
+            stored = self._branding_unlocked()
+            start = self._brand_view_unlocked(self._starter_settings(starter))
+            start["login"] = login_style(starter.get("login")) if starter else dict(LOGIN_DEFAULTS)
+            uploads = self._theme_uploads_unlocked()
+            refs = set(uploads)
+            if draft:
+                # A draft can outlive a picture it used (published over, or
+                # replaced the old way); it then shows without that picture.
+                images = draft["theme"].get("images") or {}
+                live_refs = set(live["images"].values())
+                draft["theme"] = dict(draft["theme"], images={
+                    kind: ref if ref in refs or ref in live_refs else "" for kind, ref in images.items()
+                })
+        return {
+            "live": live,
+            "draft": draft.get("theme") if draft else None,
+            "draft_at": draft.get("at", "") if draft else "",
+            "draft_by": draft.get("by", "") if draft else "",
+            "start": start,
+            "updated_at": str(stored.get("updated_at") or ""),
+            "updated_by": str(stored.get("updated_by") or ""),
+            "uploads": {ref: {"kind": u.get("kind", "")} for ref, u in uploads.items() if isinstance(u, dict)},
+        }
+
+    def theme_upload(self, kind: str, data: bytes, by: str = "") -> dict:
+        """Keep a picture for a theme that isn't published yet."""
+        if kind not in BRAND_IMAGES:
+            raise KeyError("Unknown picture")
+        limit = MAX_BRAND_COVER_BYTES if kind == "cover" else MAX_BRAND_IMAGE_BYTES
+        if not data:
+            raise ValueError("The file is empty")
+        if len(data) > limit:
+            raise ValueError(f"{'Cover images' if kind == 'cover' else 'Logos and icons'} can be at most {limit // (1024 * 1024)} MB")
+        image_type = sniff_image_type(data[:16])
+        if image_type not in BRAND_IMAGE_TYPES:
+            raise ValueError("Use a PNG, JPEG or WebP image")
+        ref = uuid.uuid4().hex[:12]
+        stored = f"{kind}-{uuid.uuid4().hex}{BRAND_IMAGE_TYPES[image_type]}"
+        self.brand_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.brand_dir / f"{stored}.part"
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, self.brand_dir / stored)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        with self.lock:
+            self._theme_uploads_unlocked()[ref] = {
+                "kind": kind, "stored": stored, "type": image_type, "size": len(data), "at": utc_now(), "by": str(by)[:80],
+            }
+            self._save()
+        self._prune_theme_uploads()
+        return {"kind": kind, "ref": ref}
+
+    def theme_image(self, ref: str) -> tuple[Path, str, str]:
+        """A Theme Studio upload or a live picture, found by its reference."""
+        with self.lock:
+            upload = self._theme_uploads_unlocked().get(ref)
+            image = dict(upload) if isinstance(upload, dict) else {}
+            if not image:
+                for kind in BRAND_IMAGES:
+                    live = self._branding_unlocked().get(kind)
+                    if isinstance(live, dict) and live.get("version") == ref:
+                        image = dict(live)
+                        break
+        if not image.get("stored"):
+            raise KeyError("That picture isn't available")
+        path = self.brand_dir / Path(str(image["stored"])).name
+        if not path.is_file():
+            raise KeyError("The picture file is missing")
+        return path, str(image.get("type") or ""), ref
+
+    def save_theme_draft(self, payload: object, by: str = "") -> dict:
+        changes, login_changes, images = self._clean_theme(payload)
+        theme = self._theme_from(changes, login_changes, images)
+        with self.lock:
+            self.data["branding_draft"] = {"theme": theme, "at": utc_now(), "by": str(by)[:80]}
+            self._save()
+        self._prune_theme_uploads()
+        return self.theme_studio()
+
+    def discard_theme_draft(self) -> dict:
+        with self.lock:
+            if self.data.pop("branding_draft", None) is not None:
+                self._save()
+        self._prune_theme_uploads()
+        return self.theme_studio()
+
+    def publish_theme(self, payload: object, by: str = "") -> dict:
+        """Make a theme live for everyone and clear the draft."""
+        changes, login_changes, images = self._clean_theme(payload)
+        with self.lock:
+            branding = self._branding_unlocked()
+            old = {kind: branding.get(kind) for kind in BRAND_IMAGES}
+            for key in (*BRAND_DEFAULTS, *MOBILE_DEFAULTS):
+                branding.pop(key, None)
+            branding.pop("login", None)
+            self._apply_brand_changes_unlocked(branding, changes, login_changes)
+            uploads = self._theme_uploads_unlocked()
+            for kind, image in images.items():
+                if image:
+                    branding[kind] = image
+                    uploads.pop(image["version"], None)
+                else:
+                    branding.pop(kind, None)
+            self.data.pop("branding_draft", None)
+            branding["updated_at"] = utc_now()
+            branding["updated_by"] = str(by)[:80]
+            self._save()
+            in_use = {str(i.get("stored")) for i in images.values() if i} | {
+                str(u.get("stored")) for u in uploads.values() if isinstance(u, dict)
+            }
+        for image in old.values():
+            if isinstance(image, dict) and str(image.get("stored")) not in in_use:
+                self._remove_brand_file(image)
+        self._prune_theme_uploads()
+        return self.theme_studio()
+
+    def _prune_theme_uploads(self) -> None:
+        """Forget uploads that no draft uses after a day, and their files."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=THEME_UPLOAD_KEEP_HOURS)).isoformat()
+        removed = []
+        with self.lock:
+            uploads = self._theme_uploads_unlocked()
+            used = set(((self._draft_unlocked().get("theme") or {}).get("images") or {}).values())
+            for ref, upload in list(uploads.items()):
+                if not isinstance(upload, dict):
+                    uploads.pop(ref)
+                elif ref not in used and str(upload.get("at") or "") < cutoff:
+                    removed.append(uploads.pop(ref))
+            if removed:
+                self._save()
+        for upload in removed:
+            self._remove_brand_file(upload)
 
     def set_brand_image(self, kind: str, data: bytes, by: str = "") -> dict:
         if kind not in BRAND_IMAGES:
@@ -15973,6 +16305,18 @@ class Store:
         template = self.data.get("starter_template")
         return template if isinstance(template, dict) and template.get("folder") else {}
 
+    @staticmethod
+    def _starter_settings(starter: dict) -> dict:
+        """The club settings in the template this site started from, if any."""
+        if not starter:
+            return {}
+        folder = STARTER_TEMPLATE_DIR.parent / Path(str(starter.get("folder") or "")).name
+        try:
+            raw = json.loads((folder / "template.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return raw if isinstance(raw, dict) else {}
+
     def apply_starter_template(self, folder: Path = STARTER_TEMPLATE_DIR, by: str = STARTER_TEMPLATE_BY) -> dict:
         """Give the site the name, logos, colors and sign-in look in folder/template.json.
         Remembered, so Reset to default comes back to it instead of the built-in look."""
@@ -15982,7 +16326,7 @@ class Store:
             raise ValueError(f"template.json isn't valid JSON (line {exc.lineno})") from exc
         if not isinstance(raw, dict):
             raise ValueError("template.json should hold one {...} block of settings")
-        settings = {key: raw[key] for key in (*BRAND_DEFAULTS, "login") if key in raw}
+        settings = {key: raw[key] for key in (*BRAND_DEFAULTS, *MOBILE_DEFAULTS, "login") if key in raw}
         images = {kind: (folder / Path(str(raw[kind])).name).read_bytes() for kind in BRAND_IMAGES if raw.get(kind)}
         self.update_branding(settings, by)
         for kind, data in images.items():
@@ -18187,9 +18531,26 @@ class IdevHandler(BaseHTTPRequestHandler):
                     ("Content-Disposition", f'attachment; filename="idev-support-{stamp}.json"'),
                 ])
                 return
-            brand_image = re.fullmatch(r"/api/branding/(logo|logo_light|icon)", path)
+            brand_image = re.fullmatch(BRAND_IMAGE_PATH, path)
             if brand_image:
                 self._send_brand_image(brand_image.group(1))
+                return
+            if path == "/api/theme-studio":
+                send_json(self, 200, self.store.theme_studio())
+                return
+            if path == "/manifest.webmanifest":
+                send_bytes(self, 200, json.dumps(self.store.web_manifest()).encode("utf-8"), "application/manifest+json")
+                return
+            if path in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
+                self.send_response(302)
+                self.send_header("Location", self.store.home_icon_url())
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            theme_image = re.fullmatch(r"/api/theme-studio/images/([0-9a-f]{12})", path)
+            if theme_image:
+                self._send_image_file(*self.store.theme_image(theme_image.group(1)))
                 return
             if path == "/api/backups":
                 send_json(self, 200, self.store.backup_view())
@@ -19255,8 +19616,24 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise ValueError("The upload was interrupted; try again")
         send_json(self, 200, self.store.set_brand_image(kind, data, self._actor(session)))
 
+    def _handle_theme_upload(self, session: dict | None, kind: str) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length > MAX_BRAND_COVER_BYTES or length < 0:
+            self.close_connection = True
+            raise ValueError(f"Pictures can be at most {MAX_BRAND_COVER_BYTES // (1024 * 1024)} MB")
+        data = self.rfile.read(length) if length else b""
+        if len(data) < length:
+            self.close_connection = True
+            raise ValueError("The upload was interrupted; try again")
+        send_json(self, 200, self.store.theme_upload(kind, data, self._actor(session)))
+
     def _send_brand_image(self, kind: str) -> None:
-        path, image_type, version = self.store.brand_image(kind)
+        self._send_image_file(*self.store.brand_image(kind))
+
+    def _send_image_file(self, path: Path, image_type: str, version: str) -> None:
         etag = f'"{version}"'
         if etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
             self.send_response(304)
@@ -19345,6 +19722,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             brand_image = re.fullmatch(r"/api/branding/(logo|logo_light|icon)", path)
             if brand_image:
                 self._handle_brand_image_upload(session, brand_image.group(1))
+                return
+            theme_upload = re.fullmatch(r"/api/theme-studio/images/([a-z_]+)", path)
+            if theme_upload:
+                self._handle_theme_upload(session, theme_upload.group(1))
                 return
             if path == "/api/backups/restore-upload":
                 self._handle_backup_restore_upload(session)
@@ -19719,6 +20100,9 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/backups/locations":
                 send_json(self, 201, self.store.add_backup_location(payload))
                 return
+            if path == "/api/theme-studio/publish":
+                send_json(self, 200, self.store.publish_theme(payload, self._actor(session)))
+                return
             if path == "/api/backups/run":
                 entry = self.store.run_backup("manual", self._actor(session))
                 if not entry.get("ok"):
@@ -19832,6 +20216,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/branding":
                 send_json(self, 200, self.store.update_branding(payload, self._actor(session)))
+                return
+            if path == "/api/theme-studio/draft":
+                send_json(self, 200, self.store.save_theme_draft(payload, self._actor(session)))
                 return
             saved_match = re.fullmatch(rf"/api/reports/saved/({ID_RE})", path)
             if saved_match:
@@ -20057,6 +20444,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/branding":
                 send_json(self, 200, self.store.reset_branding(self._actor(session)))
+                return
+            if path == "/api/theme-studio/draft":
+                send_json(self, 200, self.store.discard_theme_draft())
                 return
             saved_match = re.fullmatch(rf"/api/reports/saved/({ID_RE})", path)
             if saved_match:

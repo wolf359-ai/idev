@@ -521,7 +521,7 @@
 
   async function setStaffSiteAdmin(member, on) {
     const ask = on
-      ? `Make ${member.name} a Site admin? They'll be able to change email and texting, payments, backups, calendar sync and branding.`
+      ? `Make ${member.name} a Site admin? They'll be able to change email and texting, payments, backups and calendar sync, and use Theme Studio.`
       : `Remove ${member.name}'s Site admin role? They keep Full access and see Site Admin read-only.`;
     if (!window.confirm(ask)) return;
     try {
@@ -541,7 +541,7 @@
     state.accessLevel = session.access_level || "";
     sessionLabel.textContent = `${session.staff_name || "Staff"}${state.accessLevel ? ` (${state.accessLevel})` : ""}${canSiteAdmin() ? " · Site admin" : ""}`;
     appView.classList.toggle("no-admin", !canAdmin());
-    if (shell.view === "site-admin") renderBranding();
+    if (shell.view === "site-admin") renderSiteAdmin();
   }
 
   function staffGroup(title, tag, members, emptyText) {
@@ -9041,7 +9041,7 @@
     const canvas = document.getElementById("lp-embers");
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     let toastTimer = 0;
-    const engine = LoginStyle.createEmbers(canvas, () => brand.login);
+    const engine = LoginStyle.createEmbers(canvas, () => brand.login, () => brandMode());
 
     function fieldError(input, message) {
       const box = loginView.querySelector(`.lp-field[data-field="${input.id}"]`);
@@ -9976,6 +9976,19 @@
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H16a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 22Z"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="11.5" cy="7" r="1.2"/><circle cx="16.5" cy="9" r="1.2"/>',
+    sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    drop: '<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/>',
+    layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M15 9h3M15 13h3"/>',
+    type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+    wand: '<path d="m15 4 5 5M3 21l12-12M14 3v2M19 8h2M17 3l1 1M20 6l1 1"/>',
+    upload: '<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    smartphone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   };
 
@@ -10018,12 +10031,13 @@
     }
   }
 
-  const VIEWS = ["home", "schedule", "dev", "goals", "gamestats", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "site-admin", "help"];
+  const VIEWS = ["home", "schedule", "dev", "goals", "gamestats", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "roster", "teams", "theme-studio", "site-admin", "help"];
   const ADMIN_VIEWS = ["roster", "teams", "site-admin"];
 
   function viewAllowed(name) {
     if (!VIEWS.includes(name)) return false;
     if (ADMIN_VIEWS.includes(name)) return canAdmin();
+    if (name === "theme-studio") return canSiteAdmin();
     if (name === "social" || name === "tryouts") return !isPlayerView();
     if (name === "family") return isPlayerView();
     if (name === "fees") return feeAccess() !== "none";
@@ -10340,6 +10354,7 @@
       { id: "messages", label: "Messages", icon: "mail", badge: messagesBadge },
       { id: "alarms", label: "Reminders", icon: "bell", badge: alarmsBadge },
     );
+    if (canSiteAdmin()) manage.push({ id: "theme-studio", label: "Theme Studio", icon: "palette" });
     if (canAdmin()) manage.push({ id: "site-admin", label: "Site Admin", icon: "settings" });
     manage.push({ id: "help", label: "Help", icon: "help" });
     return [
@@ -10587,7 +10602,7 @@
     devView.classList.toggle("hidden", view !== "dev");
     rosterView.classList.toggle("hidden", view !== "roster");
     teamsView.classList.toggle("hidden", view !== "teams");
-    pageView.classList.toggle("hidden", !["goals", "gamestats", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "site-admin", "help"].includes(view));
+    pageView.classList.toggle("hidden", !["goals", "gamestats", "tryouts", "reports", "drills", "resources", "store", "fundraising", "fees", "social", "family", "contacts", "messages", "alarms", "measure", "plan", "theme-studio", "site-admin", "help"].includes(view));
     const headings = {
       home: "Home",
       schedule: "Schedule",
@@ -10610,6 +10625,7 @@
       measure: "Measurements",
       roster: "Roster & Logins",
       teams: "Team & Staff",
+      "theme-studio": "Theme Studio",
       "site-admin": "Site Admin",
       help: "Help",
     };
@@ -10660,8 +10676,8 @@
     else if (shell.view === "goals") renderGoalsPage();
     else if (shell.view === "gamestats") renderGameStatsPage();
     else if (shell.view === "tryouts") renderTryoutsPage();
+    else if (shell.view === "theme-studio") renderThemeStudio();
     else if (shell.view === "site-admin") {
-      if (!brandEdit.suggestions.length) refreshLogoSuggestions();
       if (siteAdmin.tab === "support") loadSupport();
       if (siteAdmin.tab === "backups") loadBackups();
       if (siteAdmin.tab === "calendars") loadCalendars();
@@ -10669,7 +10685,7 @@
         siteAdmin.loadDelivery = false;
         loadDeliveryForm();
       }
-      renderBranding();
+      renderSiteAdmin();
     }
     else if (shell.view === "help") renderPage(shell.view);
   }
@@ -12138,31 +12154,36 @@
     secondary: "#34d399",
     accent: "#fdcb0e",
     mode: "dark",
+    short_name: "",
+    app_icon_bg: "#0b1220",
+    bar: "app",
+    bar_color: "#3b82f6",
     logo_version: "",
     logo_light_version: "",
     icon_version: "",
+    app_icon_version: "",
+    cover_version: "",
+    home_icon_version: "",
   };
-  const BRAND_COLOR_FIELDS = [
-    ["primary", "Primary", "Charts, progress bars and the header line. On dark, also main buttons and links."],
-    ["secondary", "Secondary", "Rating gains, the Improved tile and the second chart color."],
-    ["accent", "Accent", "Sport name in the header, menu badges and the This week tile."],
-  ];
-  const BRAND_PRESETS = [
-    { name: "Alpha (default)", primary: "#f7931e", secondary: "#34d399", accent: "#fdcb0e" },
-    { name: "Classic cyan", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
-    { name: "Navy & Gold", primary: "#3b82f6", secondary: "#93c5fd", accent: "#f6c552" },
-    { name: "Crimson", primary: "#f5566c", secondary: "#94a3b8", accent: "#f6c552" },
-    { name: "Forest", primary: "#10b981", secondary: "#b7f24a", accent: "#f6c552" },
-    { name: "Royal", primary: "#a78bfa", secondary: "#22d3ee", accent: "#fb923c" },
-    { name: "Sunset", primary: "#fb923c", secondary: "#f5566c", accent: "#f6c552" },
-  ];
   const BRAND_SURFACE = { dark: "#070709", light: "#f4f6f9" };
   let brand = { ...BRAND_DEFAULT };
-  const brandEdit = { draft: null, suggestions: [], picked: "", busy: "", note: "", error: "" };
+  const prefersLight = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+
+  // Match device follows each phone or computer's own light or dark setting.
+  function resolveMode(mode) {
+    if (mode === "auto") return prefersLight && prefersLight.matches ? "light" : "dark";
+    return mode === "light" ? "light" : "dark";
+  }
+
+  function brandMode() {
+    return resolveMode(brand.mode);
+  }
+
+  if (prefersLight && prefersLight.addEventListener) prefersLight.addEventListener("change", () => { if (brand.mode === "auto") applyBranding(); });
 
   // A club can upload one logo for dark backgrounds and one for light. Each
   // falls back to the other, then to the built-in logo.
-  function brandLogoUrl(background = brand.mode === "light" ? "light" : "dark") {
+  function brandLogoUrl(background = brandMode()) {
     const order = background === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
     const kind = order.find((k) => brand[`${k}_version`]);
     return kind ? `/api/branding/${kind}?v=${encodeURIComponent(brand[`${kind}_version`])}` : "/static/logo.png";
@@ -12182,8 +12203,7 @@
     return contrastRatio(hex, BRAND_SURFACE[mode]) < 3 ? readableShade(hex, mode) : hex;
   }
 
-  // The CSS variables a palette sets. The Branding preview sets the same ones
-  // on itself so it renders exactly as the app will.
+  // The CSS variables a palette sets.
   function brandTokens(colors, mode) {
     const primary = brandShown(colors.primary, mode);
     const secondary = brandShown(colors.secondary, mode);
@@ -12203,7 +12223,7 @@
   function applyBranding(view) {
     if (view) brand = { ...BRAND_DEFAULT, ...view };
     const root = document.documentElement;
-    const mode = brand.mode === "light" ? "light" : "dark";
+    const mode = brandMode();
     Object.entries(brandTokens(brand, mode)).forEach(([name, value]) => root.style.setProperty(name, value));
     root.dataset.mode = mode;
     // Printed reports are on white paper. Until a club picks its own colors
@@ -12229,14 +12249,6 @@
       img.alt = `${brand.club_name} logo`;
       img.classList.toggle("brand-custom", custom);
     });
-    // The sign-in screen has its own glow-ready Alpha logo; a club logo replaces it.
-    const lpLogo = document.getElementById("lp-logo");
-    if (lpLogo) {
-      const src = custom ? brandLogoUrl("dark") : "/static/login-logo.png";
-      if (lpLogo.getAttribute("src") !== src) lpLogo.src = src;
-      lpLogo.alt = brand.club_name;
-      lpLogo.classList.toggle("brand-custom", custom);
-    }
     const lpNew = document.getElementById("lp-new");
     if (lpNew) lpNew.textContent = `New to ${brand.club_name}?`;
     applyLoginStyle();
@@ -12251,21 +12263,68 @@
     }
     const favicon = document.querySelector('link[rel="icon"]');
     if (favicon) favicon.href = brandIconUrl() || brandLogoUrl();
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.content = statusBarColor(brand, mode);
+    const homeTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (homeTitle) homeTitle.content = brand.short_name || brand.club_name.slice(0, 12);
+  }
+
+  // The app's page background in each mode (--bg in style.css).
+  const APP_SURFACE = { dark: "#070709", light: "#f9fafb" };
+
+  function statusBarColor(theme, mode) {
+    if (theme.bar === "primary") return theme.primary;
+    if (theme.bar === "custom") return theme.bar_color;
+    return APP_SURFACE[mode];
   }
 
   // The sign-in page's own look (colors, motion, style and wording).
   function applyLoginStyle() {
-    const view = LoginStyle.apply(loginView, brand.login);
-    LoginStyle.apply(document.getElementById("lp-flash"), brand.login);
-    LoginStyle.apply(document.getElementById("lp-toast"), brand.login);
+    const mode = brandMode();
+    const view = LoginStyle.apply(loginView, brand.login, mode);
+    LoginStyle.apply(document.getElementById("lp-flash"), brand.login, mode);
+    LoginStyle.apply(document.getElementById("lp-toast"), brand.login, mode);
     const root = document.documentElement;
-    if (view.bg !== LoginStyle.DEFAULTS.bg) root.style.setProperty("--lp-page", view.bg);
+    const page = view.layout === "minimal" ? view.panel : view.bg;
+    if (page !== LoginStyle.DEFAULTS.bg) root.style.setProperty("--lp-page", page);
     else root.style.removeProperty("--lp-page");
     const title = document.getElementById("login-title");
     const sub = document.getElementById("login-sub");
+    const link = document.getElementById("lp-request");
     if (title) title.textContent = view.title;
     if (sub) sub.textContent = view.sub;
+    if (link) link.textContent = view.link;
+    applyLoginPictures(loginView, view, {
+      cover: brand.cover_version ? `/api/branding/cover?v=${encodeURIComponent(brand.cover_version)}` : "",
+      logo: (bg) => (brandLogoCustom() ? brandLogoUrl(bg) : "/static/login-logo.png"),
+      custom: brandLogoCustom(),
+      name: brand.club_name,
+    });
     loginFx.refreshEmbers();
+  }
+
+  // The cover image, and which logo each spot uses: the one made for a light
+  // or a dark background, judged by the color behind it.
+  function applyLoginPictures(lp, view, pics) {
+    if (!lp) return;
+    if (pics.cover && view.layout !== "minimal") {
+      lp.dataset.cover = "";
+      lp.style.setProperty("--lp-cover", `url("${pics.cover}")`);
+    } else {
+      delete lp.dataset.cover;
+      lp.style.removeProperty("--lp-cover");
+    }
+    const tone = (hex) => (LoginStyle.luminance(hex) > 0.5 ? "light" : "dark");
+    [
+      [lp.querySelector(".lp-logo"), tone(view.bg)],
+      [lp.querySelector(".lp-form-logo"), tone(view.layout === "centered" || view.layout === "minimal" ? view.panel : view.bg)],
+    ].forEach(([img, bg]) => {
+      if (!img) return;
+      const src = pics.logo(bg);
+      if (img.getAttribute("src") !== src) img.src = src;
+      img.alt = pics.name;
+      img.classList.toggle("brand-custom", pics.custom);
+    });
   }
 
   async function loadBranding() {
@@ -12379,304 +12438,1313 @@
     });
   }
 
-  function brandDraft() {
-    if (!brandEdit.draft) {
-      brandEdit.draft = {
-        club_name: brand.club_name,
-        primary: brand.primary,
-        secondary: brand.secondary,
-        accent: brand.accent,
-        mode: brand.mode,
-      };
-    }
-    return brandEdit.draft;
+  // ----- Theme Studio -----
+  // One place for the sign-in page, the app's look and the home-screen icon.
+  // Edits stay on this screen (with undo) until they're saved as a draft,
+  // which only Site admins see, or published for everyone.
+  const TS_APP_PRESETS = [
+    { name: "Alpha", primary: "#f7931e", secondary: "#34d399", accent: "#fdcb0e" },
+    { name: "Classic cyan", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
+    { name: "Navy & Gold", primary: "#3b82f6", secondary: "#93c5fd", accent: "#f6c552" },
+    { name: "Crimson", primary: "#f5566c", secondary: "#94a3b8", accent: "#f6c552" },
+    { name: "Forest", primary: "#10b981", secondary: "#b7f24a", accent: "#f6c552" },
+    { name: "Royal", primary: "#a78bfa", secondary: "#22d3ee", accent: "#fb923c" },
+    { name: "Sunset", primary: "#fb923c", secondary: "#f5566c", accent: "#f6c552" },
+  ];
+  const TS_LOGIN_PRESETS = [
+    { name: "Alpha", bg: "#080504", panel: "#120b09", text: "#fff4ea", start: "#fdcb0e", mid: "#f7931e", end: "#ef4d3c" },
+    { name: "Midnight", bg: "#050b1a", panel: "#0b1530", text: "#eaf2ff", start: "#7dd3fc", mid: "#3b82f6", end: "#6366f1" },
+    { name: "Forest", bg: "#04110b", panel: "#08170f", text: "#ecfdf5", start: "#bef264", mid: "#34d399", end: "#059669" },
+    { name: "Crimson", bg: "#12060a", panel: "#1a0a10", text: "#fff1f2", start: "#fda4af", mid: "#f43f5e", end: "#be123c" },
+    { name: "Royal", bg: "#0c0618", panel: "#140b26", text: "#f5f3ff", start: "#c4b5fd", mid: "#a78bfa", end: "#7c3aed" },
+    { name: "Graphite", bg: "#0b0c0e", panel: "#14161a", text: "#f3f4f6", start: "#e5e7eb", mid: "#9ca3af", end: "#4b5563" },
+    { name: "Daylight", bg: "#e8eef6", panel: "#ffffff", text: "#101828", start: "#38bdf8", mid: "#2563eb", end: "#1e3a8a" },
+  ];
+  const TS_APP_COLORS = [
+    ["primary", "Primary", "Header line, charts, progress and links"],
+    ["secondary", "Secondary", "Rating gains and the second chart color"],
+    ["accent", "Accent", "Sport name, badges and the Add buttons"],
+  ];
+  const TS_LOGIN_COLORS = [
+    ["bg", "Page background", "Behind the logo"],
+    ["panel", "Sign-in panel", "The side with the form"],
+    ["text", "Text", "Headings, labels and field text"],
+    ["start", "Gradient start", "Button start and field highlight"],
+    ["mid", "Gradient middle", "Links and the logo glow"],
+    ["end", "Gradient end", "Button end and the panel edge"],
+  ];
+  const TS_EXTRA_COLORS = [["app_icon_bg", "Icon background"], ["bar_color", "Bar color"]];
+  const TS_USES = {
+    primary: "the header line, chart bars, progress bars, links and the Players tile",
+    secondary: "rating gains, the second chart bars and the Improved tile",
+    accent: "the sport name, badges, the Add event button and the This week tile",
+    bg: "the page behind the logo",
+    panel: "the sign-in panel",
+    text: "headings, labels and field text",
+    start: "the Sign in button and the field highlight",
+    mid: "links, sparks and the logo glow",
+    end: "the Sign in button and the panel edge",
+    app_icon_bg: "the tile behind your icon on the home screen",
+    bar_color: "the phone's status bar above the app",
+  };
+  const TS_FONTS = {
+    chakra: ['"Chakra Petch", system-ui, sans-serif', "Chakra"],
+    system: ['system-ui, "Segoe UI", sans-serif', "Plain"],
+    serif: ['Georgia, "Times New Roman", serif', "Serif"],
+    rounded: ['ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif', "Rounded"],
+    mono: ['ui-monospace, "SF Mono", Menlo, monospace', "Typewriter"],
+  };
+  const TS_MODES = { dark: "Dark by default", light: "Light by default", auto: "Matches each device" };
+  const TS_BARS = { app: "Matches the app background", primary: "Primary color", custom: "Custom color" };
+  const TS_LAYOUTS = { split: "Split screen", centered: "Centered card", minimal: "Minimal" };
+  const TS_DEVICES = { computer: { w: 1180, h: 720 }, phone: { w: 390, h: 780 } };
+  const TS_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+  const ts = {
+    loaded: false,
+    loading: false,
+    error: "",
+    live: null,
+    draft: null,
+    draftAt: "",
+    start: null,
+    work: null,
+    past: [],
+    future: [],
+    pending: null,
+    target: "login",
+    device: "computer",
+    preview: "dark",
+    open: { login: "identity", app: "identity", mobile: "home" },
+    pop: "",
+    busy: "",
+    uploading: "",
+    swatches: [],
+    picked: "",
+    showMotion: false,
+    built: "",
+    frameReady: false,
+    nodes: null,
+    observer: null,
+    toastTimer: 0,
+  };
+
+  const tsClone = (v) => JSON.parse(JSON.stringify(v));
+  // The home-screen tile is redrawn on every publish, so it never counts as a change.
+  const tsKey = (t) => (t ? JSON.stringify({ ...t, images: { ...t.images, home_icon: "" } }) : "");
+  const tsSame = (a, b) => tsKey(a) === tsKey(b);
+  const tsBase = () => ts.draft || ts.live;
+  const tsDirty = () => Boolean(ts.work && ts.live && !tsSame(ts.work, tsBase()));
+  const tsDev = () => (ts.target === "mobile" ? "phone" : ts.device);
+  const tsMobileView = () => (ts.target === "mobile" && ts.open.mobile === "home" ? "home" : "app");
+  const tsCap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const tsImg = (ref) => (ref ? `/api/theme-studio/images/${encodeURIComponent(ref)}` : "");
+
+  // A sign-in color for the mode being previewed. Light mode uses the dark
+  // color until it's given its own.
+  function tsColor(t, key) {
+    return ts.preview === "light" ? t.login[`light_${key}`] || t.login[key] : t.login[key];
   }
 
-  function brandDirty() {
-    const d = brandDraft();
-    return ["club_name", "primary", "secondary", "accent", "mode"].some((k) => d[k] !== brand[k]);
+  function tsSetColor(d, key, value) {
+    d.login[ts.preview === "light" ? `light_${key}` : key] = value;
   }
 
-  async function refreshLogoSuggestions() {
-    brandEdit.suggestions = await logoColors(brandLogoUrl());
-    if (shell.view === "site-admin") renderBranding();
+  function tsLoginColors(t) {
+    return Object.fromEntries(LoginStyle.COLORS.map((key) => [key, tsColor(t, key)]));
   }
 
-  async function saveBranding() {
-    const d = brandDraft();
-    brandEdit.busy = "save";
-    brandEdit.error = "";
-    renderBranding();
+  function tsLogo(t, bg) {
+    const order = bg === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
+    const kind = order.find((k) => t.images[k]);
+    return kind ? tsImg(t.images[kind]) : "";
+  }
+
+  function tsHomeIconSrc(t) {
+    const ref = t.images.app_icon || t.images.icon;
+    return ref ? tsImg(ref) : tsLogo(t, "dark") || "/static/logo.png";
+  }
+
+  async function loadThemeStudio() {
+    if (ts.loading) return;
+    ts.loading = true;
     try {
-      applyBranding(await request("/api/branding", { method: "PUT", body: JSON.stringify(d) }));
-      brandEdit.draft = null;
-      brandEdit.note = "Branding saved. Everyone sees it the next time a page loads.";
-      renderBrandTeam();
+      const data = await request("/api/theme-studio");
+      const keepWork = ts.work && tsDirty();
+      ts.live = data.live;
+      ts.draft = data.draft;
+      ts.draftAt = data.draft_at;
+      ts.start = data.start;
+      if (!keepWork) {
+        ts.work = tsClone(ts.draft || ts.live);
+        ts.past = [];
+        ts.future = [];
+        ts.preview = resolveMode(ts.work.mode);
+      }
+      ts.loaded = true;
+      ts.error = "";
+      tsSuggestFromLogo();
     } catch (error) {
-      brandEdit.error = error.message;
+      ts.error = error.message;
     }
-    brandEdit.busy = "";
-    renderBranding();
+    ts.loading = false;
+    if (shell.view === "theme-studio") renderThemeStudio(true);
   }
 
-  async function uploadBrandImage(kind, file) {
+  // ---------- history ----------
+  function tsChange(mutator, { commit = true } = {}) {
+    if (!ts.pending) ts.pending = tsClone(ts.work);
+    mutator(ts.work);
+    if (commit) {
+      if (JSON.stringify(ts.pending) !== JSON.stringify(ts.work)) {
+        ts.past.push(ts.pending);
+        if (ts.past.length > 80) ts.past.shift();
+        ts.future = [];
+      }
+      ts.pending = null;
+    }
+    tsRefresh();
+  }
+
+  function tsTravel(from, to) {
+    if (!from.length) return;
+    to.push(tsClone(ts.work));
+    ts.work = from.pop();
+    ts.pending = null;
+    tsSuggestFromLogo();
+    tsRefresh(true);
+  }
+
+  // ---------- page ----------
+  function renderThemeStudio(force) {
+    if (shell.view !== "theme-studio") return;
+    if (!ts.loaded) {
+      fill(pageView, el("div", { className: "ts-loading" }, ts.error ? el("p", { className: "error", role: "alert" }, ts.error) : el("p", { className: "meta" }, "Loading Theme Studio…")));
+      if (!ts.error) loadThemeStudio();
+      return;
+    }
+    if (!force && ts.nodes && ts.nodes.root.isConnected) return;
+    if (!force && !tsDirty()) loadThemeStudio();
+    tsBuildPage();
+    tsRefresh(true);
+  }
+
+  function tsIconButton(id, icon, label, onclick) {
+    return el("button", { type: "button", className: "btn ts-icon-btn", id, "aria-label": label, title: label, onclick }, shellIcon(icon));
+  }
+
+  function tsBuildPage() {
+    const n = {};
+    n.state = el("span", { className: "ts-state", "aria-live": "polite" }, el("i"), el("span"));
+    n.targetSeg = el(
+      "div",
+      { className: "seg ts-seg-lg", role: "group", "aria-label": "What you're editing" },
+      [["login", "Sign-in page"], ["app", "App"], ["mobile", "Mobile"]].map(([id, label]) =>
+        el("button", {
+          type: "button",
+          className: "seg-btn",
+          dataset: { target: id },
+          onclick: () => {
+            if (ts.target === id) return;
+            ts.target = id;
+            tsHighlight("");
+            tsRefresh(true);
+          },
+        }, label),
+      ),
+    );
+    n.modeSeg = el(
+      "div",
+      { className: "ts-pmode", role: "group", "aria-label": "Preview in light or dark mode" },
+      [["light", "sun", "Preview in light mode"], ["dark", "moon", "Preview in dark mode"]].map(([mode, icon, label]) =>
+        el("button", {
+          type: "button",
+          className: "ts-pmode-btn",
+          dataset: { mode },
+          "aria-label": label,
+          title: label,
+          onclick: () => {
+            if (ts.preview === mode) return;
+            ts.preview = mode;
+            tsHighlight("");
+            tsRefresh(true);
+          },
+        }, shellIcon(icon)),
+      ),
+    );
+    n.undo = tsIconButton("ts-undo", "undo", "Undo (Ctrl+Z)", () => tsTravel(ts.past, ts.future));
+    n.redo = tsIconButton("ts-redo", "redo", "Redo (Ctrl+Shift+Z)", () => tsTravel(ts.future, ts.past));
+    const choice = (id, title, sub, onclick) => el("button", { type: "button", className: "ts-pop-choice", id, onclick }, el("b", {}, title), el("small", {}, sub));
+    n.resetChanges = choice("ts-reset-changes", "Undo unsaved changes", "Go back to your last saved draft.", () => tsResetTo(tsBase(), "Back to your last saved version. Undo brings your changes back."));
+    n.resetLive = choice("ts-reset-live", "Discard the draft", "Go back to the theme everyone sees now.", tsDiscardDraft);
+    n.resetStart = choice("ts-reset-start", "Start over", "Back to how this site started. Your pictures stay.", () =>
+      tsResetTo({ ...tsClone(ts.start), images: tsClone(ts.work.images) }, "Back to the starting theme. Publish to make it live, or Undo."),
+    );
+    n.resetPop = el("div", { className: "ts-pop hidden", role: "dialog", "aria-label": "Reset" }, n.resetChanges, n.resetLive, n.resetStart);
+    n.reset = el("button", { type: "button", className: "btn", "aria-expanded": "false", onclick: () => tsSetPop(ts.pop === "reset" ? "" : "reset") }, "Reset");
+    n.save = el("button", { type: "button", className: "btn", onclick: tsSaveDraft }, "Save draft");
+    n.publishGo = el("button", { type: "button", className: "btn btn-sm btn-primary", id: "ts-publish-go", onclick: tsPublish }, "Publish");
+    n.publishPop = el(
+      "div",
+      { className: "ts-pop hidden", role: "dialog", "aria-label": "Publish theme" },
+      el("p", {}, el("b", {}, "Publish this theme?"), " Everyone sees the new look on the sign-in page, in the app and on phones the next time a page loads."),
+      el("div", { className: "ts-pop-acts" }, el("button", { type: "button", className: "btn btn-sm", onclick: () => { tsSetPop(""); n.publish.focus(); } }, "Not yet"), n.publishGo),
+    );
+    n.publish = el("button", { type: "button", className: "btn btn-primary", "aria-expanded": "false", onclick: () => tsSetPop(ts.pop === "publish" ? "" : "publish") }, "Publish theme");
+    const bar = el(
+      "div",
+      { className: "ts-bar" },
+      el("div", { className: "ts-name" }, el("h1", {}, "Theme Studio"), n.state),
+      el("div", { className: "ts-bar-view" }, n.targetSeg, el("span", { className: "ts-vsep", "aria-hidden": "true" }), n.modeSeg),
+      el("span", { className: "ts-vsep ts-vsep-end", "aria-hidden": "true" }),
+      el("div", { className: "ts-bar-group" }, n.undo, n.redo),
+      el("div", { className: "ts-pop-wrap" }, n.reset, n.resetPop),
+      n.save,
+      el("div", { className: "ts-pop-wrap" }, n.publish, n.publishPop),
+    );
+
+    n.editorTitle = el("h2");
+    n.editorSub = el("p");
+    n.groups = el("div", { className: "ts-groups" });
+    n.editor = el("section", { className: "ts-editor", "aria-label": "Theme settings" }, el("div", { className: "ts-editor-head" }, n.editorTitle, n.editorSub), n.groups);
+
+    n.replay = el("button", { type: "button", className: "btn btn-sm", onclick: tsReplay }, "Replay entrance");
+    n.deviceSeg = el(
+      "div",
+      { className: "seg", role: "group", "aria-label": "Preview size" },
+      [["computer", "monitor", "Computer"], ["phone", "smartphone", "Phone"]].map(([id, icon, label]) =>
+        el("button", {
+          type: "button",
+          className: "seg-btn",
+          dataset: { device: id },
+          onclick: () => {
+            if (ts.device === id) return;
+            ts.device = id;
+            ts.built = "";
+            tsRefresh();
+          },
+        }, shellIcon(icon, "ico ts-seg-ico"), label),
+      ),
+    );
+    n.url = el("span");
+    n.screen = el("div", { className: "ts-screen" });
+    n.frame = el("div", { className: "ts-frame" }, el("div", { className: "ts-chrome" }, el("i"), el("i"), el("i"), n.url), n.screen);
+    n.frameBox = el("div", { className: "ts-frame-box" }, n.frame);
+    n.usesTag = el("div", { className: "ts-uses-tag", "aria-hidden": "true" });
+    n.stage = el("div", { className: "ts-stage" }, n.frameBox, n.usesTag);
+    const preview = el(
+      "section",
+      { className: "ts-preview", "aria-label": "Live preview" },
+      el("div", { className: "ts-preview-bar" }, el("h2", {}, "Live preview"), el("span", { className: "ts-hint" }, "Changes show here as you make them."), n.replay, n.deviceSeg),
+      n.stage,
+    );
+    n.toast = el("div", { className: "ts-toast", role: "status" }, shellIcon("check"), el("span"));
+    n.root = el("div", { className: "ts" }, bar, el("div", { className: "ts-grid" }, n.editor, preview), n.toast);
+    ts.nodes = n;
+    ts.built = "";
+    fill(pageView, n.root);
+    tsPlace();
+    if (ts.observer) ts.observer.disconnect();
+    if (window.ResizeObserver) {
+      ts.observer = new ResizeObserver(tsFit);
+      ts.observer.observe(n.stage);
+    }
+  }
+
+  // The studio fills the window from where it starts, so the page itself doesn't scroll.
+  function tsPlace() {
+    const grid = ts.nodes && ts.nodes.root.querySelector(".ts-grid");
+    if (!grid || !grid.isConnected) return;
+    grid.style.setProperty("--ts-top", `${Math.round(grid.getBoundingClientRect().top + window.scrollY)}px`);
+  }
+
+  window.addEventListener("resize", () => {
+    if (shell.view === "theme-studio") tsPlace();
+  });
+
+  function tsRefresh(full) {
+    if (!ts.nodes || !ts.nodes.root.isConnected) return;
+    tsRenderBar();
+    if (full) {
+      ts.built = "";
+      tsRenderEditor();
+    }
+    tsBuildScreen();
+    tsPaint();
+    tsRefreshSums();
+  }
+
+  function tsRenderBar() {
+    const n = ts.nodes;
+    let s = "live";
+    let text = "Live: everyone sees this theme";
+    if (tsDirty()) {
+      s = "dirty";
+      text = ts.draft ? "Unsaved changes to your draft" : "Unsaved changes";
+    } else if (ts.draft) {
+      s = "draft";
+      text = `Draft saved ${ts.draftAt ? new Date(ts.draftAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""}. Not published yet`;
+    }
+    n.state.dataset.s = s;
+    n.state.lastElementChild.textContent = text;
+    n.undo.disabled = !ts.past.length;
+    n.redo.disabled = !ts.future.length;
+    n.save.disabled = Boolean(ts.busy) || !tsDirty();
+    n.save.textContent = ts.busy === "save" ? "Saving…" : "Save draft";
+    n.publish.disabled = Boolean(ts.busy) || (tsSame(ts.work, ts.live) && !ts.draft);
+    n.publish.textContent = ts.busy === "publish" ? "Publishing…" : "Publish theme";
+    n.publishGo.disabled = Boolean(ts.busy);
+    n.reset.disabled = Boolean(ts.busy);
+    n.resetChanges.setAttribute("aria-disabled", String(!tsDirty()));
+    n.resetLive.setAttribute("aria-disabled", String(!ts.draft && tsSame(ts.work, ts.live)));
+    n.resetStart.setAttribute("aria-disabled", String(tsSame(ts.work, { ...ts.start, images: ts.work.images })));
+    n.targetSeg.querySelectorAll(".seg-btn").forEach((b) => {
+      const on = b.dataset.target === ts.target;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    n.modeSeg.querySelectorAll(".ts-pmode-btn").forEach((b) => {
+      const on = b.dataset.mode === ts.preview;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    n.deviceSeg.classList.toggle("hidden", ts.target === "mobile");
+    n.deviceSeg.querySelectorAll(".seg-btn").forEach((b) => {
+      const on = b.dataset.device === ts.device;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    n.replay.classList.toggle("hidden", ts.target !== "login");
+  }
+
+  function tsToast(text) {
+    const t = ts.nodes && ts.nodes.toast;
+    if (!t) return;
+    t.lastElementChild.textContent = text;
+    t.classList.add("show");
+    clearTimeout(ts.toastTimer);
+    ts.toastTimer = setTimeout(() => t.classList.remove("show"), 4200);
+  }
+
+  function tsSetPop(name) {
+    ts.pop = name;
+    const n = ts.nodes;
+    if (!n) return;
+    [["reset", n.reset, n.resetPop], ["publish", n.publish, n.publishPop]].forEach(([id, btn, pop]) => {
+      pop.classList.toggle("hidden", name !== id);
+      btn.setAttribute("aria-expanded", String(name === id));
+    });
+    if (name === "publish") n.publishGo.focus();
+    if (name === "reset") {
+      const first = n.resetPop.querySelector('.ts-pop-choice:not([aria-disabled="true"])');
+      if (first) first.focus();
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    if (ts.pop && !event.target.closest(".ts-pop-wrap")) tsSetPop("");
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (shell.view !== "theme-studio" || !ts.nodes) return;
+    if (event.key === "Escape" && ts.pop) {
+      const btn = ts.pop === "reset" ? ts.nodes.reset : ts.nodes.publish;
+      tsSetPop("");
+      btn.focus();
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.target.matches("input[type=text]")) {
+      event.preventDefault();
+      if (event.shiftKey) tsTravel(ts.future, ts.past);
+      else tsTravel(ts.past, ts.future);
+    }
+  });
+
+  window.addEventListener("beforeunload", (event) => {
+    if (tsDirty()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+
+  // ---------- saving ----------
+  async function tsSaveDraft() {
+    ts.busy = "save";
+    tsRenderBar();
+    try {
+      const data = await request("/api/theme-studio/draft", { method: "PUT", body: JSON.stringify(ts.work) });
+      ts.draft = data.draft;
+      ts.draftAt = data.draft_at;
+      ts.live = data.live;
+      tsToast("Draft saved. Only Site admins see it here until you publish.");
+    } catch (error) {
+      tsToast(error.message);
+    }
+    ts.busy = "";
+    tsRefresh();
+  }
+
+  async function tsDiscardDraft(event) {
+    if (event.currentTarget.getAttribute("aria-disabled") === "true") return;
+    tsSetPop("");
+    try {
+      const data = await request("/api/theme-studio/draft", { method: "DELETE" });
+      ts.draft = null;
+      ts.draftAt = "";
+      ts.live = data.live;
+      tsChange((d) => {
+        Object.keys(d).forEach((k) => delete d[k]);
+        Object.assign(d, tsClone(ts.live));
+      });
+      tsSuggestFromLogo();
+      tsRefresh(true);
+      tsToast("Draft discarded. You're looking at the live theme.");
+    } catch (error) {
+      tsToast(error.message);
+    }
+  }
+
+  function tsResetTo(next, message) {
+    const btn = document.activeElement;
+    if (btn && btn.getAttribute("aria-disabled") === "true") return;
+    tsChange((d) => {
+      Object.keys(d).forEach((k) => delete d[k]);
+      Object.assign(d, tsClone(next));
+    });
+    tsSetPop("");
+    tsSuggestFromLogo();
+    tsRefresh(true);
+    tsToast(message);
+  }
+
+  // The home-screen tile: the app icon centered on its background color.
+  function tsDrawHomeIcon(theme) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.addEventListener("load", () => {
+        const size = 512;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = theme.app_icon_bg;
+        ctx.fillRect(0, 0, size, size);
+        const room = size * 0.72;
+        const k = Math.min(room / img.naturalWidth, room / img.naturalHeight);
+        const w = img.naturalWidth * k;
+        const h = img.naturalHeight * k;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        canvas.toBlob((blob) => resolve(blob), "image/png");
+      });
+      img.addEventListener("error", () => resolve(null));
+      img.src = tsHomeIconSrc(theme);
+    });
+  }
+
+  async function tsPublish() {
+    ts.busy = "publish";
+    tsSetPop("");
+    tsRenderBar();
+    try {
+      const payload = tsClone(ts.work);
+      const blob = await tsDrawHomeIcon(payload);
+      if (blob) {
+        const tile = await uploadImageFile("/api/theme-studio/images/home_icon", new File([blob], "home-icon.png", { type: "image/png" }));
+        payload.images.home_icon = tile.ref;
+      }
+      const data = await request("/api/theme-studio/publish", { method: "POST", body: JSON.stringify(payload) });
+      ts.live = data.live;
+      ts.draft = null;
+      ts.draftAt = "";
+      ts.work = tsClone(ts.live);
+      ts.past = [];
+      ts.future = [];
+      applyBranding(await request("/api/branding"));
+      renderSide();
+      tsToast("Theme published. Everyone sees it the next time a page loads.");
+    } catch (error) {
+      tsToast(error.message);
+    }
+    ts.busy = "";
+    tsRefresh(true);
+  }
+
+  async function tsUpload(kind, file) {
     if (!file) return;
-    brandEdit.busy = kind;
-    brandEdit.error = "";
-    renderBranding();
-    try {
-      applyBranding(await uploadImageFile(`/api/branding/${kind}`, file));
-      brandEdit.note = kind === "icon" ? "Icon updated." : "Logo updated.";
-      if (kind !== "icon") refreshLogoSuggestions();
-    } catch (error) {
-      brandEdit.error = error.message;
+    if (!TS_IMAGE_TYPES.includes(file.type)) {
+      tsToast("Use a PNG, JPEG or WebP image.");
+      return;
     }
-    brandEdit.busy = "";
-    renderBranding();
+    ts.uploading = kind;
+    tsRenderEditor();
+    try {
+      const data = await uploadImageFile(`/api/theme-studio/images/${kind}`, file);
+      ts.uploading = "";
+      tsChange((d) => {
+        d.images[kind] = data.ref;
+      });
+      if (kind === "logo" || kind === "logo_light") tsSuggestFromLogo();
+    } catch (error) {
+      ts.uploading = "";
+      tsToast(error.message);
+    }
+    tsRenderEditor();
   }
 
-  async function removeBrandImage(kind) {
-    brandEdit.busy = kind;
-    try {
-      applyBranding(await request(`/api/branding/${kind}`, { method: "DELETE" }));
-      brandEdit.note = {
-        logo: brand.logo_light_version ? "Removed. Dark backgrounds use the light-background logo now." : "Back to the default logo.",
-        logo_light: brand.logo_version ? "Removed. Light backgrounds use the dark-background logo now." : "Back to the default logo.",
-        icon: "Icon removed. The menu uses the logo again.",
-      }[kind];
-      if (kind !== "icon") refreshLogoSuggestions();
-    } catch (error) {
-      brandEdit.error = error.message;
-    }
-    brandEdit.busy = "";
-    renderBranding();
+  // ---------- editor ----------
+  const TS_GROUPS = {
+    login: [
+      { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · shared with the app`, body: () => tsIdentityBody() },
+      { id: "surfaces", icon: "drop", title: "Colors & surfaces", sum: (t) => `${tsCap(ts.preview)} mode · ${tsPresetName(TS_LOGIN_PRESETS, tsLoginColors(t), LoginStyle.COLORS) || "custom colors"}`, body: () => tsLoginColorsBody() },
+      { id: "content", icon: "layout", title: "Layout & wording", sum: (t) => `${TS_LAYOUTS[t.login.layout]} · “${t.login.title}”`, body: () => tsContentBody() },
+      { id: "type", icon: "type", title: "Lettering & shape", sum: (t) => `${TS_FONTS[t.login.font][1]} · ${tsCap(t.login.corners)} corners`, body: () => tsTypeBody() },
+      { id: "effects", icon: "wand", title: "Effects & motion", sum: tsEffectsSum, body: () => tsEffectsBody() },
+    ],
+    app: [
+      { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · ${t.images.logo || t.images.logo_light ? "your logos" : "built-in logo"}${t.images.icon ? " · icon" : ""}`, body: () => tsIdentityBody() },
+      { id: "colors", icon: "drop", title: "Colors", sum: (t) => tsPresetName(TS_APP_PRESETS, t, ["primary", "secondary", "accent"]) || "Custom colors", body: () => tsAppColorsBody() },
+      { id: "appearance", icon: "moon", title: "Appearance", sum: (t) => TS_MODES[t.mode], body: () => tsAppearanceBody() },
+    ],
+    mobile: [
+      { id: "home", icon: "grid", title: "Home screen app", sum: (t) => `“${t.short_name || t.club_name.slice(0, 12)}” · ${t.images.app_icon ? "your app icon" : t.images.icon ? "using your favicon" : "built-in icon"}`, body: () => tsHomeBody() },
+      { id: "bar", icon: "smartphone", title: "Phone status bar", sum: (t) => TS_BARS[t.bar], body: () => tsBarBody() },
+    ],
+  };
+
+  function tsPresetName(list, obj, keys) {
+    const p = list.find((x) => keys.every((k) => x[k].toLowerCase() === String(obj[k]).toLowerCase()));
+    return p ? `${p.name} preset` : "";
   }
 
-  async function resetBranding() {
-    const question = brand.starter
-      ? "Put the club name, colors and logos back to how this site started?"
-      : "Put the club name, colors and logos back to the Alpha defaults?";
-    if (!window.confirm(question)) return;
-    brandEdit.busy = "reset";
-    try {
-      applyBranding(await request("/api/branding", { method: "DELETE" }));
-      brandEdit.draft = null;
-      brandEdit.note = "Branding reset to the defaults.";
-      refreshLogoSuggestions();
-      renderBrandTeam();
-    } catch (error) {
-      brandEdit.error = error.message;
-    }
-    brandEdit.busy = "";
-    renderBranding();
+  function tsEffectsSum(t) {
+    const l = t.login;
+    const on = [];
+    if (l.glow !== "off") on.push("glow");
+    if (l.embers !== "off") on.push("sparks");
+    if (l.pattern === "on") on.push("lines");
+    if (l.logo_anim !== "none" || l.panel_anim !== "none") on.push("entrance");
+    return on.length ? tsCap(on.join(", ")) : "No effects";
   }
 
-  // The preview carries data-mode and the palette's variables itself, so the
-  // real app's rules (grouped with the .bp selectors in style.css) paint it as
-  // the app will look with the unsaved draft, even on the other background.
-  function brandPreview(d) {
-    const mode = d.mode === "light" ? "light" : "dark";
-    const light = mode === "light";
-    const name = d.club_name || "Club";
-    // The key rows each piece belongs to, so hovering a row can point at it.
-    const keys = (...ids) => ({ brandKey: ids.join(" ") });
-    const nav = [
-      ["Home", "home"],
-      ["Schedule", "calendar"],
-      ["Player Development", "trend"],
-      ["Reports", "chart"],
-      ["Messages", "mail"],
-    ];
-    const bar = (label, value, status, change) =>
-      el(
-        "div",
-        { className: "bp-bar", dataset: keys(status === "up" ? "secondary" : "primary") },
-        el("span", {}, label, change ? el("b", { className: "bp-up" }, ` \u25B2 ${change}`) : null),
-        svgEl(
-          "svg",
-          { class: "mover-bar", viewBox: "0 0 100 4", preserveAspectRatio: "none", "aria-hidden": "true" },
-          svgEl("rect", { class: "mover-bar-bg", x: 0, y: 0, width: 100, height: 4, rx: 2 }),
-          svgEl("rect", { class: `mover-bar-fill ${status}`, x: 0, y: 0, width: (value / 5) * 100, height: 4, rx: 2 }),
-        ),
-      );
-    const root = el(
-      "div",
-      { className: "bp", dataset: { mode } },
-      el(
-        "div",
-        { className: "bp-app" },
-        el(
+  function tsRenderEditor() {
+    const n = ts.nodes;
+    if (!n) return;
+    const t = ts.target;
+    n.editorTitle.textContent = { login: "Sign-in page", app: "App", mobile: "Mobile" }[t];
+    n.editorSub.textContent = {
+      login: "The first screen everyone sees. It has its own colors so it can stand out.",
+      app: "Your club's name, logos and colors on every page coaches and families use.",
+      mobile: "How the app looks when families add it to their phone's home screen.",
+    }[t];
+    const scroll = n.editor.scrollTop;
+    fill(
+      n.groups,
+      TS_GROUPS[t].map((g) => {
+        const open = ts.open[t] === g.id;
+        const bodyId = `ts-g-${t}-${g.id}`;
+        return el(
           "div",
-          { className: "bp-side" },
-          el("div", { className: "bp-side-head" }, el("img", { className: "bp-logo", src: brandLogoUrl(mode), alt: "" })),
-          nav.map(([label, icon], i) =>
-            el(
-              "div",
-              { className: `bp-nav${i === 0 ? " on" : ""}`, dataset: i === 0 ? keys(...(light ? ["action", "fixed"] : ["fixed"])) : {} },
-              shellIcon(icon),
-              el("span", {}, label),
-              label === "Messages" ? el("span", { className: "bp-badge", dataset: keys("accent") }, "2") : null,
-            ),
-          ),
-        ),
-        el(
-          "div",
-          { className: "bp-main" },
+          { className: `ts-group${open ? " open" : ""}`, dataset: { id: g.id } },
           el(
-            "div",
-            { className: "bp-top", dataset: keys("primary") },
-            el("div", { className: "bp-team" }, `${name.toUpperCase()} · `, el("span", { className: "bp-accent", dataset: keys("accent") }, "SOFTBALL")),
-            el("div", { className: "bp-sub" }, "Team Roster: 14 · Head Coach: Tom Harrop"),
+            "button",
+            { type: "button", className: "ts-group-head", "aria-expanded": String(open), "aria-controls": bodyId, onclick: () => tsToggleGroup(g.id) },
+            el("span", { className: "ts-group-ico" }, shellIcon(g.icon)),
+            el("span", {}, el("span", { className: "ts-group-title" }, g.title), el("span", { className: "ts-group-sum", dataset: { sum: g.id } }, g.sum(ts.work))),
+            el("span", { className: "ts-group-chev" }, shellIcon("chevD")),
           ),
-          el(
-            "div",
-            { className: "bp-body" },
-            el(
-              "div",
-              { className: "bp-head" },
-              el("div", {}, el("div", { className: "bp-eyebrow" }, "MONDAY, NOVEMBER 30"), el("div", { className: "bp-h1" }, `Hey ${(state.staffName || "Coach").split(/\s+/)[0]}`)),
-              el("span", { className: "bp-btn-brand", dataset: keys(light ? "action" : "fixed") }, "+ Add event"),
-            ),
-            el(
-              "div",
-              { className: "bp-kpis" },
-              [
-                ["Players", "14", "", "cyan", "primary"],
-                ["Improved", "6", "", "green", "secondary"],
-                ["This week", "3", "events", "orange", "accent"],
-              ].map(([label, value, unit, accent, key]) =>
-                el("div", { className: `bp-kpi a-${accent}`, dataset: keys(key) }, el("span", {}, label), el("b", {}, value, unit ? el("small", {}, ` ${unit}`) : null)),
-              ),
-            ),
-            el("div", { className: "bp-bars" }, bar("Hitting", 3.9, "flat"), bar("Fielding", 3.5, "up", "0.5"), bar("Speed", 2.6, "flat")),
-            el(
-              "div",
-              { className: "bp-actions" },
-              el("span", { className: "bp-btn", dataset: keys(light ? "action" : "primary") }, "Save"),
-              el("span", { className: "bp-btn-add", dataset: keys(light ? "action" : "accent") }, "Add player"),
-              el("span", { className: "bp-btn-2" }, "Export"),
-              el("span", { className: "bp-link", dataset: keys(light ? "action" : "primary") }, "Open calendar \u203A"),
-            ),
-          ),
-        ),
-      ),
+          el("div", { className: "ts-group-body", id: bodyId, role: "region" }, el("div", { className: "ts-group-inner" }, el("div", { className: "ts-group-pad" }, open ? g.body() : null))),
+        );
+      }),
     );
-    Object.entries(brandTokens(d, mode)).forEach(([prop, value]) => root.style.setProperty(prop, value));
-    return root;
+    n.editor.scrollTop = scroll;
   }
 
-  // What each color paints on each background, matching the rules in style.css.
-  function brandKeyRows(d) {
-    const light = d.mode === "light";
-    return [
-      {
-        id: "primary",
-        name: "Primary",
-        color: d.primary,
-        items: light
-          ? "Players tile, progress bars, the line under the header, today on the week strip and charts. A few text links use a darker shade so they read on white."
-          : "Save and Post buttons, links like Open calendar, selected tabs (Site Admin, Contacts, Messages), Players tile, progress bars, the line under the header, today on the week strip, button hover edges and charts.",
-      },
-      {
-        id: "secondary",
-        name: "Secondary",
-        color: d.secondary,
-        items: "Improved tile, rating gains (\u25B2), rising progress bars and the second chart color.",
-      },
-      {
-        id: "accent",
-        name: "Accent",
-        color: d.accent,
-        items: light
-          ? "Sport name in the header, unread badges in the menu, This week tile and the counts on the Home shortcuts."
-          : "Sport name in the header, Add player and Add staff buttons, unread badges in the menu, the selected Team & Staff tab, This week tile and the counts on the Home shortcuts.",
-      },
-      light
-        ? {
-            id: "action",
-            name: "Navy",
-            swatch: "var(--action, #101828)",
-            items: "Main buttons (Save, Add player, Add event), the selected menu item, selected tabs, chips and toggles, links like Open calendar, and focus rings. Always navy on a light background, whatever your colors.",
-          }
-        : null,
-      {
-        id: "fixed",
-        name: "Alpha gradient",
-        swatch: "var(--brand-g)",
-        items: light
-          ? "The marker bar on the selected menu item. It stays Alpha yellow to orange in every palette."
-          : "The selected menu item (orange wash, marker bar and yellow icon), the Add event button and the glow behind the header. They stay Alpha colors in every palette.",
-      },
-    ].filter(Boolean);
+  function tsToggleGroup(id) {
+    ts.open[ts.target] = ts.open[ts.target] === id ? "" : id;
+    tsRenderEditor();
+    if (ts.target === "mobile") {
+      ts.built = "";
+      tsBuildScreen();
+      tsPaint();
+    }
   }
 
-  function brandKey(d) {
-    const mode = d.mode === "light" ? "light" : "dark";
-    const point = (id) => {
-      const preview = document.querySelector("#brand-preview .bp");
-      if (!preview) return;
-      if (id) preview.dataset.focus = id;
-      else delete preview.dataset.focus;
-    };
+  function tsRefreshSums() {
+    TS_GROUPS[ts.target].forEach((g) => {
+      const node = ts.nodes.groups.querySelector(`[data-sum="${g.id}"]`);
+      if (node) node.textContent = g.sum(ts.work);
+    });
+  }
+
+  // Keeps focus and scroll when a color change re-marks the presets.
+  function tsRedrawKeepFocus() {
+    const active = document.activeElement && document.activeElement.getAttribute("aria-label");
+    tsRenderEditor();
+    if (active) {
+      const node = ts.nodes.groups.querySelector(`[aria-label="${CSS.escape(active)}"]`);
+      if (node) node.focus();
+    }
+  }
+
+  function tsField(label, control, hint, count) {
     return el(
       "div",
-      { className: "brand-key" },
-      el("h3", { className: "brand-key-title" }, `What each color changes on a ${mode} background`),
-      el(
-        "ul",
-        { className: "brand-key-list" },
-        brandKeyRows(d).map((row) => {
-          const shown = row.color ? brandShown(row.color, mode) : "";
-          return el(
-            "li",
-            { className: "brand-key-row", onmouseenter: () => point(row.id), onmouseleave: () => point("") },
-            el("i", { className: "brand-key-swatch", style: `background:${row.swatch || shown}` }),
-            el(
-              "div",
-              { className: "brand-key-text" },
-              el("b", {}, row.name, row.color ? el("span", { className: "brand-key-code" }, shown) : null),
-              el("span", {}, row.items),
-              shown && shown !== row.color.toLowerCase() ? el("span", { className: "brand-key-shade" }, `Shown as ${shown} instead of ${row.color} so it reads on a ${mode} background.`) : null,
-            ),
-          );
-        }),
-      ),
+      {},
+      el("label", { className: "ts-field-label", for: control.id }, label, count || null),
+      control,
+      hint ? el("p", { className: "ts-hint ts-under" }, hint) : null,
     );
   }
 
-  function brandColorField(d, key, label, help) {
-    const text = el("input", { type: "text", value: d[key], maxlength: "7", spellcheck: "false", "aria-label": `${label} color code` });
-    const picker = el("input", { type: "color", value: d[key], "aria-label": `${label} color` });
-    const set = (value) => {
-      d[key] = value.toLowerCase();
-      brandEdit.note = "";
-      renderBranding();
-    };
-    picker.addEventListener("change", () => set(picker.value));
-    picker.addEventListener("input", () => {
-      text.value = picker.value;
-    });
-    text.addEventListener("change", () => {
-      const v = text.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1");
-      if (hexRgb(v)) set(v);
-      else text.value = d[key];
-    });
-    const ratio = contrastRatio(d[key], BRAND_SURFACE[d.mode]);
-    const warn = ratio < 3;
-    return el(
+  function tsText(id, value, max, onInput, onCommit) {
+    const input = el("input", { className: "ts-text-in", type: "text", id, value, maxlength: String(max) });
+    input.addEventListener("input", () => onInput(input.value, input));
+    input.addEventListener("change", () => onCommit(input.value.trim(), input));
+    return input;
+  }
+
+  // One drop zone per picture: drag a file onto it or use the button.
+  function tsDropZone({ kind, label, thumbBg, emptyTitle, emptySub, setTitle, setSub, button }) {
+    const ref = ts.work.images[kind];
+    const busy = ts.uploading === kind;
+    const file = el("input", { type: "file", accept: TS_IMAGE_TYPES.join(","), className: "sr-only", tabindex: "-1", "aria-hidden": "true" });
+    file.addEventListener("change", () => tsUpload(kind, file.files[0]));
+    const zone = el(
       "div",
-      { className: "brand-color" },
-      el("div", { className: "brand-color-head" }, el("b", {}, label), el("span", { className: "meta" }, help)),
-      el("div", { className: "brand-color-inputs" }, picker, text),
-      warn
+      { className: "ts-drop" },
+      ref
+        ? el("span", { className: `ts-drop-thumb ${thumbBg}` }, el("img", { src: tsImg(ref), alt: "" }))
+        : el("span", { className: "ts-drop-ico" }, shellIcon(button === "Choose" ? "plus" : "upload")),
+      el("span", { className: "ts-drop-text" }, el("b", {}, busy ? "Uploading…" : ref ? setTitle : emptyTitle), el("small", {}, ref ? setSub : emptySub)),
+      ref
         ? el(
-            "p",
-            { className: "brand-warn" },
-            `Hard to read on a ${d.mode} background (${ratio.toFixed(1)}:1, needs 3:1). `,
-            el("button", { type: "button", className: "btn btn-sm", onclick: () => set(readableShade(d[key], d.mode)) }, "Use a readable shade"),
+            "span",
+            { className: "ts-drop-acts" },
+            el("button", { type: "button", className: "btn btn-sm", "aria-label": `Replace ${label}`, disabled: busy, onclick: () => file.click() }, "Replace"),
+            el("button", { type: "button", className: "ts-btn-text danger", "aria-label": `Remove ${label}`, disabled: busy, onclick: () => {
+              tsChange((d) => { d.images[kind] = ""; });
+              tsAfterImage(kind);
+            } }, "Remove"),
+          )
+        : el("button", { type: "button", className: "btn btn-sm", "aria-label": `${button} ${label}`, disabled: busy, onclick: () => file.click() }, button),
+      file,
+    );
+    zone.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      zone.classList.add("drag");
+    });
+    zone.addEventListener("dragleave", () => zone.classList.remove("drag"));
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      zone.classList.remove("drag");
+      tsUpload(kind, event.dataTransfer.files[0]);
+    });
+    return el("div", {}, el("span", { className: "ts-field-label" }, label), zone);
+  }
+
+  function tsAfterImage(kind) {
+    if (kind === "logo" || kind === "logo_light") tsSuggestFromLogo();
+    tsRenderEditor();
+  }
+
+  function tsLogoZone(kind, label, other, otherName) {
+    const w = ts.work;
+    return tsDropZone({
+      kind,
+      label,
+      thumbBg: kind === "logo_light" ? "light" : "dark",
+      button: "Upload",
+      emptyTitle: w.images[other] ? `Using ${otherName} logo` : "Drop logo or browse",
+      emptySub: w.images[other] ? "Upload an alternate if needed" : "PNG, JPEG or WebP · up to 2 MB",
+      setTitle: `Your ${label.toLowerCase()}`,
+      setSub: `Used on ${kind === "logo_light" ? "light" : "dark"} backgrounds`,
+    });
+  }
+
+  function tsClubName(id) {
+    return tsText(
+      id,
+      ts.work.club_name,
+      60,
+      (value) => tsChange((d) => { d.club_name = value; }, { commit: false }),
+      (value, input) => {
+        tsChange((d) => { d.club_name = value || tsBase().club_name; });
+        input.value = ts.work.club_name;
+      },
+    );
+  }
+
+  function tsIdentityBody() {
+    return [
+      tsField("Club name", tsClubName("ts-club-name")),
+      tsLogoZone("logo_light", "Light mode logo", "logo", "dark mode"),
+      tsLogoZone("logo", "Dark mode logo", "logo_light", "light mode"),
+      tsDropZone({
+        kind: "icon",
+        label: "Favicon & menu icon",
+        thumbBg: "dark",
+        button: "Choose",
+        emptyTitle: "Upload favicon",
+        emptySub: "PNG · square, 32 × 32 px or larger",
+        setTitle: "Your icon",
+        setSub: "Browser tab and the small menu",
+      }),
+    ];
+  }
+
+  function tsPresetBtn(p, keys, current, apply) {
+    const on = keys.every((k) => p[k].toLowerCase() === String(current[k]).toLowerCase());
+    const dots = (keys.length > 3 ? ["start", "mid", "end", "bg"] : keys).map((k) => el("i", { style: `background:${p[k]}` }));
+    return el(
+      "button",
+      {
+        type: "button",
+        className: `ts-preset${on ? " on" : ""}`,
+        "aria-pressed": String(on),
+        onclick: () => {
+          tsChange(apply);
+          tsRenderEditor();
+        },
+      },
+      el("span", { className: "ts-preset-dots" }, dots),
+      p.name,
+    );
+  }
+
+  function tsColorRow(key, label, help, scope) {
+    const read = () => (scope === "login" ? tsColor(ts.work, key) : ts.work[key]);
+    const write = (d, v) => {
+      if (scope === "login") tsSetColor(d, key, v);
+      else d[key] = v;
+    };
+    const val = read();
+    const picker = el("input", { type: "color", value: val, "aria-label": `${label} color` });
+    const sw = el("span", { className: "ts-swatch", style: `background:${val}` }, picker);
+    const hex = el("input", { className: "ts-hex", type: "text", value: val, maxlength: "7", spellcheck: "false", "aria-label": `${label} color code` });
+    const note = el("span", { className: "ts-crow-note hidden" });
+    const showNote = (v) => {
+      if (!["primary", "secondary", "accent"].includes(key)) return;
+      const shown = brandShown(v, ts.preview);
+      note.classList.toggle("hidden", shown === v.toLowerCase());
+      note.textContent = `Shown as ${shown} on ${ts.preview} so it stays readable.`;
+    };
+    showNote(val);
+    picker.addEventListener("input", () => {
+      hex.value = picker.value;
+      sw.style.background = picker.value;
+      tsChange((d) => write(d, picker.value), { commit: false });
+      showNote(picker.value);
+    });
+    picker.addEventListener("change", () => {
+      tsChange(() => {});
+      tsRedrawKeepFocus();
+    });
+    hex.addEventListener("change", () => {
+      const v = hex.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1").toLowerCase();
+      if (!hexRgb(v)) {
+        hex.value = read();
+        return;
+      }
+      tsChange((d) => write(d, v));
+      tsRedrawKeepFocus();
+    });
+    const row = el("label", { className: "ts-crow" }, sw, el("span", { className: "ts-crow-text" }, el("b", {}, label), el("small", {}, help)), hex, note);
+    ["mouseenter", "focusin"].forEach((ev) => row.addEventListener(ev, () => tsHighlight(key)));
+    ["mouseleave", "focusout"].forEach((ev) => row.addEventListener(ev, () => tsHighlight("")));
+    return row;
+  }
+
+  function tsAppColorsBody() {
+    const w = ts.work;
+    return [
+      el("div", {}, el("span", { className: "ts-field-label" }, "Presets"),
+        el("div", { className: "ts-presets" }, TS_APP_PRESETS.map((p) => tsPresetBtn(p, ["primary", "secondary", "accent"], w, (d) => {
+          d.primary = p.primary;
+          d.secondary = p.secondary;
+          d.accent = p.accent;
+        })))),
+      el("div", { className: "ts-color-list" }, TS_APP_COLORS.map(([k, label, help]) => tsColorRow(k, label, help, "app"))),
+      ts.swatches.length
+        ? el(
+            "div",
+            {},
+            el("div", { className: "ts-sub-head" }, "From your logo"),
+            el("div", { className: "ts-from-logo" }, ts.swatches.map((c) =>
+              el("button", {
+                type: "button",
+                className: `ts-chip${ts.picked === c ? " on" : ""}`,
+                style: `background:${c}`,
+                title: c,
+                "aria-label": `Use ${c} from the logo`,
+                "aria-pressed": String(ts.picked === c),
+                onclick: () => {
+                  ts.picked = ts.picked === c ? "" : c;
+                  tsRenderEditor();
+                },
+              }),
+            )),
+            ts.picked
+              ? el("div", { className: "ts-use-as" }, el("span", { className: "ts-hint" }, `Use ${ts.picked} as`), TS_APP_COLORS.map(([k, label]) =>
+                  el("button", {
+                    type: "button",
+                    className: "btn btn-sm",
+                    onclick: () => {
+                      const v = ts.picked;
+                      ts.picked = "";
+                      tsChange((d) => { d[k] = v; });
+                      tsRenderEditor();
+                    },
+                  }, label),
+                ))
+              : null,
           )
         : null,
+    ];
+  }
+
+  function tsLoginColorsBody() {
+    const w = ts.work;
+    const light = ts.preview === "light";
+    const own = LoginStyle.hasLight(w.login);
+    const mode = resolveMode(w.mode);
+    const seen = w.mode === "auto"
+      ? "Visitors see the set that matches their device."
+      : `Visitors see the ${mode} set, because the app's default mode is ${tsCap(mode)} (App → Appearance).`;
+    return [
+      el("p", { className: "ts-hint" }, `Editing the ${ts.preview} mode colors. ${seen}`,
+        light && !own ? " Light mode uses the dark mode colors until you change one here." : ""),
+      light && own
+        ? el("button", {
+            type: "button",
+            className: "ts-btn-text ts-btn-left",
+            onclick: () => {
+              tsChange((d) => LoginStyle.COLORS.forEach((k) => { d.login[`light_${k}`] = ""; }));
+              tsRenderEditor();
+            },
+          }, "Use the dark mode colors in light mode")
+        : null,
+      el("div", {}, el("span", { className: "ts-field-label" }, "Presets"),
+        el("div", { className: "ts-presets" }, TS_LOGIN_PRESETS.map((p) => tsPresetBtn(p, LoginStyle.COLORS, tsLoginColors(w), (d) => {
+          LoginStyle.COLORS.forEach((k) => tsSetColor(d, k, p[k]));
+        })))),
+      el("div", { className: "ts-color-list" }, TS_LOGIN_COLORS.map(([k, label, help]) => tsColorRow(k, label, help, "login"))),
+      tsContrastNote(),
+    ];
+  }
+
+  function tsContrastNote() {
+    const l = tsLoginColors(ts.work);
+    const r = contrastRatio(l.text, l.panel);
+    return r < 4.5
+      ? el(
+          "p",
+          { className: "ts-hint ts-warn" },
+          `Text on the panel is hard to read (${r.toFixed(1)}:1). `,
+          el("button", {
+            type: "button",
+            className: "ts-btn-text",
+            onclick: () => {
+              tsChange((d) => tsSetColor(d, "text", luminance(l.panel) < 0.4 ? "#ffffff" : "#111111"));
+              tsRenderEditor();
+            },
+          }, "Use a readable text color"),
+        )
+      : null;
+  }
+
+  function tsOptRow(label, map, current, set) {
+    return el("div", {}, el("span", { className: "ts-field-label" }, label),
+      el("div", { className: "ts-opts", role: "group", "aria-label": label }, Object.entries(map).map(([v, text]) =>
+        el("button", { type: "button", className: `ts-opt${current === v ? " on" : ""}`, "aria-pressed": String(current === v), onclick: () => set(v) }, text),
+      )));
+  }
+
+  function tsAppearanceBody() {
+    return [
+      tsOptRow("Default mode", { dark: "Dark", light: "Light", auto: "Match device" }, ts.work.mode, (v) => {
+        tsChange((d) => { d.mode = v; });
+        ts.preview = resolveMode(v);
+        tsRefresh(true);
+      }),
+      el("p", { className: "ts-hint" }, "What coaches and families see. Match device follows each phone or computer's light or dark setting. The sun and moon at the top only change the preview."),
+    ];
+  }
+
+  function tsHomeBody() {
+    const w = ts.work;
+    const count = el("span", { className: "ts-count" }, `${(w.short_name || w.club_name.slice(0, 12)).length}/12`);
+    const name = tsText(
+      "ts-short-name",
+      w.short_name || w.club_name.slice(0, 12),
+      12,
+      (value) => {
+        count.textContent = `${value.length}/12`;
+        tsChange((d) => { d.short_name = value; }, { commit: false });
+      },
+      (value, input) => {
+        tsChange((d) => { d.short_name = value; });
+        input.value = ts.work.short_name || ts.work.club_name.slice(0, 12);
+        count.textContent = `${input.value.length}/12`;
+      },
     );
+    return [
+      tsField("Name under the icon", name, "Keep it short. Phones cut off long names.", count),
+      tsDropZone({
+        kind: "app_icon",
+        label: "App icon",
+        thumbBg: "dark",
+        button: "Upload",
+        emptyTitle: w.images.icon ? "Using your favicon" : "Drop icon or browse",
+        emptySub: "PNG · square, 512 × 512 px",
+        setTitle: "Your app icon",
+        setSub: "Home screen and app switcher",
+      }),
+      el("div", { className: "ts-color-list" }, tsColorRow("app_icon_bg", "Icon background", "Fills the tile behind your icon", "app")),
+    ];
+  }
+
+  function tsBarBody() {
+    const w = ts.work;
+    return [
+      tsOptRow("Status bar color", { app: "Match app", primary: "Primary", custom: "Custom" }, w.bar, (v) => {
+        tsChange((d) => { d.bar = v; });
+        tsRenderEditor();
+      }),
+      w.bar === "custom" ? el("div", { className: "ts-color-list" }, tsColorRow("bar_color", "Bar color", "The strip with the time and battery", "app")) : null,
+      el("p", { className: "ts-hint" }, "The strip at the top of the phone, above the app. Some phones only show it in the browser."),
+    ];
+  }
+
+  function tsContentBody() {
+    const l = ts.work.login;
+    const text = (key, label, max) =>
+      tsField(label, tsText(
+        `ts-lg-${key}`,
+        l[key],
+        max,
+        (value) => tsChange((d) => { d.login[key] = value; }, { commit: false }),
+        (value, input) => {
+          tsChange((d) => { d.login[key] = value || LoginStyle.DEFAULTS[key]; });
+          input.value = ts.work.login[key];
+        },
+      ));
+    return [
+      tsOptRow("Page layout", TS_LAYOUTS, l.layout, (v) => {
+        tsChange((d) => { d.login.layout = v; });
+        tsRenderEditor();
+        tsReplay();
+      }),
+      text("title", "Welcome headline", 60),
+      text("sub", "Supporting text", 120),
+      text("link", "Support link label", 30),
+      tsField("Brand name", tsClubName("ts-lg-brand"), "Also the club name across the app."),
+      tsDropZone({
+        kind: "cover",
+        label: "Cover image",
+        thumbBg: "dark",
+        button: "Browse",
+        emptyTitle: "Upload a cover image",
+        emptySub: l.layout === "minimal" ? "Optional · not used by Minimal" : "Optional · JPEG, PNG or WebP, up to 6 MB",
+        setTitle: "Your cover image",
+        setSub: l.layout === "split" ? "Behind the logo" : l.layout === "centered" ? "Behind the card" : "Not used by Minimal",
+      }),
+      tsChoiceSeg("logo_size", "Logo size", "", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]]),
+    ];
+  }
+
+  function tsChoiceSeg(key, label, help, options) {
+    const l = ts.work.login;
+    return el("div", { className: "ts-choice stack" },
+      el("span", { className: "ts-choice-text" }, el("b", {}, label), help ? el("small", {}, help) : null),
+      el("div", { className: "seg", role: "group", "aria-label": label }, options.map(([v, text]) =>
+        el("button", {
+          type: "button",
+          className: `seg-btn${l[key] === v ? " on" : ""}`,
+          "aria-pressed": String(l[key] === v),
+          onclick: () => {
+            tsChange((d) => { d.login[key] = v; });
+            tsRenderEditor();
+            if (key === "logo_anim" || key === "panel_anim") tsReplay();
+          },
+        }, text),
+      )));
+  }
+
+  function tsChoiceSwitch(key, label, help, onValue = "on", offValue = "off") {
+    const on = ts.work.login[key] === onValue;
+    return el("div", { className: "ts-choice" },
+      el("span", { className: "ts-choice-text" }, el("b", {}, label), help ? el("small", {}, help) : null),
+      el("button", {
+        type: "button",
+        className: "ts-switch",
+        role: "switch",
+        "aria-checked": String(on),
+        "aria-label": label,
+        onclick: () => {
+          tsChange((d) => { d.login[key] = on ? offValue : onValue; });
+          tsRenderEditor();
+        },
+      }));
+  }
+
+  function tsTypeBody() {
+    const l = ts.work.login;
+    return [
+      el("div", {}, el("span", { className: "ts-field-label" }, "Lettering"),
+        el("div", { className: "ts-fonts", role: "group", "aria-label": "Lettering" }, Object.entries(TS_FONTS).map(([k, [stack, name]]) =>
+          el("button", {
+            type: "button",
+            className: `ts-font-opt${l.font === k ? " on" : ""}`,
+            "aria-pressed": String(l.font === k),
+            onclick: () => {
+              tsChange((d) => { d.login.font = k; });
+              tsRenderEditor();
+            },
+          }, el("span", { style: `font-family:${stack}` }, "Aa"), name),
+        ))),
+      el("div", {}, el("span", { className: "ts-field-label" }, "Corners", el("small", {}, "Fields and the button")),
+        el("div", { className: "ts-corners", role: "group", "aria-label": "Corners" }, [["cut", "Cut"], ["rounded", "Rounded"], ["square", "Square"]].map(([v, text]) =>
+          el("button", {
+            type: "button",
+            className: `ts-corner-opt${l.corners === v ? " on" : ""}`,
+            dataset: { v },
+            "aria-pressed": String(l.corners === v),
+            onclick: () => {
+              tsChange((d) => { d.login.corners = v; });
+              tsRenderEditor();
+            },
+          }, el("i"), text),
+        ))),
+    ];
+  }
+
+  function tsEffectsBody() {
+    const motion = el("div", { className: "ts-more" },
+      el("div", { className: "ts-more-head" }, el("b", {}, "Motion"), el("button", {
+        type: "button",
+        className: "ts-btn-text",
+        "aria-expanded": String(ts.showMotion),
+        onclick: () => {
+          ts.showMotion = !ts.showMotion;
+          tsRenderEditor();
+        },
+      }, ts.showMotion ? "Hide" : "Show 5 settings")),
+      ts.showMotion
+        ? [
+            tsChoiceSeg("embers", "Drifting sparks", "", [["off", "Off"], ["calm", "Calm"], ["normal", "Normal"], ["lively", "Lively"]]),
+            tsChoiceSeg("logo_anim", "Logo entrance", "", [["ignite", "Ignite"], ["fade", "Fade"], ["none", "None"]]),
+            tsChoiceSeg("panel_anim", "Panel entrance", "", [["rise", "Slide"], ["fade", "Fade"], ["none", "None"]]),
+            tsChoiceSwitch("trace", "Moving field highlight", "Click a field in the preview"),
+            tsChoiceSwitch("flash", "Success flash", "Click Sign in in the preview"),
+          ]
+        : null);
+    return [
+      tsChoiceSeg("glow", "Glow", "Halo behind the logo and panel edge", [["off", "None"], ["normal", "Normal"], ["strong", "Strong"]]),
+      tsChoiceSwitch("pattern", "Diagonal lines", "Faint lines across the background"),
+      tsChoiceSwitch("edge", "Panel edge line", "The gradient line beside the form"),
+      motion,
+    ];
+  }
+
+  // ---------- preview ----------
+  function tsBuildScreen() {
+    const n = ts.nodes;
+    const key = `${ts.target}:${tsDev()}:${tsMobileView()}`;
+    if (ts.built === key) return;
+    ts.built = key;
+    ts.frameReady = false;
+    if (ts.target === "login") {
+      const frame = el("iframe", { className: "ts-login-frame", src: "/static/login-preview.html", title: "Preview of the sign-in page", loading: "eager" });
+      fill(n.screen, frame);
+    } else if (tsMobileView() === "home") {
+      fill(n.screen, tsHomeScreen());
+    } else {
+      fill(n.screen, tsAppScreen());
+    }
+    n.frame.classList.toggle("phone", tsDev() === "phone");
+    tsFit();
+  }
+
+  function tsUses(node, keys) {
+    node.dataset.uses = keys;
+    return node;
+  }
+
+  function tsHomeScreen() {
+    const others = [["Calendar", "#f2f4f7"], ["Photos", "#f5b14c"], ["Maps", "#5fbf7a"], ["Weather", "#4b8fe8"], ["Clock", "#1f2430"], ["Notes", "#f7d96b"], ["Mail", "#3b82f6"], ["Music", "#f0566e"], ["Camera", "#8b93a1"], ["Settings", "#7b8494"], ["Messages", "#3fc463"]];
+    const tile = (name, color) => el("div", { className: "ts-hs-app" }, el("i", { style: `background:${color}` }), el("span", {}, name));
+    const tiles = others.map(([name, color]) => tile(name, color));
+    tiles.splice(5, 0, el("div", { className: "ts-hs-app" }, tsUses(el("i", { className: "ts-hs-club" }, el("img", { alt: "" })), "app_icon_bg"), el("span", { className: "ts-hs-name" })));
+    return el(
+      "div",
+      { className: "ts-pv-home" },
+      el("div", { className: "ts-hs-status" }, el("span", {}, "9:41"), el("i")),
+      el("div", { className: "ts-hs-grid" }, tiles),
+      el("div", { className: "ts-hs-dock" }, ["#3fc463", "#4b8fe8", "#f2f4f7", "#f0566e"].map((c) => el("i", { style: `background:${c}` }))),
+    );
+  }
+
+  function tsAppScreen() {
+    const phone = tsDev() === "phone";
+    const nav = [["home", "Home", true], ["calendar", "Schedule"], ["trend", "Player Development"], ["chart", "Reports"], ["clipboard", "Drills & Plans"], ["book", "Resources"], ["mail", "Messages", false, 3], ["bell", "Reminders"]];
+    const bars = [[62, 70], [48, 58], [74, 80], [55, 61], [66, 75], [40, 52]];
+    const kpi = (label, value, sub, color, key) => {
+      const node = el("div", { className: "ts-pv-kpi" }, el("small", {}, label), el("b", {}, value), el("span", {}, sub));
+      node.style.setProperty("--k", color);
+      return key ? tsUses(node, key) : node;
+    };
+    const skill = ([name, value, gain]) => el("div", { className: "ts-pv-skill" }, el("span", {}, name), el("span", { className: "ts-pv-track" }, tsUses(el("i", { style: `width:${value}%` }), "primary")), tsUses(el("em", {}, gain), "secondary"));
+    return el(
+      "div",
+      { className: `ts-pv-app${phone ? " phone" : ""}` },
+      ts.target === "mobile" ? tsUses(el("div", { className: "ts-pv-status" }, el("span", {}, "9:41"), el("i")), "bar_color") : null,
+      el("aside", { className: "ts-pv-side" }, el("div", { className: "ts-pv-logo" }, el("img", { alt: "" })), nav.map(([icon, label, on, badge]) => {
+        const item = el("div", { className: `ts-pv-nav${on ? " on" : ""}` }, shellIcon(icon, "ts-pv-ico"), label, badge ? tsUses(el("span", { className: "ts-pv-badge" }, String(badge)), "accent") : null);
+        return on ? tsUses(item, "accent") : item;
+      })),
+      el(
+        "div",
+        { className: "ts-pv-main" },
+        tsUses(el("div", { className: "ts-pv-top" }, el("img", { className: "ts-pv-icon", alt: "" }), el("div", {}, el("b", {}, el("span", { className: "ts-pv-club" }), " · ", tsUses(el("span", { className: "ts-pv-sport" }, "Softball"), "accent")), el("small", {}, "Team Roster: 14 · Head Coach: Casey Morgan"))), "primary"),
+        el(
+          "div",
+          { className: "ts-pv-content" },
+          el("div", { className: "ts-pv-hello" }, el("div", {}, el("small", {}, "FRIDAY, DECEMBER 18"), el("h3", {}, "Good morning, Coach")), el("div", { className: "ts-pv-btns" }, el("span", { className: "ts-pv-btn rate" }, "Rate a player"), tsUses(el("span", { className: "ts-pv-btn add" }, "+ Add event"), "accent"))),
+          el("div", { className: "ts-pv-kpis" }, kpi("PLAYERS", "14", "1 team", "var(--p)", "primary"), kpi("IMPROVED", "6", "avg +0.8", "var(--s)", "secondary"), kpi("THIS WEEK", "3", "events", "var(--a)", "accent"), kpi("DROPPED", "1", "this week", "#f5566c")),
+          el(
+            "div",
+            { className: "ts-pv-row" },
+            el("div", { className: "ts-pv-card" }, el("h4", {}, "Team ratings ", tsUses(el("a", {}, "Open progress"), "primary")),
+              el("div", { className: "ts-pv-chart" }, bars.map(([a, b]) => el("div", { className: "ts-pv-bars" }, tsUses(el("i", { style: `height:${a}%` }), "primary"), tsUses(el("i", { style: `height:${b}%` }), "secondary")))),
+              el("div", { className: "ts-pv-legend" }, el("span", { className: "p" }, "30 days ago"), el("span", { className: "s" }, "Now"))),
+            el("div", { className: "ts-pv-card" }, el("h4", {}, "Focus areas"), [["Hitting", 72, "+0.6"], ["Fielding", 64, "+0.4"], ["Throwing", 58, "+0.9"], ["Base running", 80, "+0.2"], ["Pitching", 46, "+1.1"]].map(skill),
+              el("span", { className: "ts-pv-btn main" }, "Rate a player")),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function tsPostLogin() {
+    const frame = ts.nodes && ts.nodes.screen.querySelector("iframe");
+    if (!frame || !ts.frameReady || !frame.contentWindow) return;
+    const w = ts.work;
+    const custom = Boolean(w.images.logo || w.images.logo_light);
+    frame.contentWindow.postMessage({
+      type: "login-style",
+      login: w.login,
+      mode: ts.preview,
+      club: w.club_name,
+      logos: custom ? { dark: tsLogo(w, "dark"), light: tsLogo(w, "light") } : { dark: "/static/login-logo.png", light: "/static/login-logo.png" },
+      custom,
+      cover: tsImg(w.images.cover),
+    }, window.location.origin);
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin || !event.data || event.data.type !== "login-preview-ready") return;
+    const frame = ts.nodes && ts.nodes.screen.querySelector("iframe");
+    if (!frame || event.source !== frame.contentWindow) return;
+    ts.frameReady = true;
+    tsPostLogin();
+  });
+
+  function tsPaint() {
+    const n = ts.nodes;
+    const w = ts.work;
+    const view = n.screen.firstElementChild;
+    if (!view) return;
+    n.url.textContent = `${window.location.host}${ts.target === "login" ? "/sign-in" : "/home"}`;
+    if (ts.target === "login") {
+      tsPostLogin();
+      return;
+    }
+    const mode = ts.preview;
+    if (view.classList.contains("ts-pv-home")) {
+      view.dataset.mode = mode;
+      view.querySelector(".ts-hs-name").textContent = w.short_name || w.club_name.slice(0, 12);
+      const tile = view.querySelector(".ts-hs-club");
+      tile.style.background = w.app_icon_bg;
+      const img = tile.querySelector("img");
+      const src = tsHomeIconSrc(w);
+      if (img.getAttribute("src") !== src) img.src = src;
+      return;
+    }
+    const p = brandShown(w.primary, mode);
+    const s = brandShown(w.secondary, mode);
+    const a = brandShown(w.accent, mode);
+    view.dataset.mode = mode;
+    view.style.setProperty("--p", p);
+    view.style.setProperty("--s", s);
+    view.style.setProperty("--a", a);
+    view.style.setProperty("--on-p", luminance(p) > 0.4 ? "#04121a" : "#ffffff");
+    view.style.setProperty("--on-a", luminance(a) > 0.4 ? "#2a1405" : "#ffffff");
+    view.querySelector(".ts-pv-club").textContent = w.club_name || "Your Team";
+    const logo = view.querySelector(".ts-pv-logo img");
+    const logoSrc = tsLogo(w, mode) || "/static/logo.png";
+    if (logo.getAttribute("src") !== logoSrc) logo.src = logoSrc;
+    const icon = view.querySelector(".ts-pv-icon");
+    const iconSrc = w.images.icon ? tsImg(w.images.icon) : logoSrc;
+    if (icon.getAttribute("src") !== iconSrc) icon.src = iconSrc;
+    const bar = view.querySelector(".ts-pv-status");
+    if (bar) {
+      const c = statusBarColor(w, mode);
+      bar.style.background = c;
+      bar.style.color = luminance(c) > 0.4 ? "#101828" : "#ffffff";
+    }
+  }
+
+  function tsReplay() {
+    const frame = ts.nodes && ts.nodes.screen.querySelector("iframe");
+    if (!frame || !frame.contentWindow) return;
+    ts.frameReady = false;
+    frame.contentWindow.location.reload();
+  }
+
+  function tsFit() {
+    const n = ts.nodes;
+    if (!n || !n.stage.isConnected) return;
+    const d = TS_DEVICES[tsDev()];
+    const chrome = tsDev() === "computer" ? 34 : 0;
+    const bezel = tsDev() === "phone" ? 20 : 0;
+    const fw = d.w + bezel;
+    const fh = d.h + chrome + bezel;
+    n.frame.style.width = `${fw}px`;
+    n.frame.style.height = `${fh}px`;
+    n.screen.style.width = `${d.w}px`;
+    n.screen.style.height = `${d.h}px`;
+    const pad = 80;
+    const k = Math.max(0.2, Math.min(0.85, (n.stage.clientWidth - pad) / fw, (n.stage.clientHeight - pad) / fh));
+    n.frame.style.transform = `scale(${k})`;
+    n.frameBox.style.width = `${fw * k}px`;
+    n.frameBox.style.height = `${fh * k}px`;
+  }
+
+  // Hovering a color in the editor outlines where it's used.
+  function tsHighlight(key) {
+    const n = ts.nodes;
+    if (!n) return;
+    n.screen.querySelectorAll(".ts-hl").forEach((node) => node.classList.remove("ts-hl"));
+    const frame = n.screen.querySelector("iframe");
+    if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: "login-highlight", key }, window.location.origin);
+    if (!key) {
+      n.usesTag.classList.remove("show");
+      return;
+    }
+    const ink = ts.preview === "light" ? "#101828" : "#ffffff";
+    n.screen.querySelectorAll(`[data-uses~="${key}"]`).forEach((node) => {
+      node.style.setProperty("--ts-hl", ink);
+      node.classList.add("ts-hl");
+    });
+    const label = [...TS_APP_COLORS, ...TS_LOGIN_COLORS, ...TS_EXTRA_COLORS].find(([k]) => k === key)[1];
+    fill(n.usesTag, el("b", {}, label), ` colors ${TS_USES[key]}`);
+    n.usesTag.classList.add("show");
+  }
+
+  async function tsSuggestFromLogo() {
+    const w = ts.work;
+    const src = w && (tsLogo(w, "dark") || tsLogo(w, "light"));
+    ts.swatches = src ? await logoColors(src) : [];
+    if (shell.view === "theme-studio" && ts.target === "app" && ts.open.app === "colors") tsRenderEditor();
   }
 
   // ----- Site Admin: Support -----
@@ -12714,7 +13782,7 @@
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["delivery", "Email & texting"], ["fees", "Payments & fees"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["phone", "Use on your phone"], ["branding", "Branding"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["fees", "Payments & fees"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["phone", "Use on your phone"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -12730,8 +13798,8 @@
               if (id === "backups") loadBackups();
               if (id === "calendars") loadCalendars();
               if (id === "phone") loadPhone();
-              if (id === "fees" && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderBranding());
-              renderBranding();
+              if (id === "fees" && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderSiteAdmin());
+              renderSiteAdmin();
             },
           },
           label,
@@ -12744,7 +13812,7 @@
   async function loadSupport() {
     siteAdmin.busy = true;
     siteAdmin.note = "";
-    renderBranding();
+    renderSiteAdmin();
     try {
       siteAdmin.support = await request("/api/support");
       siteAdmin.error = "";
@@ -12752,7 +13820,7 @@
       siteAdmin.error = err.message;
     }
     siteAdmin.busy = false;
-    renderBranding();
+    renderSiteAdmin();
   }
 
   function supportWhen(iso) {
@@ -12781,7 +13849,7 @@
     } catch (_err) {
       siteAdmin.note = versionText(siteAdmin.support);
     }
-    renderBranding();
+    renderSiteAdmin();
   }
 
   function supportStat(label, value, tone, sub) {
@@ -12843,7 +13911,7 @@
               dataset: { roOk: "1" },
               onClick: () => {
                 siteAdmin.activitySort = { key: c.key, dir: active ? -sort.dir : c.key === "at" ? -1 : 1 };
-                renderBranding();
+                renderSiteAdmin();
               },
             },
             c.label,
@@ -12971,7 +14039,7 @@
           s.activity.length > ACTIVITY_RECENT
             ? el(
                 "button",
-                { type: "button", className: "link-btn", dataset: { roOk: "1" }, onclick: () => { siteAdmin.allActivity = !siteAdmin.allActivity; renderBranding(); } },
+                { type: "button", className: "link-btn", dataset: { roOk: "1" }, onclick: () => { siteAdmin.allActivity = !siteAdmin.allActivity; renderSiteAdmin(); } },
                 siteAdmin.allActivity ? `Show latest ${ACTIVITY_RECENT}` : `Show all ${s.activity.length}`,
               )
             : null,
@@ -13034,7 +14102,7 @@
     } catch (err) {
       siteAdmin.backupError = err.message;
     }
-    renderBranding();
+    renderSiteAdmin();
   }
 
   async function saveBackups() {
@@ -13043,16 +14111,16 @@
     siteAdmin.backupNote = "";
     if (d.protect && d.password !== d.confirm) {
       siteAdmin.backupError = "The two passwords don't match.";
-      renderBranding();
+      renderSiteAdmin();
       return false;
     }
     if (d.protect && !v.protected && !d.password) {
       siteAdmin.backupError = "Enter a password to protect the backups, or turn protection off.";
-      renderBranding();
+      renderSiteAdmin();
       return false;
     }
     siteAdmin.backupBusy = "save";
-    renderBranding();
+    renderSiteAdmin();
     try {
       const body = { ...d };
       delete body.confirm;
@@ -13067,7 +14135,7 @@
       return false;
     } finally {
       siteAdmin.backupBusy = "";
-      renderBranding();
+      renderSiteAdmin();
     }
   }
 
@@ -13076,7 +14144,7 @@
     siteAdmin.backupBusy = "run";
     siteAdmin.backupNote = "";
     siteAdmin.backupError = "";
-    renderBranding();
+    renderSiteAdmin();
     try {
       const view = await request("/api/backups/run", { method: "POST", body: "{}" });
       siteAdmin.backups = view;
@@ -13088,7 +14156,7 @@
       loadBackups();
     }
     siteAdmin.backupBusy = "";
-    renderBranding();
+    renderSiteAdmin();
   }
 
   async function pickRestoreFile(file) {
@@ -13097,7 +14165,7 @@
     siteAdmin.restore = { file, label: file.name, protected: head === "IDEVBAK1", password: "" };
     siteAdmin.backupError = "";
     siteAdmin.backupNote = "";
-    renderBranding();
+    renderSiteAdmin();
   }
 
   function uploadRestore(file, password) {
@@ -13127,26 +14195,26 @@
     if (!r) return;
     if (r.protected && !r.password) {
       siteAdmin.backupError = "Enter the password this backup was protected with.";
-      renderBranding();
+      renderSiteAdmin();
       return;
     }
     siteAdmin.backupBusy = "restore";
     siteAdmin.backupError = "";
     siteAdmin.backupNote = "";
-    renderBranding();
+    renderSiteAdmin();
     try {
       const result = r.file
         ? await uploadRestore(r.file, r.password)
         : await request("/api/backups/restore", { method: "POST", body: JSON.stringify({ name: r.name, location: r.location, password: r.password }) });
       siteAdmin.restore = null;
       siteAdmin.backupNote = `Restored the backup from ${supportWhen(result.made_at)}. The data from before is saved as ${result.safety_copy}. Reloading…`;
-      renderBranding();
+      renderSiteAdmin();
       setTimeout(() => window.location.reload(), 2500);
     } catch (err) {
       siteAdmin.backupError = err.message;
     }
     siteAdmin.backupBusy = "";
-    renderBranding();
+    renderSiteAdmin();
   }
 
   async function addBackupLocation() {
@@ -13155,7 +14223,7 @@
     siteAdmin.backupBusy = "location";
     siteAdmin.backupError = "";
     siteAdmin.backupNote = "";
-    renderBranding();
+    renderSiteAdmin();
     try {
       siteAdmin.backups = await request("/api/backups/locations", { method: "POST", body: JSON.stringify({ kind: a.kind, folder: a.folder }) });
       const added = siteAdmin.backups.locations[siteAdmin.backups.locations.length - 1];
@@ -13165,7 +14233,7 @@
       siteAdmin.backupError = err.message;
     }
     siteAdmin.backupBusy = "";
-    renderBranding();
+    renderSiteAdmin();
   }
 
   async function removeBackupLocation(loc) {
@@ -13174,7 +14242,7 @@
     siteAdmin.backupBusy = "location";
     siteAdmin.backupError = "";
     siteAdmin.backupNote = "";
-    renderBranding();
+    renderSiteAdmin();
     try {
       siteAdmin.backups = await request(`/api/backups/locations/${encodeURIComponent(loc.id)}`, { method: "DELETE" });
       siteAdmin.backupNote = `Backups no longer go to ${loc.label}.`;
@@ -13182,7 +14250,7 @@
       siteAdmin.backupError = err.message;
     }
     siteAdmin.backupBusy = "";
-    renderBranding();
+    renderSiteAdmin();
   }
 
   function backupLocationsSection(v, busy) {
@@ -13222,7 +14290,7 @@
         v.locations.length < v.max_locations
           ? el(
               "button",
-              { type: "button", className: "btn btn-sm bk-add-loc", disabled: Boolean(busy), onclick: () => { siteAdmin.addLocation = { kind: "", folder: "" }; renderBranding(); } },
+              { type: "button", className: "btn btn-sm bk-add-loc", disabled: Boolean(busy), onclick: () => { siteAdmin.addLocation = { kind: "", folder: "" }; renderSiteAdmin(); } },
               "+ Add a location",
             )
           : null;
@@ -13231,7 +14299,7 @@
         el(
           "label",
           { className: `bk-option${a.kind === kind ? " on" : ""}${unavailable ? " off" : ""}` },
-          el("input", { type: "radio", name: "bk-new-loc", value: kind, checked: a.kind === kind, disabled: unavailable, onchange: () => { a.kind = kind; renderBranding(); } }),
+          el("input", { type: "radio", name: "bk-new-loc", value: kind, checked: a.kind === kind, disabled: unavailable, onchange: () => { a.kind = kind; renderSiteAdmin(); } }),
           el("span", { className: "bk-option-text" }, el("b", {}, label), el("span", { className: "meta" }, detail)),
         );
       const options = ["local", "onedrive", "google"]
@@ -13259,7 +14327,7 @@
           "div",
           { className: "row" },
           el("button", { type: "button", className: "btn btn-sm btn-primary", disabled: Boolean(busy) || !a.kind, onclick: addBackupLocation }, busy === "location" ? "Adding…" : "Add"),
-          el("button", { type: "button", className: "btn btn-sm", disabled: Boolean(busy), onclick: () => { siteAdmin.addLocation = null; renderBranding(); } }, "Cancel"),
+          el("button", { type: "button", className: "btn btn-sm", disabled: Boolean(busy), onclick: () => { siteAdmin.addLocation = null; renderSiteAdmin(); } }, "Cancel"),
         ),
       );
     }
@@ -13312,7 +14380,7 @@
               "aria-pressed": String(d.frequency === id),
               onclick: () => {
                 d.frequency = id;
-                renderBranding();
+                renderSiteAdmin();
               },
             },
             label,
@@ -13391,7 +14459,7 @@
       el(
         "label",
         { className: "check-row bk-check" },
-        el("input", { type: "checkbox", checked: d.protect, onchange: (e) => { d.protect = e.target.checked; renderBranding(); } }),
+        el("input", { type: "checkbox", checked: d.protect, onchange: (e) => { d.protect = e.target.checked; renderSiteAdmin(); } }),
         "Password protect backups",
       ),
       d.protect
@@ -13410,7 +14478,7 @@
       "div",
       { className: `row bk-save${backupDirty() || busy === "save" ? "" : " hidden"}`, id: "bk-save-bar" },
       el("span", { className: "meta" }, "You have unsaved changes to the schedule or password."),
-      el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.backupDraft = backupDraftFrom(v); siteAdmin.backupError = ""; renderBranding(); } }, "Discard"),
+      el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.backupDraft = backupDraftFrom(v); siteAdmin.backupError = ""; renderSiteAdmin(); } }, "Discard"),
       el("button", { type: "button", id: "bk-save", className: "btn btn-primary", onclick: saveBackups, disabled: Boolean(busy) || !backupDirty() }, busy === "save" ? "Saving…" : "Save backup settings"),
     );
 
@@ -13452,7 +14520,7 @@
             "div",
             { className: "row" },
             el("button", { type: "button", className: "btn btn-danger", onclick: runRestore, disabled: Boolean(busy) }, busy === "restore" ? "Restoring…" : "Replace everything with this backup"),
-            el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.restore = null; renderBranding(); }, disabled: busy === "restore" }, "Cancel"),
+            el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.restore = null; renderSiteAdmin(); }, disabled: busy === "restore" }, "Cancel"),
           ),
         )
       : null;
@@ -13482,7 +14550,7 @@
                   siteAdmin.restore = { name: f.name, location: f.location, label: `the backup from ${supportWhen(f.at)} (${f.location_label})`, protected: f.protected, password: "" };
                   siteAdmin.backupError = "";
                   siteAdmin.backupNote = "";
-                  renderBranding();
+                  renderSiteAdmin();
                 },
               },
               "Restore",
@@ -13584,7 +14652,7 @@
     } catch (err) {
       siteAdmin.calError = err.message;
     }
-    renderBranding();
+    renderSiteAdmin();
   }
 
   function calResultText(r) {
@@ -13601,7 +14669,7 @@
     siteAdmin.calBusy = busy;
     siteAdmin.calError = "";
     siteAdmin.calNote = "";
-    renderBranding();
+    renderSiteAdmin();
     try {
       const result = await run();
       siteAdmin.calNote = typeof note === "function" ? note(result) : note || "";
@@ -13614,7 +14682,7 @@
       return false;
     } finally {
       siteAdmin.calBusy = "";
-      renderBranding();
+      renderSiteAdmin();
     }
   }
 
@@ -13686,7 +14754,7 @@
       },
     );
     if (ok) siteAdmin.calForm = null;
-    renderBranding();
+    renderSiteAdmin();
   }
 
   function calendarForm(v) {
@@ -13738,7 +14806,7 @@
         "div",
         { className: "row" },
         el("button", { type: "button", className: "btn btn-primary", onclick: saveCalendarForm, disabled: busy }, busy ? "Saving…" : f.id ? "Save" : "Add calendar"),
-        el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.calForm = null; siteAdmin.calError = ""; renderBranding(); }, disabled: busy }, "Cancel"),
+        el("button", { type: "button", className: "btn", onclick: () => { siteAdmin.calForm = null; siteAdmin.calError = ""; renderSiteAdmin(); }, disabled: busy }, "Cancel"),
       ),
     );
   }
@@ -13787,7 +14855,7 @@
                     el("button", { type: "button", className: "btn btn-sm btn-danger", onclick: () => removeCalendar(feed, true) }, "Delete them"),
                   ]
                 : el("button", { type: "button", className: "btn btn-sm btn-danger", onclick: () => removeCalendar(feed, false) }, "Remove"),
-              el("button", { type: "button", className: "btn btn-sm", onclick: () => { siteAdmin.calRemove = ""; renderBranding(); } }, "Cancel"),
+              el("button", { type: "button", className: "btn btn-sm", onclick: () => { siteAdmin.calRemove = ""; renderSiteAdmin(); } }, "Cancel"),
             ),
           )
         : el(
@@ -13804,12 +14872,12 @@
                 onclick: () => {
                   siteAdmin.calForm = { id: feed.id, name: feed.name, url: feed.url, team_id: feed.team_id, sync: false };
                   siteAdmin.calError = "";
-                  renderBranding();
+                  renderSiteAdmin();
                 },
               },
               "Edit",
             ),
-            el("button", { type: "button", className: "btn btn-sm", disabled: Boolean(busy) || mine, onclick: () => { siteAdmin.calRemove = feed.id; renderBranding(); } }, "Remove"),
+            el("button", { type: "button", className: "btn btn-sm", disabled: Boolean(busy) || mine, onclick: () => { siteAdmin.calRemove = feed.id; renderSiteAdmin(); } }, "Remove"),
           ),
     );
   }
@@ -13821,7 +14889,7 @@
     } catch (err) {
       siteAdmin.phoneError = err.message;
     }
-    if (siteAdmin.tab === "phone") renderBranding();
+    if (siteAdmin.tab === "phone") renderSiteAdmin();
   }
 
   function qrSvg(rows, label) {
@@ -13841,14 +14909,14 @@
 
   async function tunnelAction(action) {
     siteAdmin.tunnelBusy = true;
-    renderBranding();
+    renderSiteAdmin();
     try {
       siteAdmin.phone = await request("/api/phone/tunnel", { method: "POST", body: JSON.stringify({ action }) });
     } catch (err) {
       showError(err.message);
     }
     siteAdmin.tunnelBusy = false;
-    if (siteAdmin.tab === "phone") renderBranding();
+    if (siteAdmin.tab === "phone") renderSiteAdmin();
   }
 
   function watchTunnel() {
@@ -13864,7 +14932,7 @@
     const busy = siteAdmin.tunnelBusy || pub.status === "installing" || pub.status === "starting";
     const copy = (url) => el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: async () => {
       siteAdmin.phoneCopied = (await copyText(url)) ? url : "";
-      renderBranding();
+      renderSiteAdmin();
     } }, menuIcon("copy"), siteAdmin.phoneCopied === url ? "Copied" : "Copy");
     let body;
     if (pub.fixed_url) {
@@ -13911,7 +14979,7 @@
       fill(pageView, pageTop("Site Admin", []), head, siteAdmin.phoneError ? el("p", { className: "error", role: "alert" }, siteAdmin.phoneError) : el("p", { className: "meta" }, "Loading…"));
       return;
     }
-    const refresh = el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: () => { siteAdmin.phone = null; renderBranding(); } }, "Refresh");
+    const refresh = el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: () => { siteAdmin.phone = null; renderSiteAdmin(); } }, "Refresh");
     const warnings = [
       v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), `IDEV_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start ${APP_NAME} (see Coach login in the setup guide).`) : null,
       v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, `Phones can't reach ${APP_NAME} right now. `), `It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start ${APP_NAME} again.`) : null,
@@ -13939,7 +15007,7 @@
             el("code", {}, a.url),
             el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: async () => {
               siteAdmin.phoneCopied = (await copyText(a.url)) ? a.url : "";
-              renderBranding();
+              renderSiteAdmin();
             } }, menuIcon("copy"), siteAdmin.phoneCopied === a.url ? "Copied" : "Copy"),
           ),
           el("p", { className: "meta" }, "Or type the address into Safari or Chrome on the phone."),
@@ -14016,7 +15084,7 @@
           siteAdmin.calForm = { id: "", name: "", url: "", team_id: uncovered[0]?.id || activeTeams[0]?.id || "", sync: true };
           siteAdmin.calError = "";
           siteAdmin.calNote = "";
-          renderBranding();
+          renderSiteAdmin();
         },
       },
       "Add a calendar",
@@ -14115,7 +15183,7 @@
   async function setFamilyFeesVisible(on) {
     siteAdmin.feeBusy = true;
     siteAdmin.feeNote = "";
-    renderBranding();
+    renderSiteAdmin();
     try {
       await request("/api/fees/settings", { method: "PUT", body: JSON.stringify({ family_visible: on }) });
       await loadFees();
@@ -14126,7 +15194,7 @@
       showError(err.message);
     }
     siteAdmin.feeBusy = false;
-    renderBranding();
+    renderSiteAdmin();
   }
 
   function renderFeesAdminTab() {
@@ -14180,7 +15248,7 @@
       ];
     }
     const head = el("div", { className: "site-admin-head" }, siteAdminTabs(), el("p", { className: "meta" }, "Choose whether players and families see fees, and set how they pay."));
-    if (!s && !fees.data && !fees.loading && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderBranding());
+    if (!s && !fees.data && !fees.loading && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderSiteAdmin());
     fill(pageView, pageTop("Site Admin", []), head, body);
   }
 
@@ -14224,412 +15292,7 @@
 
   new MutationObserver(lockSiteAdmin).observe(pageView, { childList: true, subtree: true });
 
-  // ----- Site Admin > Branding: the sign-in page's look -----
-  const LOGIN_COLOR_FIELDS = [
-    ["bg", "Page background", "Behind the logo."],
-    ["panel", "Sign-in panel", "The box with the form."],
-    ["text", "Text", "Headings, field text and labels."],
-    ["start", "Gradient start", "Left end of the Sign in button, the line above the panel, field highlights and the logo glow."],
-    ["mid", "Gradient middle", "Links, icons and the glow around the logo."],
-    ["end", "Gradient end", "Right end of the button and the line above the panel."],
-  ];
-  const LOGIN_CHOICE_GROUPS = [
-    {
-      title: "Motion",
-      items: [
-        ["embers", "Drifting sparks", [["off", "Off"], ["calm", "Calm"], ["normal", "Normal"], ["lively", "Lively"]], "Sparks that float up behind the logo."],
-        ["logo_anim", "Logo entrance", [["ignite", "Ignite"], ["fade", "Fade in"], ["none", "None"]], "Ignite lights the logo up and flares it every few seconds."],
-        ["panel_anim", "Panel entrance", [["rise", "Slide in"], ["fade", "Fade in"], ["none", "None"]], "How the sign-in panel arrives."],
-        ["trace", "Field highlight", [["on", "Moving"], ["off", "Steady"]], "The line that runs around a field you click into."],
-        ["flash", "Success flash", [["on", "On"], ["off", "Off"]], "The flash of light after a successful sign-in."],
-      ],
-    },
-    {
-      title: "Style",
-      items: [
-        ["glow", "Glow", [["off", "None"], ["normal", "Normal"], ["strong", "Strong"]], "The halo behind the logo and panel."],
-        ["pattern", "Diagonal lines", [["on", "On"], ["off", "Off"]], "The faint lines across the background."],
-        ["edge", "Panel edge line", [["on", "On"], ["off", "Off"]], "The gradient line along the panel."],
-        ["corners", "Corners", [["cut", "Cut"], ["rounded", "Rounded"], ["square", "Square"]], "Fields and buttons."],
-        ["font", "Lettering", [["chakra", "Chakra Petch"], ["system", "Plain"], ["serif", "Serif"], ["rounded", "Rounded"], ["mono", "Typewriter"]], "Plain, serif, rounded and typewriter use fonts already on the device."],
-        ["logo_size", "Logo size", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]], "The club logo above the panel."],
-      ],
-    },
-  ];
-  const LOGIN_PRESETS = [
-    { name: "Alpha (default)", bg: "#080504", panel: "#120b09", text: "#fff4ea", start: "#fdcb0e", mid: "#f7931e", end: "#ef4d3c" },
-    { name: "Midnight", bg: "#050b1a", panel: "#0b1530", text: "#eaf2ff", start: "#7dd3fc", mid: "#3b82f6", end: "#6366f1" },
-    { name: "Forest", bg: "#04110b", panel: "#08170f", text: "#ecfdf5", start: "#bef264", mid: "#34d399", end: "#059669" },
-    { name: "Crimson", bg: "#12060a", panel: "#1a0a10", text: "#fff1f2", start: "#fda4af", mid: "#f43f5e", end: "#be123c" },
-    { name: "Royal", bg: "#0c0618", panel: "#140b26", text: "#f5f3ff", start: "#c4b5fd", mid: "#a78bfa", end: "#7c3aed" },
-    { name: "Graphite", bg: "#0b0c0e", panel: "#14161a", text: "#f3f4f6", start: "#e5e7eb", mid: "#9ca3af", end: "#4b5563" },
-    { name: "Daylight", bg: "#e8eef6", panel: "#ffffff", text: "#101828", start: "#38bdf8", mid: "#2563eb", end: "#1e3a8a", glow: "off" },
-  ];
-  const LOGIN_DEVICES = {
-    computer: { label: "Computer", width: 1280, height: 760 },
-    phone: { label: "Phone", width: 390, height: 780 },
-  };
-  const loginEdit = { draft: null, busy: false, note: "", error: "", device: "computer", frame: null, observer: null };
-
-  function loginSaved() {
-    return LoginStyle.resolve(brand.login);
-  }
-
-  function loginDraft() {
-    if (!loginEdit.draft) loginEdit.draft = { ...loginSaved() };
-    return loginEdit.draft;
-  }
-
-  function loginDirty() {
-    const saved = loginSaved();
-    const d = loginDraft();
-    return Object.keys(saved).some((key) => String(d[key]).toLowerCase() !== String(saved[key]).toLowerCase());
-  }
-
-  function loginCustom(d) {
-    return Object.keys(LoginStyle.DEFAULTS).some((key) => String(d[key]).toLowerCase() !== String(LoginStyle.DEFAULTS[key]).toLowerCase());
-  }
-
-  function postLoginPreview() {
-    const frame = loginEdit.frame;
-    if (!frame || !frame.contentWindow || !frame.dataset.ready) return;
-    frame.contentWindow.postMessage(
-      { type: "login-style", login: loginDraft(), club: brand.club_name, logo: brandLoginLogo(), custom: brandLogoCustom() },
-      window.location.origin,
-    );
-  }
-
-  function brandLoginLogo() {
-    return brandLogoCustom() ? brandLogoUrl("dark") : "/static/login-logo.png";
-  }
-
-  function fitLoginFrame(stage) {
-    const frame = loginEdit.frame;
-    if (!frame || !stage.isConnected) return;
-    const device = LOGIN_DEVICES[loginEdit.device];
-    const room = stage.clientWidth;
-    const scale = loginEdit.device === "phone" ? 0.62 : Math.min(1, room / device.width);
-    frame.style.width = `${device.width}px`;
-    frame.style.height = `${device.height}px`;
-    frame.style.transform = `scale(${scale})`;
-    const box = frame.parentElement;
-    box.style.width = `${device.width * scale}px`;
-    box.style.height = `${device.height * scale}px`;
-  }
-
-  function loginPreviewPane() {
-    const frame = el("iframe", { className: "lps-frame", src: "/static/login-preview.html", title: "Preview of the sign-in page", loading: "eager" });
-    loginEdit.frame = frame;
-    const box = el("div", { className: "lps-box" }, frame);
-    const stage = el("div", { className: "lps-stage" }, box);
-    if (loginEdit.observer) loginEdit.observer.disconnect();
-    if (window.ResizeObserver) {
-      loginEdit.observer = new ResizeObserver(() => fitLoginFrame(stage));
-      loginEdit.observer.observe(stage);
-    }
-    window.requestAnimationFrame(() => fitLoginFrame(stage));
-    const devices = el(
-      "div",
-      { className: "seg", role: "group", "aria-label": "Preview size" },
-      Object.entries(LOGIN_DEVICES).map(([key, device]) =>
-        el(
-          "button",
-          {
-            type: "button",
-            className: `seg-btn${loginEdit.device === key ? " on" : ""}`,
-            "aria-pressed": String(loginEdit.device === key),
-            onclick: () => {
-              loginEdit.device = key;
-              devices.querySelectorAll(".seg-btn").forEach((b, i) => {
-                const on = Object.keys(LOGIN_DEVICES)[i] === key;
-                b.classList.toggle("on", on);
-                b.setAttribute("aria-pressed", String(on));
-              });
-              fitLoginFrame(stage);
-              frame.contentWindow.location.reload();
-              frame.dataset.ready = "";
-            },
-          },
-          device.label,
-        ),
-      ),
-    );
-    const replay = el(
-      "button",
-      {
-        type: "button",
-        className: "btn btn-sm",
-        onclick: () => {
-          frame.dataset.ready = "";
-          frame.contentWindow.location.reload();
-        },
-      },
-      "Replay entrance",
-    );
-    return el(
-      "div",
-      { className: "lps-preview" },
-      el("div", { className: "lps-preview-bar" }, devices, replay),
-      stage,
-      el("p", { className: "meta" }, "Click a field or the Sign in button in the preview to try the highlight and the success flash."),
-    );
-  }
-
-  window.addEventListener("message", (event) => {
-    if (event.origin !== window.location.origin || !event.data || event.data.type !== "login-preview-ready") return;
-    const frame = loginEdit.frame;
-    if (!frame || event.source !== frame.contentWindow) return;
-    frame.dataset.ready = "1";
-    postLoginPreview();
-  });
-
-  function loginColorField(key, label, help, refresh) {
-    const d = loginDraft();
-    const text = el("input", { type: "text", value: d[key], maxlength: "7", spellcheck: "false", "aria-label": `${label} color code` });
-    const picker = el("input", { type: "color", value: d[key], "aria-label": `${label} color` });
-    const set = (value) => {
-      d[key] = value.toLowerCase();
-      loginEdit.note = "";
-      refresh();
-    };
-    picker.addEventListener("input", () => {
-      text.value = picker.value;
-      d[key] = picker.value.toLowerCase();
-      loginEdit.note = "";
-      postLoginPreview();
-      syncLoginActions();
-    });
-    picker.addEventListener("change", () => set(picker.value));
-    text.addEventListener("change", () => {
-      const v = text.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1");
-      if (hexRgb(v)) set(v);
-      else text.value = d[key];
-    });
-    return el(
-      "div",
-      { className: "brand-color" },
-      el("div", { className: "brand-color-head" }, el("b", {}, label), el("span", { className: "meta" }, help)),
-      el("div", { className: "brand-color-inputs" }, picker, text),
-    );
-  }
-
-  function loginChoice(key, label, options, help, refresh) {
-    const d = loginDraft();
-    return el(
-      "div",
-      { className: "lps-choice" },
-      el("div", { className: "brand-color-head" }, el("b", {}, label), el("span", { className: "meta" }, help)),
-      el(
-        "div",
-        { className: "seg lps-seg", role: "group", "aria-label": label },
-        options.map(([value, text]) =>
-          el(
-            "button",
-            {
-              type: "button",
-              className: `seg-btn${d[key] === value ? " on" : ""}`,
-              "aria-pressed": String(d[key] === value),
-              onclick: () => {
-                d[key] = value;
-                loginEdit.note = "";
-                refresh();
-              },
-            },
-            text,
-          ),
-        ),
-      ),
-    );
-  }
-
-  let loginActions = null;
-  function syncLoginActions() {
-    if (!loginActions) return;
-    const d = loginDraft();
-    const dirty = loginDirty();
-    loginActions.save.disabled = loginEdit.busy || !dirty || !d.title.trim() || !d.sub.trim();
-    loginActions.save.textContent = loginEdit.busy ? "Saving…" : "Save sign-in page";
-    loginActions.discard.classList.toggle("hidden", !dirty);
-    loginActions.reset.disabled = loginEdit.busy || !loginCustom(d);
-  }
-
-  async function saveLoginStyle() {
-    const d = loginDraft();
-    loginEdit.busy = true;
-    loginEdit.error = "";
-    syncLoginActions();
-    try {
-      applyBranding(await request("/api/branding", { method: "PUT", body: JSON.stringify({ login: d }) }));
-      loginEdit.draft = null;
-      loginEdit.note = "Sign-in page saved. Everyone sees it the next time the page loads.";
-    } catch (error) {
-      loginEdit.error = error.message;
-    }
-    loginEdit.busy = false;
-    if (shell.view === "site-admin") renderBranding();
-  }
-
-  function loginStyleCard() {
-    const d = loginDraft();
-    const controls = el("div", { className: "lps-controls" });
-    const feedback = el("div", { className: "lps-feedback" });
-    const refresh = () => {
-      drawControls();
-      postLoginPreview();
-      syncLoginActions();
-    };
-    function drawControls() {
-      const presetOn = (p) => LOGIN_COLOR_FIELDS.every(([key]) => d[key].toLowerCase() === p[key]);
-      const ratio = LoginStyle.contrast(d.text, d.panel);
-      const cards = [
-        el(
-          "div",
-          { className: "brand-block" },
-          el("b", {}, "Color schemes"),
-          el(
-            "div",
-            { className: "brand-presets" },
-            LOGIN_PRESETS.map((p) =>
-              el(
-                "button",
-                {
-                  type: "button",
-                  className: `brand-preset${presetOn(p) ? " on" : ""}`,
-                  "aria-pressed": String(presetOn(p)),
-                  onclick: () => {
-                    LOGIN_COLOR_FIELDS.forEach(([key]) => {
-                      d[key] = p[key];
-                    });
-                    d.glow = p.glow || "normal";
-                    loginEdit.note = "";
-                    refresh();
-                  },
-                },
-                el("span", { className: "brand-dots" }, [p.bg, p.panel, p.mid, p.end].map((c) => el("i", { style: `background:${c}` }))),
-                p.name,
-              ),
-            ),
-          ),
-        ),
-        el(
-          "div",
-          { className: "brand-block" },
-          el("b", {}, "Colors"),
-          el("div", { className: "lps-colors" }, LOGIN_COLOR_FIELDS.map(([key, label, help]) => loginColorField(key, label, help, refresh))),
-          ratio < 4.5
-            ? el(
-                "p",
-                { className: "brand-warn" },
-                `The text is hard to read on the panel (${ratio.toFixed(1)}:1, aim for 4.5:1). `,
-                el(
-                  "button",
-                  {
-                    type: "button",
-                    className: "btn btn-sm",
-                    onclick: () => {
-                      d.text = LoginStyle.luminance(d.panel) < 0.4 ? "#ffffff" : "#111111";
-                      refresh();
-                    },
-                  },
-                  "Use a readable text color",
-                ),
-              )
-            : null,
-        ),
-        ...LOGIN_CHOICE_GROUPS.map((group) =>
-          el(
-            "div",
-            { className: "brand-block" },
-            el("b", {}, group.title),
-            el("div", { className: "lps-choices" }, group.items.map(([key, label, options, help]) => loginChoice(key, label, options, help, refresh))),
-          ),
-        ),
-        el(
-          "div",
-          { className: "brand-block" },
-          el("b", {}, "Wording"),
-          el(
-            "label",
-            { className: "lps-text" },
-            el("span", { className: "meta" }, "Heading"),
-            loginTextInput("title", 60),
-          ),
-          el(
-            "label",
-            { className: "lps-text" },
-            el("span", { className: "meta" }, "Line under the heading"),
-            loginTextInput("sub", 120),
-          ),
-        ),
-      ];
-      fill(controls, ...cards);
-    }
-    function loginTextInput(key, max) {
-      const input = el("input", { type: "text", value: d[key], maxlength: String(max) });
-      input.addEventListener("input", () => {
-        d[key] = input.value;
-        loginEdit.note = "";
-        postLoginPreview();
-        syncLoginActions();
-      });
-      return input;
-    }
-    drawControls();
-
-    const save = el("button", { type: "button", className: "btn btn-primary", onclick: saveLoginStyle }, "Save sign-in page");
-    const discard = el(
-      "button",
-      {
-        type: "button",
-        className: "btn",
-        onclick: () => {
-          loginEdit.draft = null;
-          loginEdit.note = "";
-          renderBranding();
-        },
-      },
-      "Discard changes",
-    );
-    const reset = el(
-      "button",
-      {
-        type: "button",
-        className: "btn",
-        onclick: () => {
-          Object.assign(d, LoginStyle.DEFAULTS, brand.starter_login || {});
-          loginEdit.note = "";
-          refresh();
-        },
-      },
-      "Reset to default",
-    );
-    loginActions = { save, discard, reset };
-    syncLoginActions();
-    fill(
-      feedback,
-      loginEdit.error ? el("p", { className: "error", role: "alert" }, loginEdit.error) : null,
-      loginEdit.note ? el("p", { className: "brand-note", role: "status" }, loginEdit.note) : null,
-    );
-    return el(
-      "section",
-      { className: "card login-style" },
-      el(
-        "div",
-        { className: "login-style-head" },
-        el("h2", {}, "Sign-in page"),
-        el("p", { className: "meta" }, "What everyone sees before they sign in. Change its colors, motion and style. The preview shows your changes as you make them; Reset to default puts the original look back. Your club name and logos above are used here too."),
-      ),
-      el(
-        "div",
-        { className: "lps-layout" },
-        el("div", { className: "lps-side" }, controls),
-        el("div", { className: "lps-main" }, loginPreviewPane()),
-      ),
-      el("div", { className: "brand-foot" }, feedback, el("div", { className: "row brand-save" }, save, discard, reset)),
-    );
-  }
-
-  function renderBranding() {
+  function renderSiteAdmin() {
     if (shell.view !== "site-admin") return;
     if (siteAdmin.tab === "support") {
       renderSupport();
@@ -14655,250 +15318,7 @@
       renderFeesAdminTab();
       return;
     }
-    const d = brandDraft();
-    const presetOn = (p) => p.primary === d.primary && p.secondary === d.secondary && p.accent === d.accent;
-    const fileInput = (kind) => {
-      const input = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", className: "hidden" });
-      input.addEventListener("change", () => uploadBrandImage(kind, input.files[0]));
-      return input;
-    };
-    const iconInput = fileInput("icon");
-    const logoSlot = (kind, background, title) => {
-      const input = fileInput(kind);
-      const own = Boolean(brand[`${kind}_version`]);
-      const other = background === "light" ? "dark" : "light";
-      const status = own ? "Your logo" : brandLogoCustom() ? `Using the ${other}-background logo` : "Default logo";
-      return el(
-        "div",
-        { className: "brand-logo-slot" },
-        el("b", { className: "brand-logo-title" }, title),
-        el("div", { className: `brand-logo-stage on-${background}` }, el("img", { src: brandLogoUrl(background), alt: `${title} logo`, className: "brand-logo-full" })),
-        el("span", { className: "meta" }, status),
-        el(
-          "div",
-          { className: "row" },
-          el("button", { type: "button", className: "btn btn-sm", onclick: () => input.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === kind ? "Uploading…" : own ? "Replace" : "Upload"),
-          own ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage(kind), disabled: Boolean(brandEdit.busy) }, "Remove") : null,
-        ),
-        input,
-      );
-    };
-    const nameInput = el("input", { type: "text", value: d.club_name, maxlength: "60", id: "brand-club-name" });
-    nameInput.addEventListener("input", () => {
-      d.club_name = nameInput.value;
-      brandEdit.note = "";
-      const preview = document.getElementById("brand-preview");
-      if (preview) fill(preview, brandPreview(d));
-      saveBtn.disabled = !brandDirty() || !d.club_name.trim();
-    });
-    const saveBtn = el(
-      "button",
-      { type: "button", className: "btn btn-primary", onclick: saveBranding },
-      brandEdit.busy === "save" ? "Saving…" : "Save branding",
-    );
-    saveBtn.disabled = Boolean(brandEdit.busy) || !brandDirty() || !d.club_name.trim();
-    const settings = el(
-      "section",
-      { className: "card brand-settings" },
-      el(
-        "div",
-        { className: "brand-cols" },
-        el(
-          "div",
-          { className: "brand-col" },
-          el(
-            "div",
-            { className: "brand-block" },
-            el("label", { htmlFor: "brand-club-name" }, el("b", {}, "Club name")),
-            nameInput,
-            el("p", { className: "meta" }, "Shown in the browser tab, on reports and in emails to families."),
-          ),
-          el(
-            "div",
-            { className: "brand-block" },
-            el("b", {}, "Logos"),
-            el(
-              "div",
-              { className: "brand-logos" },
-              logoSlot("logo", "dark", "Dark backgrounds"),
-              logoSlot("logo_light", "light", "Light backgrounds"),
-              el(
-                "div",
-                { className: "brand-logo-slot brand-icon-slot" },
-                brand.icon_version
-                  ? el("img", { src: brandIconUrl(), alt: "Current icon", className: "brand-logo-icon" })
-                  : el("span", { className: "brand-icon-empty" }, "None"),
-                el("span", { className: "brand-icon-text" }, el("b", { className: "brand-logo-title" }, "Square icon"), el("span", { className: "meta" }, "The minimized menu and the browser tab.")),
-                el(
-                  "div",
-                  { className: "row" },
-                  el("button", { type: "button", className: "btn btn-sm", onclick: () => iconInput.click(), disabled: Boolean(brandEdit.busy) }, brandEdit.busy === "icon" ? "Uploading…" : brand.icon_version ? "Replace" : "Upload"),
-                  brand.icon_version ? el("button", { type: "button", className: "btn btn-sm", onclick: () => removeBrandImage("icon") }, "Remove") : null,
-                ),
-                iconInput,
-              ),
-            ),
-            el("p", { className: "meta" }, "PNG, JPEG or WebP, up to 2 MB. A wide logo with a transparent background works best. Add a light-background logo when your logo doesn't read on white (white lettering, for example): it's used in light mode, on printed reports and in emails. The sign-in page, dark mode and baseball cards use the dark-background logo. One logo alone is used everywhere."),
-          ),
-          el(
-            "div",
-            { className: "brand-block" },
-            el("b", {}, "Background"),
-            el(
-              "div",
-              { className: "seg brand-mode", role: "group", "aria-label": "Background" },
-              ["dark", "light"].map((m) =>
-                el(
-                  "button",
-                  {
-                    type: "button",
-                    className: `seg-btn${d.mode === m ? " on" : ""}`,
-                    "aria-pressed": String(d.mode === m),
-                    onclick: () => {
-                      d.mode = m;
-                      brandEdit.note = "";
-                      renderBranding();
-                    },
-                  },
-                  m === "dark" ? "Dark" : "Light",
-                ),
-              ),
-            ),
-          ),
-        ),
-        el(
-          "div",
-          { className: "brand-col" },
-          el(
-            "div",
-            { className: "brand-block" },
-            el("b", {}, "Palettes"),
-            el(
-              "div",
-              { className: "brand-presets" },
-              BRAND_PRESETS.map((p) =>
-                el(
-                  "button",
-                  {
-                    type: "button",
-                    className: `brand-preset${presetOn(p) ? " on" : ""}`,
-                    "aria-pressed": String(presetOn(p)),
-                    onclick: () => {
-                      Object.assign(d, { primary: p.primary, secondary: p.secondary, accent: p.accent });
-                      brandEdit.note = "";
-                      renderBranding();
-                    },
-                  },
-                  el("span", { className: "brand-dots" }, [p.primary, p.secondary, p.accent].map((c) => el("i", { style: `background:${c}` }))),
-                  p.name,
-                ),
-              ),
-            ),
-          ),
-          brandEdit.suggestions.length
-            ? el(
-                "div",
-                { className: "brand-block" },
-                el("b", {}, "From your logo"),
-                el(
-                  "div",
-                  { className: "brand-suggest" },
-                  brandEdit.suggestions.map((c) =>
-                    el(
-                      "button",
-                      {
-                        type: "button",
-                        className: `brand-swatch${brandEdit.picked === c ? " on" : ""}`,
-                        title: c,
-                        "aria-pressed": String(brandEdit.picked === c),
-                        style: `background:${c}`,
-                        onclick: () => {
-                          brandEdit.picked = brandEdit.picked === c ? "" : c;
-                          renderBranding();
-                        },
-                      },
-                      el("span", { className: "sr-only" }, c),
-                    ),
-                  ),
-                ),
-                brandEdit.picked
-                  ? el(
-                      "div",
-                      { className: "row brand-use" },
-                      el("span", { className: "meta" }, `Use ${brandEdit.picked} as`),
-                      BRAND_COLOR_FIELDS.map(([key, label]) =>
-                        el(
-                          "button",
-                          {
-                            type: "button",
-                            className: "btn btn-sm",
-                            onclick: () => {
-                              d[key] = brandEdit.picked;
-                              brandEdit.picked = "";
-                              brandEdit.note = "";
-                              renderBranding();
-                            },
-                          },
-                          label,
-                        ),
-                      ),
-                    )
-                  : el("p", { className: "meta" }, "Click a color, then choose where to use it."),
-              )
-            : null,
-        ),
-        el(
-          "div",
-          { className: "brand-col brand-col-colors" },
-          el(
-            "div",
-            { className: "brand-block" },
-            el("b", {}, "Colors"),
-            BRAND_COLOR_FIELDS.map(([key, label, help]) => brandColorField(d, key, label, help)),
-          ),
-        ),
-      ),
-      el(
-        "div",
-        { className: "brand-foot" },
-        brandEdit.error ? el("p", { className: "error", role: "alert" }, brandEdit.error) : null,
-        brandEdit.note ? el("p", { className: "brand-note", role: "status" }, brandEdit.note) : null,
-        el(
-          "div",
-          { className: "row brand-save" },
-          saveBtn,
-          brandDirty() ? el("button", { type: "button", className: "btn", onclick: () => { brandEdit.draft = null; renderBranding(); } }, "Discard changes") : null,
-          el("button", { type: "button", className: "btn", onclick: resetBranding, disabled: !brand.custom && !brandDirty() }, "Reset to default"),
-        ),
-        brand.updated_at
-          ? el("p", { className: "meta" }, `Last changed ${new Date(brand.updated_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${brand.updated_by ? ` by ${brand.updated_by}` : ""}.`)
-          : null,
-      ),
-    );
-    fill(
-      pageView,
-      pageTop("Site Admin", []),
-      el(
-        "div",
-        { className: "site-admin-head" },
-        siteAdminTabs(),
-        el("p", { className: "meta" }, "The club name, logos, colors and background everyone sees, including on reports and emails, and the look of the sign-in page."),
-      ),
-      el(
-        "div",
-        { className: "brand-page" },
-        settings,
-        el(
-          "section",
-          { className: "brand-preview-wrap" },
-          el("h2", { className: "brand-preview-title" }, "Live preview"),
-          el("div", { id: "brand-preview" }, brandPreview(d)),
-          el("p", { className: "meta" }, "Changes show here first. Save to use them across the app for everyone."),
-          brandKey(d),
-        ),
-      ),
-      loginStyleCard(),
-    );
+    renderSupport();
   }
 
   function renderPage(view) {
@@ -14921,7 +15341,7 @@
             ["Player Development", "The roster and player pages you already know: ratings, performance profile, progress table, notes and drills."],
             ["Reports", "Ready-made reports for management, coaching, staff, families and tryouts, each with team and period filters, printing and CSV download. Use the pills at the top to show one kind. Tryout analysis ranks every player at a tryout and compares scores skill by skill. Player progress reports can be previewed, printed or sent to families."],
             ["Resources", "Upload rule books, league documents and waivers, or add links to training videos. Send them to the whole team or chosen players, flag anything that needs checking, and see who has opened each one. Right-click a row for every action."],
-            ["Site Admin", "Admins can set the club name, logo, square icon, three colors and a dark or light background in Site Admin → Branding. A live preview shows the app before you save. On a light background, a color that would be hard to read is shown a little darker. The same page has a Sign-in page section for the colors, motion (sparks, logo, panel and field effects), corners, lettering and wording of the page everyone sees before signing in."],
+            ["Theme Studio", "Site admins style the sign-in page, the app and the home-screen icon in Theme Studio, in the menu above Site Admin. Pick Sign-in page, App or Mobile at the top, change the club name, logos, colors, layout, wording, lettering and effects, and watch the live preview (the sun and moon switch it between light and dark). Save a draft to come back later; only Site admins see drafts. Publish when it's ready and everyone sees the new look the next time a page loads."],
             ["Email & texting", "Site Admin → Email & texting connects a mail account and a Twilio number so team messages and progress reports reach families who opt in. Send a test before you rely on it."],
             ["Calendar sync", `Site Admin → Calendar sync brings GameChanger schedules into ${APP_NAME}. Add a calendar link for each team or age group (a team can have several, like league games and tournaments), choose how often they sync, and sync, pause, edit or remove each one. Games on two of a team's calendars are only added once.`],
             ["Backups", `Site Admin → Backups makes full backups of everything in ${APP_NAME}, including photos and files. Back up now, download one, or set a daily, weekly or monthly schedule. Save each backup to one or more places (this computer, OneDrive or Google Drive through their apps on this computer, or other folders) and protect them with a password. Restore replaces everything with a backup, after saving a copy of the current data.`],
@@ -18415,7 +18835,7 @@
       siteAdmin.tab = "calendars";
       siteAdmin.nextTab = "";
       loadCalendars();
-      renderBranding();
+      renderSiteAdmin();
     } else {
       go("site-admin");
     }
@@ -18427,7 +18847,7 @@
       siteAdmin.tab = "delivery";
       siteAdmin.nextTab = "";
       loadDeliveryForm();
-      renderBranding();
+      renderSiteAdmin();
     } else {
       go("site-admin");
     }
@@ -27657,7 +28077,7 @@
         fees.loading = null;
         renderSide();
         if (shell.view === "fees") renderFeesPage();
-        if (shell.view === "site-admin" && siteAdmin.tab === "fees") renderBranding();
+        if (shell.view === "site-admin" && siteAdmin.tab === "fees") renderSiteAdmin();
       });
     return fees.loading;
   }

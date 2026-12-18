@@ -1,5 +1,5 @@
 /* The sign-in page's look, shared by the app and by the live preview in
-   Site Admin > Branding. It turns the saved settings into CSS variables and
+   Theme Studio. It turns the saved settings into CSS variables and
    data attributes on the sign-in element, and runs the drifting embers.
    The defaults here match LOGIN_DEFAULTS in app.py and the rules in style.css. */
 (function (root) {
@@ -25,10 +25,19 @@
     logo_size: "normal",
     title: "Welcome back",
     sub: "Sign in to continue.",
+    layout: "split",
+    link: "Request access",
+    light_bg: "",
+    light_panel: "",
+    light_text: "",
+    light_start: "",
+    light_mid: "",
+    light_end: "",
   };
   const COLORS = ["bg", "panel", "text", "start", "mid", "end"];
   const ATTRS = {
     scheme: "scheme",
+    layout: "layout",
     embers: "embers",
     logo_anim: "logo",
     panel_anim: "panel",
@@ -86,12 +95,18 @@
     return (hexRgb(hex) || [0, 0, 0]).join(",");
   }
 
-  function resolve(login) {
+  // In light mode each color is the light one when it's set, else the dark one.
+  function resolve(login, mode) {
     const view = { ...DEFAULTS };
     Object.keys(DEFAULTS).forEach((key) => {
       if (login && login[key] !== undefined && login[key] !== null && login[key] !== "") view[key] = login[key];
     });
+    if (mode === "light") COLORS.forEach((key) => { if (view[`light_${key}`]) view[key] = view[`light_${key}`]; });
     return view;
+  }
+
+  function hasLight(login) {
+    return COLORS.some((key) => Boolean(login && login[`light_${key}`]));
   }
 
   function isCustomColor(view, key) {
@@ -100,8 +115,8 @@
 
   // Only what differs from the defaults is set, so an untouched page keeps
   // the exact look the stylesheet gives it.
-  function tokens(login) {
-    const view = resolve(login);
+  function tokens(login, mode) {
+    const view = resolve(login, mode);
     const vars = {};
     const attrs = {};
     Object.entries(ATTRS).forEach(([key, attr]) => {
@@ -157,9 +172,9 @@
 
   // Sets the look on one element (the sign-in view, or the toast and flash
   // that sit outside it) and clears whatever an earlier look left behind.
-  function apply(el, login) {
+  function apply(el, login, mode) {
     if (!el) return null;
-    const { vars, attrs, view } = tokens(login);
+    const { vars, attrs, view } = tokens(login, mode);
     VARS.forEach((name) => el.style.removeProperty(name));
     Object.entries(vars).forEach(([name, value]) => el.style.setProperty(name, value));
     Object.values(ATTRS).forEach((attr) => el.removeAttribute(`data-${attr}`));
@@ -167,15 +182,15 @@
     return view;
   }
 
-  function emberColors(login) {
-    const view = resolve(login);
+  function emberColors(login, mode) {
+    const view = resolve(login, mode);
     if (["start", "mid", "end"].every((key) => !isCustomColor(view, key))) return DEFAULT_EMBER_COLORS;
     return [triple(view.start), triple(view.mid), triple(view.end)];
   }
 
   // Drifting sparks on a canvas. On phones they rise across the whole page;
   // on a wide screen they stay on the logo side and thin out near the top.
-  function createEmbers(canvas, getLogin) {
+  function createEmbers(canvas, getLogin, getMode = () => "dark") {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     let raf = 0;
     let running = false;
@@ -190,7 +205,7 @@
 
     function settings() {
       const login = getLogin() || {};
-      colors = emberColors(login);
+      colors = emberColors(login, getMode());
       k = EMBER_K[login.embers] || 1;
       return (login.embers || "normal") !== "off";
     }
@@ -318,5 +333,5 @@
     return { set, refresh: () => wantOn && start() };
   }
 
-  root.LoginStyle = { DEFAULTS, COLORS, resolve, tokens, apply, createEmbers, mix, luminance, contrast };
+  root.LoginStyle = { DEFAULTS, COLORS, resolve, hasLight, tokens, apply, createEmbers, mix, luminance, contrast };
 })(window);

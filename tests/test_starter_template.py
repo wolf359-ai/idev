@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
 import app
 
 TEMPLATE = ROOT / "templates" / "new-organization"
+TEMPLATE_IMAGES = ("logo", "logo_light", "icon")
 
 
 class TemplateFolderTests(unittest.TestCase):
@@ -29,7 +30,8 @@ class TemplateFolderTests(unittest.TestCase):
         raw = json.loads((TEMPLATE / "template.json").read_text(encoding="utf-8"))
         self.assertEqual(raw["club_name"], "Your Team")
         self.assertNotIn("alpha", json.dumps(raw).lower())
-        for kind in app.BRAND_IMAGES:
+        self.assertEqual([kind for kind in app.BRAND_IMAGES if raw.get(kind)], list(TEMPLATE_IMAGES))
+        for kind in TEMPLATE_IMAGES:
             data = (TEMPLATE / raw[kind]).read_bytes()
             self.assertEqual(app.sniff_image_type(data[:16]), "image/png", kind)
             self.assertLessEqual(len(data), app.MAX_BRAND_IMAGE_BYTES)
@@ -47,7 +49,7 @@ class StarterTemplateStoreTests(unittest.TestCase):
     def test_template_sets_the_look_and_reset_comes_back_to_it(self) -> None:
         view = self.store.apply_starter_template()
         self.assertEqual(view["club_name"], "Your Team")
-        self.assertTrue(all(view[f"{kind}_version"] for kind in app.BRAND_IMAGES))
+        self.assertTrue(all(view[f"{kind}_version"] for kind in TEMPLATE_IMAGES))
         self.assertEqual(view["login"]["bg"], "#050b1a")
         self.assertTrue(view["starter"])
         self.assertEqual(view["starter_login"], view["login"])
@@ -58,7 +60,7 @@ class StarterTemplateStoreTests(unittest.TestCase):
         self.assertEqual(view["club_name"], "Your Team")
         self.assertEqual(view["login"]["bg"], "#050b1a")
         self.assertTrue(view["logo_version"])
-        self.assertEqual(len(list(self.store.brand_dir.iterdir())), len(app.BRAND_IMAGES))
+        self.assertEqual(len(list(self.store.brand_dir.iterdir())), len(TEMPLATE_IMAGES))
 
     def test_sites_without_the_template_keep_the_built_in_look(self) -> None:
         view = self.store.branding()

@@ -6,13 +6,19 @@
   <title>idev — player development</title>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="icon" href="/static/logo.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="idev">
+  <meta name="theme-color" content="#070709">
 </head>
 <body>
   <section id="login-view" class="lp hidden">
+    <div class="lp-cover" id="lp-cover" aria-hidden="true"></div>
     <canvas class="lp-embers" id="lp-embers" aria-hidden="true"></canvas>
     <div class="lp-hero"><img class="lp-logo" id="lp-logo" src="/static/login-logo.png" alt="Alpha"></div>
 
     <div class="lp-glow"><div class="lp-edge"><div class="lp-sheet"><div class="lp-card">
+      <img class="lp-form-logo" id="lp-form-logo" src="/static/login-logo.png" alt="">
       <form id="login-form" class="lp-form" novalidate>
         <h1 class="lp-title" id="login-title">Welcome back</h1>
         <p class="lp-sub" id="login-sub">Sign in to continue.</p>
