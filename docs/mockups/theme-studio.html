@@ -137,22 +137,30 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .group-inner { overflow: hidden; }
 .group-pad { padding: 0.25rem 0.95rem 1.05rem; display: flex; flex-direction: column; gap: 1.05rem; }
 
-.field-label { display: block; font-size: 0.78rem; font-weight: 700; margin-bottom: 0.4rem; }
+.field-label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 0.4rem; }
 .field-label small { font-weight: 500; color: var(--muted); margin-left: 0.3rem; }
 .text-in { width: 100%; background: var(--field-bg); border: 1px solid var(--line); border-radius: 9px; padding: 0.5rem 0.7rem; font-size: 0.9rem; }
 .text-in:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 20%, transparent); }
 .hint { font-size: 0.76rem; color: var(--muted); }
 
 /* Logos */
-.logos { display: grid; grid-template-columns: 1fr 1fr 0.72fr; gap: 0.5rem; }
-.logo-tile { display: flex; flex-direction: column; gap: 0.35rem; }
-.logo-well { height: 74px; border-radius: 9px; border: 1px solid var(--line); display: grid; place-items: center; padding: 0.5rem; position: relative; overflow: hidden; }
-.logo-well.dark { background: #0b0f17; }
-.logo-well.light { background: #ffffff; border-color: #e5e7eb; }
-.logo-well img, .logo-well svg { max-width: 100%; max-height: 100%; }
-.logo-name { font-size: 0.72rem; font-weight: 700; }
-.logo-acts { display: flex; gap: 0.1rem; margin-left: -0.4rem; }
-.logo-acts .btn-text { font-size: 0.74rem; padding: 0.15rem 0.4rem; }
+.drop { display: flex; align-items: center; gap: 0.8rem; padding: 0.75rem 0.8rem; border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 12px; background: rgba(var(--tint), 0.02); transition: border-color 0.15s, background 0.15s; }
+.drop.drag { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, transparent); }
+.drop-ico { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: var(--cyan); }
+.drop-ico svg { width: 22px; height: 22px; }
+.drop-thumb { width: 40px; height: 40px; flex: none; border-radius: 8px; border: 1px solid var(--line); padding: 4px; display: grid; place-items: center; overflow: hidden; }
+.drop-thumb.dark { background: #0b0f17; }
+.drop-thumb.light { background: #ffffff; border-color: #e5e7eb; }
+.drop-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.drop-text { flex: 1; min-width: 0; }
+.drop-text b { display: block; font-size: 0.88rem; line-height: 1.3; }
+.drop-text small { display: block; font-size: 0.76rem; color: var(--muted); }
+.drop-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; }
+.drop-acts .btn-text { font-size: 0.72rem; padding: 0.1rem 0.2rem; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.opt { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 0.5rem 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.opt:hover { color: var(--ink); border-color: color-mix(in srgb, var(--cyan) 40%, var(--line)); }
+.opt.on { color: var(--ink); font-weight: 700; border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 12%, transparent); }
 
 /* Colors */
 .presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
@@ -341,12 +349,30 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 @keyframes fadeIn { from { opacity: 0; } }
 @keyframes slideIn { from { opacity: 0; transform: translateX(28px); } }
 @keyframes ignite { 0% { opacity: 0; filter: brightness(3) blur(6px); } 45% { opacity: 1; filter: brightness(1.8) drop-shadow(0 0 28px var(--mid)); } 100% { filter: none; } }
-.pv-login.phone { grid-template-columns: 1fr; grid-template-rows: 300px 1fr; }
+.pv-login.phone[data-layout="split"] { grid-template-columns: 1fr; grid-template-rows: 300px 1fr; }
 .pv-login.phone .lg-brand img, .pv-login.phone .lg-brand svg { height: 110px; }
 .pv-login.phone .lg-glow { width: 360px; height: 360px; }
-.pv-login.phone .lg-right { padding: 0 30px; align-items: flex-start; padding-top: 34px; }
-.pv-login.phone[data-edge="on"] .lg-right::before { width: auto; height: 2px; right: 0; bottom: auto; background: linear-gradient(90deg, var(--start), var(--mid), var(--end)); }
+.pv-login.phone[data-layout="split"] .lg-right { padding: 34px 30px 0; align-items: flex-start; }
+.pv-login.phone[data-layout="split"][data-edge="on"] .lg-right::before { width: auto; height: 2px; right: 0; bottom: auto; background: linear-gradient(90deg, var(--start), var(--mid), var(--end)); }
 .pv-login.phone .lg-form h3 { font-size: 26px; }
+.lg-cover { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.lg-form-logo { display: none; height: calc(52px * var(--logo-k)); margin-bottom: 22px; }
+.lg-form-logo img, .lg-form-logo svg { height: 100%; width: auto; max-width: 100%; display: block; }
+/* Centered card: the background fills the page, the form sits in a card. */
+.pv-login:not([data-layout="split"]) { grid-template-columns: 1fr; place-items: center; }
+.pv-login:not([data-layout="split"]) .lg-left { position: absolute; inset: 0; }
+.pv-login:not([data-layout="split"]) .lg-brand { display: none; }
+.pv-login:not([data-layout="split"]) .lg-form-logo { display: block; }
+.pv-login[data-layout="centered"] .lg-right { width: 440px; padding: 38px 44px; border-radius: calc(var(--r) * 1.6); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.pv-login[data-layout="centered"][data-corners="cut"] .lg-right { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+.pv-login[data-layout="centered"][data-edge="on"] .lg-right::before { width: auto; height: 2px; right: 0; bottom: auto; background: linear-gradient(90deg, var(--start), var(--mid), var(--end)); }
+.pv-login[data-layout="centered"] .lg-form-logo { margin-inline: auto; }
+/* Minimal: just the form on the panel color. */
+.pv-login[data-layout="minimal"] { background: var(--panel); }
+.pv-login[data-layout="minimal"]::before, .pv-login[data-layout="minimal"] .lg-left { display: none; }
+.pv-login[data-layout="minimal"] .lg-right { background: none; padding: 0; width: 340px; }
+.pv-login[data-layout="minimal"] .lg-right::before { display: none; }
+.pv-login.phone[data-layout="centered"] .lg-right { width: 340px; padding: 30px 26px; }
 
 /* Where a color is used: hovering its row in the editor outlines it here. */
 .pv-flash { outline: 2px dashed var(--hl, #fff); outline-offset: 3px; animation: hl 1.1s ease-in-out infinite; }
@@ -492,6 +518,8 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
     wand: '<path d="m15 4 5 5M3 21l12-12M14 3v2M19 8h2M17 3l1 1M20 6l1 1"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    upload: '<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
   const svg = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -506,7 +534,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   const BUILT_IN_SWATCHES = ["#60a5fa", "#1e293b", "#94a3b8"];
 
   // ---------- Theme data ----------
-  const LOGIN_DEFAULTS = { bg: "#080504", panel: "#120b09", text: "#fff4ea", start: "#fdcb0e", mid: "#f7931e", end: "#ef4d3c", embers: "normal", logo_anim: "ignite", panel_anim: "rise", trace: "on", flash: "on", glow: "normal", pattern: "on", edge: "on", corners: "cut", font: "chakra", logo_size: "normal", title: "Welcome back", sub: "Sign in to continue." };
+  const LOGIN_DEFAULTS = { bg: "#080504", panel: "#120b09", text: "#fff4ea", start: "#fdcb0e", mid: "#f7931e", end: "#ef4d3c", embers: "normal", logo_anim: "ignite", panel_anim: "rise", trace: "on", flash: "on", glow: "normal", pattern: "on", edge: "on", corners: "cut", font: "chakra", logo_size: "normal", title: "Welcome back", sub: "Sign in to continue.", layout: "split", link: "Request access", cover: "" };
   const STARTER = {
     club_name: "Your Team", primary: "#3b82f6", secondary: "#34d399", accent: "#7dd3fc", mode: "dark",
     logo: "", logo_light: "", icon: "",
@@ -593,7 +621,6 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     kids.flat().forEach((k) => k !== null && k !== undefined && k !== false && n.append(k));
     return n;
   }
-  const logoMarkup = (kind) => (store.work[kind] ? `<img src="${store.work[kind]}" alt="${kind === "icon" ? "Menu icon" : "Club logo"}">` : BUILT_IN[kind]);
   // Each logo falls back to the other one, then to the built-in logo.
   function logoFor(bg) {
     const order = bg === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
@@ -681,12 +708,13 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     ],
     login: [
       { id: "surfaces", icon: "drop", title: "Colors & surfaces", sum: (t) => presetName(LOGIN_PRESETS, t.login, ["bg", "panel", "text", "start", "mid", "end"]) || "Custom colors", body: loginColorsBody },
-      { id: "content", icon: "layout", title: "Layout & wording", sum: (t) => `“${t.login.title}” · ${cap(t.login.logo_size)} logo`, body: contentBody },
+      { id: "content", icon: "layout", title: "Layout & wording", sum: (t) => `${LAYOUTS[t.login.layout]} · “${t.login.title}”`, body: contentBody },
       { id: "type", icon: "type", title: "Lettering & shape", sum: (t) => `${FONTS[t.login.font][1]} · ${cap(t.login.corners)} corners`, body: typeBody },
       { id: "effects", icon: "wand", title: "Effects & motion", sum: effectsSum, body: effectsBody },
       { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · shared with the app`, body: identityBody },
     ],
   };
+  const LAYOUTS = { split: "Split screen", centered: "Centered card", minimal: "Minimal" };
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   function presetName(list, obj, keys) { const p = list.find((x) => keys.every((k) => x[k].toLowerCase() === String(obj[k]).toLowerCase())); return p ? `${p.name} preset` : ""; }
   function effectsSum(t) {
@@ -726,33 +754,59 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   }
 
   // Brand identity
+  // One drop zone per image: drag a file on it or use the button.
+  function dropZone({ label, value, thumbBg, emptyTitle, emptySub, setTitle, setSub, button, accept, onFile, onRemove }) {
+    const file = h("input", { type: "file", accept, class: "sr-only", tabindex: "-1", "aria-hidden": "true" });
+    const take = (f) => {
+      if (!f || !/^image\//.test(f.type)) return;
+      const reader = new FileReader();
+      reader.onload = () => onFile(reader.result);
+      reader.readAsDataURL(f);
+    };
+    file.addEventListener("change", () => take(file.files[0]));
+    const zone = h("div", { class: "drop" },
+      value ? h("span", { class: `drop-thumb ${thumbBg}` }, h("img", { src: value, alt: "" })) : h("span", { class: "drop-ico", html: svg(button === "Choose" ? "plus" : "upload") }),
+      h("span", { class: "drop-text" }, h("b", {}, value ? setTitle : emptyTitle), h("small", {}, value ? setSub : emptySub)),
+      value
+        ? h("span", { class: "drop-acts" }, h("button", { type: "button", class: "btn btn-sm", "aria-label": `Replace ${label}`, onclick: () => file.click() }, "Replace"), h("button", { type: "button", class: "btn-text danger", "aria-label": `Remove ${label}`, onclick: onRemove }, "Remove"))
+        : h("button", { type: "button", class: "btn btn-sm", "aria-label": `${button} ${label}`, onclick: () => file.click() }, button),
+      file);
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("drag"); });
+    zone.addEventListener("dragleave", () => zone.classList.remove("drag"));
+    zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("drag"); take(e.dataTransfer.files[0]); });
+    return h("div", {}, h("span", { class: "field-label" }, label), zone);
+  }
+  const IMG = "image/png,image/jpeg,image/svg+xml,image/webp";
+
+  function logoZone(kind, label, other, otherName) {
+    const w = store.work;
+    return dropZone({
+      label, value: w[kind], thumbBg: kind === "logo_light" ? "light" : "dark", accept: IMG, button: "Upload",
+      emptyTitle: w[other] ? `Using ${otherName} logo` : "Drop logo or browse",
+      emptySub: w[other] ? "Upload an alternate if needed" : "SVG or PNG · up to 2 MB",
+      setTitle: `Your ${label.toLowerCase()}`, setSub: "Shown wherever the background is " + (kind === "logo_light" ? "light" : "dark"),
+      onFile: (v) => { change((d) => { d[kind] = v; }); suggestFromLogo(); renderEditor(); },
+      onRemove: () => { change((d) => { d[kind] = ""; }); suggestFromLogo(); renderEditor(); },
+    });
+  }
+
+  // Brand identity
   function identityBody() {
     const w = store.work;
     const name = h("input", { class: "text-in", type: "text", value: w.club_name, maxlength: "40", id: "club-name" });
     name.addEventListener("input", () => change((d) => { d.club_name = name.value; }, { commit: false }));
     name.addEventListener("change", () => change((d) => { d.club_name = name.value.trim() || base().club_name; }));
-    const tile = (kind, label, bg) => {
-      const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/svg+xml,image/webp", class: "sr-only", "aria-label": `Upload ${label}` });
-      file.addEventListener("change", () => {
-        const f = file.files[0]; if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => { change((d) => { d[kind] = reader.result; }); if (kind !== "icon") suggestFromLogo(); renderEditor(); };
-        reader.readAsDataURL(f);
-      });
-      return h("div", { class: "logo-tile" },
-        h("div", { class: `logo-well ${bg}`, html: logoMarkup(kind) }),
-        h("span", { class: "logo-name" }, label),
-        h("div", { class: "logo-acts" },
-          h("button", { type: "button", class: "btn-text", onclick: () => file.click() }, w[kind] ? "Replace" : "Upload"),
-          w[kind] ? h("button", { type: "button", class: "btn-text danger", onclick: () => { change((d) => { d[kind] = ""; }); renderEditor(); } }, "Remove") : null,
-          file));
-    };
     return [
       h("div", {}, h("label", { class: "field-label", for: "club-name" }, "Club name"), name),
-      h("div", {},
-        h("span", { class: "field-label" }, "Logos"),
-        h("div", { class: "logos" }, tile("logo", "On dark", "dark"), tile("logo_light", "On light", "light"), tile("icon", "Menu icon", "dark")),
-        h("p", { class: "hint", style: "margin-top:0.5rem" }, "PNG, JPG or SVG, up to 2 MB. A transparent background works best. Each logo stands in for the other until you add both.")),
+      logoZone("logo_light", "Light mode logo", "logo", "dark mode"),
+      logoZone("logo", "Dark mode logo", "logo_light", "light mode"),
+      dropZone({
+        label: "Favicon & menu icon", value: w.icon, thumbBg: "dark", accept: IMG, button: "Choose",
+        emptyTitle: "Upload favicon", emptySub: "PNG or SVG · square, 32 × 32 px or larger",
+        setTitle: "Your icon", setSub: "Browser tab and the small menu",
+        onFile: (v) => { change((d) => { d.icon = v; }); renderEditor(); },
+        onRemove: () => { change((d) => { d.icon = ""; }); renderEditor(); },
+      }),
     ];
   }
 
@@ -845,10 +899,25 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
       i.addEventListener("change", () => change((d) => { d.login[key] = i.value.trim() || LOGIN_DEFAULTS[key]; i.value = d.login[key]; }));
       return h("div", {}, h("label", { class: "field-label", for: id }, label), i);
     };
+    const brand = h("input", { class: "text-in", type: "text", id: "lg-brand", value: store.work.club_name, maxlength: "40" });
+    brand.addEventListener("input", () => change((d) => { d.club_name = brand.value; }, { commit: false }));
+    brand.addEventListener("change", () => change((d) => { d.club_name = brand.value.trim() || base().club_name; brand.value = d.club_name; }));
     return [
-      text("title", "Heading", 40),
-      text("sub", "Line under the heading", 80),
-      choiceSeg("logo_size", "Logo size", "The club logo beside the form", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]]),
+      h("div", {}, h("span", { class: "field-label" }, "Page layout"),
+        h("div", { class: "opts", role: "group", "aria-label": "Page layout" }, Object.entries(LAYOUTS).map(([v, t]) =>
+          h("button", { type: "button", class: `opt${l.layout === v ? " on" : ""}`, "aria-pressed": String(l.layout === v), onclick: () => { change((d) => { d.login.layout = v; }); renderEditor(); replay(); } }, t)))),
+      text("title", "Welcome headline", 40),
+      text("sub", "Supporting text", 80),
+      text("link", "Support link label", 30),
+      h("div", {}, h("label", { class: "field-label", for: "lg-brand" }, "Brand name"), brand, h("p", { class: "hint", style: "margin-top:0.35rem" }, "Also the club name across the app.")),
+      dropZone({
+        label: "Cover image", value: l.cover, thumbBg: "dark", accept: "image/png,image/jpeg,image/webp", button: "Browse",
+        emptyTitle: "Upload a cover image", emptySub: l.layout === "minimal" ? "Optional · not used by Minimal" : "Optional · JPG or PNG",
+        setTitle: "Your cover image", setSub: l.layout === "split" ? "Behind the logo" : l.layout === "centered" ? "Behind the card" : "Not used by Minimal",
+        onFile: (v) => { change((d) => { d.login.cover = v; }); renderEditor(); },
+        onRemove: () => { change((d) => { d.login.cover = ""; }); renderEditor(); },
+      }),
+      choiceSeg("logo_size", "Logo size", "", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]]),
     ];
   }
 
@@ -949,14 +1018,14 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   function loginMarkup() {
     const phone = ui.device === "phone";
     return `<div class="pv-login${phone ? " phone" : ""}">
-      <div class="lg-left" data-uses="bg"><div class="lg-glow" data-uses="mid"></div><div class="lg-embers"></div><div class="lg-brand" data-logo></div></div>
+      <div class="lg-left" data-uses="bg"><div class="lg-cover"></div><div class="lg-glow" data-uses="mid"></div><div class="lg-embers"></div><div class="lg-brand" data-logo></div></div>
       <div class="lg-right" data-uses="panel"><div class="lg-form">
-        <h3 data-title data-uses="text"></h3><p data-sub></p>
+        <div class="lg-form-logo" data-form-logo></div><h3 data-title data-uses="text"></h3><p data-sub></p>
         <label>Username</label><div class="lg-field" data-uses="start">${svg("user", "")}Enter your username</div>
         <label>Password</label><div class="lg-field">${svg("lock", "")}Enter your password</div>
         <div class="lg-row"><span>Remember me</span><a data-uses="mid">Forgot password?</a></div>
         <button type="button" class="lg-btn" data-uses="start end">Sign in</button>
-        <div class="lg-new">New to <span data-club></span>? <a data-uses="mid">Request access</a></div>
+        <div class="lg-new">New to <span data-club></span>? <a data-uses="mid" data-link></a></div>
       </div></div><div class="lg-flash"></div></div>`;
   }
 
@@ -984,13 +1053,19 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
       view.style.setProperty("--glow-k", { off: 0, normal: 1, strong: 1.7 }[l.glow]);
       view.style.setProperty("--logo-k", { small: 0.75, normal: 1, large: 1.3 }[l.logo_size]);
       view.style.setProperty("--font", FONTS[l.font][0]);
-      Object.assign(view.dataset, { pattern: l.pattern, edge: l.edge, corners: l.corners, trace: l.trace, logo: l.logo_anim, panel: l.panel_anim });
+      Object.assign(view.dataset, { layout: l.layout, pattern: l.pattern, edge: l.edge, corners: l.corners, trace: l.trace, logo: l.logo_anim, panel: l.panel_anim });
       view.querySelector("[data-title]").textContent = l.title;
       view.querySelector("[data-sub]").textContent = l.sub;
       const logoBg = lum(l.bg) > 0.5 ? "light" : "dark";
       const logo = view.querySelector("[data-logo]");
       const next = logoFor(logoBg);
       if (logo.dataset.k !== next) { logo.innerHTML = next; logo.dataset.k = next; }
+      const formLogo = view.querySelector("[data-form-logo]");
+      const fNext = logoFor(lum(l.layout === "minimal" || l.layout === "centered" ? l.panel : l.bg) > 0.5 ? "light" : "dark");
+      if (formLogo.dataset.k !== fNext) { formLogo.innerHTML = fNext; formLogo.dataset.k = fNext; }
+      view.querySelector("[data-link]").textContent = l.link;
+      const shade = `color-mix(in srgb, ${l.bg} 55%, transparent)`;
+      view.querySelector(".lg-cover").style.backgroundImage = l.cover ? `linear-gradient(${shade}, ${shade}), url("${l.cover}")` : "none";
       embers(view, l);
     }
   }
@@ -1019,8 +1094,8 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     const fw = d.w + bezel, fh = d.h + chrome + bezel;
     frame.style.width = `${fw}px`; frame.style.height = `${fh}px`;
     $("screen").style.cssText = `width:${d.w}px;height:${d.h}px`;
-    const pad = 28;
-    const k = Math.min(1, (stage.clientWidth - pad) / fw, (stage.clientHeight - pad) / fh);
+    const pad = 120;
+    const k = Math.min(0.85, (stage.clientWidth - pad) / fw, (stage.clientHeight - pad) / fh);
     frame.style.transform = `scale(${k})`;
     box.style.width = `${fw * k}px`; box.style.height = `${fh * k}px`;
   }
