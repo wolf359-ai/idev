@@ -65,7 +65,7 @@ html { scrollbar-color: var(--slate-300) transparent; }
 .field input:focus-visible, .field textarea:focus-visible { outline: 3px solid var(--orange); outline-offset: 1px; border-color: var(--orange); border-radius: 10px; }
 .field input::placeholder, .field textarea::placeholder { color: var(--slate-500); }
 .field small { display: block; margin-top: 0.35rem; color: var(--slate-600); font-size: 0.86rem; }
-.field .err { color: var(--bad); font-weight: 600; }
+.err { color: var(--bad); font-weight: 600; }
 .signin-card .btn { width: 100%; padding: 0.8rem; margin-top: 0.4rem; }
 .signin-foot { margin-top: 1.2rem; font-size: 0.86rem; color: var(--slate-600); line-height: 1.55; }
 
@@ -534,12 +534,12 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       logAct("Backed up all " + live.length + " organizations", live);
       render(); toast("Backed up " + live.length + " organizations.");
     };
-    var need = live.filter(function (o) { return o.status === "problem" || o.status === "setup"; });
+    var need = live.filter(function (o) { return o.status === "problem" || o.status === "setup" || o.routeFix; });
     var box = $("#attention");
     if (!need.length) { box.classList.add("hidden"); return; }
     box.classList.remove("hidden");
     box.innerHTML = icon("alert") + "<p><b>" + need.length + (need.length === 1 ? " organization needs" : " organizations need") + " you.</b> " +
-      need.map(function (o) { return esc(o.name) + ": " + esc(o.status === "setup" ? "finish setting up" : o.problem.toLowerCase()); }).join(". ") + ".</p>" +
+      need.map(function (o) { return esc(o.name) + ": " + esc(o.status === "setup" ? "finish setting up" : o.status === "problem" ? o.problem.toLowerCase() : "update its Cloudflare route to port " + o.port); }).join(". ") + ".</p>" +
       '<div class="actions">' + need.map(function (o) { return '<button class="btn btn-outline btn-sm" data-open="' + o.code + '">Open ' + esc(o.name.split(" ")[0]) + "</button>"; }).join("") + "</div>";
   }
 
@@ -555,7 +555,7 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       if (o.status === "archived") return false;
       if (f === "running") return o.status === "running";
       if (f === "paused") return o.status === "paused" || o.status === "stopped";
-      if (f === "attention") return o.status === "problem" || o.status === "setup";
+      if (f === "attention") return o.status === "problem" || o.status === "setup" || !!o.routeFix;
       return true;
     });
   }
@@ -678,6 +678,19 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       logAct("Rolled back " + o.name + " from " + from + " to " + o.version, [o]);
       render(); refreshDrawer(o); return toast(o.name + " is back on " + o.version + ".");
     }
+    if (name === "editport") { o.editPort = true; refreshDrawer(o); var f = $("#pt-port"); if (f) { f.focus(); f.select(); } return; }
+    if (name === "cancelport") { o.editPort = false; return refreshDrawer(o); }
+    if (name === "saveport") {
+      var v = $("#pt-port").value.trim(), perr = +v === o.port ? "" : portProblem(v, o);
+      if (perr) { $("#pt-help").innerHTML = '<span class="err">' + perr + "</span>"; return; }
+      o.editPort = false;
+      if (+v === o.port) return refreshDrawer(o);
+      var old = o.port; o.port = +v;
+      if (o.status !== "setup") o.routeFix = old;
+      logAct("Moved " + o.name + " from port " + old + " to " + o.port + " and restarted it", [o]);
+      render(); refreshDrawer(o); return toast(o.name + " restarted on port " + o.port + ".");
+    }
+    if (name === "routefixed") { o.routeFix = null; logAct("Confirmed the Cloudflare route for " + o.name + " points to port " + o.port, [o]); render(); refreshDrawer(o); return toast("https://" + addr(o) + " answered. The route works."); }
     if (name === "editcontact") { o.editing = true; return refreshDrawer(o); }
     if (name === "canceledit") { o.editing = false; return refreshDrawer(o); }
     if (name === "savecontact") {
@@ -730,6 +743,11 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     if (o.status === "problem") {
       b += '<div class="attention" style="margin-bottom:1.2rem">' + icon("alert") + "<p><b>" + esc(o.problem) + ".</b> The console restarted it each time. See Recent errors below.</p></div>";
     }
+    if (o.routeFix) {
+      b += '<div class="attention" style="margin-bottom:1.2rem;flex-wrap:wrap">' + icon("alert") + '<p style="flex:1 1 260px"><b>Update the Cloudflare route.</b> ' + addr(o) + " still points to port " + o.routeFix + ", so visitors can't reach it until you change the route's service.</p>" +
+        '<div style="flex-basis:100%;display:grid;gap:0.5rem"><div class="copyline"><span>Service</span><code>http://127.0.0.1:' + o.port + '</code><button class="btn btn-ghost btn-sm" data-copy="http://127.0.0.1:' + o.port + '">' + icon("copy") + "Copy</button></div>" +
+        '<div><button class="btn btn-outline btn-sm" data-act="routefixed" data-code="' + o.code + '">' + icon("refresh") + "Check the address</button></div></div></div>";
+    }
     if (o.oneTime) {
       b += '<div class="section"><h3>One-time coach password</h3><div class="secret"><code>' + o.oneTime + '</code><button class="btn btn-sm" data-copy="' + o.oneTime + '">' + icon("copy") + "Copy</button></div><small class=\"muted\">Username <b>coach</b>. It works once; the coach chooses their own password right after.</small></div>";
     }
@@ -748,7 +766,10 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       "<dt>Code</dt><dd>" + o.code + "</dd>" +
       "<dt>Address</dt><dd>https://" + addr(o) + "</dd>" +
       "<dt>Short link</dt><dd>cutnine.app/login/" + o.code + "/</dd>" +
-      "<dt>Port</dt><dd>" + o.port + "</dd>" +
+      "<dt>Port</dt><dd>" + (o.editPort
+        ? '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center"><input id="pt-port" inputmode="numeric" value="' + o.port + '" aria-label="New port" style="font:inherit;width:7rem;padding:0.4rem 0.6rem;border:1.5px solid var(--slate-300);border-radius:8px">' +
+          '<button class="btn btn-primary btn-sm" data-act="saveport" data-code="' + o.code + '">Save</button><button class="btn btn-outline btn-sm" data-act="cancelport" data-code="' + o.code + '">Cancel</button></div><small id="pt-help" class="muted" style="display:block;font-weight:500;margin-top:0.3rem">It restarts on the new port. Then point its Cloudflare route there.</small>'
+        : o.port + (o.status !== "archived" ? ' <button class="btn btn-ghost btn-sm" data-act="editport" data-code="' + o.code + '">Change</button>' : "")) + "</dd>" +
       "<dt>Version</dt><dd>" + o.version + (o.version !== VERSION && o.status !== "archived" ? " (" + VERSION + " available)" : "") + (o.prev ? '<span class="sub">Was ' + o.prev + ' before its last update</span>' : "") + "</dd>" +
       "<dt>Teams / logins</dt><dd>" + o.teams + (o.teams === 1 ? " team, " : " teams, ") + o.users + (o.users === 1 ? " login" : " logins") + "</dd>" +
       "<dt>Last backup</dt><dd>" + esc(o.backup) + "</dd>" +
@@ -826,6 +847,15 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     var keep = words.filter(function (w) { return skip.indexOf(w) < 0; });
     return (keep[0] || words[0] || "").slice(0, 40);
   }
+  function portProblem(v, self) {
+    if (!/^\d+$/.test(v)) return "Use a number, like " + nextPort() + ".";
+    var n = +v, other = orgs.filter(function (o) { return o.port === n && o !== self; })[0];
+    if (n < 1024 || n > 65535) return "Pick a port from 1024 to 65535.";
+    if (other) return other.status === "archived" ? "Kept for " + other.name + " (archived) so it can be restored. Pick another." : "Already used by " + other.name + ".";
+    if (n === 8760) return "Used by the Host Console itself.";
+    if (n === 8080 || n === 3000) return "Another program on this computer is using it.";
+    return "";
+  }
   function nextPort() { return Math.max.apply(null, orgs.map(function (o) { return o.port; })) + 1; }
   function openOnboard() {
     drawerOrg = null;
@@ -835,7 +865,8 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       '<form id="ob-form" novalidate>' +
       '<label class="field"><span>Organization name</span><input id="ob-name" placeholder="Westfield Youth Softball" autocomplete="off"></label>' +
       '<label class="field"><span>Code</span><input id="ob-code" placeholder="westfield" autocomplete="off" spellcheck="false"><small id="ob-code-help">Lowercase letters, numbers and hyphens. It becomes the address and the short link.</small></label>' +
-      '<dl class="facts" style="margin:0.25rem 0 1.25rem"><dt>Address</dt><dd id="ob-addr">-</dd><dt>Short link</dt><dd id="ob-link">-</dd><dt>Port</dt><dd>' + nextPort() + ' <span class="muted" style="font-weight:500">(next free)</span></dd><dt>Starts as</dt><dd>Your Team, from the new organization template</dd></dl>' +
+      '<label class="field"><span>Port</span><input id="ob-port" inputmode="numeric" value="' + nextPort() + '" autocomplete="off" style="max-width:10rem"><small id="ob-port-help">' + nextPort() + ' is the next free port. Type another to choose it yourself.</small></label>' +
+      '<dl class="facts" style="margin:0.25rem 0 1.25rem"><dt>Address</dt><dd id="ob-addr">-</dd><dt>Short link</dt><dd id="ob-link">-</dd><dt>Starts as</dt><dd>Your Team, from the new organization template</dd></dl>' +
       '<label class="field"><span>Main contact (optional)</span><input id="ob-contact" placeholder="Head coach or club administrator" autocomplete="off"></label>' +
       '<label class="field"><span>Contact email (optional)</span><input id="ob-email" type="email" placeholder="coach@example.org" autocomplete="off"></label>' +
       '<label class="field"><span>Contact phone (optional)</span><input id="ob-phone" type="tel" placeholder="(555) 555-0100" autocomplete="off"><small>Shown on the details page so you know who to tell about pauses and updates.</small></label>' +
@@ -853,17 +884,20 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       code.setAttribute("aria-invalid", err ? "true" : "false");
       $("#ob-addr").textContent = c && !err ? "https://" + c + ".cutnine.app" : "-";
       $("#ob-link").textContent = c && !err ? "cutnine.app/login/" + c + "/" : "-";
-      $("#ob-go").disabled = !(name.value.trim() && c && !err);
+      var pv = $("#ob-port").value.trim(), perr = portProblem(pv);
+      $("#ob-port-help").innerHTML = perr ? '<span class="err">' + perr + "</span>" : (+pv === nextPort() ? pv + " is the next free port. Type another to choose it yourself." : "Port " + pv + " is free.");
+      $("#ob-port").setAttribute("aria-invalid", perr ? "true" : "false");
+      $("#ob-go").disabled = !(name.value.trim() && c && !err && !perr);
     }
+    $("#ob-port").addEventListener("input", check);
     name.addEventListener("input", function () { if (!touched) code.value = slug(name.value); check(); });
     code.addEventListener("input", function () { touched = true; check(); });
     $("#ob-cancel").onclick = hideDrawer;
-    $("#ob-go").onclick = function () { create(name.value.trim(), code.value.trim(), { name: $("#ob-contact").value.trim(), role: "Main contact", email: $("#ob-email").value.trim(), phone: $("#ob-phone").value.trim() }); };
+    $("#ob-go").onclick = function () { create(name.value.trim(), code.value.trim(), +$("#ob-port").value.trim(), { name: $("#ob-contact").value.trim(), role: "Main contact", email: $("#ob-email").value.trim(), phone: $("#ob-phone").value.trim() }); };
     showDrawer();
     setTimeout(function () { name.focus(); }, 80);
   }
-  function create(name, code, contact) {
-    var port = nextPort();
+  function create(name, code, port, contact) {
     var steps = ["Create the folder ~/CutNine/" + code, "Write instance.json (port " + port + ")", "Start " + name, "Apply the new organization template", "Make the one-time coach password", "Add it to the Log In list"];
     $("#drawer-title").textContent = "Creating " + name;
     $("#drawer-sub").textContent = "This takes a few seconds.";
