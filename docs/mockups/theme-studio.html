@@ -315,7 +315,8 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .pv-login { --bg: #050b1a; --panel: #0b1530; --text: #eaf2ff; --start: #7dd3fc; --mid: #3b82f6; --end: #6366f1; --muted: #9aa7bd; --field: #081025; --on-btn: #04121a; --glow-k: 1; --pat-k: 1; --logo-k: 1; --font: "Chakra Petch", system-ui, sans-serif; --r: 0;
   width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); color: var(--text); font-family: var(--font); position: relative; overflow: hidden; }
 .pv-login[data-pattern="on"]::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 22px, color-mix(in srgb, var(--text) 4%, transparent) 22px 23px); pointer-events: none; }
-.lg-left { position: relative; display: grid; place-items: center; }
+.lg-left { position: relative; display: grid; place-items: center; overflow: hidden; }
+.lg-embers { position: absolute; inset: 0; pointer-events: none; }
 .lg-glow { position: absolute; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--mid) 34%, transparent), transparent); opacity: calc(var(--glow-k) * 0.9); }
 .lg-brand { position: relative; text-align: center; transform: scale(var(--logo-k)); }
 .lg-brand img, .lg-brand svg { height: 150px; max-width: 360px; display: block; margin: 0 auto; }
