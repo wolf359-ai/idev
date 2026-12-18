@@ -205,6 +205,47 @@ dialog[open] { animation: pop 0.22s var(--ease); }
 .choice span { font-size: 0.9rem; color: var(--slate-600); }
 ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem; display: grid; gap: 0.3rem; }
 
+/* Tabs and panels */
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--slate-200); margin-bottom: 1.25rem; overflow-x: auto; }
+.tabs button { padding: 0.65rem 0.9rem; font-weight: 700; font-size: 0.94rem; color: var(--slate-600); border-bottom: 2.5px solid transparent; margin-bottom: -1px; white-space: nowrap; display: inline-flex; gap: 0.45rem; align-items: center; border-radius: 0; }
+.tabs button:hover { color: var(--navy-900); }
+.tabs button[aria-selected="true"] { color: var(--navy-900); border-bottom-color: var(--orange); }
+.tabs .badge { background: var(--bad); color: var(--white); font-size: 0.74rem; border-radius: 999px; min-width: 1.3rem; line-height: 1.3rem; padding: 0 0.35rem; text-align: center; }
+.panel { background: var(--white); border: 1px solid var(--slate-200); border-radius: 14px; box-shadow: var(--shadow-soft); padding: 1.2rem 1.4rem; min-width: 0; }
+.panel h2 { font-size: 1.1rem; font-weight: 800; margin-bottom: 0.2rem; }
+.panel h2 + p { color: var(--slate-600); margin-bottom: 0.9rem; font-size: 0.93rem; }
+.panel h2.next { margin-top: 1.5rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; align-items: start; }
+.meter-row { display: grid; grid-template-columns: 7rem 1fr 9rem; gap: 0.9rem; align-items: center; padding: 0.65rem 0; border-bottom: 1px solid var(--slate-100); font-size: 0.93rem; }
+.meter-row:last-child { border-bottom: none; }
+.meter { height: 8px; background: var(--slate-100); border-radius: 999px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ok); border-radius: 999px; }
+.meter-row b { text-align: right; font-weight: 700; }
+.list-rows > div { display: flex; gap: 0.4rem 0.9rem; align-items: center; padding: 0.65rem 0; border-bottom: 1px solid var(--slate-100); font-size: 0.93rem; flex-wrap: wrap; }
+.list-rows > div:last-child { border-bottom: none; }
+.list-rows time { color: var(--slate-600); width: 8.5rem; flex: none; }
+.list-rows .grow { flex: 1 1 220px; min-width: 0; }
+.list-rows .who { color: var(--slate-600); font-size: 0.86rem; }
+.toggle-row { display: flex; gap: 1rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--slate-100); }
+.toggle-row:last-child { border-bottom: none; }
+.toggle-row .txt { flex: 1; }
+.toggle-row .txt b { display: block; font-size: 0.95rem; }
+.toggle-row .txt small { font-size: 0.88rem; color: var(--slate-600); }
+.switch { position: relative; width: 42px; height: 24px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch i { position: absolute; inset: 0; background: var(--slate-300); border-radius: 999px; transition: background 0.15s; }
+.switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; background: var(--white); border-radius: 50%; box-shadow: 0 1px 2px rgba(17, 24, 42, 0.25); transition: transform 0.2s var(--ease); }
+.switch input:checked + i { background: var(--ok); }
+.switch input:checked + i::after { transform: translateX(18px); }
+.switch input:focus-visible + i { outline: 3px solid var(--orange); outline-offset: 2px; }
+.log.rows div { grid-template-columns: 7.5rem 1fr auto; align-items: center; }
+.log .none { display: block; color: var(--slate-600); }
+.select { font: inherit; width: 100%; padding: 0.65rem 0.8rem; border: 1.5px solid var(--slate-300); border-radius: 10px; background: var(--white); color: var(--navy-900); }
+.select:focus-visible { outline: 3px solid var(--orange); outline-offset: 1px; border-color: var(--orange); }
+.contact-form { display: grid; gap: 0.1rem; }
+.result { border: 1px solid #BFE6D4; background: var(--ok-bg); border-radius: 12px; padding: 0.9rem 1rem; margin-top: 1.25rem; }
+.result p { color: #0B4F37; margin-bottom: 0.75rem; }
+
 /* Toast */
 .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); background: var(--navy-900); color: var(--white); padding: 0.7rem 1.1rem; border-radius: 10px; box-shadow: var(--shadow-lift); font-size: 0.93rem; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.3s var(--ease); z-index: 70; display: flex; gap: 0.5rem; align-items: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
@@ -213,7 +254,9 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
 .mock-note { margin-top: 1rem; font-size: 0.84rem; color: var(--slate-600); }
 
 @media (max-width: 860px) {
-  .bar-host span.long { display: none; }
+  .bar-host .long { display: none; }
+  .meter-row { grid-template-columns: 5.5rem 1fr 7rem; }
+  .list-rows time { width: auto; }
   thead { display: none; }
   table, tbody, tr, td { display: block; width: 100%; }
   tbody tr { padding: 0.85rem 1rem; border-bottom: 1px solid var(--slate-100); display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 0.75rem; }
@@ -282,7 +325,7 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       <span class="bar-title">Host Console</span>
       <div class="bar-host">
         <svg class="i"><use href="#i-server"/></svg>
-        <span class="long">Host <b>cutnine-host</b> &middot; up 12 days &middot; disk 38% used</span>
+        <button class="btn btn-ghost btn-sm long" data-tab="host">Host <b>cutnine-host</b> &middot; up 12 days &middot; disk 38% used</button>
         <button class="btn btn-ghost btn-sm" id="signout"><svg class="i"><use href="#i-logout"/></svg>Sign out</button>
       </div>
     </div>
@@ -290,11 +333,14 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
 
   <main>
     <div class="head">
-      <h1>Organizations</h1>
+      <h1 id="page-title">Organizations</h1>
       <button class="btn btn-primary" id="onboard-open"><svg class="i"><use href="#i-plus"/></svg>Onboard a team</button>
     </div>
     <div class="summary" id="summary"></div>
 
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Host Console"></nav>
+
+    <section id="tab-orgs">
     <div class="attention" id="attention" role="status"></div>
 
     <div class="toolbar">
@@ -312,6 +358,10 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       </table>
       <div class="empty hidden" id="empty"><b>No organizations here</b>Try another filter, or onboard a team.</div>
     </div>
+    </section>
+    <section id="tab-host" hidden></section>
+    <section id="tab-activity" hidden></section>
+    <section id="tab-alerts" hidden></section>
     <p class="mock-note">Mockup with made-up organizations. Nothing here changes a real site.</p>
   </main>
 </div>
@@ -325,6 +375,40 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
   <div class="drawer-body" id="drawer-body"></div>
   <div class="drawer-foot hidden" id="drawer-foot"></div>
 </aside>
+
+<dialog id="update-dlg">
+  <form method="dialog" id="update-form">
+    <div class="dlg-body">
+      <h2 id="update-title">Update</h2>
+      <p>Each organization is backed up right before it updates, and any of them can be rolled back afterward.</p>
+      <ul class="plain">
+        <li>Messages page loads faster on phones</li>
+        <li>Calendar sync no longer stops when GameChanger is slow</li>
+        <li>Tryout boards print on one page</li>
+      </ul>
+      <label class="choice"><input type="radio" name="how" value="test" checked><div><b>Try it on one organization first</b><span>Update one, look it over, then update the rest.</span></div></label>
+      <label class="field" id="update-test-wrap" style="margin-left:2.4rem"><span>Try it on</span><select class="select" id="update-test"></select></label>
+      <label class="choice"><input type="radio" name="how" value="all"><div><b>Update all now</b><span>One after another. Each stops for a few seconds while it restarts.</span></div></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-primary" value="ok" id="update-ok"><svg class="i"><use href="#i-refresh"/></svg>Update</button></div>
+  </form>
+</dialog>
+
+<dialog id="restore-dlg">
+  <form method="dialog">
+    <div class="dlg-body">
+      <h2 id="restore-title">Restore</h2>
+      <p id="restore-desc"></p>
+      <ul class="plain">
+        <li>A backup of how it is right now is made first, so you can undo this.</li>
+        <li>It stops for about a minute while its data is replaced.</li>
+        <li>Anything changed after that backup was taken is lost.</li>
+      </ul>
+      <label class="field"><span id="restore-label">Type the code to confirm</span><input id="restore-code" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-danger" value="ok" id="restore-ok" disabled><svg class="i"><use href="#i-undo"/></svg>Restore this backup</button></div>
+  </form>
+</dialog>
 
 <dialog id="pause-dlg">
   <form method="dialog" id="pause-form">
@@ -365,15 +449,58 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
   var icon = function (name) { return '<svg class="i" aria-hidden="true"><use href="#i-' + name + '"/></svg>'; };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
-  var VERSION = "1.4.2";
+  var VERSION = "1.4.3";
   var orgs = [
-    { code: "riverbend", name: "Riverbend Fastpitch", port: 8766, status: "running", version: "1.4.2", backup: "Today 3:00 AM", teams: 4, users: 61, since: "Mar 2026" },
-    { code: "foothill", name: "Foothill Youth Baseball", port: 8767, status: "running", version: "1.4.2", backup: "Today 3:00 AM", teams: 9, users: 148, since: "Jun 2026" },
-    { code: "cedarcreek", name: "Cedar Creek Little League", port: 8768, status: "paused", pauseHow: "message", pauseMsg: "Registration opens March 1.", version: "1.4.1", backup: "Today 3:00 AM", teams: 6, users: 92, since: "Aug 2026" },
-    { code: "lakeside", name: "Lakeside Lightning", port: 8769, status: "problem", problem: "Stopped unexpectedly twice today", version: "1.4.2", backup: "Yesterday 3:00 AM", teams: 2, users: 27, since: "Oct 2026" },
-    { code: "northgate", name: "Northgate Softball Club", port: 8770, status: "setup", setupLeft: 2, version: "1.4.2", backup: "Not yet", teams: 1, users: 1, since: "Today", oneTime: "k7qm-2xvd-p9tr", done: { route: true, publish: false, coach: false } },
-    { code: "summit", name: "Summit Select", port: 8765, status: "archived", version: "1.3.8", backup: "Nov 12, 2026", teams: 3, users: 40, since: "Jan 2026", archived: "Nov 12, 2026" }
+    { code: "riverbend", name: "Riverbend Fastpitch", port: 8766, status: "running", version: "1.4.2", prev: "1.4.1", backup: "Today 3:00 AM", teams: 4, users: 61, since: "Mar 2026",
+      contact: { name: "Dana Whitfield", role: "Club president", email: "dana@riverbendfastpitch.org", phone: "(555) 201-3344" } },
+    { code: "foothill", name: "Foothill Youth Baseball", port: 8767, status: "running", version: "1.4.2", backup: "Today 3:00 AM", teams: 9, users: 148, since: "Jun 2026",
+      contact: { name: "Marcus Ortega", role: "League administrator", email: "marcus@foothillyouthbaseball.org", phone: "(555) 318-0920" } },
+    { code: "cedarcreek", name: "Cedar Creek Little League", port: 8768, status: "paused", pauseHow: "message", pauseMsg: "Registration opens March 1.", version: "1.4.1", backup: "Today 3:00 AM", teams: 6, users: 92, since: "Aug 2026",
+      contact: { name: "Priya Shah", role: "Registrar", email: "priya@cedarcreekll.org", phone: "(555) 427-1186" },
+      errors: [{ when: "Dec 14, 3:02 AM", text: "Nightly backup took 14 minutes. It usually takes 2." }] },
+    { code: "lakeside", name: "Lakeside Lightning", port: 8769, status: "problem", problem: "Stopped unexpectedly twice today", version: "1.4.2", backup: "Yesterday 3:00 AM", teams: 2, users: 27, since: "Oct 2026",
+      contact: { name: "Tom Becker", role: "Head coach", email: "tbecker@lakesidelightning.org", phone: "(555) 642-7781" },
+      errors: [{ when: "Today 4:12 PM", text: "Calendar sync couldn\u2019t reach GameChanger after 30 seconds. The app stopped and the console restarted it." },
+               { when: "Today 11:05 AM", text: "Calendar sync couldn\u2019t reach GameChanger after 30 seconds. The app stopped and the console restarted it." },
+               { when: "Dec 16, 7:40 PM", text: "A text to (555) 014-2290 bounced: the number is not in service." }] },
+    { code: "northgate", name: "Northgate Softball Club", port: 8770, status: "setup", setupLeft: 2, version: "1.4.2", backup: "Not yet", teams: 1, users: 1, since: "Today", oneTime: "k7qm-2xvd-p9tr", done: { route: true, publish: false, coach: false }, backups: [],
+      contact: { name: "Jess Navarro", role: "Head coach", email: "jess@northgatesoftball.org", phone: "(555) 755-2093" } },
+    { code: "summit", name: "Summit Select", port: 8765, status: "archived", version: "1.3.8", backup: "Nov 12, 2026", teams: 3, users: 40, since: "Jan 2026", archived: "Nov 12, 2026", backups: ["Nov 12, 2026 (before delete)", "Nov 12, 2026, 3:00 AM"],
+      contact: { name: "Alan Cho", role: "Director", email: "alan@summitselect.org", phone: "(555) 860-4412" } }
   ];
+  orgs.forEach(function (o) {
+    if (!o.backups) o.backups = o.backup === "Yesterday 3:00 AM" ? ["Yesterday 3:00 AM", "Dec 15, 3:00 AM", "Dec 14, 3:00 AM"] : ["Today 3:00 AM", "Yesterday 3:00 AM", "Dec 15, 3:00 AM", "Dec 14, 3:00 AM"];
+    o.errors = o.errors || [];
+  });
+  var activity = [
+    { when: "Today 9:52 PM", text: "Confirmed the Cloudflare route for Northgate Softball Club", codes: ["northgate"], who: "admin" },
+    { when: "Today 9:41 PM", text: "Onboarded Northgate Softball Club on port 8770", codes: ["northgate"], who: "admin" },
+    { when: "Today 4:12 PM", text: "Restarted Lakeside Lightning after it stopped", codes: ["lakeside"], who: "Console" },
+    { when: "Today 11:05 AM", text: "Restarted Lakeside Lightning after it stopped", codes: ["lakeside"], who: "Console" },
+    { when: "Today 3:14 AM", text: "Nightly backups finished for 5 organizations", codes: ["riverbend", "foothill", "cedarcreek", "lakeside"], who: "Console" },
+    { when: "Dec 15, 8:20 PM", text: "Updated Riverbend Fastpitch, Foothill Youth Baseball and Lakeside Lightning to 1.4.2", codes: ["riverbend", "foothill", "lakeside"], who: "admin" },
+    { when: "Dec 12, 6:05 PM", text: "Paused Cedar Creek Little League (Log In message only)", codes: ["cedarcreek"], who: "admin" },
+    { when: "Dec 3, 7:15 PM", text: "Changed the contact for Foothill Youth Baseball to Marcus Ortega", codes: ["foothill"], who: "admin" },
+    { when: "Nov 12, 7:30 PM", text: "Backed up and deleted Summit Select", codes: ["summit"], who: "admin" }
+  ];
+  var alerts = [
+    { when: "Today 4:12 PM", text: "Lakeside Lightning stopped unexpectedly. The console restarted it.", level: "problem", open: true, sent: "Email and text" },
+    { when: "Today 11:05 AM", text: "Lakeside Lightning stopped unexpectedly. The console restarted it.", level: "problem", open: true, sent: "Email and text" },
+    { when: "Dec 14, 3:02 AM", text: "The nightly backup for Cedar Creek Little League took 14 minutes.", level: "paused", open: false, sent: "Email" }
+  ];
+  var alertSettings = { email: "admin@cutnine.app", phone: "(555) 201-4410",
+    rules: [["stop", "An organization stops unexpectedly", "Also when it keeps restarting.", true],
+            ["address", "An address stops answering", "Checked every 5 minutes from outside, through Cloudflare.", true],
+            ["backup", "A nightly backup fails or runs long", "", true],
+            ["disk", "Disk space passes 85%", "Backups stop when the disk is full.", true],
+            ["update", "An update fails or is rolled back", "", true],
+            ["daily", "Send a daily summary even when all is well", "One email at 7:00 AM.", false]] };
+  var tab = "orgs";
+  function logAct(text, list, who) {
+    activity.unshift({ when: "Just now", text: text, codes: (list || []).map(function (o) { return o.code; }), who: who || "admin" });
+  }
+  function addBackup(o, label) { o.backups.unshift(label || "Just now"); o.backup = "Just now"; }
+  function behind() { return orgs.filter(function (o) { return o.status !== "archived" && o.version !== VERSION; }); }
   var filter = "active";
   var LABEL = { running: "Running", paused: "Paused", stopped: "Stopped", problem: "Needs attention", setup: "Finishing setup", archived: "Archived" };
 
@@ -397,15 +524,14 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     var behind = live.filter(function (o) { return o.version !== VERSION; }).length;
     $("#summary").innerHTML =
       "<span>" + live.length + " organizations: " + count("running") + " running, " + count("paused") + " paused</span>" +
-      "<span>Latest version " + VERSION + (behind ? ", " + behind + " behind" : ", all up to date") + "</span>" +
-      '<button class="btn btn-ghost" id="update-all">' + icon("refresh") + "Update all</button>" +
+      (behind ? "<span>Version " + VERSION + " is available for " + behind + (behind === 1 ? " organization" : " organizations") + "</span>" +
+        '<button class="btn btn-ghost" id="update-all">' + icon("refresh") + "Update\u2026</button>"
+        : "<span>All organizations are on " + VERSION + "</span>") +
       '<button class="btn btn-ghost" id="backup-all">' + icon("backup") + "Back up all now</button>";
-    $("#update-all").onclick = function () {
-      orgs.forEach(function (o) { if (o.status !== "archived") o.version = VERSION; });
-      render(); toast("Every organization is on " + VERSION + ".");
-    };
+    if (behind) $("#update-all").onclick = openUpdate;
     $("#backup-all").onclick = function () {
-      orgs.forEach(function (o) { if (o.status !== "archived") o.backup = "Just now"; });
+      live.forEach(function (o) { addBackup(o); });
+      logAct("Backed up all " + live.length + " organizations", live);
       render(); toast("Backed up " + live.length + " organizations.");
     };
     var need = live.filter(function (o) { return o.status === "problem" || o.status === "setup"; });
@@ -449,7 +575,74 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     }).join("");
     $("#empty").classList.toggle("hidden", list.length > 0);
   }
-  function render() { renderSummary(); renderFilters(); renderRows(); }
+  function render() {
+    renderSummary(); renderFilters(); renderRows();
+    var open = alerts.filter(function (a) { return a.open; }).length;
+    var tabs = [["orgs", "Organizations"], ["host", "Host health"], ["activity", "Activity"], ["alerts", "Alerts"]];
+    $("#tabs").innerHTML = tabs.map(function (x) {
+      return '<button role="tab" data-tab="' + x[0] + '" aria-selected="' + (tab === x[0]) + '">' + x[1] + (x[0] === "alerts" && open ? '<span class="badge" aria-label="' + open + ' open">' + open + "</span>" : "") + "</button>";
+    }).join("");
+    ["orgs", "host", "activity", "alerts"].forEach(function (x) { $("#tab-" + x).hidden = tab !== x; });
+    $("#page-title").textContent = tabs.filter(function (x) { return x[0] === tab; })[0][1];
+    $("#summary").classList.toggle("hidden", tab !== "orgs");
+    if (tab === "host") renderHost();
+    if (tab === "activity") renderActivity();
+    if (tab === "alerts") renderAlerts();
+  }
+
+  function renderHost() {
+    var meter = function (label, pct, value) { return '<div class="meter-row"><span>' + label + '</span><div class="meter" role="img" aria-label="' + pct + '%"><i style="width:' + pct + '%"></i></div><b>' + value + "</b></div>"; };
+    var live = orgs.filter(function (o) { return o.status !== "archived"; });
+    var running = live.filter(function (o) { return o.status === "running" || o.status === "setup" || (o.status === "paused" && o.pauseHow !== "stop") || o.status === "problem"; }).length;
+    var row = function (name, chip, label, detail) { return '<div><span class="grow"><b>' + name + '</b><span class="sub">' + detail + '</span></span><span class="status s-' + chip + '">' + label + "</span></div>"; };
+    $("#tab-host").innerHTML = '<div class="grid2">' +
+      '<div class="panel"><h2>Resources</h2><p>The computer every organization runs on. You get an alert before the disk fills.</p>' +
+        meter("Disk", 38, "190 of 500 GB") + meter("Memory", 41, "6.6 of 16 GB") + meter("Processor", 12, "12% today") + meter("Backups", 23, "116 GB, 30 days") + "</div>" +
+      '<div class="panel"><h2>Services</h2><p>Checked every 5 minutes.</p><div class="list-rows">' +
+        row("Cloudflare tunnel", "running", "Connected", "cutnine-host, 4 connections") +
+        row("Organizations", running === live.length ? "running" : "problem", running + " of " + live.length + " running", "Ports 8766 to " + nextPort() + "") +
+        row("Nightly backups", "running", "Finished", "Last run today 3:00 to 3:14 AM, next tonight 3:00 AM") +
+        row("Alert email and texts", "running", "Working", "Last test Dec 10") +
+        row("Host clock", "running", "Correct", "Pacific time") +
+      '</div></div><div class="panel"><h2>Computer</h2><p>For troubleshooting.</p><dl class="facts">' +
+        "<dt>Name</dt><dd>cutnine-host</dd><dt>Up since</dt><dd>Dec 5, 2026, 6:02 PM (12 days)</dd><dt>System</dt><dd>Ubuntu 24.04, Python 3.12</dd>" +
+        "<dt>Organizations folder</dt><dd>~/CutNine</dd><dt>Backups folder</dt><dd>~/CutNine backups</dd><dt>Console version</dt><dd>" + VERSION + "</dd></dl></div></div>";
+  }
+
+  function renderActivity() {
+    var sel = $("#act-filter"), pick = sel ? sel.value : "";
+    var list = activity.filter(function (a) { return !pick || a.codes.indexOf(pick) >= 0; });
+    $("#tab-activity").innerHTML = '<div class="panel"><div style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:0.5rem"><div style="flex:1 1 260px"><h2>Console activity</h2><p style="margin:0;color:var(--slate-600);font-size:0.93rem">Every change made here, and everything the console did on its own, newest first.</p></div>' +
+      '<label style="flex:0 1 260px"><span class="sr-only">Organization</span><select class="select" id="act-filter"><option value="">All organizations</option>' +
+      orgs.map(function (o) { return '<option value="' + o.code + '"' + (pick === o.code ? " selected" : "") + ">" + esc(o.name) + "</option>"; }).join("") + "</select></label></div>" +
+      '<div class="list-rows">' + (list.length ? list.map(function (a) { return "<div><time>" + a.when + '</time><span class="grow">' + esc(a.text) + '</span><span class="who">' + (a.who === "Console" ? "Automatic" : "By " + a.who) + "</span></div>"; }).join("") : '<div class="muted">Nothing yet.</div>') + "</div></div>";
+    $("#act-filter").onchange = renderActivity;
+  }
+
+  function renderAlerts() {
+    var s = alertSettings;
+    $("#tab-alerts").innerHTML = '<div class="grid2">' +
+      '<div class="panel"><h2>Recent alerts</h2><p>What the console sent you in the last 30 days.</p><div class="list-rows">' +
+      (alerts.length ? alerts.map(function (a, i) {
+        return "<div><time>" + a.when + '</time><span class="grow">' + esc(a.text) + '<span class="sub">Sent by ' + a.sent.toLowerCase() + "</span></span>" +
+          (a.open ? '<button class="btn btn-outline btn-sm" data-handle="' + i + '">' + icon("check") + "Mark handled</button>" : '<span class="status s-archived">Handled</span>') + "</div>";
+      }).join("") : '<div class="muted">No alerts.</div>') + "</div></div>" +
+      '<div class="panel"><h2>Send alerts to</h2><p>Both get every alert you turn on below.</p>' +
+        '<label class="field"><span>Email</span><input id="al-email" type="email" value="' + esc(s.email) + '"></label>' +
+        '<label class="field"><span>Mobile number for texts</span><input id="al-phone" type="tel" value="' + esc(s.phone) + '"></label>' +
+        '<div class="quick"><button class="btn btn-outline btn-sm" data-alert="save">' + icon("check") + 'Save</button><button class="btn btn-outline btn-sm" data-alert="test">Send a test alert</button></div>' +
+        '<h2 class="next">Alert me when</h2><div>' +
+        s.rules.map(function (r, i) {
+          return '<div class="toggle-row"><div class="txt"><b id="rule-' + r[0] + '">' + r[1] + "</b>" + (r[2] ? "<small>" + r[2] + "</small>" : "") + '</div><label class="switch"><input type="checkbox" data-rule="' + i + '" aria-labelledby="rule-' + r[0] + '"' + (r[3] ? " checked" : "") + "><i></i></label></div>";
+        }).join("") + "</div></div></div>";
+    document.querySelectorAll("[data-rule]").forEach(function (box) {
+      box.onchange = function () {
+        var r = s.rules[+box.dataset.rule]; r[3] = box.checked;
+        logAct((box.checked ? "Turned on" : "Turned off") + " the alert \\u201c" + r[1] + "\\u201d");
+        toast(box.checked ? "Alert turned on." : "Alert turned off.");
+      };
+    });
+  }
 
   /* Row menu */
   function closeMenu() { var m = $(".menu"); if (m) m.remove(); }
@@ -460,8 +653,11 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       : [["external", "Open its site", "site"],
          o.status === "running" || o.status === "setup" || (o.status === "paused" && o.pauseHow !== "stop") ? ["restart", "Restart", "restart"] : ["play", "Start", "start"],
          o.status === "paused" ? ["play", "Resume", "resume"] : ["pause", "Pause\u2026", "pause"],
-         ["backup", "Back up now", "backup"], ["key", "Reset coach password", "reset"], null,
-         ["archive", "Delete\u2026", "archive", "danger"]];
+         ["backup", "Back up now", "backup"], ["undo", "Restore from a backup\u2026", "backups"], ["key", "Reset coach password", "reset"]]
+        .concat(o.version !== VERSION ? [["refresh", "Update to " + VERSION, "update1"]] : [])
+        .concat(o.prev ? [["restart", "Roll back to " + o.prev, "rollback"]] : [])
+        .concat([null,
+         ["archive", "Delete\u2026", "archive", "danger"]]);
     var menu = document.createElement("div");
     menu.className = "menu"; menu.setAttribute("role", "menu");
     menu.innerHTML = items.map(function (it) {
@@ -471,17 +667,34 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     $("button", menu).focus();
   }
 
-  function act(name, o) {
+  function act(name, o, el) {
     closeMenu();
+    if (name === "backups") { openDrawer(o); return setTimeout(function () { var s = $("#bk-section"); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); }, 380); }
+    if (name === "restorebk") return openRestore(o, +el.dataset.bk);
+    if (name === "update1") return runUpdate([o], true);
+    if (name === "rollback") {
+      var from = o.version; addBackup(o, "Just now (before roll back)"); o.version = o.prev; o.prev = null;
+      if (o.status === "problem") o.status = "running";
+      logAct("Rolled back " + o.name + " from " + from + " to " + o.version, [o]);
+      render(); refreshDrawer(o); return toast(o.name + " is back on " + o.version + ".");
+    }
+    if (name === "editcontact") { o.editing = true; return refreshDrawer(o); }
+    if (name === "canceledit") { o.editing = false; return refreshDrawer(o); }
+    if (name === "savecontact") {
+      o.contact = { name: $("#ct-name").value.trim(), role: $("#ct-role").value.trim(), email: $("#ct-email").value.trim(), phone: $("#ct-phone").value.trim() };
+      o.editing = false; logAct("Changed the contact for " + o.name + (o.contact.name ? " to " + o.contact.name : ""), [o]);
+      refreshDrawer(o); return toast("Contact saved.");
+    }
+    if (name === "downloadlog") return toast("Downloads " + o.code + "-log.txt with the last 30 days.");
     if (name === "site") return toast("Opens https://" + addr(o) + " in a new tab.");
-    if (name === "restart") { o.status = o.status === "problem" ? "running" : o.status; render(); return toast(o.name + " restarted."); }
-    if (name === "start") { o.status = "running"; o.pauseHow = null; render(); refreshDrawer(o); return toast(o.name + " is running."); }
-    if (name === "resume") { o.status = "running"; o.pauseHow = null; o.pauseMsg = ""; render(); refreshDrawer(o); return toast(o.name + " resumed and is back on the Log In page."); }
+    if (name === "restart") { o.status = o.status === "problem" ? "running" : o.status; logAct("Restarted " + o.name, [o]); render(); refreshDrawer(o); return toast(o.name + " restarted."); }
+    if (name === "start") { o.status = "running"; o.pauseHow = null; logAct("Started " + o.name, [o]); render(); refreshDrawer(o); return toast(o.name + " is running."); }
+    if (name === "resume") { o.status = "running"; o.pauseHow = null; o.pauseMsg = ""; logAct("Resumed " + o.name, [o]); render(); refreshDrawer(o); return toast(o.name + " resumed and is back on the Log In page."); }
     if (name === "pause") return openPause(o);
-    if (name === "backup") { o.backup = "Just now"; render(); refreshDrawer(o); return toast("Backed up " + o.name + "."); }
-    if (name === "reset") { o.oneTime = randomCode(); refreshDrawer(o); openDrawer(o); return toast("New one-time coach password made. It is shown on the details page."); }
+    if (name === "backup") { addBackup(o); logAct("Backed up " + o.name, [o]); render(); refreshDrawer(o); return toast("Backed up " + o.name + "."); }
+    if (name === "reset") { o.oneTime = randomCode(); logAct("Reset the coach password for " + o.name, [o]); if (drawerOrg === o) refreshDrawer(o); else openDrawer(o); return toast("New one-time coach password made. It is shown on the details page."); }
     if (name === "archive") return openArchive(o);
-    if (name === "restore") { o.status = "stopped"; o.archived = null; filter = "active"; render(); openDrawer(o); return toast(o.name + " restored. Start it when you are ready."); }
+    if (name === "restore") { o.status = "stopped"; o.archived = null; filter = "active"; logAct("Restored " + o.name + " from the archive", [o]); render(); if (drawerOrg === o) refreshDrawer(o); else openDrawer(o); return toast(o.name + " restored. Start it when you are ready."); }
     if (name === "download") return toast("Downloads summit-archive.zip.");
     if (name === "remove") return openArchive(o, true);
   }
@@ -515,7 +728,7 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     $("#drawer-sub").innerHTML = statusChip(o).replace('<span class="sub">', ' <span class="muted">').replace("</span></span>", "</span>");
     var b = "";
     if (o.status === "problem") {
-      b += '<div class="attention" style="margin-bottom:1.2rem">' + icon("alert") + "<p><b>" + esc(o.problem) + ".</b> The console restarted it each time. The last error was &ldquo;Calendar sync couldn&rsquo;t reach GameChanger&rdquo;. Open its Support tab for the full log.</p></div>";
+      b += '<div class="attention" style="margin-bottom:1.2rem">' + icon("alert") + "<p><b>" + esc(o.problem) + ".</b> The console restarted it each time. See Recent errors below.</p></div>";
     }
     if (o.oneTime) {
       b += '<div class="section"><h3>One-time coach password</h3><div class="secret"><code>' + o.oneTime + '</code><button class="btn btn-sm" data-copy="' + o.oneTime + '">' + icon("copy") + "Copy</button></div><small class=\"muted\">Username <b>coach</b>. It works once; the coach chooses their own password right after.</small></div>";
@@ -536,17 +749,42 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       "<dt>Address</dt><dd>https://" + addr(o) + "</dd>" +
       "<dt>Short link</dt><dd>cutnine.app/login/" + o.code + "/</dd>" +
       "<dt>Port</dt><dd>" + o.port + "</dd>" +
-      "<dt>Version</dt><dd>" + o.version + (o.version !== VERSION ? " (update waiting)" : "") + "</dd>" +
-      "<dt>Teams / logins</dt><dd>" + o.teams + " teams, " + o.users + " logins</dd>" +
+      "<dt>Version</dt><dd>" + o.version + (o.version !== VERSION && o.status !== "archived" ? " (" + VERSION + " available)" : "") + (o.prev ? '<span class="sub">Was ' + o.prev + ' before its last update</span>' : "") + "</dd>" +
+      "<dt>Teams / logins</dt><dd>" + o.teams + (o.teams === 1 ? " team, " : " teams, ") + o.users + (o.users === 1 ? " login" : " logins") + "</dd>" +
       "<dt>Last backup</dt><dd>" + esc(o.backup) + "</dd>" +
       "<dt>Folder</dt><dd>~/CutNine/" + o.code + "</dd>" +
       "<dt>With CutNine since</dt><dd>" + o.since + "</dd>" +
       (o.status === "paused" ? "<dt>Log In message</dt><dd>" + esc(o.pauseMsg || "Standard message") + "</dd>" : "") +
-      "</dl></div>";
+      "</dl>" + (o.status !== "archived" && (o.version !== VERSION || o.prev) ? '<div class="quick" style="margin-top:0.75rem">' +
+        (o.version !== VERSION ? '<button class="btn btn-outline btn-sm" data-act="update1" data-code="' + o.code + '">' + icon("refresh") + "Update to " + VERSION + "</button>" : "") +
+        (o.prev ? '<button class="btn btn-outline btn-sm" data-act="rollback" data-code="' + o.code + '">' + icon("restart") + "Roll back to " + o.prev + "</button>" : "") + "</div>" : "") + "</div>";
+    var c = o.contact || {};
+    b += '<div class="section"><h3>Contact</h3>' + (o.editing
+      ? '<div class="contact-form">' +
+        '<label class="field"><span>Name</span><input id="ct-name" value="' + esc(c.name || "") + '"></label>' +
+        '<label class="field"><span>Role</span><input id="ct-role" value="' + esc(c.role || "") + '" placeholder="Head coach, club president"></label>' +
+        '<label class="field"><span>Email</span><input id="ct-email" type="email" value="' + esc(c.email || "") + '"></label>' +
+        '<label class="field"><span>Phone</span><input id="ct-phone" type="tel" value="' + esc(c.phone || "") + '"></label>' +
+        '<div class="quick"><button class="btn btn-primary btn-sm" data-act="savecontact" data-code="' + o.code + '">Save contact</button><button class="btn btn-outline btn-sm" data-act="canceledit" data-code="' + o.code + '">Cancel</button></div></div>'
+      : (c.name
+        ? '<dl class="facts"><dt>Name</dt><dd>' + esc(c.name) + (c.role ? ' <span class="muted" style="font-weight:500">(' + esc(c.role) + ")</span>" : "") + "</dd>" +
+          '<dt>Email</dt><dd><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + "</a></dd>" +
+          '<dt>Phone</dt><dd><a href="tel:' + esc(c.phone).replace(/[^0-9+]/g, "") + '">' + esc(c.phone) + "</a></dd></dl>"
+        : '<p class="muted">No contact yet. Add who to tell before you pause, update or restore.</p>') +
+        '<div class="quick" style="margin-top:0.75rem"><button class="btn btn-outline btn-sm" data-act="editcontact" data-code="' + o.code + '">' + (c.name ? "Edit contact" : "Add a contact") + "</button>" +
+        (c.email ? '<button class="btn btn-outline btn-sm" data-copy="' + esc(c.email) + '">' + icon("copy") + "Copy email</button>" : "") + "</div>") + "</div>";
+    b += '<div class="section"><h3>Recent errors</h3><div class="log">' +
+      (o.errors.length ? o.errors.map(function (e) { return "<div><time>" + e.when + "</time><span>" + esc(e.text) + "</span></div>"; }).join("") : '<div><span class="none">No errors in the last 30 days.</span></div>') +
+      '</div><div class="quick" style="margin-top:0.6rem"><button class="btn btn-outline btn-sm" data-act="downloadlog" data-code="' + o.code + '">' + icon("file") + "Download the full log</button></div></div>";
+    b += '<div class="section" id="bk-section"><h3>Backups</h3><div class="log rows">' +
+      (o.backups.length ? o.backups.slice(0, 6).map(function (k, i) {
+        return "<div><time>" + esc(k.split(" (")[0]) + "</time><span>" + (k.indexOf("(") > 0 ? esc(k.slice(k.indexOf("(") + 1, -1)).replace(/^./, function (m) { return m.toUpperCase(); }) : (/3:00 AM/.test(k) ? "Nightly" : "Made by hand")) + "</span>" +
+          (o.status === "archived" ? "<span></span>" : '<button class="btn btn-ghost btn-sm" data-act="restorebk" data-bk="' + i + '" data-code="' + o.code + '">' + icon("undo") + "Restore\u2026</button>") + "</div>";
+      }).join("") : '<div><span class="none">No backups yet. The first nightly backup runs at 3:00 AM.</span></div>') +
+      '</div><small class="muted" style="display:block;margin-top:0.5rem">Nightly backups are kept for 30 days.</small></div>';
+    var mine = activity.filter(function (a) { return a.codes.indexOf(o.code) >= 0; }).slice(0, 5);
     b += '<div class="section"><h3>Recent activity</h3><div class="log">' +
-      (o.status === "setup"
-        ? "<div><time>Today 9:41 PM</time><span>Created from the new organization template</span></div><div><time>Today 9:41 PM</time><span>Started on port " + o.port + "</span></div>"
-        : "<div><time>Today 3:00 AM</time><span>Nightly backup finished</span></div><div><time>Yesterday 6:12 PM</time><span>Coach signed in from the website</span></div><div><time>Dec 15</time><span>Updated to " + o.version + "</span></div>") +
+      (mine.length ? mine.map(function (a) { return "<div><time>" + a.when + "</time><span>" + esc(a.text) + "</span></div>"; }).join("") : '<div><span class="none">Nothing yet.</span></div>') +
       "</div></div>";
     if (o.status !== "archived") {
       b += '<div class="section"><h3>Delete</h3><div class="danger-zone"><p>Back up, stop and archive this organization. Its data is kept until you remove it.</p><button class="btn btn-outline btn-sm" style="color:var(--bad);border-color:#F2C4C7" data-act="archive" data-code="' + o.code + '">' + icon("archive") + "Delete\u2026</button></div></div>";
@@ -598,7 +836,9 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
       '<label class="field"><span>Organization name</span><input id="ob-name" placeholder="Westfield Youth Softball" autocomplete="off"></label>' +
       '<label class="field"><span>Code</span><input id="ob-code" placeholder="westfield" autocomplete="off" spellcheck="false"><small id="ob-code-help">Lowercase letters, numbers and hyphens. It becomes the address and the short link.</small></label>' +
       '<dl class="facts" style="margin:0.25rem 0 1.25rem"><dt>Address</dt><dd id="ob-addr">-</dd><dt>Short link</dt><dd id="ob-link">-</dd><dt>Port</dt><dd>' + nextPort() + ' <span class="muted" style="font-weight:500">(next free)</span></dd><dt>Starts as</dt><dd>Your Team, from the new organization template</dd></dl>' +
-      '<label class="field"><span>Head coach email (optional)</span><input id="ob-email" type="email" placeholder="coach@example.org" autocomplete="off"><small>Used only to fill in the note you send them.</small></label>' +
+      '<label class="field"><span>Main contact (optional)</span><input id="ob-contact" placeholder="Head coach or club administrator" autocomplete="off"></label>' +
+      '<label class="field"><span>Contact email (optional)</span><input id="ob-email" type="email" placeholder="coach@example.org" autocomplete="off"></label>' +
+      '<label class="field"><span>Contact phone (optional)</span><input id="ob-phone" type="tel" placeholder="(555) 555-0100" autocomplete="off"><small>Shown on the details page so you know who to tell about pauses and updates.</small></label>' +
       "</form>";
     var foot = $("#drawer-foot");
     foot.classList.remove("hidden");
@@ -618,11 +858,11 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     name.addEventListener("input", function () { if (!touched) code.value = slug(name.value); check(); });
     code.addEventListener("input", function () { touched = true; check(); });
     $("#ob-cancel").onclick = hideDrawer;
-    $("#ob-go").onclick = function () { create(name.value.trim(), code.value.trim()); };
+    $("#ob-go").onclick = function () { create(name.value.trim(), code.value.trim(), { name: $("#ob-contact").value.trim(), role: "Main contact", email: $("#ob-email").value.trim(), phone: $("#ob-phone").value.trim() }); };
     showDrawer();
     setTimeout(function () { name.focus(); }, 80);
   }
-  function create(name, code) {
+  function create(name, code, contact) {
     var port = nextPort();
     var steps = ["Create the folder ~/CutNine/" + code, "Write instance.json (port " + port + ")", "Start " + name, "Apply the new organization template", "Make the one-time coach password", "Add it to the Log In list"];
     $("#drawer-title").textContent = "Creating " + name;
@@ -633,8 +873,8 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     (function tick() {
       if (i > 0) { lis[i - 1].className = "done"; $(".dot", lis[i - 1]).innerHTML = icon("check"); }
       if (i < lis.length) { lis[i].className = "doing"; i++; setTimeout(tick, 520); return; }
-      var o = { code: code, name: name, port: port, status: "setup", setupLeft: 3, version: VERSION, backup: "Not yet", teams: 1, users: 1, since: "Today", oneTime: randomCode() };
-      orgs.push(o); filter = "active"; render();
+      var o = { code: code, name: name, port: port, status: "setup", setupLeft: 3, version: VERSION, backup: "Not yet", teams: 1, users: 1, since: "Today", oneTime: randomCode(), backups: [], errors: [], contact: contact.name ? contact : null };
+      orgs.push(o); logAct("Onboarded " + name + " on port " + port, [o]); filter = "active"; render();
       setTimeout(function () { openDrawer(o, true); toast(name + " is running. Finish the three setup steps."); }, 350);
     })();
   }
@@ -652,6 +892,7 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
   $("#pause-dlg").addEventListener("close", function () {
     if (this.returnValue !== "ok" || !pauseOrg) return;
     var o = pauseOrg; o.status = "paused"; o.pauseHow = $("#pause-form").how.value; o.pauseMsg = $("#pause-msg").value.trim();
+    logAct("Paused " + o.name + (o.pauseHow === "stop" ? " and stopped its app" : " (Log In message only)"), [o]);
     render(); refreshDrawer(o);
     toast(o.pauseHow === "stop" ? o.name + " is paused and its app is stopped." : o.name + " is paused. The Log In page shows your message.");
   });
@@ -674,10 +915,84 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
   $("#archive-dlg").addEventListener("close", function () {
     if (this.returnValue !== "ok" || !archiveOrg) return;
     var o = archiveOrg;
-    if (removing) { orgs.splice(orgs.indexOf(o), 1); hideDrawer(); render(); return toast(o.name + " was removed permanently."); }
-    o.status = "archived"; o.archived = "Today"; o.backup = "Just now";
+    if (removing) { orgs.splice(orgs.indexOf(o), 1); logAct("Removed " + o.name + " and its archive permanently", [o]); hideDrawer(); render(); return toast(o.name + " was removed permanently."); }
+    o.status = "archived"; o.archived = "Today"; addBackup(o, "Just now (before delete)"); o.prev = null;
+    logAct("Backed up and deleted " + o.name, [o]);
     render(); refreshDrawer(o);
     toast(o.name + " was backed up and archived. Restore it from Archived.");
+  });
+
+  /* Updates */
+  function openUpdate() {
+    var list = behind();
+    $("#update-title").textContent = "Update to " + VERSION;
+    var healthy = list.filter(function (o) { return o.status === "running"; });
+    var smallest = (healthy.length ? healthy : list).slice().sort(function (a, b) { return a.users - b.users; })[0];
+    $("#update-test").innerHTML = list.map(function (o) { return '<option value="' + o.code + '"' + (o === smallest ? " selected" : "") + ">" + esc(o.name) + " (" + o.users + (o.users === 1 ? " login" : " logins") + ")</option>"; }).join("");
+    $("#update-form").how.value = list.length > 1 ? "test" : "all";
+    $("#update-test-wrap").hidden = list.length < 2;
+    $("#update-dlg").showModal();
+  }
+  $("#update-form").addEventListener("change", function () { $("#update-test").disabled = this.how.value !== "test"; });
+  $("#update-dlg").addEventListener("close", function () {
+    if (this.returnValue !== "ok") return;
+    if ($("#update-form").how.value === "test" && behind().length > 1) runUpdate([find($("#update-test").value)], true);
+    else runUpdate(behind(), false);
+  });
+  function runUpdate(list, isTest) {
+    drawerOrg = null;
+    $("#drawer-title").textContent = isTest ? "Trying " + VERSION + " on " + list[0].name : "Updating " + list.length + (list.length === 1 ? " organization" : " organizations");
+    $("#drawer-sub").textContent = "Each one is backed up first.";
+    $("#drawer-foot").classList.add("hidden");
+    var steps = [];
+    list.forEach(function (o) {
+      if (list.length === 1) steps.push(["Back up " + o.name, o, "bk"], ["Install " + VERSION, o], ["Restart " + o.name, o], ["Check that " + addr(o) + " answers", o, "up"]);
+      else steps.push(["Back up and update " + o.name, o, "both"]);
+    });
+    $("#drawer-body").innerHTML = '<ol class="steps">' + steps.map(function (s) { return '<li><span class="dot"></span>' + esc(s[0]) + "</li>"; }).join("") + '</ol><div id="upd-result"></div>';
+    if ($("#drawer").hidden) showDrawer();
+    var lis = document.querySelectorAll(".steps li"), i = 0;
+    (function tick() {
+      if (i > 0) {
+        var s = steps[i - 1], o = s[1];
+        if (s[2] === "bk" || s[2] === "both") addBackup(o, "Just now (before update)");
+        if (s[2] === "up" || s[2] === "both") { o.prev = o.version; o.version = VERSION; }
+        lis[i - 1].className = "done"; $(".dot", lis[i - 1]).innerHTML = icon("check");
+      }
+      if (i < lis.length) { lis[i].className = "doing"; i++; setTimeout(tick, list.length === 1 ? 480 : 420); return; }
+      logAct("Updated " + list.map(function (o) { return o.name; }).join(", ") + " to " + VERSION, list);
+      render();
+      var rest = behind();
+      var o = list[0];
+      $("#upd-result").innerHTML = '<div class="result"><p><b>' + (list.length === 1 ? esc(o.name) + " is on " + VERSION + " and answering." : "All " + list.length + " are on " + VERSION + ".") + "</b> " +
+        (isTest && rest.length ? "Open its site and look around. When you are happy, update the rest." : "Any of them can be rolled back from its menu.") + '</p><div class="quick">' +
+        (list.length === 1 ? '<button class="btn btn-outline btn-sm" data-act="site" data-code="' + o.code + '">' + icon("external") + "Open its site</button>" : "") +
+        (isTest && rest.length ? '<button class="btn btn-primary btn-sm" data-update-rest="1">' + icon("refresh") + "Update the other " + rest.length + "</button>" : "") +
+        (list.length === 1 ? '<button class="btn btn-outline btn-sm" data-act="rollback" data-code="' + o.code + '">' + icon("restart") + "Roll back to " + o.prev + "</button>" : "") +
+        "</div></div>";
+      toast(list.length === 1 ? o.name + " is on " + VERSION + "." : "Updated " + list.length + " organizations.");
+    })();
+  }
+
+  /* Restore from a backup */
+  var restoreOrg = null, restoreIdx = 0;
+  function openRestore(o, idx) {
+    restoreOrg = o; restoreIdx = idx;
+    var when = o.backups[idx];
+    $("#restore-title").textContent = "Restore " + o.name;
+    $("#restore-desc").textContent = "Puts " + o.name + " back to how it was at " + when.split(" (")[0].replace(/^(Today|Yesterday) /, function (m, d) { return d.toLowerCase() + " "; }) + ".";
+    $("#restore-label").textContent = "Type " + o.code + " to confirm";
+    $("#restore-code").value = ""; $("#restore-ok").disabled = true;
+    $("#restore-dlg").showModal();
+  }
+  $("#restore-code").addEventListener("input", function () { $("#restore-ok").disabled = this.value.trim() !== restoreOrg.code; });
+  $("#restore-dlg").addEventListener("close", function () {
+    if (this.returnValue !== "ok" || !restoreOrg) return;
+    var o = restoreOrg, when = o.backups[restoreIdx].split(" (")[0];
+    addBackup(o, "Just now (before restore)");
+    logAct("Restored " + o.name + " to the backup from " + when, [o]);
+    render(); refreshDrawer(o);
+    toast(o.name + " was restored. How it was just before is saved as a backup.");
   });
 
   /* Events */
@@ -685,14 +1000,19 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     var t = e.target.closest("button, tr");
     if (!t) { closeMenu(); return; }
     if (t.dataset.menu) { e.stopPropagation(); var m = $(".menu"); if (m && m.parentNode === t.parentNode) return closeMenu(); return openMenu(t, find(t.dataset.menu)); }
-    if (t.dataset.act) { e.stopPropagation(); return act(t.dataset.act, find(t.dataset.code)); }
+    if (t.dataset.act) { e.stopPropagation(); return act(t.dataset.act, find(t.dataset.code), t); }
+    if (t.dataset.tab) { tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+    if (t.dataset.updateRest) return runUpdate(behind(), false);
+    if (t.dataset.handle) { var a = alerts[+t.dataset.handle]; a.open = false; logAct("Marked an alert as handled: " + a.text); render(); return toast("Marked handled."); }
+    if (t.dataset.alert === "save") { alertSettings.email = $("#al-email").value.trim(); alertSettings.phone = $("#al-phone").value.trim(); logAct("Changed where alerts are sent"); return toast("Saved. Alerts go to " + alertSettings.email + " and " + alertSettings.phone + "."); }
+    if (t.dataset.alert === "test") return toast("Test alert sent to " + alertSettings.email + " and " + alertSettings.phone + ".");
     if (t.dataset.filter) { filter = t.dataset.filter; return render(); }
     if (t.dataset.open) return openDrawer(find(t.dataset.open));
     if (t.dataset.copy) { if (navigator.clipboard) navigator.clipboard.writeText(t.dataset.copy).catch(function () {}); return toast("Copied."); }
-    if (t.dataset.done) return markDone(drawerOrg, t.dataset.done);
+    if (t.dataset.done) { logAct((t.dataset.done === "publish" ? "Published the Log In list for " : "Sent the coach their sign-in for ") + drawerOrg.name, [drawerOrg]); return markDone(drawerOrg, t.dataset.done); }
     if (t.dataset.verify) {
       t.disabled = true; t.innerHTML = icon("refresh") + "Checking\u2026";
-      return setTimeout(function () { markDone(drawerOrg, "route"); toast("https://" + addr(drawerOrg) + " answered. The route works."); }, 900);
+      return setTimeout(function () { logAct("Confirmed the Cloudflare route for " + drawerOrg.name, [drawerOrg]); markDone(drawerOrg, "route"); toast("https://" + addr(drawerOrg) + " answered. The route works."); }, 900);
     }
     if (t.tagName === "TR" && t.dataset.code) { closeMenu(); return openDrawer(find(t.dataset.code)); }
     closeMenu();
