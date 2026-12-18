@@ -125,9 +125,10 @@ def install_zip(payload: bytes) -> None:
                 shutil.copytree(item, target, dirs_exist_ok=True)
             else:
                 shutil.copy2(item, target)
-    launcher = ROOT / "Start idev.command"
-    if launcher.exists():
-        launcher.chmod(0o755)
+    for name in ("Start idev.command", "Start Host Console.command"):
+        launcher = ROOT / name
+        if launcher.exists():
+            launcher.chmod(0o755)
 
 
 def update_with_git() -> None:

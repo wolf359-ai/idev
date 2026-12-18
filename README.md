@@ -136,6 +136,52 @@ in [`docs/cloudflare-setup.html`](docs/cloudflare-setup.html) (open it in a
 browser). It sets up one Cloudflare Tunnel on the host computer with an address
 for each organization's port.
 
+## Host Console (every organization from one page)
+
+On the host computer, the Host Console onboards, watches, backs up, updates,
+pauses and deletes organizations from one web page, instead of a folder and
+launcher window for each.
+
+1. Double-click `Start Host Console` (or run `python3 host_console.py`). The
+   window prints `http://127.0.0.1:8760` and, the first time, a setup code.
+2. Open that address, type the setup code, and choose the administrator
+   username and password (at least 10 characters).
+3. Press **Onboard a team**, type the organization's name, and check the code
+   and port it suggests. The console copies the program to
+   `~/CutNine/<code>/app`, writes its `instance.json`, starts it, shows the
+   one-time coach password, and adds it to the Log In list in `website/`.
+4. Work through the three setup steps on its details page: add its Cloudflare
+   route, publish the `website` folder, and send the coach their sign-in.
+
+Each organization lives in `~/CutNine/<code>/` with `app/` (the program),
+`data/`, `backups/` and `logs/`. Deleted organizations move to
+`~/CutNine/archive/` until you remove them. The console's own settings are in
+`~/CutNine/console.json` (only your user can read it) and its history in
+`activity.json`. `CUTNINE_HOST_HOME` changes the folder and
+`CUTNINE_CONSOLE_PORT` the port.
+
+What it does on its own:
+
+- Restarts an organization that stops, and gives up (with an alert) if it stops
+  five times in ten minutes.
+- Backs up every organization at 3:00 AM and keeps nightly backups for 30 days.
+- Checks each public address every 5 minutes, and for updates every 6 hours.
+- Sends alerts by email and text when you fill in the Alerts tab.
+
+Updates are staged: try the new version on one organization, then update the
+rest. Each is backed up first, put back automatically if it won't start, and
+can be rolled back from its menu. Organizations keep running when the console
+stops, and the console picks them up again when it starts. An organization you
+already run from its own folder can be added with **Onboard a team**, then
+**Add it instead**; it stays in its folder.
+
+The console listens only on this computer. To reach it from elsewhere, add a
+route for `admin.cutnine.app` to `http://127.0.0.1:8760` in the host's
+Cloudflare tunnel and protect it with a Cloudflare Access policy (an email code
+for the administrators) before anything else. Don't open the port on the
+router. The guide is in
+[`docs/mockups/host-console-guide.html`](docs/mockups/host-console-guide.html).
+
 ## New organization template
 
 A brand-new site (no data file yet) starts from `templates/new-organization/`:
