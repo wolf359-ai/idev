@@ -408,7 +408,7 @@ unless `cloudflared` is already installed (for example with
 settings that affect how idev runs: everything in **Site Admin** (email and
 texting, test sends and bounce handling, organization payment settings and
 whether families see Fees, calendar sync, backups and restores, the public
-link, branding). Backup files can only be downloaded by Site admins, because a
+link) and the club's look in **Theme Studio**. Backup files can only be downloaded by Site admins, because a
 backup holds every password hash and key.
 
 - **The main coach login is always a Site admin** and can't lose the role, so
