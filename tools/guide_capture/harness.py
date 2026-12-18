@@ -43,9 +43,17 @@ def shot_dirs(name: str) -> list[Path]:
 
 
 @contextlib.contextmanager
-def server(data: str):
+def server(data: str, prepare=None):
+    """prepare(store), if given, edits the new data file before the server
+    first starts, which still prints a one-time password."""
     shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data)
+    if prepare:
+        import sys
+        if str(REPO) not in sys.path:
+            sys.path.insert(0, str(REPO))
+        import app
+        prepare(app.Store(Path(data) / "data.json"))
     env = {k: v for k, v in os.environ.items() if not k.startswith("IDEV_")}
     env.update(IDEV_DATA=f"{data}/data.json", IDEV_PORT=str(PORT))
     log_path = f"{data}/server.log"
