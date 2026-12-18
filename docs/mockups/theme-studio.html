@@ -103,7 +103,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 /* ---------- Studio ---------- */
 .studio { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .studio-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1.4rem; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
-.studio-name { display: flex; align-items: baseline; gap: 0.7rem; margin-right: auto; }
+.studio-name { display: flex; flex-direction: column; gap: 0.1rem; margin-right: auto; }
 .studio-name h1 { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.01em; }
 .state { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
 .state i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted-2); }
@@ -112,7 +112,10 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .state[data-s="dirty"] i { background: var(--warn); }
 .bar-group { display: flex; align-items: center; gap: 0.4rem; }
 .vsep { width: 1px; height: 24px; background: var(--line); margin: 0 0.15rem; }
-.mode-toggle .seg-btn { padding: 0.32rem 0.5rem; }
+.pmode { display: flex; gap: 2px; }
+.pmode-btn { width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--muted); display: grid; place-items: center; transition: background 0.15s, color 0.15s; }
+.pmode-btn:hover { color: var(--ink); background: rgba(var(--tint), 0.05); }
+.pmode-btn.on { color: var(--ink); background: rgba(var(--tint), 0.09); }
 
 .studio-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px minmax(0, 1fr); }
 
@@ -310,6 +313,23 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .pv-app.phone .pv-hello { flex-direction: column; align-items: flex-start; gap: 10px; }
 .pv-app.phone .pv-btn.rate { display: none; }
 .pv-app.phone .pv-chart { height: 110px; }
+.pv-app { position: relative; }
+.pv-status { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font: 600 13px system-ui, sans-serif; }
+.pv-status i { width: 44px; height: 10px; border-radius: 3px; background: currentColor; opacity: 0.85; }
+/* Phone home screen */
+.pv-home { width: 100%; height: 100%; position: relative; font-family: system-ui, sans-serif; background: linear-gradient(160deg, #1d2a44, #0b1020 60%, #24183a); color: #fff; }
+.pv-home[data-mode="light"] { background: linear-gradient(160deg, #dbe7f7, #f3f6fb 55%, #e9dff7); color: #101828; }
+.hs-status { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-weight: 600; font-size: 14px; }
+.hs-status i { width: 44px; height: 10px; border-radius: 3px; background: currentColor; opacity: 0.85; }
+.hs-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 0; padding: 26px 18px; }
+.hs-app { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; min-width: 0; }
+.hs-app > i { width: 60px; height: 60px; border-radius: 15px; display: grid; place-items: center; overflow: hidden; }
+.hs-app > i img, .hs-app > i svg { width: 70%; height: 70%; object-fit: contain; }
+.hs-app span { max-width: 76px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-dock { position: absolute; left: 14px; right: 14px; bottom: 16px; height: 86px; border-radius: 28px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: space-around; }
+.pv-home[data-mode="light"] .hs-dock { background: rgba(255, 255, 255, 0.55); }
+.hs-dock i { width: 60px; height: 60px; border-radius: 15px; }
+.count { float: right; font-weight: 500; }
 
 /* ========== Preview: the sign-in page (scoped .pv-login) ========== */
 @property --trace { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
@@ -428,12 +448,14 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
           <span class="state" id="state" aria-live="polite"><i></i><span></span></span>
         </div>
         <div class="seg seg-lg" role="group" aria-label="What you're editing" id="target-seg">
-          <button type="button" class="seg-btn" data-target="app">App</button>
           <button type="button" class="seg-btn" data-target="login">Sign-in page</button>
+          <button type="button" class="seg-btn" data-target="app">App</button>
+          <button type="button" class="seg-btn" data-target="mobile">Mobile</button>
         </div>
-        <div class="seg mode-toggle" role="group" aria-label="App background" id="mode-seg" title="App background">
-          <button type="button" class="seg-btn" data-mode="dark" aria-label="Dark background"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
-          <button type="button" class="seg-btn" data-mode="light" aria-label="Light background"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+        <span class="vsep" aria-hidden="true"></span>
+        <div class="pmode" role="group" aria-label="Preview in light or dark mode" id="mode-seg">
+          <button type="button" class="pmode-btn" data-mode="light" aria-label="Preview in light mode" title="Preview in light mode"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+          <button type="button" class="pmode-btn" data-mode="dark" aria-label="Preview in dark mode" title="Preview in dark mode"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
         </div>
         <span class="vsep" aria-hidden="true"></span>
         <div class="bar-group">
@@ -452,7 +474,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
         <div class="pop-wrap">
           <button type="button" class="btn btn-primary" id="publish" aria-expanded="false">Publish theme</button>
           <div class="pop hidden" id="publish-pop" role="dialog" aria-label="Publish theme">
-            <p><b>Publish this theme?</b> Everyone sees the new look, on the app and the sign-in page, the next time a page loads.</p>
+            <p><b>Publish this theme?</b> Everyone sees the new look on the sign-in page, the app and phones the next time a page loads.</p>
             <div class="pop-acts">
               <button type="button" class="btn btn-sm" id="publish-cancel">Not yet</button>
               <button type="button" class="btn btn-sm btn-primary" id="publish-go">Publish</button>
@@ -522,6 +544,9 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     upload: '<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+    phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
   const svg = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -540,8 +565,13 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   const STARTER = {
     club_name: "Your Team", primary: "#3b82f6", secondary: "#34d399", accent: "#7dd3fc", mode: "dark",
     logo: "", logo_light: "", icon: "",
-    login: { ...LOGIN_DEFAULTS, bg: "#050b1a", panel: "#0b1530", text: "#eaf2ff", start: "#7dd3fc", mid: "#3b82f6", end: "#6366f1", embers: "calm", logo_anim: "fade" },
+    short_name: "Your Team", app_icon: "", app_icon_bg: "#0b1220", bar: "app", bar_color: "#3b82f6",
+    login: {
+      ...LOGIN_DEFAULTS, bg: "#050b1a", panel: "#0b1530", text: "#eaf2ff", start: "#7dd3fc", mid: "#3b82f6", end: "#6366f1", embers: "calm", logo_anim: "fade",
+      light: { bg: "#eef2f8", panel: "#ffffff", text: "#101828", start: "#38bdf8", mid: "#2563eb", end: "#4f46e5" },
+    },
   };
+  const keepImages = (t) => ({ logo: t.logo, logo_light: t.logo_light, icon: t.icon, app_icon: t.app_icon });
   const APP_PRESETS = [
     { name: "Alpha", primary: "#f7931e", secondary: "#34d399", accent: "#fdcb0e" },
     { name: "Classic cyan", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
@@ -583,7 +613,10 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     start: "the Sign in button and the field highlight",
     mid: "links, sparks and the logo glow",
     end: "the Sign in button and the panel edge",
+    app_icon_bg: "the tile behind your icon on the home screen",
+    bar_color: "the phone's status bar above the app",
   };
+  const EXTRA_COLORS = [["app_icon_bg", "Icon background"], ["bar_color", "Bar color"]];
   const FONTS = { chakra: ['"Chakra Petch", system-ui, sans-serif', "Chakra"], system: ['system-ui, "Segoe UI", sans-serif', "Plain"], serif: ['Georgia, "Times New Roman", serif', "Serif"], rounded: ['ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif', "Rounded"], mono: ['ui-monospace, "SF Mono", Menlo, monospace', "Typewriter"] };
 
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -591,7 +624,14 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 
   // live = what everyone sees; draft = saved but unpublished; work = on screen now.
   const store = { live: clone(STARTER), draft: null, savedAt: null, work: clone(STARTER), past: [], future: [] };
-  const ui = { target: "app", device: "computer", open: { app: "identity", login: "surfaces" }, pop: "" };
+  const ui = { target: "login", device: "computer", preview: "dark", open: { login: "surfaces", app: "identity", mobile: "home" }, pop: "" };
+  const systemMode = () => (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  const resolveMode = (m) => (m === "auto" ? systemMode() : m);
+  ui.preview = resolveMode(STARTER.mode);
+  // The sign-in page has one set of colors for dark mode and one for light.
+  const lcol = (t) => (ui.preview === "light" ? t.login.light : t.login);
+  const dev = () => (ui.target === "mobile" ? "phone" : ui.device);
+  const mobileView = () => (ui.target === "mobile" && ui.open.mobile === "home" ? "home" : "app");
 
   const base = () => store.draft || store.live;
   const dirty = () => !same(store.work, base());
@@ -651,21 +691,23 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   // ---------- Studio chrome follows the theme that's live ----------
   function applyChrome() {
     const t = store.live;
+    const m = resolveMode(t.mode);
     const r = document.documentElement;
-    r.dataset.mode = t.mode;
-    r.style.setProperty("--cyan", readable(t.primary, t.mode));
-    r.style.setProperty("--green", readable(t.secondary, t.mode));
-    r.style.setProperty("--orange", readable(t.accent, t.mode));
-    const p = readable(t.primary, t.mode);
+    r.dataset.mode = m;
+    r.style.setProperty("--cyan", readable(t.primary, m));
+    r.style.setProperty("--green", readable(t.secondary, m));
+    r.style.setProperty("--orange", readable(t.accent, m));
+    const p = readable(t.primary, m);
     r.style.setProperty("--on-primary", contrast(p, "#ffffff") >= contrast(p, "#04121a") ? "#ffffff" : "#04121a");
     $("top-title").innerHTML = `${esc(t.club_name)} · <b>Softball</b>`;
     $("side-logo").innerHTML = logoForLive(t);
     renderSideNav();
   }
   function logoForLive(t) {
-    const order = t.mode === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
+    const m = resolveMode(t.mode);
+    const order = m === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
     const kind = order.find((k) => t[k]);
-    const inner = kind ? `<img src="${t[kind]}" alt="${esc(t.club_name)} logo">` : BUILT_IN[t.mode === "light" ? "logo_light" : "logo"];
+    const inner = kind ? `<img src="${t[kind]}" alt="${esc(t.club_name)} logo">` : BUILT_IN[m === "light" ? "logo_light" : "logo"];
     return `<div class="logo">${inner.replace("<svg", '<svg style="height:54px"')}</div>`;
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -693,11 +735,11 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     $("publish").disabled = same(store.work, store.live);
     $("reset-changes").setAttribute("aria-disabled", String(!dirty()));
     $("reset-live").setAttribute("aria-disabled", String(same(store.work, store.live) && !store.draft));
-    const startNoLogos = { ...clone(STARTER), logo: store.work.logo, logo_light: store.work.logo_light, icon: store.work.icon };
+    const startNoLogos = { ...clone(STARTER), ...keepImages(store.work) };
     $("reset-start").setAttribute("aria-disabled", String(same(store.work, startNoLogos)));
     document.querySelectorAll("#target-seg .seg-btn").forEach((b) => { const on = b.dataset.target === ui.target; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
-    document.querySelectorAll("#mode-seg .seg-btn").forEach((b) => { const on = b.dataset.mode === store.work.mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
-    $("mode-seg").classList.toggle("hidden", ui.target !== "app");
+    document.querySelectorAll("#mode-seg .pmode-btn").forEach((b) => { const on = b.dataset.mode === ui.preview; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    $("device-seg").classList.toggle("hidden", ui.target === "mobile");
     document.querySelectorAll("#device-seg .seg-btn").forEach((b) => { const on = b.dataset.device === ui.device; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
     $("replay").classList.toggle("hidden", ui.target !== "login");
   }
@@ -707,15 +749,22 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     app: [
       { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · ${[t.logo, t.logo_light].filter(Boolean).length ? "your logos" : "built-in logo"}${t.icon ? " · icon" : ""}`, body: identityBody },
       { id: "colors", icon: "drop", title: "Colors", sum: (t) => presetName(APP_PRESETS, t, ["primary", "secondary", "accent"]) || "Custom colors", body: appColorsBody },
+      { id: "appearance", icon: "moon", title: "Appearance", sum: (t) => MODES[t.mode], body: appearanceBody },
+    ],
+    mobile: [
+      { id: "home", icon: "grid", title: "Home screen app", sum: (t) => `“${t.short_name}” · ${t.app_icon ? "your app icon" : t.icon ? "using your favicon" : "built-in icon"}`, body: homeBody },
+      { id: "bar", icon: "phone", title: "Phone status bar", sum: (t) => BARS[t.bar], body: barBody },
     ],
     login: [
-      { id: "surfaces", icon: "drop", title: "Colors & surfaces", sum: (t) => presetName(LOGIN_PRESETS, t.login, ["bg", "panel", "text", "start", "mid", "end"]) || "Custom colors", body: loginColorsBody },
+      { id: "surfaces", icon: "drop", title: "Colors & surfaces", sum: (t) => `${cap(ui.preview)} mode · ${presetName(LOGIN_PRESETS, lcol(t), ["bg", "panel", "text", "start", "mid", "end"]) || "custom colors"}`, body: loginColorsBody },
       { id: "content", icon: "layout", title: "Layout & wording", sum: (t) => `${LAYOUTS[t.login.layout]} · “${t.login.title}”`, body: contentBody },
       { id: "type", icon: "type", title: "Lettering & shape", sum: (t) => `${FONTS[t.login.font][1]} · ${cap(t.login.corners)} corners`, body: typeBody },
       { id: "effects", icon: "wand", title: "Effects & motion", sum: effectsSum, body: effectsBody },
       { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · shared with the app`, body: identityBody },
     ],
   };
+  const MODES = { dark: "Dark by default", light: "Light by default", auto: "Matches each device" };
+  const BARS = { app: "Matches the app background", primary: "Primary color", custom: "Custom color" };
   const LAYOUTS = { split: "Split screen", centered: "Centered card", minimal: "Minimal" };
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   function presetName(list, obj, keys) { const p = list.find((x) => keys.every((k) => x[k].toLowerCase() === String(obj[k]).toLowerCase())); return p ? `${p.name} preset` : ""; }
@@ -730,10 +779,12 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 
   function renderEditor() {
     const t = ui.target;
-    $("editor-title").textContent = t === "app" ? "App" : "Sign-in page";
-    $("editor-sub").textContent = t === "app"
-      ? "Your club's name, logos and colors on every page coaches and families use."
-      : "The first screen everyone sees. It has its own colors so it can stand out.";
+    $("editor-title").textContent = { login: "Sign-in page", app: "App", mobile: "Mobile" }[t];
+    $("editor-sub").textContent = {
+      login: "The first screen everyone sees. It has its own colors so it can stand out.",
+      app: "Your club's name, logos and colors on every page coaches and families use.",
+      mobile: "How the app looks when families add it to their phone's home screen.",
+    }[t];
     const groups = $("groups");
     groups.replaceChildren(...GROUPS[t].map((g) => {
       const open = ui.open[t] === g.id;
@@ -750,6 +801,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     const t = ui.target;
     ui.open[t] = ui.open[t] === id ? "" : id;
     renderEditor();
+    if (t === "mobile") { built = ""; buildScreen(); }
   }
   function refreshSums() {
     GROUPS[ui.target].forEach((g) => { const n = document.querySelector(`[data-sum="${g.id}"]`); if (n) n.textContent = g.sum(store.work); });
@@ -835,7 +887,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   }
 
   function colorRow(w, key, label, help, scope) {
-    const obj = () => (scope === "login" ? store.work.login : store.work);
+    const obj = () => (scope === "login" ? lcol(store.work) : store.work);
     const val = obj()[key];
     const sw = h("span", { class: "swatch", style: `background:${val}` });
     const picker = h("input", { type: "color", value: val, "aria-label": `${label} color` });
@@ -843,21 +895,21 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     const hex = h("input", { class: "hex", type: "text", value: val, maxlength: "7", spellcheck: "false", "aria-label": `${label} color code` });
     const note = h("span", { class: "crow-note hidden" });
     const showNote = (v) => {
-      if (scope !== "app") return;
-      const mode = store.work.mode;
+      if (!["primary", "secondary", "accent"].includes(key)) return;
+      const mode = ui.preview;
       const shown = readable(v, mode);
       note.classList.toggle("hidden", shown === v.toLowerCase());
       note.textContent = `Shown as ${shown} on ${mode} so it stays readable.`;
     };
     showNote(val);
-    const setLive = (v) => { sw.style.background = v; change((d) => { (scope === "login" ? d.login : d)[key] = v; }, { commit: false }); showNote(v); };
+    const setLive = (v) => { sw.style.background = v; change((d) => { (scope === "login" ? lcol(d) : d)[key] = v; }, { commit: false }); showNote(v); };
     picker.addEventListener("input", () => { hex.value = picker.value; setLive(picker.value); });
     picker.addEventListener("change", () => { change(() => {}); refreshPresetMarks(); });
     hex.addEventListener("change", () => {
       const v = hex.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1").toLowerCase();
       if (!hexRgb(v)) { hex.value = obj()[key]; return; }
       hex.value = v; picker.value = v; sw.style.background = v;
-      change((d) => { (scope === "login" ? d.login : d)[key] = v; }); showNote(v); refreshPresetMarks();
+      change((d) => { (scope === "login" ? lcol(d) : d)[key] = v; }); showNote(v); refreshPresetMarks();
     });
     const row = h("label", { class: "crow" }, sw, h("span", { class: "crow-text" }, h("b", {}, label), h("small", {}, help)), hex, note);
     ["mouseenter", "focusin"].forEach((ev) => row.addEventListener(ev, () => highlight(key)));
@@ -879,16 +931,63 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   function loginColorsBody() {
     const w = store.work;
     return [
+      h("p", { class: "hint" }, `Editing the ${ui.preview} mode colors. Visitors see the set that matches their device. Use the sun and moon at the top to switch.`),
       h("div", {}, h("span", { class: "field-label" }, "Presets"),
-        h("div", { class: "presets" }, LOGIN_PRESETS.map((p) => presetBtn(p, ["bg", "panel", "text", "start", "mid", "end"], w, (d) => { Object.assign(d.login, { bg: p.bg, panel: p.panel, text: p.text, start: p.start, mid: p.mid, end: p.end, glow: p.glow || d.login.glow }); }, "login")))),
+        h("div", { class: "presets" }, LOGIN_PRESETS.map((p) => presetBtn(p, ["bg", "panel", "text", "start", "mid", "end"], lcol(w), (d) => { Object.assign(lcol(d), { bg: p.bg, panel: p.panel, text: p.text, start: p.start, mid: p.mid, end: p.end }); })))),
       h("div", { class: "color-list" }, LOGIN_COLORS.map(([k, label, help]) => colorRow(w, k, label, help, "login"))),
       contrastNote(),
     ];
   }
   function contrastNote() {
-    const l = store.work.login;
+    const l = lcol(store.work);
     const r = contrast(l.text, l.panel);
     return r < 4.5 ? h("p", { class: "hint", style: "color:var(--warn)" }, `Text on the panel is hard to read (${r.toFixed(1)}:1). Pick a lighter or darker text color.`) : null;
+  }
+
+  function optRow(label, map, current, set) {
+    return h("div", {}, h("span", { class: "field-label" }, label),
+      h("div", { class: "opts", role: "group", "aria-label": label }, Object.entries(map).map(([v, t]) =>
+        h("button", { type: "button", class: `opt${current === v ? " on" : ""}`, "aria-pressed": String(current === v), onclick: () => set(v) }, t))));
+  }
+
+  // App appearance
+  function appearanceBody() {
+    return [
+      optRow("Default mode", { dark: "Dark", light: "Light", auto: "Match device" }, store.work.mode, (v) => {
+        change((d) => { d.mode = v; }); ui.preview = resolveMode(v); refresh(true);
+      }),
+      h("p", { class: "hint" }, "What coaches and families see. The sun and moon at the top only change the preview."),
+    ];
+  }
+
+  // Mobile: home screen app
+  function homeBody() {
+    const w = store.work;
+    const count = h("span", { class: "count" }, `${w.short_name.length}/12`);
+    const name = h("input", { class: "text-in", type: "text", id: "short-name", value: w.short_name, maxlength: "12" });
+    name.addEventListener("input", () => { count.textContent = `${name.value.length}/12`; change((d) => { d.short_name = name.value; }, { commit: false }); });
+    name.addEventListener("change", () => change((d) => { d.short_name = name.value.trim() || d.club_name.slice(0, 12); name.value = d.short_name; }));
+    return [
+      h("div", {}, h("label", { class: "field-label", for: "short-name" }, "Name under the icon", count), name, h("p", { class: "hint", style: "margin-top:0.35rem" }, "Keep it short. Phones cut off long names.")),
+      dropZone({
+        label: "App icon", value: w.app_icon, thumbBg: "dark", accept: "image/png", button: "Upload",
+        emptyTitle: w.icon ? "Using your favicon" : "Drop icon or browse", emptySub: "PNG · square, 512 × 512 px",
+        setTitle: "Your app icon", setSub: "Home screen and app switcher",
+        onFile: (v) => { change((d) => { d.app_icon = v; }); renderEditor(); },
+        onRemove: () => { change((d) => { d.app_icon = ""; }); renderEditor(); },
+      }),
+      h("div", { class: "color-list" }, colorRow(w, "app_icon_bg", "Icon background", "Fills the tile behind your icon", "app")),
+    ];
+  }
+
+  // Mobile: status bar
+  function barBody() {
+    const w = store.work;
+    return [
+      optRow("Status bar color", { app: "Match app", primary: "Primary", custom: "Custom" }, w.bar, (v) => { change((d) => { d.bar = v; }); renderEditor(); }),
+      w.bar === "custom" ? h("div", { class: "color-list" }, colorRow(w, "bar_color", "Bar color", "The strip with the time and battery", "app")) : null,
+      h("p", { class: "hint" }, "The strip at the top of the phone, above the app."),
+    ];
   }
 
   // Layout & wording
@@ -974,14 +1073,15 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   const DEVICES = { computer: { w: 1180, h: 720 }, phone: { w: 390, h: 780 } };
   let built = "";
   function buildScreen() {
-    const key = `${ui.target}:${ui.device}`;
+    const key = `${ui.target}:${dev()}:${mobileView()}`;
     if (built === key) return;
     built = key;
     const screen = $("screen");
-    if (ui.target === "app") screen.innerHTML = appMarkup();
-    else screen.innerHTML = loginMarkup();
+    if (ui.target === "login") screen.innerHTML = loginMarkup();
+    else if (mobileView() === "home") screen.innerHTML = homeMarkup();
+    else screen.innerHTML = appMarkup();
     const frame = $("frame");
-    frame.classList.toggle("phone", ui.device === "phone");
+    frame.classList.toggle("phone", dev() === "phone");
     if (ui.target === "login") {
       const view = screen.firstElementChild;
       view.querySelectorAll(".lg-field").forEach((f) => f.addEventListener("click", () => { view.querySelectorAll(".lg-field").forEach((x) => x.classList.remove("focus")); f.classList.add("focus"); }));
@@ -991,11 +1091,17 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     paint();
     if (ui.target === "login") replay();
   }
+  function homeMarkup() {
+    const others = [["Calendar", "#f2f4f7"], ["Photos", "#f5b14c"], ["Maps", "#5fbf7a"], ["Weather", "#4b8fe8"], ["Clock", "#1f2430"], ["Notes", "#f7d96b"], ["Mail", "#3b82f6"], ["Music", "#f0566e"], ["Camera", "#8b93a1"], ["Settings", "#7b8494"], ["Messages", "#3fc463"]];
+    const tiles = others.map(([n, c]) => `<div class="hs-app"><i style="background:${c}"></i><span>${n}</span></div>`);
+    tiles.splice(5, 0, `<div class="hs-app"><i data-hs-icon data-uses="app_icon_bg"></i><span data-short></span></div>`);
+    return `<div class="pv-home"><div class="hs-status"><span>9:41</span><i></i></div><div class="hs-grid">${tiles.join("")}</div><div class="hs-dock"><i style="background:#3fc463"></i><i style="background:#4b8fe8"></i><i style="background:#f2f4f7"></i><i style="background:#f0566e"></i></div></div>`;
+  }
   function appMarkup() {
-    const phone = ui.device === "phone";
+    const phone = dev() === "phone";
     const nav = [["home", "Home", 1], ["calendar", "Schedule"], ["trend", "Player Development"], ["chart", "Reports"], ["clipboard", "Drills & Plans"], ["book", "Resources"], ["mail", "Messages", 0, 3], ["bell", "Reminders"]];
     const bars = [[62, 70], [48, 58], [74, 80], [55, 61], [66, 75], [40, 52]];
-    return `<div class="pv-app${phone ? " phone" : ""}">
+    return `<div class="pv-app${phone ? " phone" : ""}">${ui.target === "mobile" ? '<div class="pv-status" data-uses="bar_color"><span>9:41</span><i></i></div>' : ""}
       <aside class="pv-side"><div class="pv-logo" data-logo></div>${nav.map(([i, l, on, b]) => `<div class="pv-nav${on ? " on" : ""}" ${on ? 'data-uses="accent"' : ""}>${svg(i, "")}${l}${b ? `<span class="pv-badge" data-uses="accent">${b}</span>` : ""}</div>`).join("")}</aside>
       <div class="pv-main">
         <div class="pv-top" data-uses="primary"><span class="pv-icon" data-icon></span><div><b><span data-club></span> · <span data-uses="accent">Softball</span></b><small>Team Roster: 14 · Head Coach: Casey Morgan</small></div></div>
@@ -1018,7 +1124,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
       </div></div>`;
   }
   function loginMarkup() {
-    const phone = ui.device === "phone";
+    const phone = dev() === "phone";
     return `<div class="pv-login${phone ? " phone" : ""}">
       <div class="lg-left" data-uses="bg"><div class="lg-cover"></div><div class="lg-glow" data-uses="mid"></div><div class="lg-embers"></div><div class="lg-brand" data-logo></div></div>
       <div class="lg-right" data-uses="panel"><div class="lg-form">
@@ -1035,10 +1141,17 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     const w = store.work;
     const view = $("screen").firstElementChild;
     if (!view) return;
-    $("url").textContent = ui.target === "app" ? "yourteam.cutnine.app/home" : "yourteam.cutnine.app/sign-in";
+    $("url").textContent = ui.target === "login" ? "yourteam.cutnine.app/sign-in" : "yourteam.cutnine.app/home";
     view.querySelectorAll("[data-club]").forEach((n) => { n.textContent = w.club_name || "Your Team"; });
-    if (ui.target === "app") {
-      const mode = w.mode;
+    if (view.classList.contains("pv-home")) {
+      view.dataset.mode = ui.preview;
+      view.querySelector("[data-short]").textContent = w.short_name;
+      const tile = view.querySelector("[data-hs-icon]");
+      tile.style.background = w.app_icon_bg;
+      const src = w.app_icon || w.icon;
+      tile.innerHTML = src ? `<img src="${src}" alt="">` : BUILT_IN.icon;
+    } else if (ui.target !== "login") {
+      const mode = ui.preview;
       const p = readable(w.primary, mode), s = readable(w.secondary, mode), a = readable(w.accent, mode);
       view.dataset.mode = mode;
       view.style.setProperty("--p", p); view.style.setProperty("--s", s); view.style.setProperty("--a", a);
@@ -1046,8 +1159,14 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
       view.style.setProperty("--on-a", lum(a) > 0.4 ? "#2a1405" : "#ffffff");
       view.querySelector("[data-logo]").innerHTML = logoFor(mode);
       view.querySelector("[data-icon]").innerHTML = w.icon ? `<img src="${w.icon}" alt="" style="width:30px;height:30px">` : BUILT_IN.icon.replace("<svg", '<svg width="30" height="30"');
+      const bar = view.querySelector(".pv-status");
+      if (bar) {
+        const c = w.bar === "primary" ? w.primary : w.bar === "custom" ? w.bar_color : mode === "light" ? "#ffffff" : "#0c1119";
+        bar.style.background = c;
+        bar.style.color = lum(c) > 0.4 ? "#101828" : "#ffffff";
+      }
     } else {
-      const l = w.login;
+      const l = { ...w.login, ...lcol(w) };
       ["bg", "panel", "text", "start", "mid", "end"].forEach((k) => view.style.setProperty(`--${k}`, l[k]));
       view.style.setProperty("--muted", mix(l.text, l.panel, 0.35));
       view.style.setProperty("--field", mix(l.panel, l.bg, 0.55));
@@ -1090,9 +1209,9 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   }
   function fit() {
     const stage = $("stage"), box = $("frame-box"), frame = $("frame");
-    const d = DEVICES[ui.device];
-    const chrome = ui.device === "computer" ? 34 : 0;
-    const bezel = ui.device === "phone" ? 20 : 0;
+    const d = DEVICES[dev()];
+    const chrome = dev() === "computer" ? 34 : 0;
+    const bezel = dev() === "phone" ? 20 : 0;
     const fw = d.w + bezel, fh = d.h + chrome + bezel;
     frame.style.width = `${fw}px`; frame.style.height = `${fh}px`;
     $("screen").style.cssText = `width:${d.w}px;height:${d.h}px`;
@@ -1109,9 +1228,9 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     const tag = $("uses-tag");
     if (!key) { tag.classList.remove("show"); return; }
     const hits = view.querySelectorAll(`[data-uses~="${key}"]`);
-    const ink = ui.target === "app" ? (store.work.mode === "light" ? "#101828" : "#ffffff") : (lum(store.work.login.bg) > 0.5 ? "#101828" : "#ffffff");
+    const ink = ui.target === "login" ? (lum(lcol(store.work).bg) > 0.5 ? "#101828" : "#ffffff") : ui.preview === "light" ? "#101828" : "#ffffff";
     hits.forEach((n) => { n.style.setProperty("--hl", ink); n.classList.add("pv-flash"); });
-    const label = [...APP_COLORS, ...LOGIN_COLORS].find(([k]) => k === key)[1];
+    const label = [...APP_COLORS, ...LOGIN_COLORS, ...EXTRA_COLORS].find(([k]) => k === key)[1];
     tag.innerHTML = `<b>${label}</b> colors ${USES[key]}`;
     tag.classList.add("show");
   }
@@ -1180,7 +1299,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
   // ---------- Wiring ----------
   $("target-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-target]"); if (!b || ui.target === b.dataset.target) return; ui.target = b.dataset.target; highlight(""); refresh(true); });
   $("device-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-device]"); if (!b || ui.device === b.dataset.device) return; ui.device = b.dataset.device; built = ""; refresh(); });
-  $("mode-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (!b || store.work.mode === b.dataset.mode) return; change((d) => { d.mode = b.dataset.mode; }); if (ui.open.app === "colors") refreshPresetMarks(); });
+  $("mode-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (!b || ui.preview === b.dataset.mode) return; ui.preview = b.dataset.mode; highlight(""); refresh(true); });
   $("undo").addEventListener("click", () => travel(store.past, store.future));
   $("redo").addEventListener("click", () => travel(store.future, store.past));
   $("replay").addEventListener("click", replay);
@@ -1208,7 +1327,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
     store.draft = null; store.savedAt = null;
     resetTo(store.live, "Draft discarded. You're looking at the live theme.")(e);
   });
-  $("reset-start").addEventListener("click", (e) => resetTo({ ...clone(STARTER), logo: store.work.logo, logo_light: store.work.logo_light, icon: store.work.icon }, "Back to the starting theme. Publish to make it live, or Undo.")(e));
+  $("reset-start").addEventListener("click", (e) => resetTo({ ...clone(STARTER), ...keepImages(store.work) }, "Back to the starting theme. Publish to make it live, or Undo.")(e));
   window.addEventListener("beforeunload", (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
   if (window.ResizeObserver) new ResizeObserver(fit).observe($("stage")); else window.addEventListener("resize", fit);
 
