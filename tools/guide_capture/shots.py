@@ -390,7 +390,13 @@ def _admin_phone(c):
 
 @shot("branding")
 def _branding(c):
-    site_admin(c, "Branding")
+    c.go("theme-studio")
+    c.p.wait_for_selector(".ts-grid")
+    c.p.click(".ts .seg-btn[data-target=app]")
+    c.p.click(".ts-group-head:has-text('Colors')")
+    c.p.mouse.move(5, 5)
+    c.p.evaluate("document.querySelector('.ts-editor').scrollTop = 0")
+    c.p.wait_for_timeout(1200)
     c.save("branding")
 
 

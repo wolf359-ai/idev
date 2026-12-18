@@ -188,7 +188,7 @@ A brand-new site (no data file yet) starts from `templates/new-organization/`:
 the club name "Your Team", a shield logo, light-background logo and icon, blue
 colors and a blue sign-in page, matching the Help Center pictures. It is applied
 once, at the first start; sites that already have data keep their look. For a site
-that started from it, Reset to default in Branding returns to the template. Edit
+that started from it, Reset → Start over in Theme Studio returns to the template. Edit
 `template.json` and the images in the repository to change how new organizations
 start (updates replace the folder).
 
@@ -284,9 +284,10 @@ The sign-in screen is a dark Alpha page set in
 Chakra Petch (served from `static/fonts` under the SIL Open Font License,
 `static/fonts/chakra-petch-OFL.txt`). Its motion (glowing logo, drifting embers,
 the charging Sign in button) turns off when the device asks for reduced motion.
-A club logo from Branding (the one for dark backgrounds) replaces the Alpha logo there too. A Site admin can also
-restyle the page in Site Admin → Branding → Sign-in page: colors, sparks and other
-motion, glow, corners, lettering, logo size and the heading, with a live preview
+A club logo from Theme Studio replaces the Alpha logo there too. A Site admin can also
+restyle the page in Theme Studio → Sign-in page: a split, centered or minimal layout,
+an optional cover image, dark and light colors, sparks and other
+motion, glow, corners, lettering, logo size and the wording, with a live preview
 (`static/login-style.js` applies the settings; `static/login-preview.html` is the
 preview, the only page the app allows to be framed). On phones and narrow
 windows the logo sits above the form; on screens wider than 900px it is a split
@@ -310,7 +311,7 @@ you like.
 ### Privacy Policy and Terms
 
 The sign-in page links to a **Privacy Policy** (`static/privacy.html`) and
-**Terms of Use** (`static/terms.html`), with the club name from Branding filled
+**Terms of Use** (`static/terms.html`), with the club name from Theme Studio filled
 in. The wording is a plain-language draft: have your league or a lawyer review
 it before families sign in, and edit the two files to match your club.
 
@@ -451,11 +452,19 @@ Coaches and Full-access staff see three extra pages in the side menu:
   `VERSION` file; the support bundle also includes the build's commit id),
   health checks and logs, **Email & texting** connects email and Twilio for family messages,
   **Calendar sync** manages every team's GameChanger calendars, **Backups**
-  makes and restores full backups, and **Branding** sets the club name, logos,
-  colors and background, and the look of the sign-in page. Branding takes one logo for dark backgrounds and,
-  optionally, one for light backgrounds (light mode, printed reports and
-  emails); with only one uploaded it's used everywhere. Only Site admins change
+  makes and restores full backups. Only Site admins change
   these; other Full staff see them read-only.
+- **Theme Studio** (Site admins only, above Site Admin in the menu) — one screen
+  for the look of the site, with a live preview in light and dark and at
+  computer and phone sizes. **Sign-in page** sets the page's layout, wording,
+  cover image, colors (a dark set and an optional light set), lettering and
+  effects; **App** sets the club name, the light and dark mode logos, the
+  favicon, three colors and the default mode (dark, light or match device);
+  **Mobile** sets the home-screen name and icon and the phone status bar color
+  (served in `/manifest.webmanifest` and `/apple-touch-icon.png`). Changes have
+  undo and redo, can be saved as a draft that only Site admins see, and go live
+  for everyone with **Publish theme**. Pictures uploaded for a draft are kept
+  apart until it's published; unused ones are removed after a day.
 
 ### Adding a staff member
 

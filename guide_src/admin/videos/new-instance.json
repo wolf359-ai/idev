@@ -4,7 +4,7 @@
   "summary": "From the launcher window to a branded home page: the one-time password, choosing the coach password, and adding the organization's name and logo.",
   "order": 1,
   "article": "first-sign-in",
-  "length": "0:50",
+  "length": "0:58",
   "steps": [
     {
       "t": "0:00",
@@ -20,22 +20,26 @@
     },
     {
       "t": "0:27",
-      "text": "You are in. Next, put your club's name and logo on it. Open Site Admin."
+      "text": "You are in. Next, put your club's name and logo on it. Open Theme Studio."
     },
     {
-      "t": "0:33",
-      "text": "On Branding, type your club name."
+      "t": "0:32",
+      "text": "Under Brand identity, type your club name."
     },
     {
-      "t": "0:38",
-      "text": "Upload your logo. A square icon and a wide logo each have their own slot."
+      "t": "0:36",
+      "text": "Upload your logo. Light mode and dark mode logos and the small icon each have their own slot."
     },
     {
-      "t": "0:42",
-      "text": "Pick a color palette. The whole app, and every email it sends, takes on your colors."
+      "t": "0:40",
+      "text": "On the App tab, pick a color preset. The whole app, and every email it sends, takes on your colors."
     },
     {
-      "t": "0:50",
+      "t": "0:49",
+      "text": "Publish the theme so everyone sees it."
+    },
+    {
+      "t": "0:55",
       "text": "That is the first-day setup: installed, signed in, and wearing the organization's name."
     }
   ]
