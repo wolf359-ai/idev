@@ -5,7 +5,7 @@ order: 5
 level: Advanced
 minutes: 6
 summary: Add a second club or league on its own port, with its own data, logins and address, using an instance.json file.
-keywords: multiple organizations instance.json port data folder second club league public_url separate installs host
+keywords: multiple organizations instance.json port data folder second club league public_url separate installs host template new organization onboarding Your Team starter branding
 related: cloudflare-address, organization-login, backups, install
 ---
 <p>Each organization gets its <strong>own copy of the program folder</strong>, its own data, its own logins and its own address. Nothing is shared between them, which keeps each club&rsquo;s information separate. Inside one organization you can still have many teams, softball and baseball.</p>
@@ -20,10 +20,19 @@ related: cloudflare-address, organization-login, backups, install
   "port": 8766,
   "public_url": "https://foothill.cutnine.app"
 }</code></pre></li>
-  <li>Double-click that folder&rsquo;s <strong>Start idev</strong> launcher. It says <em>Starting Foothill on port 8766</em>, then prints its own one-time coach password.</li>
+  <li>Double-click that folder&rsquo;s <strong>Start idev</strong> launcher. It says <em>Starting Foothill on port 8766</em> and <em>New site: started from the new organization template (Your Team)</em>, then prints its own one-time coach password.</li>
   <li>Sign in and choose a password, exactly as in {{a:first-sign-in}}.</li>
   <li>List it on the website&rsquo;s Log In page so families can find it ({{a:organization-login}}).</li>
 </ol>
+
+<h2>The new organization template</h2>
+<p>Every new organization starts from the same plain look, the one in the Help Center pictures: the name <strong>Your Team</strong>, a blue shield logo and icon, blue colors and a blue sign-in page. The organization then puts on its own name, logo and colors in Branding, as the Help Center describes.</p>
+<ul>
+  <li>The template is applied once, the first time a site starts with no data. Sites that already have data are never changed, so an existing organization keeps its look after an update.</li>
+  <li>For a site that started from the template, <strong>Reset to default</strong> in Branding goes back to the template, not to the built-in look.</li>
+  <li>The template lives in the program folder under <code>templates/new-organization/</code>: <code>template.json</code> holds the name, colors and sign-in look, next to the logo (<code>logo.png</code>), the light-background logo (<code>logo-light.png</code>) and the icon (<code>icon.png</code>). Updates replace this folder, so change the template in the CutNine repository rather than in one organization&rsquo;s folder.</li>
+  <li>If the template can&rsquo;t be read, the launcher says so and the site starts with the built-in look instead. Nothing else is affected.</li>
+</ul>
 
 <h2>The instance.json fields</h2>
 <table>
