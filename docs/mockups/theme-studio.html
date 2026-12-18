@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Theme Studio (mockup) | CutNine</title>
+<style>
+@font-face { font-family: "Chakra Petch"; src: url("../../static/fonts/chakra-petch-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url("../../static/fonts/chakra-petch-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url("../../static/fonts/chakra-petch-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
+/* The app's own tokens (static/style.css), dark then light. */
+:root {
+  --bg: #080b11; --bg-2: #0a0e15; --panel: #10151f; --panel-2: #0d121b; --panel-3: #141b27;
+  --line: #1c2735; --line-soft: #161f2b; --ink: #e7eef6; --ink-strong: #fff; --muted: #8494a5; --muted-2: #5f6d7e;
+  --cyan: #3b82f6; --green: #34d399; --orange: #7dd3fc; --red: #f5566c; --warn: #fb923c;
+  --on-primary: #ffffff; --tint: 255, 255, 255;
+  --top-1: #0c1119; --top-2: #090d14; --side-1: #0b0f17; --side-2: #080b11;
+  --field-bg: #0b1019; --btn-bg: #121826; --btn-hover: #16202f;
+  --action: var(--cyan); --action-hover: color-mix(in srgb, var(--cyan) 88%, #fff); --on-action: var(--on-primary);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, 0.35), 0 18px 40px rgba(0, 0, 0, 0.45);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
+}
+:root[data-mode="light"] {
+  --bg: #f9fafb; --bg-2: #f3f4f6; --panel: #ffffff; --panel-2: #f9fafb; --panel-3: #f3f4f6;
+  --line: #e5e7eb; --line-soft: #eceef1; --ink: #101828; --ink-strong: #101828; --muted: #687080; --muted-2: #687080;
+  --tint: 16, 24, 40; --top-1: #ffffff; --top-2: #ffffff; --side-1: #ffffff; --side-2: #ffffff;
+  --field-bg: #ffffff; --btn-bg: #ffffff; --btn-hover: #f3f4f6;
+  --action: #101828; --action-hover: #1d2939; --on-action: #ffffff;
+  --shadow-pop: 0 4px 6px -2px rgb(16 24 40 / 0.05), 0 16px 32px -6px rgb(16 24 40 / 0.16);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--cyan) 6%, transparent), transparent 60%), var(--bg);
+  color: var(--ink); font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; line-height: 1.45;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+::selection { background: color-mix(in srgb, var(--cyan) 35%, transparent); }
+input { caret-color: var(--cyan); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+html { scrollbar-color: var(--line) transparent; }
+svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- App shell (as in the app) ---------- */
+.app { display: grid; grid-template-columns: 256px minmax(0, 1fr); height: 100vh; }
+.side { display: flex; flex-direction: column; background: linear-gradient(180deg, var(--side-1), var(--side-2)); border-right: 1px solid var(--line-soft); min-height: 0; }
+.side-head { padding: 1rem 1rem 0.8rem; display: flex; justify-content: center; }
+.side-head .logo { height: 54px; }
+.side-nav { flex: 1; overflow: auto; padding: 0.4rem 0.6rem; display: flex; flex-direction: column; gap: 2px; }
+.nav-sep { height: 1px; background: var(--line-soft); margin: 0.45rem 0.3rem; }
+.nav-item { all: unset; cursor: pointer; display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.7rem; border-radius: 9px; color: var(--muted); font-size: 0.88rem; font-weight: 600; transition: background-color 0.12s, color 0.12s; }
+.nav-item:hover { background: rgba(var(--tint), 0.04); color: var(--ink); }
+.nav-item:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.nav-item.active { background: color-mix(in srgb, var(--cyan) 10%, transparent); color: var(--ink); box-shadow: inset 3px 0 0 var(--orange); }
+.nav-item.active .ico { color: var(--cyan); }
+.nav-new { margin-left: auto; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; padding: 0.1rem 0.4rem; border-radius: 999px; background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--ink); }
+.side-foot { display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1rem; border-top: 1px solid var(--line-soft); font-size: 0.8rem; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: linear-gradient(180deg, #fb923c, #f97316); color: #2a1405; }
+.side-foot small { display: block; color: var(--muted); font-size: 0.72rem; }
+
+.app-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.top { display: flex; align-items: center; gap: 1rem; padding: 0.7rem 1.4rem; background: linear-gradient(180deg, var(--top-1), var(--top-2)); position: relative; }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--cyan), color-mix(in srgb, var(--cyan) 30%, transparent) 70%, transparent); }
+.top-title { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.top-title b { color: var(--orange); font-weight: 700; }
+.top-sub { font-size: 0.82rem; color: var(--muted); letter-spacing: 0.02em; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.who { border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.75rem; }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; border: 1px solid var(--line); background: var(--btn-bg); border-radius: 9px; padding: 0.45rem 0.85rem; font-size: 0.86rem; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; transition: border-color 0.15s, background 0.15s, transform 0.05s; }
+.btn:hover { border-color: color-mix(in srgb, var(--cyan) 50%, transparent); background: var(--btn-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; border-color: var(--line); background: var(--btn-bg); }
+.btn-primary { background: var(--action); border-color: transparent; color: var(--on-action); font-weight: 700; }
+:root:not([data-mode="light"]) .btn-primary { background: linear-gradient(180deg, var(--cyan), color-mix(in srgb, var(--cyan) 85%, #000)); }
+.btn-primary:hover { background: var(--action-hover); border-color: transparent; }
+.btn-primary:disabled { background: var(--action); }
+.btn-sm { padding: 0.3rem 0.6rem; font-size: 0.78rem; border-radius: 8px; }
+.icon-btn { width: 34px; height: 34px; padding: 0; }
+.btn-text { border: 0; background: none; color: var(--muted); padding: 0.3rem 0.4rem; font-size: 0.8rem; font-weight: 600; }
+.btn-text:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.btn-text.danger:hover { color: var(--red); }
+
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); }
+.seg-btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.7rem; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.on { background: color-mix(in srgb, var(--cyan) 14%, transparent); color: var(--ink); }
+:root[data-mode="light"] .seg-btn.on { background: var(--panel); box-shadow: 0 1px 2px rgb(16 24 40 / 0.1); }
+.seg-lg .seg-btn { padding: 0.4rem 0.95rem; font-size: 0.86rem; }
+
+/* ---------- Studio ---------- */
+.studio { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.studio-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1.4rem; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
+.studio-name { display: flex; align-items: baseline; gap: 0.7rem; margin-right: auto; }
+.studio-name h1 { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.01em; }
+.state { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+.state i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted-2); }
+.state[data-s="live"] i { background: var(--green); }
+.state[data-s="draft"] i { background: var(--cyan); }
+.state[data-s="dirty"] i { background: var(--warn); }
+.bar-group { display: flex; align-items: center; gap: 0.4rem; }
+.vsep { width: 1px; height: 24px; background: var(--line); margin: 0 0.15rem; }
+.mode-toggle .seg-btn { padding: 0.32rem 0.5rem; }
+
+.studio-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 360px minmax(0, 1fr); }
+
+/* Left: the editor */
+.editor { border-right: 1px solid var(--line-soft); overflow: auto; padding: 1.15rem 1.1rem 2rem; background: color-mix(in srgb, var(--panel-2) 55%, transparent); }
+.editor-head { padding: 0 0.25rem 1rem; }
+.editor-head h2 { font-size: 1.1rem; font-weight: 800; }
+.editor-head p { color: var(--muted); font-size: 0.84rem; margin-top: 0.25rem; max-width: 36ch; }
+.groups { display: flex; flex-direction: column; gap: 0.5rem; }
+.group { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); transition: border-color 0.2s; }
+.group.open { border-color: color-mix(in srgb, var(--cyan) 45%, var(--line)); }
+.group-head { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 34px 1fr 18px; align-items: center; gap: 0.75rem; padding: 0.75rem 0.85rem; border-radius: 12px; }
+.group-head:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.group-ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--cyan) 13%, transparent); color: var(--cyan); }
+.group-ico svg { width: 17px; height: 17px; }
+.group-title { font-weight: 700; font-size: 0.92rem; }
+.group-sum { display: block; font-size: 0.76rem; color: var(--muted); font-weight: 500; margin-top: 0.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group-chev { color: var(--muted); transition: transform 0.25s var(--ease); }
+.group.open .group-chev { transform: rotate(180deg); }
+.group-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.3s var(--ease); }
+.group.open .group-body { grid-template-rows: 1fr; }
+.group-inner { overflow: hidden; }
+.group-pad { padding: 0.25rem 0.95rem 1.05rem; display: flex; flex-direction: column; gap: 1.05rem; }
+
+.field-label { display: block; font-size: 0.78rem; font-weight: 700; margin-bottom: 0.4rem; }
+.field-label small { font-weight: 500; color: var(--muted); margin-left: 0.3rem; }
+.text-in { width: 100%; background: var(--field-bg); border: 1px solid var(--line); border-radius: 9px; padding: 0.5rem 0.7rem; font-size: 0.9rem; }
+.text-in:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 20%, transparent); }
+.hint { font-size: 0.76rem; color: var(--muted); }
+
+/* Logos */
+.logos { display: grid; grid-template-columns: 1fr 1fr 0.72fr; gap: 0.5rem; }
+.logo-tile { display: flex; flex-direction: column; gap: 0.35rem; }
+.logo-well { height: 74px; border-radius: 9px; border: 1px solid var(--line); display: grid; place-items: center; padding: 0.5rem; position: relative; overflow: hidden; }
+.logo-well.dark { background: #0b0f17; }
+.logo-well.light { background: #ffffff; border-color: #e5e7eb; }
+.logo-well img, .logo-well svg { max-width: 100%; max-height: 100%; }
+.logo-name { font-size: 0.72rem; font-weight: 700; }
+.logo-acts { display: flex; gap: 0.1rem; margin-left: -0.4rem; }
+.logo-acts .btn-text { font-size: 0.74rem; padding: 0.15rem 0.4rem; }
+
+/* Colors */
+.presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.preset { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 0.45rem 0.5rem; text-align: left; font-size: 0.74rem; font-weight: 600; color: var(--muted); transition: border-color 0.15s, color 0.15s; }
+.preset:hover { color: var(--ink); border-color: color-mix(in srgb, var(--cyan) 40%, var(--line)); }
+.preset.on { color: var(--ink); border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); }
+.preset-dots { display: flex; }
+.preset-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--panel); margin-right: -5px; }
+.color-list { display: flex; flex-direction: column; gap: 0.15rem; }
+.crow { display: grid; grid-template-columns: 34px 1fr 86px; align-items: center; gap: 0.65rem; padding: 0.4rem 0.45rem; margin: 0 -0.45rem; border-radius: 9px; transition: background 0.15s; }
+.crow:hover, .crow:focus-within { background: rgba(var(--tint), 0.04); }
+.swatch { position: relative; width: 34px; height: 34px; border-radius: 9px; border: 1px solid rgba(var(--tint), 0.16); overflow: hidden; }
+.swatch input { position: absolute; inset: -8px; width: 50px; height: 50px; border: 0; padding: 0; cursor: pointer; opacity: 0; }
+.swatch:has(input:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.crow-text b { display: block; font-size: 0.84rem; }
+.crow-text small { display: block; font-size: 0.74rem; color: var(--muted); line-height: 1.3; }
+.hex { width: 86px; background: var(--field-bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.78rem; text-transform: lowercase; }
+.hex:focus { outline: none; border-color: var(--cyan); }
+.crow-note { grid-column: 2 / 4; font-size: 0.72rem; color: var(--warn); margin-top: -0.2rem; }
+.from-logo { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.from-logo .chip { width: 26px; height: 26px; border-radius: 7px; border: 1px solid rgba(var(--tint), 0.16); padding: 0; }
+.from-logo .chip:hover { transform: translateY(-1px); }
+.from-logo .chip.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.use-as { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.55rem; }
+.sub-head { font-size: 0.78rem; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem; }
+
+/* Choice rows */
+.choice { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.choice-text b { display: block; font-size: 0.84rem; }
+.choice-text small { display: block; font-size: 0.74rem; color: var(--muted); }
+.choice.stack { flex-direction: column; align-items: stretch; gap: 0.45rem; }
+.choice.stack .seg { display: flex; }
+.choice.stack .seg-btn { flex: 1; justify-content: center; }
+.switch { position: relative; width: 38px; height: 22px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-3); flex: none; padding: 0; transition: background 0.2s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform 0.25s var(--ease), background 0.2s; }
+.switch[aria-checked="true"] { background: var(--action); border-color: transparent; }
+.switch[aria-checked="true"]::after { transform: translateX(16px); background: var(--on-action); }
+.fonts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.35rem; }
+.font-opt, .corner-opt { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 0.5rem 0.2rem 0.4rem; font-size: 0.68rem; font-weight: 600; color: var(--muted); }
+.font-opt span { font-size: 1.25rem; color: var(--ink); line-height: 1.1; }
+.font-opt:hover, .corner-opt:hover { color: var(--ink); }
+.font-opt.on, .corner-opt.on { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); color: var(--ink); }
+.corners { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
+.corner-opt i { width: 44px; height: 22px; background: color-mix(in srgb, var(--cyan) 70%, transparent); margin: 0.1rem 0 0.15rem; }
+.corner-opt[data-v="rounded"] i { border-radius: 7px; }
+.corner-opt[data-v="cut"] i { clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); }
+.more { border-top: 1px solid var(--line-soft); padding-top: 0.85rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.more-head { display: flex; justify-content: space-between; align-items: center; }
+.more-head b { font-size: 0.78rem; }
+
+/* Right: live preview */
+.preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.preview-bar { display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1.2rem; }
+.preview-bar h2 { font-size: 0.92rem; font-weight: 700; }
+.preview-bar .hint { margin-right: auto; }
+.stage {
+  flex: 1; min-height: 0; margin: 0 1rem 1rem; border-radius: 14px; border: 1px solid var(--line-soft); position: relative; overflow: hidden;
+  background-color: var(--panel-2);
+  background-image: radial-gradient(rgba(var(--tint), 0.09) 1px, transparent 1px); background-size: 18px 18px;
+  display: grid; place-items: center;
+}
+.frame-box { position: relative; }
+.frame { position: absolute; top: 0; left: 0; transform-origin: 0 0; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25), 0 30px 60px rgba(0, 0, 0, 0.35); background: #000; }
+:root[data-mode="light"] .frame { box-shadow: 0 4px 10px rgb(16 24 40 / 0.08), 0 24px 48px -8px rgb(16 24 40 / 0.2); }
+.chrome { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 14px; background: #161a22; border-bottom: 1px solid #232936; }
+.chrome i { width: 10px; height: 10px; border-radius: 50%; background: #3a4150; }
+.chrome span { margin: 0 auto; padding: 3px 18px; border-radius: 6px; background: #0d1016; color: #8a93a3; font-size: 12px; font-family: system-ui, sans-serif; transform: translateX(-20px); }
+.frame.phone { border-radius: 38px; border: 10px solid #0d0f14; box-shadow: 0 0 0 1px #2a2f3a, 0 30px 60px rgba(0, 0, 0, 0.4); }
+.frame.phone .chrome { display: none; }
+.uses-tag { position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-pop); border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.78rem; white-space: nowrap; transition: opacity 0.2s, transform 0.25s var(--ease); }
+.uses-tag.show { opacity: 1; transform: translate(-50%, 0); }
+.uses-tag b { font-weight: 700; }
+
+/* Popovers & toast */
+.pop-wrap { position: relative; }
+.pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); padding: 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.pop p { font-size: 0.84rem; color: var(--muted); }
+.pop p b { color: var(--ink); }
+.pop-acts { display: flex; gap: 0.4rem; justify-content: flex-end; }
+.pop-choice { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; padding: 0.55rem 0.65rem; border-radius: 9px; border: 1px solid var(--line); }
+.pop-choice:hover:not([aria-disabled="true"]) { border-color: color-mix(in srgb, var(--cyan) 50%, var(--line)); background: rgba(var(--tint), 0.03); }
+.pop-choice:focus-visible { outline: 2px solid var(--cyan); }
+.pop-choice[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.pop-choice b { display: block; font-size: 0.86rem; }
+.pop-choice small { display: block; font-size: 0.76rem; color: var(--muted); }
+.toast { position: fixed; left: 50%; bottom: 22px; z-index: 50; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); padding: 0.7rem 1rem; font-size: 0.86rem; display: flex; gap: 0.55rem; align-items: center; max-width: min(520px, calc(100vw - 2rem)); transition: opacity 0.2s, transform 0.3s var(--ease); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast svg { color: var(--green); }
+.mock-note { position: fixed; left: 14px; bottom: 64px; z-index: 40; font-size: 0.72rem; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.7rem; }
+
+/* ========== Preview: the app (scoped .pv-app, drawn at 1180x720) ========== */
+.pv-app { --p: #3b82f6; --s: #34d399; --a: #7dd3fc; --on-p: #fff; --on-a: #04121a;
+  --bg: #080b11; --panel: #10151f; --panel-2: #0d121b; --line: #1c2735; --ink: #e7eef6; --muted: #8494a5; --side: #0b0f17; --btn: #121826; --act: var(--p); --on-act: var(--on-p);
+  width: 100%; height: 100%; display: grid; grid-template-columns: 210px 1fr; background: radial-gradient(900px 400px at 80% -10%, color-mix(in srgb, var(--p) 8%, transparent), transparent 60%), var(--bg); color: var(--ink); font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; font-size: 13px; overflow: hidden; }
+.pv-app[data-mode="light"] { --bg: #f9fafb; --panel: #fff; --panel-2: #fff; --line: #e5e7eb; --ink: #101828; --muted: #687080; --side: #fff; --btn: #fff; --act: #101828; --on-act: #fff; }
+.pv-side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.pv-side .pv-logo { height: 46px; display: grid; place-items: center; margin-bottom: 12px; }
+.pv-side .pv-logo img, .pv-side .pv-logo svg { max-height: 46px; max-width: 150px; }
+.pv-nav { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; color: var(--muted); font-weight: 600; font-size: 12px; }
+.pv-nav svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pv-nav.on { background: color-mix(in srgb, var(--p) 11%, transparent); color: var(--ink); box-shadow: inset 3px 0 0 var(--a); }
+.pv-nav.on svg { color: var(--p); }
+.pv-badge { margin-left: auto; background: var(--a); color: var(--on-a); border-radius: 999px; font-size: 10px; font-weight: 700; padding: 0 6px; }
+.pv-main { display: flex; flex-direction: column; min-width: 0; }
+.pv-top { padding: 12px 20px; position: relative; background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.pv-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--p), color-mix(in srgb, var(--p) 30%, transparent) 70%, transparent); }
+.pv-top b { font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; }
+.pv-top b span { color: var(--a); }
+.pv-top small { display: block; color: var(--muted); font-size: 11.5px; }
+.pv-content { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.pv-hello { display: flex; align-items: flex-end; justify-content: space-between; }
+.pv-hello small { color: var(--muted); font-size: 10.5px; letter-spacing: 0.12em; font-weight: 700; }
+.pv-hello h3 { font-size: 21px; font-weight: 800; }
+.pv-btns { display: flex; gap: 8px; }
+.pv-btn { border: 1px solid var(--line); background: var(--btn); border-radius: 8px; padding: 7px 12px; font-weight: 600; font-size: 12px; }
+.pv-btn.add { background: linear-gradient(180deg, color-mix(in srgb, var(--a) 65%, #fff), var(--a)); border-color: transparent; color: var(--on-a); font-weight: 700; }
+.pv-btn.main { background: var(--act); border-color: transparent; color: var(--on-act); font-weight: 700; }
+.pv-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.pv-kpi { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow: hidden; }
+.pv-kpi::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 14px; background: var(--k); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.pv-kpi small { display: block; font-size: 10px; letter-spacing: 0.12em; font-weight: 700; color: var(--muted); }
+.pv-kpi b { display: block; font-size: 24px; font-weight: 800; color: var(--k); line-height: 1.2; }
+.pv-kpi span { font-size: 11px; color: var(--muted); }
+.pv-row { display: grid; grid-template-columns: 1.5fr 1fr; gap: 12px; }
+.pv-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.pv-card h4 { margin: 0 0 10px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; display: flex; justify-content: space-between; }
+.pv-card h4 a { color: var(--p); letter-spacing: 0; text-transform: none; font-weight: 600; }
+.pv-chart { display: flex; align-items: flex-end; gap: 14px; height: 140px; padding: 0 4px; border-bottom: 1px solid var(--line); }
+.pv-bars { flex: 1; display: flex; align-items: flex-end; gap: 3px; height: 100%; }
+.pv-bars i { flex: 1; border-radius: 3px 3px 0 0; }
+.pv-bars i:first-child { background: var(--p); }
+.pv-bars i:last-child { background: var(--s); }
+.pv-legend { display: flex; gap: 14px; margin-top: 8px; color: var(--muted); font-size: 11px; }
+.pv-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; background: var(--c); }
+.pv-skill { display: grid; grid-template-columns: 72px 1fr 30px; gap: 8px; align-items: center; font-size: 11.5px; margin-bottom: 9px; }
+.pv-track { height: 7px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
+.pv-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--p) 60%, transparent), var(--p)); }
+.pv-skill em { font-style: normal; color: var(--s); font-weight: 700; text-align: right; }
+.pv-app.phone { grid-template-columns: 1fr; }
+.pv-app.phone .pv-side { display: none; }
+.pv-app.phone .pv-top { display: flex; align-items: center; gap: 10px; padding-top: 44px; }
+.pv-app.phone .pv-top .pv-icon { display: block; }
+.pv-icon { display: none; width: 30px; height: 30px; }
+.pv-app.phone .pv-kpis { grid-template-columns: 1fr 1fr; }
+.pv-app.phone .pv-row { grid-template-columns: 1fr; }
+.pv-app.phone .pv-hello { flex-direction: column; align-items: flex-start; gap: 10px; }
+.pv-app.phone .pv-btn.rate { display: none; }
+.pv-app.phone .pv-chart { height: 110px; }
+
+/* ========== Preview: the sign-in page (scoped .pv-login) ========== */
+@property --trace { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.pv-login { --bg: #050b1a; --panel: #0b1530; --text: #eaf2ff; --start: #7dd3fc; --mid: #3b82f6; --end: #6366f1; --muted: #9aa7bd; --field: #081025; --on-btn: #04121a; --glow-k: 1; --pat-k: 1; --logo-k: 1; --font: "Chakra Petch", system-ui, sans-serif; --r: 0;
+  width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); color: var(--text); font-family: var(--font); position: relative; overflow: hidden; }
+.pv-login[data-pattern="on"]::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 22px, color-mix(in srgb, var(--text) 4%, transparent) 22px 23px); pointer-events: none; }
+.lg-left { position: relative; display: grid; place-items: center; }
+.lg-glow { position: absolute; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--mid) 34%, transparent), transparent); opacity: calc(var(--glow-k) * 0.9); }
+.lg-brand { position: relative; text-align: center; transform: scale(var(--logo-k)); }
+.lg-brand img, .lg-brand svg { height: 150px; max-width: 360px; display: block; margin: 0 auto; }
+.lg-ember { position: absolute; bottom: -10px; width: 3px; height: 3px; border-radius: 50%; animation: rise linear infinite; opacity: 0; }
+@keyframes rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.9; } 100% { transform: translate(var(--dx), -760px); opacity: 0; } }
+.lg-right { position: relative; background: var(--panel); display: flex; align-items: center; padding: 0 70px; }
+.pv-login[data-edge="on"] .lg-right::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: linear-gradient(180deg, var(--start), var(--mid), var(--end)); box-shadow: 0 0 calc(18px * var(--glow-k)) color-mix(in srgb, var(--mid) 70%, transparent); }
+.lg-form { width: 100%; max-width: 330px; }
+.lg-form h3 { font-size: 30px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.15; }
+.lg-form > p { color: var(--muted); font-size: 13px; margin: 6px 0 24px; }
+.lg-form label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.lg-field { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; margin-bottom: 16px; background: var(--field); color: var(--muted); font-size: 13px; border: 1.5px solid color-mix(in srgb, var(--text) 14%, transparent); border-radius: var(--r); cursor: text; }
+.lg-field svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+.lg-field.focus { border-color: var(--start); color: var(--text); }
+.pv-login[data-trace="on"] .lg-field.focus { border-color: transparent; background: linear-gradient(var(--field), var(--field)) padding-box, conic-gradient(from var(--trace), var(--start), var(--mid), var(--end), transparent 70%, var(--start)) border-box; animation: trace 2.4s linear infinite; }
+@keyframes trace { to { --trace: 360deg; } }
+.lg-row { display: flex; justify-content: space-between; font-size: 12px; margin: -4px 0 20px; }
+.lg-row a { color: var(--mid); font-weight: 600; }
+.lg-btn { width: 100%; height: 44px; border: 0; border-radius: var(--r); background: linear-gradient(90deg, var(--start), var(--end)); color: var(--on-btn); font-family: inherit; font-weight: 700; font-size: 14px; letter-spacing: 0.03em; cursor: pointer; }
+.pv-login[data-corners="cut"] :is(.lg-field, .lg-btn) { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+.pv-login[data-corners="rounded"] { --r: 10px; }
+.lg-new { text-align: center; font-size: 12px; margin-top: 18px; color: var(--muted); }
+.lg-new a { color: var(--mid); font-weight: 600; }
+.lg-flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 75% 60%, color-mix(in srgb, var(--start) 70%, #fff), transparent 60%); opacity: 0; }
+.lg-flash.go { animation: flash 0.9s ease-out; }
+@keyframes flash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } }
+.pv-login.play[data-logo="fade"] .lg-brand { animation: fadeIn 1s ease-out both; }
+.pv-login.play[data-logo="ignite"] .lg-brand { animation: ignite 1.4s ease-out both; }
+.pv-login.play[data-panel="rise"] .lg-form { animation: slideIn 0.7s var(--ease) 0.15s both; }
+.pv-login.play[data-panel="fade"] .lg-form { animation: fadeIn 0.8s ease-out 0.15s both; }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(28px); } }
+@keyframes ignite { 0% { opacity: 0; filter: brightness(3) blur(6px); } 45% { opacity: 1; filter: brightness(1.8) drop-shadow(0 0 28px var(--mid)); } 100% { filter: none; } }
+.pv-login.phone { grid-template-columns: 1fr; grid-template-rows: 300px 1fr; }
+.pv-login.phone .lg-brand img, .pv-login.phone .lg-brand svg { height: 110px; }
+.pv-login.phone .lg-glow { width: 360px; height: 360px; }
+.pv-login.phone .lg-right { padding: 0 30px; align-items: flex-start; padding-top: 34px; }
+.pv-login.phone[data-edge="on"] .lg-right::before { width: auto; height: 2px; right: 0; bottom: auto; background: linear-gradient(90deg, var(--start), var(--mid), var(--end)); }
+.pv-login.phone .lg-form h3 { font-size: 26px; }
+
+/* Where a color is used: hovering its row in the editor outlines it here. */
+.pv-flash { outline: 2px dashed var(--hl, #fff); outline-offset: 3px; animation: hl 1.1s ease-in-out infinite; }
+@keyframes hl { 50% { outline-offset: 6px; } }
+
+@media (max-width: 1180px) {
+  .app { grid-template-columns: 76px minmax(0, 1fr); }
+  .side-head .logo, .nav-item span, .nav-new, .side-foot div { display: none; }
+  .nav-item { justify-content: center; }
+  .studio-grid { grid-template-columns: 320px minmax(0, 1fr); }
+}
+@media (max-width: 820px) {
+  .app { grid-template-columns: 1fr; }
+  .side, .top { display: none; }
+  .app { height: auto; }
+  .studio-grid { grid-template-columns: 1fr; }
+  .editor { border-right: 0; overflow: visible; padding: 1rem 0.9rem 1.5rem; }
+  .preview { height: 82vh; }
+  .preview-bar { flex-wrap: wrap; padding: 0.75rem 1rem; }
+  .preview-bar .hint, .vsep, .mock-note { display: none; }
+  .preview-bar h2 { margin-right: auto; }
+  .studio-bar { gap: 0.5rem; padding: 0.9rem; }
+  .studio-name { width: 100%; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+  .studio-bar > .pop-wrap:last-child { flex: 1; }
+  .studio-bar > .pop-wrap:last-child .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .lg-ember { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Main menu">
+    <div class="side-head" id="side-logo"></div>
+    <nav class="side-nav" id="side-nav" aria-label="Pages"></nav>
+    <div class="side-foot"><span class="avatar">C</span><div><small>Welcome back</small><b>Coach</b></div></div>
+  </aside>
+
+  <div class="app-body">
+    <header class="top">
+      <div><div class="top-title" id="top-title">Your Team · <b>Softball</b></div><div class="top-sub">Team Roster: 14 · Head Coach: Casey Morgan</div></div>
+      <div class="top-right"><span class="who">Signed in as coach · Site admin</span></div>
+    </header>
+
+    <main class="studio">
+      <div class="studio-bar">
+        <div class="studio-name">
+          <h1>Theme Studio</h1>
+          <span class="state" id="state" aria-live="polite"><i></i><span></span></span>
+        </div>
+        <div class="seg seg-lg" role="group" aria-label="What you're editing" id="target-seg">
+          <button type="button" class="seg-btn" data-target="app">App</button>
+          <button type="button" class="seg-btn" data-target="login">Sign-in page</button>
+        </div>
+        <div class="seg mode-toggle" role="group" aria-label="App background" id="mode-seg" title="App background">
+          <button type="button" class="seg-btn" data-mode="dark" aria-label="Dark background"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+          <button type="button" class="seg-btn" data-mode="light" aria-label="Light background"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+        </div>
+        <span class="vsep" aria-hidden="true"></span>
+        <div class="bar-group">
+          <button type="button" class="btn icon-btn" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+          <button type="button" class="btn icon-btn" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+        </div>
+        <div class="pop-wrap">
+          <button type="button" class="btn" id="reset" aria-expanded="false">Reset</button>
+          <div class="pop hidden" id="reset-pop" role="dialog" aria-label="Reset">
+            <button type="button" class="pop-choice" id="reset-changes"><b>Undo unsaved changes</b><small>Go back to your last saved draft.</small></button>
+            <button type="button" class="pop-choice" id="reset-live"><b>Discard the draft</b><small>Go back to the theme everyone sees now.</small></button>
+            <button type="button" class="pop-choice" id="reset-start"><b>Start over</b><small>Back to how this site started. Your logos stay.</small></button>
+          </div>
+        </div>
+        <button type="button" class="btn" id="save-draft">Save draft</button>
+        <div class="pop-wrap">
+          <button type="button" class="btn btn-primary" id="publish" aria-expanded="false">Publish theme</button>
+          <div class="pop hidden" id="publish-pop" role="dialog" aria-label="Publish theme">
+            <p><b>Publish this theme?</b> Everyone sees the new look, on the app and the sign-in page, the next time a page loads.</p>
+            <div class="pop-acts">
+              <button type="button" class="btn btn-sm" id="publish-cancel">Not yet</button>
+              <button type="button" class="btn btn-sm btn-primary" id="publish-go">Publish</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-grid">
+        <section class="editor" aria-label="Theme settings">
+          <div class="editor-head"><h2 id="editor-title"></h2><p id="editor-sub"></p></div>
+          <div class="groups" id="groups"></div>
+        </section>
+
+        <section class="preview" aria-label="Live preview">
+          <div class="preview-bar">
+            <h2>Live preview</h2>
+            <span class="hint" id="preview-hint">Changes show here as you make them.</span>
+            <button type="button" class="btn btn-sm" id="replay">Replay entrance</button>
+            <div class="seg" role="group" aria-label="Preview size" id="device-seg">
+              <button type="button" class="seg-btn" data-device="computer"><svg class="ico" viewBox="0 0 24 24" style="width:15px;height:15px"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Computer</button>
+              <button type="button" class="seg-btn" data-device="phone"><svg class="ico" viewBox="0 0 24 24" style="width:15px;height:15px"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>Phone</button>
+            </div>
+          </div>
+          <div class="stage" id="stage">
+            <div class="frame-box" id="frame-box"><div class="frame" id="frame"><div class="chrome"><i></i><i></i><i></i><span id="url"></span></div><div id="screen"></div></div></div>
+            <div class="uses-tag" id="uses-tag" aria-hidden="true"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><span></span></div>
+<div class="mock-note">Mockup: everything works, nothing is saved</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Icons (the app's own set) ----------
+  const ICONS = {
+    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+    chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
+    clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
+    book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+    dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
+    megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+    contact: '<path d="M16 2v2"/><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/><path d="M8 2v2"/><circle cx="12" cy="11" r="3"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
+    palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H16a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 22Z"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="11.5" cy="7" r="1.2"/><circle cx="16.5" cy="9" r="1.2"/>',
+    chevD: '<path d="m6 9 6 6 6-6"/>',
+    sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    drop: '<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/>',
+    layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M15 9h3M15 13h3"/>',
+    type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+    wand: '<path d="m15 4 5 5M3 21l12-12M14 3v2M19 8h2M17 3l1 1M20 6l1 1"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  };
+  const svg = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
+  // ---------- The club's built-in logos, drawn ----------
+  const shield = (stroke, fill) => `<path d="M10 6h40v30L30 54 10 36z" fill="${fill}" stroke="${stroke}" stroke-width="5" stroke-linejoin="round"/><path d="m30 17 3.6 7.3 8 1.2-5.8 5.6 1.4 8L30 35.3l-7.2 3.8 1.4-8-5.8-5.6 8-1.2z" fill="${stroke}"/>`;
+  const BUILT_IN = {
+    logo: `<svg viewBox="0 0 200 124" role="img" aria-label="Your Team logo"><g transform="translate(70 0)">${shield("#60a5fa", "#1e293b")}</g><text x="100" y="92" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="25" fill="#ffffff">YOUR TEAM</text><text x="100" y="114" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" letter-spacing="5" fill="#94a3b8">SPORTS CLUB</text></svg>`,
+    logo_light: `<svg viewBox="0 0 200 124" role="img" aria-label="Your Team logo"><g transform="translate(70 0)">${shield("#2563eb", "#dbeafe")}</g><text x="100" y="92" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="25" fill="#0f172a">YOUR TEAM</text><text x="100" y="114" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" letter-spacing="5" fill="#475569">SPORTS CLUB</text></svg>`,
+    icon: `<svg viewBox="0 0 60 60" role="img" aria-label="Your Team icon">${shield("#60a5fa", "#1e293b")}</svg>`,
+  };
+  const BUILT_IN_SWATCHES = ["#60a5fa", "#1e293b", "#94a3b8"];
+
+  // ---------- Theme data ----------
+  const LOGIN_DEFAULTS = { bg: "#080504", panel: "#120b09", text: "#fff4ea", start: "#fdcb0e", mid: "#f7931e", end: "#ef4d3c", embers: "normal", logo_anim: "ignite", panel_anim: "rise", trace: "on", flash: "on", glow: "normal", pattern: "on", edge: "on", corners: "cut", font: "chakra", logo_size: "normal", title: "Welcome back", sub: "Sign in to continue." };
+  const STARTER = {
+    club_name: "Your Team", primary: "#3b82f6", secondary: "#34d399", accent: "#7dd3fc", mode: "dark",
+    logo: "", logo_light: "", icon: "",
+    login: { ...LOGIN_DEFAULTS, bg: "#050b1a", panel: "#0b1530", text: "#eaf2ff", start: "#7dd3fc", mid: "#3b82f6", end: "#6366f1", embers: "calm", logo_anim: "fade" },
+  };
+  const APP_PRESETS = [
+    { name: "Alpha", primary: "#f7931e", secondary: "#34d399", accent: "#fdcb0e" },
+    { name: "Classic cyan", primary: "#22d3ee", secondary: "#34d399", accent: "#fb923c" },
+    { name: "Navy & Gold", primary: "#3b82f6", secondary: "#93c5fd", accent: "#f6c552" },
+    { name: "Crimson", primary: "#f5566c", secondary: "#94a3b8", accent: "#f6c552" },
+    { name: "Forest", primary: "#10b981", secondary: "#b7f24a", accent: "#f6c552" },
+    { name: "Royal", primary: "#a78bfa", secondary: "#22d3ee", accent: "#fb923c" },
+    { name: "Sunset", primary: "#fb923c", secondary: "#f5566c", accent: "#f6c552" },
+  ];
+  const LOGIN_PRESETS = [
+    { name: "Alpha", bg: "#080504", panel: "#120b09", text: "#fff4ea", start: "#fdcb0e", mid: "#f7931e", end: "#ef4d3c" },
+    { name: "Midnight", bg: "#050b1a", panel: "#0b1530", text: "#eaf2ff", start: "#7dd3fc", mid: "#3b82f6", end: "#6366f1" },
+    { name: "Forest", bg: "#04110b", panel: "#08170f", text: "#ecfdf5", start: "#bef264", mid: "#34d399", end: "#059669" },
+    { name: "Crimson", bg: "#12060a", panel: "#1a0a10", text: "#fff1f2", start: "#fda4af", mid: "#f43f5e", end: "#be123c" },
+    { name: "Royal", bg: "#0c0618", panel: "#140b26", text: "#f5f3ff", start: "#c4b5fd", mid: "#a78bfa", end: "#7c3aed" },
+    { name: "Graphite", bg: "#0b0c0e", panel: "#14161a", text: "#f3f4f6", start: "#e5e7eb", mid: "#9ca3af", end: "#4b5563" },
+    { name: "Daylight", bg: "#e8eef6", panel: "#ffffff", text: "#101828", start: "#38bdf8", mid: "#2563eb", end: "#1e3a8a", glow: "off" },
+  ];
+  const APP_COLORS = [
+    ["primary", "Primary", "Header line, charts, progress and links"],
+    ["secondary", "Secondary", "Rating gains and the second chart color"],
+    ["accent", "Accent", "Sport name, badges and the Add buttons"],
+  ];
+  const LOGIN_COLORS = [
+    ["bg", "Page background", "Behind the logo"],
+    ["panel", "Sign-in panel", "The side with the form"],
+    ["text", "Text", "Headings, labels and field text"],
+    ["start", "Gradient start", "Button start and field highlight"],
+    ["mid", "Gradient middle", "Links and the logo glow"],
+    ["end", "Gradient end", "Button end and the panel edge"],
+  ];
+  const USES = {
+    primary: "the header line, chart bars, progress bars, links and the Players tile",
+    secondary: "rating gains, the second chart bars and the Improved tile",
+    accent: "the sport name, badges, the Add event button and the This week tile",
+    bg: "the page behind the logo",
+    panel: "the sign-in panel",
+    text: "headings, labels and field text",
+    start: "the Sign in button and the field highlight",
+    mid: "links, sparks and the logo glow",
+    end: "the Sign in button and the panel edge",
+  };
+  const FONTS = { chakra: ['"Chakra Petch", system-ui, sans-serif', "Chakra"], system: ['system-ui, "Segoe UI", sans-serif', "Plain"], serif: ['Georgia, "Times New Roman", serif', "Serif"], rounded: ['ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif', "Rounded"], mono: ['ui-monospace, "SF Mono", Menlo, monospace', "Typewriter"] };
+
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // live = what everyone sees; draft = saved but unpublished; work = on screen now.
+  const store = { live: clone(STARTER), draft: null, savedAt: null, work: clone(STARTER), past: [], future: [] };
+  const ui = { target: "app", device: "computer", open: { app: "identity", login: "surfaces" }, pop: "" };
+
+  const base = () => store.draft || store.live;
+  const dirty = () => !same(store.work, base());
+
+  // ---------- Color math (as in the app) ----------
+  const hexRgb = (h) => { const m = /^#([0-9a-f]{6})$/i.exec(h || ""); if (!m) return null; const n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const rgbHex = (rgb) => `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0")).join("")}`;
+  const lum = (h) => { const [r, g, b] = (hexRgb(h) || [0, 0, 0]).map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const mix = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return x && y ? rgbHex(x.map((c, i) => c + (y[i] - c) * t)) : a; };
+  const SURFACE = { dark: "#070709", light: "#f4f6f9" };
+  function readable(hex, mode) {
+    if (contrast(hex, SURFACE[mode]) >= 3) return hex;
+    const rgb = hexRgb(hex); const to = mode === "light" ? [0, 0, 0] : [255, 255, 255];
+    for (let t = 0.05; t <= 1; t += 0.05) { const n = rgbHex(rgb.map((c, i) => c + (to[i] - c) * t)); if (contrast(n, SURFACE[mode]) >= 3) return n; }
+    return rgbHex(to);
+  }
+
+  // ---------- Small DOM helpers ----------
+  const $ = (id) => document.getElementById(id);
+  function h(tag, attrs = {}, ...kids) {
+    const n = document.createElement(tag);
+    Object.entries(attrs).forEach(([k, v]) => {
+      if (v === null || v === undefined || v === false) return;
+      if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (k === "html") n.innerHTML = v;
+      else n.setAttribute(k, v === true ? "" : v);
+    });
+    kids.flat().forEach((k) => k !== null && k !== undefined && k !== false && n.append(k));
+    return n;
+  }
+  const logoMarkup = (kind) => (store.work[kind] ? `<img src="${store.work[kind]}" alt="${kind === "icon" ? "Menu icon" : "Club logo"}">` : BUILT_IN[kind]);
+  // Each logo falls back to the other one, then to the built-in logo.
+  function logoFor(bg) {
+    const order = bg === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
+    const kind = order.find((k) => store.work[k]);
+    return kind ? `<img src="${store.work[kind]}" alt="Club logo">` : BUILT_IN[bg === "light" ? "logo_light" : "logo"];
+  }
+
+  // ---------- History ----------
+  let pending = null;
+  function change(mutator, { commit = true } = {}) {
+    if (!pending) pending = clone(store.work);
+    mutator(store.work);
+    if (commit) {
+      if (!same(pending, store.work)) { store.past.push(pending); if (store.past.length > 80) store.past.shift(); store.future = []; }
+      pending = null;
+    }
+    refresh();
+  }
+  function travel(from, to) {
+    if (!from.length) return;
+    to.push(clone(store.work));
+    store.work = from.pop();
+    refresh(true);
+  }
+
+  // ---------- Studio chrome follows the theme that's live ----------
+  function applyChrome() {
+    const t = store.live;
+    const r = document.documentElement;
+    r.dataset.mode = t.mode;
+    r.style.setProperty("--cyan", readable(t.primary, t.mode));
+    r.style.setProperty("--green", readable(t.secondary, t.mode));
+    r.style.setProperty("--orange", readable(t.accent, t.mode));
+    const p = readable(t.primary, t.mode);
+    r.style.setProperty("--on-primary", contrast(p, "#ffffff") >= contrast(p, "#04121a") ? "#ffffff" : "#04121a");
+    $("top-title").innerHTML = `${esc(t.club_name)} · <b>Softball</b>`;
+    $("side-logo").innerHTML = logoForLive(t);
+    renderSideNav();
+  }
+  function logoForLive(t) {
+    const order = t.mode === "light" ? ["logo_light", "logo"] : ["logo", "logo_light"];
+    const kind = order.find((k) => t[k]);
+    const inner = kind ? `<img src="${t[kind]}" alt="${esc(t.club_name)} logo">` : BUILT_IN[t.mode === "light" ? "logo_light" : "logo"];
+    return `<div class="logo">${inner.replace("<svg", '<svg style="height:54px"')}</div>`;
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function renderSideNav() {
+    const groups = [
+      [["home", "Home"], ["calendar", "Schedule"], ["trend", "Player Development"], ["chart", "Reports"], ["clipboard", "Drills & Plans"], ["book", "Resources"], ["bag", "Team store"], ["dollar", "Fundraising"], ["megaphone", "Social"]],
+      [["shield", "Team & Staff"], ["users", "Roster & Logins"], ["star", "Tryouts"], ["contact", "Contacts"], ["mail", "Messages"], ["bell", "Reminders"], ["palette", "Theme Studio", true], ["settings", "Site Admin"], ["help", "Help"]],
+    ];
+    $("side-nav").innerHTML = groups.map((g) => g.map(([icon, label, on]) =>
+      `<a class="nav-item${on ? " active" : ""}" href="#" ${on ? 'aria-current="page"' : ""} title="${label}">${svg(icon)}<span>${label}</span>${on ? '<em class="nav-new">NEW</em>' : ""}</a>`).join("")).join('<div class="nav-sep"></div>');
+  }
+
+  // ---------- Top bar ----------
+  function renderBar() {
+    const state = $("state");
+    let s = "live", text = "Live: everyone sees this theme";
+    if (dirty()) { s = "dirty"; text = store.draft ? "Unsaved changes to your draft" : "Unsaved changes"; }
+    else if (store.draft) { s = "draft"; text = `Draft saved ${store.savedAt}. Not published yet`; }
+    state.dataset.s = s;
+    state.lastElementChild.textContent = text;
+    $("undo").disabled = !store.past.length;
+    $("redo").disabled = !store.future.length;
+    $("save-draft").disabled = !dirty();
+    $("publish").disabled = same(store.work, store.live);
+    $("reset-changes").setAttribute("aria-disabled", String(!dirty()));
+    $("reset-live").setAttribute("aria-disabled", String(same(store.work, store.live) && !store.draft));
+    const startNoLogos = { ...clone(STARTER), logo: store.work.logo, logo_light: store.work.logo_light, icon: store.work.icon };
+    $("reset-start").setAttribute("aria-disabled", String(same(store.work, startNoLogos)));
+    document.querySelectorAll("#target-seg .seg-btn").forEach((b) => { const on = b.dataset.target === ui.target; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    document.querySelectorAll("#mode-seg .seg-btn").forEach((b) => { const on = b.dataset.mode === store.work.mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    $("mode-seg").classList.toggle("hidden", ui.target !== "app");
+    document.querySelectorAll("#device-seg .seg-btn").forEach((b) => { const on = b.dataset.device === ui.device; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    $("replay").classList.toggle("hidden", ui.target !== "login");
+  }
+
+  // ---------- Editor ----------
+  const GROUPS = {
+    app: [
+      { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · ${[t.logo, t.logo_light].filter(Boolean).length ? "your logos" : "built-in logo"}${t.icon ? " · icon" : ""}`, body: identityBody },
+      { id: "colors", icon: "drop", title: "Colors", sum: (t) => presetName(APP_PRESETS, t, ["primary", "secondary", "accent"]) || "Custom colors", body: appColorsBody },
+    ],
+    login: [
+      { id: "surfaces", icon: "drop", title: "Colors & surfaces", sum: (t) => presetName(LOGIN_PRESETS, t.login, ["bg", "panel", "text", "start", "mid", "end"]) || "Custom colors", body: loginColorsBody },
+      { id: "content", icon: "layout", title: "Layout & wording", sum: (t) => `“${t.login.title}” · ${cap(t.login.logo_size)} logo`, body: contentBody },
+      { id: "type", icon: "type", title: "Lettering & shape", sum: (t) => `${FONTS[t.login.font][1]} · ${cap(t.login.corners)} corners`, body: typeBody },
+      { id: "effects", icon: "wand", title: "Effects & motion", sum: effectsSum, body: effectsBody },
+      { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · shared with the app`, body: identityBody },
+    ],
+  };
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  function presetName(list, obj, keys) { const p = list.find((x) => keys.every((k) => x[k].toLowerCase() === String(obj[k]).toLowerCase())); return p ? `${p.name} preset` : ""; }
+  function effectsSum(t) {
+    const l = t.login; const on = [];
+    if (l.glow !== "off") on.push("glow");
+    if (l.embers !== "off") on.push("sparks");
+    if (l.pattern === "on") on.push("lines");
+    if (l.logo_anim !== "none" || l.panel_anim !== "none") on.push("entrance");
+    return on.length ? cap(on.join(", ")) : "No effects";
+  }
+
+  function renderEditor() {
+    const t = ui.target;
+    $("editor-title").textContent = t === "app" ? "App" : "Sign-in page";
+    $("editor-sub").textContent = t === "app"
+      ? "Your club's name, logos and colors on every page coaches and families use."
+      : "The first screen everyone sees. It has its own colors so it can stand out.";
+    const groups = $("groups");
+    groups.replaceChildren(...GROUPS[t].map((g) => {
+      const open = ui.open[t] === g.id;
+      const bodyId = `g-${t}-${g.id}`;
+      return h("div", { class: `group${open ? " open" : ""}`, "data-id": g.id },
+        h("button", { type: "button", class: "group-head", "aria-expanded": String(open), "aria-controls": bodyId, onclick: () => toggleGroup(g.id) },
+          h("span", { class: "group-ico", html: svg(g.icon) }),
+          h("span", {}, h("span", { class: "group-title" }, g.title), h("span", { class: "group-sum", "data-sum": g.id }, g.sum(store.work))),
+          h("span", { class: "group-chev", html: svg("chevD") })),
+        h("div", { class: "group-body", id: bodyId, role: "region" }, h("div", { class: "group-inner" }, h("div", { class: "group-pad" }, open ? g.body() : null))));
+    }));
+  }
+  function toggleGroup(id) {
+    const t = ui.target;
+    ui.open[t] = ui.open[t] === id ? "" : id;
+    renderEditor();
+  }
+  function refreshSums() {
+    GROUPS[ui.target].forEach((g) => { const n = document.querySelector(`[data-sum="${g.id}"]`); if (n) n.textContent = g.sum(store.work); });
+  }
+
+  // Brand identity
+  function identityBody() {
+    const w = store.work;
+    const name = h("input", { class: "text-in", type: "text", value: w.club_name, maxlength: "40", id: "club-name" });
+    name.addEventListener("input", () => change((d) => { d.club_name = name.value; }, { commit: false }));
+    name.addEventListener("change", () => change((d) => { d.club_name = name.value.trim() || base().club_name; }));
+    const tile = (kind, label, bg) => {
+      const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/svg+xml,image/webp", class: "sr-only", "aria-label": `Upload ${label}` });
+      file.addEventListener("change", () => {
+        const f = file.files[0]; if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => { change((d) => { d[kind] = reader.result; }); if (kind !== "icon") suggestFromLogo(); renderEditor(); };
+        reader.readAsDataURL(f);
+      });
+      return h("div", { class: "logo-tile" },
+        h("div", { class: `logo-well ${bg}`, html: logoMarkup(kind) }),
+        h("span", { class: "logo-name" }, label),
+        h("div", { class: "logo-acts" },
+          h("button", { type: "button", class: "btn-text", onclick: () => file.click() }, w[kind] ? "Replace" : "Upload"),
+          w[kind] ? h("button", { type: "button", class: "btn-text danger", onclick: () => { change((d) => { d[kind] = ""; }); renderEditor(); } }, "Remove") : null,
+          file));
+    };
+    return [
+      h("div", {}, h("label", { class: "field-label", for: "club-name" }, "Club name"), name),
+      h("div", {},
+        h("span", { class: "field-label" }, "Logos"),
+        h("div", { class: "logos" }, tile("logo", "On dark", "dark"), tile("logo_light", "On light", "light"), tile("icon", "Menu icon", "dark")),
+        h("p", { class: "hint", style: "margin-top:0.5rem" }, "PNG, JPG or SVG, up to 2 MB. A transparent background works best. Each logo stands in for the other until you add both.")),
+    ];
+  }
+
+  // App colors
+  let logoSwatches = BUILT_IN_SWATCHES;
+  function appColorsBody() {
+    const w = store.work;
+    return [
+      h("div", {}, h("span", { class: "field-label" }, "Presets"),
+        h("div", { class: "presets" }, APP_PRESETS.map((p) => presetBtn(p, ["primary", "secondary", "accent"], w, (d) => { d.primary = p.primary; d.secondary = p.secondary; d.accent = p.accent; })))),
+      h("div", { class: "color-list" }, APP_COLORS.map(([k, label, help]) => colorRow(w, k, label, help, "app"))),
+      h("div", {}, h("div", { class: "sub-head" }, "From your logo"),
+        h("div", { class: "from-logo" }, logoSwatches.map((c) => h("button", { type: "button", class: `chip${pickedSwatch === c ? " on" : ""}`, style: `background:${c}`, title: c, "aria-label": `Use ${c} from the logo`, "aria-pressed": String(pickedSwatch === c), onclick: () => { pickedSwatch = pickedSwatch === c ? "" : c; renderEditor(); } }))),
+        pickedSwatch ? h("div", { class: "use-as" }, h("span", { class: "hint" }, `Use ${pickedSwatch} as`), APP_COLORS.map(([k, label]) =>
+          h("button", { type: "button", class: "btn btn-sm", onclick: () => { const v = pickedSwatch; pickedSwatch = ""; change((d) => { d[k] = v; }); renderEditor(); } }, label))) : null),
+    ];
+  }
+  let pickedSwatch = "";
+
+  function presetBtn(p, keys, obj, apply, scope) {
+    const on = keys.every((k) => p[k].toLowerCase() === String((scope ? obj[scope] : obj)[k]).toLowerCase());
+    const dots = (keys.length > 3 ? ["start", "mid", "end", "bg"] : keys).map((k) => h("i", { style: `background:${p[k]}` }));
+    return h("button", { type: "button", class: `preset${on ? " on" : ""}`, "aria-pressed": String(on), onclick: () => { change(apply); renderEditor(); } }, h("span", { class: "preset-dots" }, dots), p.name);
+  }
+
+  function colorRow(w, key, label, help, scope) {
+    const obj = () => (scope === "login" ? store.work.login : store.work);
+    const val = obj()[key];
+    const sw = h("span", { class: "swatch", style: `background:${val}` });
+    const picker = h("input", { type: "color", value: val, "aria-label": `${label} color` });
+    sw.append(picker);
+    const hex = h("input", { class: "hex", type: "text", value: val, maxlength: "7", spellcheck: "false", "aria-label": `${label} color code` });
+    const note = h("span", { class: "crow-note hidden" });
+    const showNote = (v) => {
+      if (scope !== "app") return;
+      const mode = store.work.mode;
+      const shown = readable(v, mode);
+      note.classList.toggle("hidden", shown === v.toLowerCase());
+      note.textContent = `Shown as ${shown} on ${mode} so it stays readable.`;
+    };
+    showNote(val);
+    const setLive = (v) => { sw.style.background = v; change((d) => { (scope === "login" ? d.login : d)[key] = v; }, { commit: false }); showNote(v); };
+    picker.addEventListener("input", () => { hex.value = picker.value; setLive(picker.value); });
+    picker.addEventListener("change", () => { change(() => {}); refreshPresetMarks(); });
+    hex.addEventListener("change", () => {
+      const v = hex.value.trim().replace(/^([0-9a-f]{6})$/i, "#$1").toLowerCase();
+      if (!hexRgb(v)) { hex.value = obj()[key]; return; }
+      hex.value = v; picker.value = v; sw.style.background = v;
+      change((d) => { (scope === "login" ? d.login : d)[key] = v; }); showNote(v); refreshPresetMarks();
+    });
+    const row = h("label", { class: "crow" }, sw, h("span", { class: "crow-text" }, h("b", {}, label), h("small", {}, help)), hex, note);
+    ["mouseenter", "focusin"].forEach((ev) => row.addEventListener(ev, () => highlight(key)));
+    ["mouseleave", "focusout"].forEach((ev) => row.addEventListener(ev, () => highlight("")));
+    return row;
+  }
+  function refreshPresetMarks() {
+    const open = ui.open[ui.target];
+    if (open === "colors" || open === "surfaces") {
+      const scrollY = document.querySelector(".editor").scrollTop;
+      const active = document.activeElement && document.activeElement.getAttribute("aria-label");
+      renderEditor();
+      document.querySelector(".editor").scrollTop = scrollY;
+      if (active) { const n = document.querySelector(`.editor [aria-label="${active}"]`); if (n) n.focus(); }
+    }
+  }
+
+  // Sign-in colors
+  function loginColorsBody() {
+    const w = store.work;
+    return [
+      h("div", {}, h("span", { class: "field-label" }, "Presets"),
+        h("div", { class: "presets" }, LOGIN_PRESETS.map((p) => presetBtn(p, ["bg", "panel", "text", "start", "mid", "end"], w, (d) => { Object.assign(d.login, { bg: p.bg, panel: p.panel, text: p.text, start: p.start, mid: p.mid, end: p.end, glow: p.glow || d.login.glow }); }, "login")))),
+      h("div", { class: "color-list" }, LOGIN_COLORS.map(([k, label, help]) => colorRow(w, k, label, help, "login"))),
+      contrastNote(),
+    ];
+  }
+  function contrastNote() {
+    const l = store.work.login;
+    const r = contrast(l.text, l.panel);
+    return r < 4.5 ? h("p", { class: "hint", style: "color:var(--warn)" }, `Text on the panel is hard to read (${r.toFixed(1)}:1). Pick a lighter or darker text color.`) : null;
+  }
+
+  // Layout & wording
+  function contentBody() {
+    const l = store.work.login;
+    const text = (key, label, max) => {
+      const id = `lg-${key}`;
+      const i = h("input", { class: "text-in", type: "text", id, value: l[key], maxlength: String(max) });
+      i.addEventListener("input", () => change((d) => { d.login[key] = i.value; }, { commit: false }));
+      i.addEventListener("change", () => change((d) => { d.login[key] = i.value.trim() || LOGIN_DEFAULTS[key]; i.value = d.login[key]; }));
+      return h("div", {}, h("label", { class: "field-label", for: id }, label), i);
+    };
+    return [
+      text("title", "Heading", 40),
+      text("sub", "Line under the heading", 80),
+      choiceSeg("logo_size", "Logo size", "The club logo beside the form", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]]),
+    ];
+  }
+
+  function choiceSeg(key, label, help, options) {
+    const l = store.work.login;
+    return h("div", { class: "choice stack" },
+      h("span", { class: "choice-text" }, h("b", {}, label), help ? h("small", {}, help) : null),
+      h("div", { class: "seg", role: "group", "aria-label": label }, options.map(([v, t]) =>
+        h("button", { type: "button", class: `seg-btn${l[key] === v ? " on" : ""}`, "aria-pressed": String(l[key] === v), onclick: () => { change((d) => { d.login[key] = v; }); renderEditor(); if (key === "logo_anim" || key === "panel_anim") replay(); } }, t))));
+  }
+  function choiceSwitch(key, label, help, onValue = "on", offValue = "off") {
+    const on = store.work.login[key] === onValue;
+    return h("div", { class: "choice" },
+      h("span", { class: "choice-text" }, h("b", {}, label), help ? h("small", {}, help) : null),
+      h("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(on), "aria-label": label, onclick: () => { change((d) => { d.login[key] = on ? offValue : onValue; }); renderEditor(); } }));
+  }
+
+  // Lettering & shape
+  function typeBody() {
+    const l = store.work.login;
+    return [
+      h("div", {}, h("span", { class: "field-label" }, "Lettering"),
+        h("div", { class: "fonts", role: "group", "aria-label": "Lettering" }, Object.entries(FONTS).map(([k, [stack, name]]) =>
+          h("button", { type: "button", class: `font-opt${l.font === k ? " on" : ""}`, "aria-pressed": String(l.font === k), onclick: () => { change((d) => { d.login.font = k; }); renderEditor(); } }, h("span", { style: `font-family:${stack}` }, "Aa"), name)))),
+      h("div", {}, h("span", { class: "field-label" }, "Corners", h("small", {}, "Fields and the button")),
+        h("div", { class: "corners", role: "group", "aria-label": "Corners" }, [["cut", "Cut"], ["rounded", "Rounded"], ["square", "Square"]].map(([v, t]) =>
+          h("button", { type: "button", class: `corner-opt${l.corners === v ? " on" : ""}`, "data-v": v, "aria-pressed": String(l.corners === v), onclick: () => { change((d) => { d.login.corners = v; }); renderEditor(); } }, h("i"), t)))),
+    ];
+  }
+
+  // Effects & motion
+  let showMotion = false;
+  function effectsBody() {
+    const motion = h("div", { class: "more" },
+      h("div", { class: "more-head" }, h("b", {}, "Motion"), h("button", { type: "button", class: "btn-text", "aria-expanded": String(showMotion), onclick: () => { showMotion = !showMotion; renderEditor(); } }, showMotion ? "Hide" : "Show 5 settings")),
+      showMotion ? [
+        choiceSeg("embers", "Drifting sparks", "", [["off", "Off"], ["calm", "Calm"], ["normal", "Normal"], ["lively", "Lively"]]),
+        choiceSeg("logo_anim", "Logo entrance", "", [["ignite", "Ignite"], ["fade", "Fade"], ["none", "None"]]),
+        choiceSeg("panel_anim", "Panel entrance", "", [["rise", "Slide"], ["fade", "Fade"], ["none", "None"]]),
+        choiceSwitch("trace", "Moving field highlight", "Click a field in the preview"),
+        choiceSwitch("flash", "Success flash", "Click Sign in in the preview"),
+      ] : null);
+    return [
+      choiceSeg("glow", "Glow", "Halo behind the logo and panel edge", [["off", "None"], ["normal", "Normal"], ["strong", "Strong"]]),
+      choiceSwitch("pattern", "Diagonal lines", "Faint lines across the background"),
+      choiceSwitch("edge", "Panel edge line", "The gradient line beside the form"),
+      motion,
+    ];
+  }
+
+  // ---------- Preview ----------
+  const DEVICES = { computer: { w: 1180, h: 720 }, phone: { w: 390, h: 780 } };
+  let built = "";
+  function buildScreen() {
+    const key = `${ui.target}:${ui.device}`;
+    if (built === key) return;
+    built = key;
+    const screen = $("screen");
+    if (ui.target === "app") screen.innerHTML = appMarkup();
+    else screen.innerHTML = loginMarkup();
+    const frame = $("frame");
+    frame.classList.toggle("phone", ui.device === "phone");
+    if (ui.target === "login") {
+      const view = screen.firstElementChild;
+      view.querySelectorAll(".lg-field").forEach((f) => f.addEventListener("click", () => { view.querySelectorAll(".lg-field").forEach((x) => x.classList.remove("focus")); f.classList.add("focus"); }));
+      view.querySelector(".lg-btn").addEventListener("click", () => { if (store.work.login.flash !== "on") return; const fl = view.querySelector(".lg-flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go"); });
+    }
+    fit();
+    paint();
+    if (ui.target === "login") replay();
+  }
+  function appMarkup() {
+    const phone = ui.device === "phone";
+    const nav = [["home", "Home", 1], ["calendar", "Schedule"], ["trend", "Player Development"], ["chart", "Reports"], ["clipboard", "Drills & Plans"], ["book", "Resources"], ["mail", "Messages", 0, 3], ["bell", "Reminders"]];
+    const bars = [[62, 70], [48, 58], [74, 80], [55, 61], [66, 75], [40, 52]];
+    return `<div class="pv-app${phone ? " phone" : ""}">
+      <aside class="pv-side"><div class="pv-logo" data-logo></div>${nav.map(([i, l, on, b]) => `<div class="pv-nav${on ? " on" : ""}" ${on ? 'data-uses="accent"' : ""}>${svg(i, "")}${l}${b ? `<span class="pv-badge" data-uses="accent">${b}</span>` : ""}</div>`).join("")}</aside>
+      <div class="pv-main">
+        <div class="pv-top" data-uses="primary"><span class="pv-icon" data-icon></span><div><b><span data-club></span> · <span data-uses="accent">Softball</span></b><small>Team Roster: 14 · Head Coach: Casey Morgan</small></div></div>
+        <div class="pv-content">
+          <div class="pv-hello"><div><small>FRIDAY, DECEMBER 18</small><h3>Good morning, Coach</h3></div><div class="pv-btns"><span class="pv-btn rate">Rate a player</span><span class="pv-btn add" data-uses="accent">+ Add event</span></div></div>
+          <div class="pv-kpis">
+            <div class="pv-kpi" style="--k:var(--p)" data-uses="primary"><small>PLAYERS</small><b>14</b><span>1 team</span></div>
+            <div class="pv-kpi" style="--k:var(--s)" data-uses="secondary"><small>IMPROVED</small><b>6</b><span>avg +0.8</span></div>
+            <div class="pv-kpi" style="--k:var(--a)" data-uses="accent"><small>THIS WEEK</small><b>3</b><span>events</span></div>
+            <div class="pv-kpi" style="--k:#f5566c"><small>DROPPED</small><b>1</b><span>this week</span></div>
+          </div>
+          <div class="pv-row">
+            <div class="pv-card"><h4>Team ratings <a data-uses="primary">Open progress</a></h4>
+              <div class="pv-chart">${bars.map(([a, b]) => `<div class="pv-bars"><i style="height:${a}%" data-uses="primary"></i><i style="height:${b}%" data-uses="secondary"></i></div>`).join("")}</div>
+              <div class="pv-legend"><span style="--c:var(--p)">30 days ago</span><span style="--c:var(--s)">Now</span></div></div>
+            <div class="pv-card"><h4>Focus areas</h4>${[["Hitting", 72, "+0.6"], ["Fielding", 64, "+0.4"], ["Throwing", 58, "+0.9"], ["Base running", 80, "+0.2"], ["Pitching", 46, "+1.1"]].map(([n, v, g]) => `<div class="pv-skill"><span>${n}</span><span class="pv-track"><i style="width:${v}%" data-uses="primary"></i></span><em data-uses="secondary">${g}</em></div>`).join("")}
+              <span class="pv-btn main" style="display:inline-block;margin-top:4px">Rate a player</span></div>
+          </div>
+        </div>
+      </div></div>`;
+  }
+  function loginMarkup() {
+    const phone = ui.device === "phone";
+    return `<div class="pv-login${phone ? " phone" : ""}">
+      <div class="lg-left" data-uses="bg"><div class="lg-glow" data-uses="mid"></div><div class="lg-embers"></div><div class="lg-brand" data-logo></div></div>
+      <div class="lg-right" data-uses="panel"><div class="lg-form">
+        <h3 data-title data-uses="text"></h3><p data-sub></p>
+        <label>Username</label><div class="lg-field" data-uses="start">${svg("user", "")}Enter your username</div>
+        <label>Password</label><div class="lg-field">${svg("lock", "")}Enter your password</div>
+        <div class="lg-row"><span>Remember me</span><a data-uses="mid">Forgot password?</a></div>
+        <button type="button" class="lg-btn" data-uses="start end">Sign in</button>
+        <div class="lg-new">New to <span data-club></span>? <a data-uses="mid">Request access</a></div>
+      </div></div><div class="lg-flash"></div></div>`;
+  }
+
+  function paint() {
+    const w = store.work;
+    const view = $("screen").firstElementChild;
+    if (!view) return;
+    $("url").textContent = ui.target === "app" ? "yourteam.cutnine.app/home" : "yourteam.cutnine.app/sign-in";
+    view.querySelectorAll("[data-club]").forEach((n) => { n.textContent = w.club_name || "Your Team"; });
+    if (ui.target === "app") {
+      const mode = w.mode;
+      const p = readable(w.primary, mode), s = readable(w.secondary, mode), a = readable(w.accent, mode);
+      view.dataset.mode = mode;
+      view.style.setProperty("--p", p); view.style.setProperty("--s", s); view.style.setProperty("--a", a);
+      view.style.setProperty("--on-p", lum(p) > 0.4 ? "#04121a" : "#ffffff");
+      view.style.setProperty("--on-a", lum(a) > 0.4 ? "#2a1405" : "#ffffff");
+      view.querySelector("[data-logo]").innerHTML = logoFor(mode);
+      view.querySelector("[data-icon]").innerHTML = w.icon ? `<img src="${w.icon}" alt="" style="width:30px;height:30px">` : BUILT_IN.icon.replace("<svg", '<svg width="30" height="30"');
+    } else {
+      const l = w.login;
+      ["bg", "panel", "text", "start", "mid", "end"].forEach((k) => view.style.setProperty(`--${k}`, l[k]));
+      view.style.setProperty("--muted", mix(l.text, l.panel, 0.35));
+      view.style.setProperty("--field", mix(l.panel, l.bg, 0.55));
+      view.style.setProperty("--on-btn", lum(mix(l.start, l.end, 0.5)) > 0.35 ? "#04121a" : "#ffffff");
+      view.style.setProperty("--glow-k", { off: 0, normal: 1, strong: 1.7 }[l.glow]);
+      view.style.setProperty("--logo-k", { small: 0.75, normal: 1, large: 1.3 }[l.logo_size]);
+      view.style.setProperty("--font", FONTS[l.font][0]);
+      Object.assign(view.dataset, { pattern: l.pattern, edge: l.edge, corners: l.corners, trace: l.trace, logo: l.logo_anim, panel: l.panel_anim });
+      view.querySelector("[data-title]").textContent = l.title;
+      view.querySelector("[data-sub]").textContent = l.sub;
+      const logoBg = lum(l.bg) > 0.5 ? "light" : "dark";
+      const logo = view.querySelector("[data-logo]");
+      const next = logoFor(logoBg);
+      if (logo.dataset.k !== next) { logo.innerHTML = next; logo.dataset.k = next; }
+      embers(view, l);
+    }
+  }
+  function embers(view, l) {
+    const box = view.querySelector(".lg-embers");
+    const key = `${l.embers}|${l.start}|${l.mid}|${l.end}`;
+    if (box.dataset.k === key) return;
+    box.dataset.k = key;
+    const n = { off: 0, calm: 10, normal: 20, lively: 34 }[l.embers];
+    const colors = [l.start, l.mid, l.end];
+    box.innerHTML = Array.from({ length: n }, (_, i) => {
+      const dur = (l.embers === "lively" ? 5 : l.embers === "calm" ? 11 : 8) + (i % 5);
+      return `<i class="lg-ember" style="left:${(i * 37) % 100}%;background:${colors[i % 3]};box-shadow:0 0 6px ${colors[i % 3]};animation-duration:${dur}s;animation-delay:-${(i * 1.7) % dur}s;--dx:${((i % 7) - 3) * 14}px"></i>`;
+    }).join("");
+  }
+  function replay() {
+    const view = $("screen").firstElementChild;
+    if (!view || !view.classList.contains("pv-login")) return;
+    view.classList.remove("play"); void view.offsetWidth; view.classList.add("play");
+  }
+  function fit() {
+    const stage = $("stage"), box = $("frame-box"), frame = $("frame");
+    const d = DEVICES[ui.device];
+    const chrome = ui.device === "computer" ? 34 : 0;
+    const bezel = ui.device === "phone" ? 20 : 0;
+    const fw = d.w + bezel, fh = d.h + chrome + bezel;
+    frame.style.width = `${fw}px`; frame.style.height = `${fh}px`;
+    $("screen").style.cssText = `width:${d.w}px;height:${d.h}px`;
+    const pad = 28;
+    const k = Math.min(1, (stage.clientWidth - pad) / fw, (stage.clientHeight - pad) / fh);
+    frame.style.transform = `scale(${k})`;
+    box.style.width = `${fw * k}px`; box.style.height = `${fh * k}px`;
+  }
+
+  // Hovering a color in the editor outlines where it's used.
+  function highlight(key) {
+    const view = $("screen");
+    view.querySelectorAll(".pv-flash").forEach((n) => n.classList.remove("pv-flash"));
+    const tag = $("uses-tag");
+    if (!key) { tag.classList.remove("show"); return; }
+    const hits = view.querySelectorAll(`[data-uses~="${key}"]`);
+    const ink = ui.target === "app" ? (store.work.mode === "light" ? "#101828" : "#ffffff") : (lum(store.work.login.bg) > 0.5 ? "#101828" : "#ffffff");
+    hits.forEach((n) => { n.style.setProperty("--hl", ink); n.classList.add("pv-flash"); });
+    const label = [...APP_COLORS, ...LOGIN_COLORS].find(([k]) => k === key)[1];
+    tag.innerHTML = `<b>${label}</b> colors ${USES[key]}`;
+    tag.classList.add("show");
+  }
+
+  // ---------- Logo colors (as in the app) ----------
+  function suggestFromLogo() {
+    const src = store.work.logo || store.work.logo_light;
+    if (!src) { logoSwatches = BUILT_IN_SWATCHES; return; }
+    const img = new Image();
+    img.onload = () => {
+      const s = 64, k = Math.min(1, s / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const ctx = c.getContext("2d"); ctx.drawImage(img, 0, 0, c.width, c.height);
+      const px = ctx.getImageData(0, 0, c.width, c.height).data; const b = new Map();
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 200) continue;
+        const [r, g, bl] = [px[i], px[i + 1], px[i + 2]]; const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl);
+        if (mx < 40 || mx - mn < 40) continue;
+        const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (bl >> 4); const e = b.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+        e.n++; e.r += r; e.g += g; e.b += bl; b.set(key, e);
+      }
+      const total = [...b.values()].reduce((a, e) => a + e.n, 0);
+      const ranked = [...b.values()].filter((e) => e.n >= total * 0.015).sort((x, y) => y.n - x.n).map((e) => [e.r / e.n, e.g / e.n, e.b / e.n]);
+      const picked = []; ranked.forEach((rgb) => { if (picked.length < 5 && picked.every((p) => Math.hypot(p[0] - rgb[0], p[1] - rgb[1], p[2] - rgb[2]) > 70)) picked.push(rgb); });
+      logoSwatches = picked.length ? picked.map(rgbHex) : BUILT_IN_SWATCHES;
+      if (ui.open.app === "colors" && ui.target === "app") renderEditor();
+    };
+    img.src = src;
+  }
+
+  // ---------- Refresh ----------
+  function refresh(full) {
+    renderBar();
+    if (full) { built = ""; renderEditor(); }
+    buildScreen();
+    paint();
+    refreshSums();
+  }
+
+  // ---------- Toast ----------
+  let toastTimer = 0;
+  function toast(text) {
+    const t = $("toast"); t.lastElementChild.textContent = text; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3600);
+  }
+  const clock = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  // ---------- Popovers ----------
+  function setPop(name) {
+    ui.pop = name;
+    [["reset", "reset-pop"], ["publish", "publish-pop"]].forEach(([btn, pop]) => {
+      const on = name === btn;
+      $(pop).classList.toggle("hidden", !on);
+      $(btn).setAttribute("aria-expanded", String(on));
+    });
+    if (name === "publish") $("publish-go").focus();
+    if (name === "reset") { const first = document.querySelector('#reset-pop .pop-choice:not([aria-disabled="true"])'); if (first) first.focus(); }
+  }
+  document.addEventListener("click", (e) => { if (ui.pop && !e.target.closest(".pop-wrap")) setPop(""); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && ui.pop) { const b = $(ui.pop); setPop(""); b.focus(); return; }
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === "z" && !e.target.matches("input[type=text]")) { e.preventDefault(); if (e.shiftKey) travel(store.future, store.past); else travel(store.past, store.future); }
+  });
+
+  // ---------- Wiring ----------
+  $("target-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-target]"); if (!b || ui.target === b.dataset.target) return; ui.target = b.dataset.target; highlight(""); refresh(true); });
+  $("device-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-device]"); if (!b || ui.device === b.dataset.device) return; ui.device = b.dataset.device; built = ""; refresh(); });
+  $("mode-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (!b || store.work.mode === b.dataset.mode) return; change((d) => { d.mode = b.dataset.mode; }); if (ui.open.app === "colors") refreshPresetMarks(); });
+  $("undo").addEventListener("click", () => travel(store.past, store.future));
+  $("redo").addEventListener("click", () => travel(store.future, store.past));
+  $("replay").addEventListener("click", replay);
+  $("save-draft").addEventListener("click", () => {
+    store.draft = clone(store.work); store.savedAt = clock();
+    refresh();
+    toast("Draft saved. Only Site admins can see it here until you publish.");
+  });
+  $("reset").addEventListener("click", () => setPop(ui.pop === "reset" ? "" : "reset"));
+  $("publish").addEventListener("click", () => setPop(ui.pop === "publish" ? "" : "publish"));
+  $("publish-cancel").addEventListener("click", () => { setPop(""); $("publish").focus(); });
+  $("publish-go").addEventListener("click", () => {
+    store.live = clone(store.work); store.draft = null; store.savedAt = null;
+    setPop(""); applyChrome(); refresh(true);
+    toast("Theme published. Everyone sees it the next time a page loads.");
+  });
+  const resetTo = (next, msg) => (e) => {
+    if (e.currentTarget.getAttribute("aria-disabled") === "true") return;
+    change((d) => { Object.keys(d).forEach((k) => delete d[k]); Object.assign(d, clone(next)); });
+    setPop(""); refresh(true); toast(msg);
+  };
+  $("reset-changes").addEventListener("click", (e) => resetTo(base(), "Back to your last saved version. Undo brings your changes back.")(e));
+  $("reset-live").addEventListener("click", (e) => {
+    if (e.currentTarget.getAttribute("aria-disabled") === "true") return;
+    store.draft = null; store.savedAt = null;
+    resetTo(store.live, "Draft discarded. You're looking at the live theme.")(e);
+  });
+  $("reset-start").addEventListener("click", (e) => resetTo({ ...clone(STARTER), logo: store.work.logo, logo_light: store.work.logo_light, icon: store.work.icon }, "Back to the starting theme. Publish to make it live, or Undo.")(e));
+  window.addEventListener("beforeunload", (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
+  if (window.ResizeObserver) new ResizeObserver(fit).observe($("stage")); else window.addEventListener("resize", fit);
+
+  applyChrome();
+  refresh(true);
+})();
+</script>
+</body>
+</html>
