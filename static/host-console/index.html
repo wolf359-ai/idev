@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Host Console | CutNine</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/console.css">
+</head>
+<body>
+
+<svg width="0" height="0" class="sr-only" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></symbol>
+  <symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L3 9M4 13a8 8 0 0 0 14.5 4.5L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></symbol>
+</svg>
+
+<section class="signin" id="signin">
+  <form class="signin-card" id="signin-form" novalidate>
+    <img src="/logo.svg" alt="CutNine">
+    <h1>Host Console</h1>
+    <p>For CutNine administrators. Coaches and families sign in on their organization&rsquo;s page instead.</p>
+    <label class="field"><span>Administrator username</span><input id="si-user" autocomplete="username" required></label>
+    <label class="field"><span>Password</span><input id="si-pass" type="password" autocomplete="current-password" required></label>
+    <p class="err err-box hidden" id="si-err" role="alert"></p>
+    <button class="btn btn-primary" type="submit" id="si-go">Sign in</button>
+    <p class="signin-foot">Ten wrong tries lock sign-in for five minutes.</p>
+  </form>
+</section>
+
+<section class="signin hidden" id="setup">
+  <form class="signin-card" id="setup-form" novalidate>
+    <img src="/logo.svg" alt="CutNine">
+    <h1>Set up the Host Console</h1>
+    <p>Choose the administrator username and password. You only do this once.</p>
+    <label class="field"><span>Setup code</span><input id="su-code" autocomplete="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx" required><small>Printed in the window where the Host Console was started.</small></label>
+    <label class="field"><span>Administrator username</span><input id="su-user" autocomplete="username" value="admin" required></label>
+    <label class="field"><span>Password</span><input id="su-pass" type="password" autocomplete="new-password" minlength="10" required><small>At least 10 characters.</small></label>
+    <label class="field"><span>Password again</span><input id="su-pass2" type="password" autocomplete="new-password" required></label>
+    <p class="err err-box hidden" id="su-err" role="alert"></p>
+    <button class="btn btn-primary" type="submit" id="su-go">Create the administrator</button>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <header class="bar">
+    <div class="bar-inner">
+      <img src="/logo.svg" alt="CutNine">
+      <span class="bar-title">Host Console</span>
+      <div class="bar-host">
+        <svg class="i" aria-hidden="true"><use href="#i-server"/></svg>
+        <button class="btn btn-ghost btn-sm long" data-tab="host" id="host-line">Host</button>
+        <button class="btn btn-ghost btn-sm" id="signout"><svg class="i" aria-hidden="true"><use href="#i-logout"/></svg>Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="head">
+      <h1 id="page-title">Organizations</h1>
+      <button class="btn btn-primary" id="onboard-open"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Onboard a team</button>
+    </div>
+    <div class="summary" id="summary"></div>
+
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Host Console"></nav>
+
+    <section id="tab-orgs">
+      <div class="attention hidden" id="attention" role="status"></div>
+      <div class="toolbar">
+        <label class="search"><span class="sr-only">Search organizations</span>
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="q" type="search" placeholder="Search by name, code or address">
+        </label>
+        <div class="seg" id="filters" role="group" aria-label="Show"></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Organization</th><th>Status</th><th>Address</th><th>Port</th><th>Version</th><th>Last backup</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty hidden" id="empty"></div>
+      </div>
+    </section>
+    <section id="tab-host" hidden></section>
+    <section id="tab-activity" hidden></section>
+    <section id="tab-alerts" hidden></section>
+  </main>
+</div>
+
+<div class="scrim hidden" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-modal="true" role="dialog" aria-labelledby="drawer-title" hidden>
+  <div class="drawer-head">
+    <div><h2 id="drawer-title"></h2><p id="drawer-sub"></p></div>
+    <button class="icon-btn" id="drawer-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot hidden" id="drawer-foot"></div>
+</aside>
+
+<dialog id="update-dlg">
+  <form method="dialog" id="update-form">
+    <div class="dlg-body">
+      <h2 id="update-title">Update</h2>
+      <p id="update-desc"></p>
+      <label class="choice"><input type="radio" name="how" value="test" checked><div><b>Try it on one organization first</b><span>Update one, look it over, then update the rest.</span></div></label>
+      <label class="field" id="update-test-wrap" style="margin-left:2.4rem"><span>Try it on</span><select class="select" id="update-test"></select></label>
+      <label class="choice"><input type="radio" name="how" value="all"><div><b>Update all now</b><span>One after another. Each stops for a few seconds while it restarts.</span></div></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-primary" value="ok"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Update</button></div>
+  </form>
+</dialog>
+
+<dialog id="restore-dlg">
+  <form method="dialog">
+    <div class="dlg-body">
+      <h2 id="restore-title">Restore</h2>
+      <p id="restore-desc"></p>
+      <ul class="plain">
+        <li>A backup of how it is right now is made first, so you can undo this.</li>
+        <li>It stops for a moment while its data is replaced.</li>
+        <li>Anything changed after that backup was taken is lost.</li>
+      </ul>
+      <label class="field"><span id="restore-label">Type the code to confirm</span><input id="restore-code" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-danger" value="ok" id="restore-ok" disabled><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg>Restore this backup</button></div>
+  </form>
+</dialog>
+
+<dialog id="pause-dlg">
+  <form method="dialog" id="pause-form">
+    <div class="dlg-body">
+      <h2 id="pause-title">Pause</h2>
+      <p>Choose how far the pause goes. Resume puts everything back.</p>
+      <label class="choice"><input type="radio" name="how" value="message" checked><div><b>Show a message on the Log In page</b><span>The organization keeps running. Anyone with its address can still sign in.</span></div></label>
+      <label class="choice"><input type="radio" name="how" value="stop"><div><b>Also stop the organization&rsquo;s app</b><span>Nobody can sign in, and texts and emails it schedules wait until you resume.</span></div></label>
+      <label class="field"><span>Message for visitors (optional)</span><textarea id="pause-msg" maxlength="200" placeholder="Registration opens March 1."></textarea><small><span id="pause-count">0</span> of 200 characters. Without one, visitors see a standard message.</small></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-primary" value="ok"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg>Pause</button></div>
+  </form>
+</dialog>
+
+<dialog id="archive-dlg">
+  <form method="dialog">
+    <div class="dlg-body">
+      <h2 id="archive-title">Delete</h2>
+      <p id="archive-desc"></p>
+      <ul class="plain" id="archive-list">
+        <li>A full backup is made first.</li>
+        <li>The app stops and is taken off the Log In list.</li>
+        <li>Its folder and data move to the archive, kept until you remove them.</li>
+        <li>You can restore it from Archived at any time.</li>
+      </ul>
+      <label class="field"><span id="archive-label">Type the code to confirm</span><input id="archive-code" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-danger" value="ok" id="archive-ok" disabled></button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span></span></div>
+<div class="offline hidden" id="offline" role="alert">Can&rsquo;t reach the Host Console. Retrying&hellip;</div>
+
+<script src="/console.js"></script>
+</body>
+</html>
