@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Host Console (mockup) | CutNine</title>
+<style>
+:root {
+  --navy-950: #0B1120; --navy-900: #11182A; --navy-800: #1A243D; --navy-700: #263456;
+  --slate-700: #334155; --slate-600: #475569; --slate-500: #64748B; --slate-400: #94A3B8;
+  --slate-300: #CBD5E1; --slate-200: #E2E8F0; --slate-100: #F1F5F9; --slate-50: #F8FAFC; --white: #FFFFFF;
+  --crimson: #FC3D44; --orange: #FB8B22; --gold: #FFD321;
+  --ok: #0F7B55; --ok-bg: #E7F6EF; --warn: #9A5B00; --warn-bg: #FFF4DB; --bad: #B4232C; --bad-bg: #FDECEC;
+  --idle: #475569; --idle-bg: #EEF2F6;
+  --link: #B4232C; --link-hover: #8E1B23;
+  --grad-brand: linear-gradient(135deg, #FC3D44 0%, #FB8B22 52%, #FFD321 100%);
+  --shadow-soft: 0 1px 2px rgba(17, 24, 42, 0.06), 0 8px 24px rgba(17, 24, 42, 0.06);
+  --shadow-lift: 0 2px 4px rgba(17, 24, 42, 0.08), 0 24px 64px rgba(17, 24, 42, 0.22);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--navy-900); background: var(--slate-50); line-height: 1.5; -webkit-text-size-adjust: 100%;
+  font-variant-numeric: tabular-nums;
+}
+::selection { background: rgba(251, 139, 34, 0.28); color: var(--navy-900); }
+input, textarea { caret-color: var(--orange); }
+button { font: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; border-radius: 6px; }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html { scrollbar-color: var(--slate-300) transparent; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; font-weight: 700; font-size: 0.94rem; padding: 0.6rem 1rem; border-radius: 10px; transition: background 0.15s, box-shadow 0.15s, transform 0.15s var(--ease); white-space: nowrap; }
+.btn-primary { background: var(--grad-brand); color: var(--navy-950); box-shadow: 0 6px 18px rgba(251, 139, 34, 0.28); }
+.btn-primary:hover { box-shadow: 0 8px 24px rgba(251, 139, 34, 0.38); transform: translateY(-1px); }
+.btn-outline { border: 1.5px solid var(--slate-300); background: var(--white); color: var(--navy-900); }
+.btn-outline:hover { border-color: var(--slate-400); background: var(--slate-50); }
+.btn-danger { background: var(--bad); color: var(--white); }
+.btn-danger:hover { background: #961D25; }
+.btn-danger:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-ghost { color: var(--slate-600); padding: 0.45rem 0.6rem; }
+.btn-ghost:hover { background: var(--slate-100); color: var(--navy-900); }
+.btn-sm { font-size: 0.86rem; padding: 0.42rem 0.75rem; border-radius: 8px; }
+
+/* Sign-in */
+.signin { min-height: 100vh; display: grid; place-items: center; padding: 2rem 1.25rem;
+  background: radial-gradient(60rem 28rem at 85% -10%, rgba(252, 61, 68, 0.16), transparent 60%),
+              radial-gradient(48rem 24rem at 0% 110%, rgba(255, 211, 33, 0.10), transparent 60%), var(--navy-950); }
+.signin-card { width: 100%; max-width: 420px; background: var(--white); border-radius: 16px; padding: 2rem; box-shadow: var(--shadow-lift); }
+.signin-card img { height: 34px; display: block; margin-bottom: 1.5rem; }
+.signin-card h1 { font-size: 1.5rem; font-weight: 800; line-height: 1.2; margin-bottom: 0.35rem; }
+.signin-card > p { color: var(--slate-600); margin-bottom: 1.4rem; }
+.field { display: block; margin-bottom: 1rem; }
+.field > span { display: block; font-weight: 700; font-size: 0.9rem; margin-bottom: 0.35rem; }
+.field input, .field textarea { width: 100%; font: inherit; font-size: 1rem; padding: 0.7rem 0.85rem; border: 1.5px solid var(--slate-300); border-radius: 10px; background: var(--white); color: var(--navy-900); }
+.field textarea { resize: vertical; min-height: 4.5rem; }
+.field input:focus-visible, .field textarea:focus-visible { outline: 3px solid var(--orange); outline-offset: 1px; border-color: var(--orange); border-radius: 10px; }
+.field input::placeholder, .field textarea::placeholder { color: var(--slate-500); }
+.field small { display: block; margin-top: 0.35rem; color: var(--slate-600); font-size: 0.86rem; }
+.field .err { color: var(--bad); font-weight: 600; }
+.signin-card .btn { width: 100%; padding: 0.8rem; margin-top: 0.4rem; }
+.signin-foot { margin-top: 1.2rem; font-size: 0.86rem; color: var(--slate-600); line-height: 1.55; }
+
+/* Shell */
+.bar { position: sticky; top: 0; z-index: 20; background: var(--white); border-bottom: 1px solid var(--slate-200); }
+.bar-inner { max-width: 1240px; margin: 0 auto; padding: 0.75rem 1.5rem; display: flex; align-items: center; gap: 1rem; }
+.bar img { height: 28px; display: block; }
+.bar-title { font-weight: 800; font-size: 1rem; padding-left: 1rem; border-left: 1px solid var(--slate-200); }
+.bar-host { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; color: var(--slate-600); }
+.bar-host b { color: var(--navy-900); font-weight: 700; }
+main { max-width: 1240px; margin: 0 auto; padding: 2rem 1.5rem 5rem; }
+.head { display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.head h1 { font-size: 1.75rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; }
+.head .btn-primary { margin-left: auto; }
+.summary { color: var(--slate-600); margin-bottom: 1.4rem; display: flex; gap: 0.35rem 1.1rem; flex-wrap: wrap; align-items: center; }
+.summary .btn-ghost { font-weight: 700; font-size: 0.88rem; }
+
+/* Attention */
+.attention { border: 1px solid #F3D9A4; background: var(--warn-bg); border-radius: 12px; padding: 0.85rem 1rem; display: flex; gap: 0.75rem; align-items: flex-start; margin-bottom: 1.25rem; }
+.attention svg { color: var(--warn); margin-top: 2px; }
+.attention p { color: #5C3A00; }
+.attention .actions { margin-left: auto; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Toolbar */
+.toolbar { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.search { position: relative; flex: 1 1 260px; max-width: 360px; }
+.search svg { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--slate-500); }
+.search input { width: 100%; font: inherit; padding: 0.55rem 0.8rem 0.55rem 2.4rem; border: 1.5px solid var(--slate-300); border-radius: 10px; background: var(--white); }
+.search input:focus-visible { outline: 3px solid var(--orange); outline-offset: 1px; border-color: var(--orange); }
+.seg { display: inline-flex; background: var(--slate-100); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.88rem; font-weight: 600; color: var(--slate-600); }
+.seg button[aria-pressed="true"] { background: var(--white); color: var(--navy-900); box-shadow: 0 1px 2px rgba(17, 24, 42, 0.12); }
+.seg .n { color: var(--slate-500); font-weight: 600; margin-left: 0.25rem; }
+
+/* Table */
+.table-wrap { background: var(--white); border: 1px solid var(--slate-200); border-radius: 14px; box-shadow: var(--shadow-soft); overflow: visible; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.8rem; font-weight: 700; color: var(--slate-600); padding: 0.7rem 1rem; border-bottom: 1px solid var(--slate-200); background: var(--slate-50); }
+th:first-child { border-top-left-radius: 14px; } th:last-child { border-top-right-radius: 14px; }
+td { padding: 0.85rem 1rem; border-bottom: 1px solid var(--slate-100); vertical-align: middle; font-size: 0.93rem; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr { cursor: pointer; transition: background 0.12s; }
+tbody tr:hover { background: #FBFCFE; }
+tbody tr.selected { background: #FFF7EE; }
+.org-name { font-weight: 700; color: var(--navy-900); }
+.org-code { font-family: var(--mono); font-size: 0.82rem; color: var(--slate-600); }
+.addr { color: var(--slate-700); }
+.muted { color: var(--slate-600); }
+.status { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.84rem; padding: 0.2rem 0.6rem 0.2rem 0.5rem; border-radius: 999px; white-space: nowrap; }
+.status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.s-running { color: var(--ok); background: var(--ok-bg); }
+.s-paused { color: var(--warn); background: var(--warn-bg); }
+.s-stopped, .s-archived { color: var(--idle); background: var(--idle-bg); }
+.s-problem { color: var(--bad); background: var(--bad-bg); }
+.s-setup { color: #1D4ED8; background: #E8EFFE; }
+.sub { display: block; font-size: 0.8rem; color: var(--slate-600); margin-top: 0.15rem; font-weight: 500; }
+.row-actions { position: relative; text-align: right; white-space: nowrap; }
+.icon-btn { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--slate-600); }
+.icon-btn:hover { background: var(--slate-100); color: var(--navy-900); }
+.empty { padding: 3rem 1rem; text-align: center; color: var(--slate-600); }
+.empty b { display: block; color: var(--navy-900); font-size: 1.05rem; margin-bottom: 0.25rem; }
+
+/* Menu */
+.menu { position: absolute; right: 0.5rem; top: calc(100% - 0.25rem); z-index: 30; min-width: 230px; background: var(--white); border: 1px solid var(--slate-200); border-radius: 12px; box-shadow: var(--shadow-lift); padding: 0.35rem; text-align: left; }
+.menu button { display: flex; width: 100%; align-items: center; gap: 0.6rem; padding: 0.55rem 0.65rem; border-radius: 8px; font-size: 0.92rem; color: var(--navy-900); }
+.menu button:hover, .menu button:focus-visible { background: var(--slate-100); outline: none; }
+.menu button svg { color: var(--slate-600); }
+.menu hr { border: none; border-top: 1px solid var(--slate-200); margin: 0.3rem 0.2rem; }
+.menu .danger, .menu .danger svg { color: var(--bad); }
+
+/* Drawer */
+.scrim { position: fixed; inset: 0; background: rgba(11, 17, 32, 0.42); z-index: 40; opacity: 0; transition: opacity 0.25s var(--ease); }
+.scrim.on { opacity: 1; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--white); z-index: 50; box-shadow: var(--shadow-lift); display: flex; flex-direction: column; transform: translateX(104%); transition: transform 0.32s var(--ease); }
+.drawer.on { transform: none; }
+.drawer-head { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1.25rem 1.5rem 1rem; border-bottom: 1px solid var(--slate-200); }
+.drawer-head h2 { font-size: 1.3rem; font-weight: 800; line-height: 1.25; }
+.drawer-head p { color: var(--slate-600); font-size: 0.92rem; }
+.drawer-head .icon-btn { margin-left: auto; }
+.drawer-body { padding: 1.25rem 1.5rem 2rem; overflow-y: auto; flex: 1; }
+.drawer-foot { padding: 1rem 1.5rem; border-top: 1px solid var(--slate-200); display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap; }
+.section { margin-top: 1.6rem; }
+.section:first-child { margin-top: 0; }
+.section h3 { font-size: 1rem; font-weight: 800; margin-bottom: 0.6rem; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.45rem 1.25rem; font-size: 0.93rem; }
+dl.facts dt { color: var(--slate-600); }
+dl.facts dd { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.quick { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.log { border: 1px solid var(--slate-200); border-radius: 10px; overflow: hidden; }
+.log div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.75rem; padding: 0.55rem 0.8rem; font-size: 0.88rem; border-bottom: 1px solid var(--slate-100); }
+.log div:last-child { border-bottom: none; }
+.log time { color: var(--slate-600); }
+.danger-zone { border: 1px solid #F2C4C7; border-radius: 12px; padding: 1rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.danger-zone p { flex: 1 1 240px; font-size: 0.92rem; color: var(--slate-700); }
+
+/* Onboarding steps */
+.steps { list-style: none; display: grid; gap: 0.55rem; margin: 0.25rem 0 0; }
+.steps li { display: flex; gap: 0.7rem; align-items: center; font-size: 0.95rem; color: var(--slate-500); transition: color 0.2s; }
+.steps li .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--slate-300); display: grid; place-items: center; flex: none; transition: all 0.25s var(--ease); }
+.steps li.done { color: var(--navy-900); }
+.steps li.done .dot { background: var(--ok); border-color: var(--ok); color: var(--white); }
+.steps li.doing { color: var(--navy-900); font-weight: 600; }
+.steps li.doing .dot { border-color: var(--orange); border-top-color: transparent; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.steps .dot svg { width: 13px; height: 13px; stroke-width: 3; }
+.secret { display: flex; align-items: center; gap: 0.75rem; background: var(--navy-950); color: var(--white); border-radius: 12px; padding: 0.9rem 1rem; margin: 0.4rem 0 0.5rem; }
+.secret code { font-family: var(--mono); font-size: 1.15rem; letter-spacing: 0.04em; flex: 1; }
+.secret .btn { background: rgba(255, 255, 255, 0.1); color: var(--white); }
+.secret .btn:hover { background: rgba(255, 255, 255, 0.18); }
+.check { border: 1px solid var(--slate-200); border-radius: 12px; margin-top: 0.65rem; }
+.check-head { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.85rem 1rem; }
+.check-head .box { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--slate-300); flex: none; display: grid; place-items: center; margin-top: 1px; }
+.check.done .box { background: var(--ok); border-color: var(--ok); color: var(--white); }
+.check.done .check-title { color: var(--slate-600); }
+.check-title { font-weight: 700; }
+.check-head p { font-size: 0.9rem; color: var(--slate-600); margin-top: 0.15rem; }
+.check-body { padding: 0 1rem 1rem 3.1rem; display: grid; gap: 0.5rem; }
+.check.done .check-body { display: none; }
+.copyline { display: flex; align-items: center; gap: 0.5rem; border: 1px solid var(--slate-200); background: var(--slate-50); border-radius: 8px; padding: 0.4rem 0.4rem 0.4rem 0.7rem; font-size: 0.88rem; }
+.copyline span { color: var(--slate-600); min-width: 6.5rem; }
+.copyline code { font-family: var(--mono); flex: 1; overflow-wrap: anywhere; color: var(--navy-900); }
+.check-body .row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Dialog */
+dialog { margin: auto; border: none; border-radius: 16px; padding: 0; width: min(520px, calc(100% - 2rem)); box-shadow: var(--shadow-lift); color: var(--navy-900); }
+dialog::backdrop { background: rgba(11, 17, 32, 0.5); }
+dialog[open] { animation: pop 0.22s var(--ease); }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+.dlg-body { padding: 1.5rem 1.5rem 0.5rem; }
+.dlg-body h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 0.35rem; line-height: 1.25; }
+.dlg-body > p { color: var(--slate-600); margin-bottom: 1rem; }
+.dlg-foot { padding: 1rem 1.5rem 1.5rem; display: flex; justify-content: flex-end; gap: 0.6rem; flex-wrap: wrap; }
+.choice { display: flex; gap: 0.7rem; align-items: flex-start; border: 1.5px solid var(--slate-200); border-radius: 12px; padding: 0.8rem 0.9rem; margin-bottom: 0.6rem; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.choice:has(input:checked) { border-color: var(--orange); background: #FFF8F0; }
+.choice input { margin-top: 0.25rem; accent-color: var(--orange); width: 16px; height: 16px; }
+.choice b { display: block; }
+.choice span { font-size: 0.9rem; color: var(--slate-600); }
+ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem; display: grid; gap: 0.3rem; }
+
+/* Toast */
+.toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); background: var(--navy-900); color: var(--white); padding: 0.7rem 1.1rem; border-radius: 10px; box-shadow: var(--shadow-lift); font-size: 0.93rem; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.3s var(--ease); z-index: 70; display: flex; gap: 0.5rem; align-items: center; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.toast svg { color: #6EE7B7; }
+
+.mock-note { margin-top: 1rem; font-size: 0.84rem; color: var(--slate-600); }
+
+@media (max-width: 860px) {
+  .bar-host span.long { display: none; }
+  thead { display: none; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  tbody tr { padding: 0.85rem 1rem; border-bottom: 1px solid var(--slate-100); display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 0.75rem; }
+  td { padding: 0; border: none; }
+  td.c-org { grid-column: 1; } td.c-status { grid-column: 1; } td.c-actions { grid-column: 2; grid-row: 1 / span 2; }
+  td.c-addr, td.c-version, td.c-backup { grid-column: 1; font-size: 0.86rem; color: var(--slate-600); }
+  td.c-port { display: none; }
+  .head h1 { font-size: 1.45rem; }
+  .head .btn-primary { margin-left: 0; width: 100%; }
+}
+@media (max-width: 520px) {
+  .bar-title { display: none; }
+  main { padding: 1.25rem 1rem 5rem; }
+  .attention { flex-wrap: wrap; } .attention .actions { margin-left: 0; }
+  .drawer-body, .drawer-head, .drawer-foot { padding-left: 1.1rem; padding-right: 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></symbol>
+  <symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L3 9M4 13a8 8 0 0 0 14.5 4.5L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></symbol>
+</svg>
+
+<!-- Sign-in: reached from "Administrators" on the cutnine.app Log In page -->
+<section class="signin" id="signin">
+  <form class="signin-card" id="signin-form" novalidate>
+    <img src="../../website/assets/brand/cutnine-logo-light.svg" alt="CutNine">
+    <h1>Host Console</h1>
+    <p>For CutNine administrators. Coaches and families sign in on their organization&rsquo;s page instead.</p>
+    <label class="field"><span>Administrator username</span><input id="si-user" autocomplete="username" value="admin"></label>
+    <label class="field"><span>Password</span><input id="si-pass" type="password" autocomplete="current-password"></label>
+    <button class="btn btn-primary" type="submit">Sign in</button>
+    <p class="signin-foot">Reached at admin.cutnine.app through the host&rsquo;s Cloudflare tunnel, behind Cloudflare&rsquo;s email-code check. Ten wrong tries lock sign-in for five minutes.</p>
+    <p class="signin-foot">Mockup: any password works, and nothing here changes a real site.</p>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <header class="bar">
+    <div class="bar-inner">
+      <img src="../../website/assets/brand/cutnine-logo-light.svg" alt="CutNine">
+      <span class="bar-title">Host Console</span>
+      <div class="bar-host">
+        <svg class="i"><use href="#i-server"/></svg>
+        <span class="long">Host <b>cutnine-host</b> &middot; up 12 days &middot; disk 38% used</span>
+        <button class="btn btn-ghost btn-sm" id="signout"><svg class="i"><use href="#i-logout"/></svg>Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="head">
+      <h1>Organizations</h1>
+      <button class="btn btn-primary" id="onboard-open"><svg class="i"><use href="#i-plus"/></svg>Onboard a team</button>
+    </div>
+    <div class="summary" id="summary"></div>
+
+    <div class="attention" id="attention" role="status"></div>
+
+    <div class="toolbar">
+      <label class="search"><span class="sr-only">Search organizations</span>
+        <svg class="i"><use href="#i-search"/></svg>
+        <input id="q" type="search" placeholder="Search by name, code or address">
+      </label>
+      <div class="seg" id="filters" role="group" aria-label="Show"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Organization</th><th>Status</th><th>Address</th><th>Port</th><th>Version</th><th>Last backup</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty hidden" id="empty"><b>No organizations here</b>Try another filter, or onboard a team.</div>
+    </div>
+    <p class="mock-note">Mockup with made-up organizations. Nothing here changes a real site.</p>
+  </main>
+</div>
+
+<div class="scrim hidden" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-modal="true" role="dialog" aria-labelledby="drawer-title" hidden>
+  <div class="drawer-head">
+    <div><h2 id="drawer-title"></h2><p id="drawer-sub"></p></div>
+    <button class="icon-btn" id="drawer-close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot hidden" id="drawer-foot"></div>
+</aside>
+
+<dialog id="pause-dlg">
+  <form method="dialog" id="pause-form">
+    <div class="dlg-body">
+      <h2 id="pause-title">Pause</h2>
+      <p>Choose how far the pause goes. Resume puts everything back.</p>
+      <label class="choice"><input type="radio" name="how" value="message" checked><div><b>Show a message on the Log In page</b><span>The organization keeps running. Anyone with its address can still sign in.</span></div></label>
+      <label class="choice"><input type="radio" name="how" value="stop"><div><b>Also stop the organization&rsquo;s app</b><span>Nobody can sign in, and texts and emails it schedules wait until you resume.</span></div></label>
+      <label class="field"><span>Message for visitors (optional)</span><textarea id="pause-msg" maxlength="200" placeholder="Registration opens March 1."></textarea><small><span id="pause-count">0</span> of 200 characters. Without one, visitors see a standard message.</small></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-primary" value="ok" id="pause-ok"><svg class="i"><use href="#i-pause"/></svg>Pause</button></div>
+  </form>
+</dialog>
+
+<dialog id="archive-dlg">
+  <form method="dialog" id="archive-form">
+    <div class="dlg-body">
+      <h2 id="archive-title">Delete</h2>
+      <p>This takes the organization offline. Its data is kept, not destroyed.</p>
+      <ul class="plain">
+        <li>A full backup is made first.</li>
+        <li>The app stops and is taken off the Log In page.</li>
+        <li>Its folder and data move to the archive, kept until you remove them.</li>
+        <li>You can restore it from Archived at any time.</li>
+      </ul>
+      <label class="field"><span id="archive-label">Type the code to confirm</span><input id="archive-code" autocomplete="off" spellcheck="false"><small id="archive-hint"></small></label>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-danger" value="ok" id="archive-ok" disabled><svg class="i"><use href="#i-archive"/></svg>Back up and delete</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><svg class="i"><use href="#i-check"/></svg><span></span></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var icon = function (name) { return '<svg class="i" aria-hidden="true"><use href="#i-' + name + '"/></svg>'; };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+
+  var VERSION = "1.4.2";
+  var orgs = [
+    { code: "riverbend", name: "Riverbend Fastpitch", port: 8766, status: "running", version: "1.4.2", backup: "Today 3:00 AM", teams: 4, users: 61, since: "Mar 2026" },
+    { code: "foothill", name: "Foothill Youth Baseball", port: 8767, status: "running", version: "1.4.2", backup: "Today 3:00 AM", teams: 9, users: 148, since: "Jun 2026" },
+    { code: "cedarcreek", name: "Cedar Creek Little League", port: 8768, status: "paused", pauseHow: "message", pauseMsg: "Registration opens March 1.", version: "1.4.1", backup: "Today 3:00 AM", teams: 6, users: 92, since: "Aug 2026" },
+    { code: "lakeside", name: "Lakeside Lightning", port: 8769, status: "problem", problem: "Stopped unexpectedly twice today", version: "1.4.2", backup: "Yesterday 3:00 AM", teams: 2, users: 27, since: "Oct 2026" },
+    { code: "northgate", name: "Northgate Softball Club", port: 8770, status: "setup", setupLeft: 2, version: "1.4.2", backup: "Not yet", teams: 1, users: 1, since: "Today", oneTime: "k7qm-2xvd-p9tr", done: { route: true, publish: false, coach: false } },
+    { code: "summit", name: "Summit Select", port: 8765, status: "archived", version: "1.3.8", backup: "Nov 12, 2026", teams: 3, users: 40, since: "Jan 2026", archived: "Nov 12, 2026" }
+  ];
+  var filter = "active";
+  var LABEL = { running: "Running", paused: "Paused", stopped: "Stopped", problem: "Needs attention", setup: "Finishing setup", archived: "Archived" };
+
+  function find(code) { return orgs.filter(function (o) { return o.code === code; })[0]; }
+  function addr(o) { return o.code + ".cutnine.app"; }
+  function toast(text) {
+    var t = $("#toast"); $("span", t).textContent = text; t.classList.add("on");
+    clearTimeout(toast.timer); toast.timer = setTimeout(function () { t.classList.remove("on"); }, 2600);
+  }
+  function statusChip(o) {
+    var sub = o.status === "paused" ? (o.pauseHow === "stop" ? "App stopped" : "Log In message only")
+      : o.status === "problem" ? o.problem
+      : o.status === "setup" ? o.setupLeft + " setup steps left"
+      : o.status === "archived" ? "Since " + o.archived : "";
+    return '<span class="status s-' + o.status + '">' + LABEL[o.status] + "</span>" + (sub ? '<span class="sub">' + esc(sub) + "</span>" : "");
+  }
+
+  function renderSummary() {
+    var live = orgs.filter(function (o) { return o.status !== "archived"; });
+    var count = function (s) { return live.filter(function (o) { return o.status === s; }).length; };
+    var behind = live.filter(function (o) { return o.version !== VERSION; }).length;
+    $("#summary").innerHTML =
+      "<span>" + live.length + " organizations: " + count("running") + " running, " + count("paused") + " paused</span>" +
+      "<span>Latest version " + VERSION + (behind ? ", " + behind + " behind" : ", all up to date") + "</span>" +
+      '<button class="btn btn-ghost" id="update-all">' + icon("refresh") + "Update all</button>" +
+      '<button class="btn btn-ghost" id="backup-all">' + icon("backup") + "Back up all now</button>";
+    $("#update-all").onclick = function () {
+      orgs.forEach(function (o) { if (o.status !== "archived") o.version = VERSION; });
+      render(); toast("Every organization is on " + VERSION + ".");
+    };
+    $("#backup-all").onclick = function () {
+      orgs.forEach(function (o) { if (o.status !== "archived") o.backup = "Just now"; });
+      render(); toast("Backed up " + live.length + " organizations.");
+    };
+    var need = live.filter(function (o) { return o.status === "problem" || o.status === "setup"; });
+    var box = $("#attention");
+    if (!need.length) { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    box.innerHTML = icon("alert") + "<p><b>" + need.length + (need.length === 1 ? " organization needs" : " organizations need") + " you.</b> " +
+      need.map(function (o) { return esc(o.name) + ": " + esc(o.status === "setup" ? "finish setting up" : o.problem.toLowerCase()); }).join(". ") + ".</p>" +
+      '<div class="actions">' + need.map(function (o) { return '<button class="btn btn-outline btn-sm" data-open="' + o.code + '">Open ' + esc(o.name.split(" ")[0]) + "</button>"; }).join("") + "</div>";
+  }
+
+  function renderFilters() {
+    var groups = [["active", "Active"], ["running", "Running"], ["paused", "Paused"], ["attention", "Needs you"], ["archived", "Archived"]];
+    $("#filters").innerHTML = groups.map(function (g) {
+      return '<button aria-pressed="' + (filter === g[0]) + '" data-filter="' + g[0] + '">' + g[1] + '<span class="n">' + match(g[0]).length + "</span></button>";
+    }).join("");
+  }
+  function match(f) {
+    return orgs.filter(function (o) {
+      if (f === "archived") return o.status === "archived";
+      if (o.status === "archived") return false;
+      if (f === "running") return o.status === "running";
+      if (f === "paused") return o.status === "paused" || o.status === "stopped";
+      if (f === "attention") return o.status === "problem" || o.status === "setup";
+      return true;
+    });
+  }
+
+  function renderRows() {
+    var q = $("#q").value.trim().toLowerCase();
+    var list = match(filter).filter(function (o) { return !q || (o.name + " " + o.code + " " + addr(o)).toLowerCase().indexOf(q) >= 0; });
+    $("#rows").innerHTML = list.map(function (o) {
+      return '<tr data-code="' + o.code + '" tabindex="0">' +
+        '<td class="c-org"><span class="org-name">' + esc(o.name) + '</span><br><span class="org-code">' + o.code + "</span></td>" +
+        '<td class="c-status">' + statusChip(o) + "</td>" +
+        '<td class="c-addr addr">' + addr(o) + "</td>" +
+        '<td class="c-port muted">' + o.port + "</td>" +
+        '<td class="c-version">' + o.version + (o.version !== VERSION && o.status !== "archived" ? '<span class="sub">Update waiting</span>' : "") + "</td>" +
+        '<td class="c-backup muted">' + esc(o.backup) + "</td>" +
+        '<td class="c-actions row-actions"><button class="icon-btn" data-menu="' + o.code + '" aria-haspopup="menu" aria-label="Actions for ' + esc(o.name) + '">' + icon("more") + "</button></td></tr>";
+    }).join("");
+    $("#empty").classList.toggle("hidden", list.length > 0);
+  }
+  function render() { renderSummary(); renderFilters(); renderRows(); }
+
+  /* Row menu */
+  function closeMenu() { var m = $(".menu"); if (m) m.remove(); }
+  function openMenu(btn, o) {
+    closeMenu();
+    var items = o.status === "archived"
+      ? [["undo", "Restore", "restore"], ["file", "Download archive", "download"], null, ["trash", "Remove permanently", "remove", "danger"]]
+      : [["external", "Open its site", "site"],
+         o.status === "running" || o.status === "setup" || (o.status === "paused" && o.pauseHow !== "stop") ? ["restart", "Restart", "restart"] : ["play", "Start", "start"],
+         o.status === "paused" ? ["play", "Resume", "resume"] : ["pause", "Pause\u2026", "pause"],
+         ["backup", "Back up now", "backup"], ["key", "Reset coach password", "reset"], null,
+         ["archive", "Delete\u2026", "archive", "danger"]];
+    var menu = document.createElement("div");
+    menu.className = "menu"; menu.setAttribute("role", "menu");
+    menu.innerHTML = items.map(function (it) {
+      return it ? '<button role="menuitem" class="' + (it[3] || "") + '" data-act="' + it[2] + '" data-code="' + o.code + '">' + icon(it[0]) + it[1] + "</button>" : "<hr>";
+    }).join("");
+    btn.parentNode.appendChild(menu);
+    $("button", menu).focus();
+  }
+
+  function act(name, o) {
+    closeMenu();
+    if (name === "site") return toast("Opens https://" + addr(o) + " in a new tab.");
+    if (name === "restart") { o.status = o.status === "problem" ? "running" : o.status; render(); return toast(o.name + " restarted."); }
+    if (name === "start") { o.status = "running"; o.pauseHow = null; render(); refreshDrawer(o); return toast(o.name + " is running."); }
+    if (name === "resume") { o.status = "running"; o.pauseHow = null; o.pauseMsg = ""; render(); refreshDrawer(o); return toast(o.name + " resumed and is back on the Log In page."); }
+    if (name === "pause") return openPause(o);
+    if (name === "backup") { o.backup = "Just now"; render(); refreshDrawer(o); return toast("Backed up " + o.name + "."); }
+    if (name === "reset") { o.oneTime = randomCode(); refreshDrawer(o); openDrawer(o); return toast("New one-time coach password made. It is shown on the details page."); }
+    if (name === "archive") return openArchive(o);
+    if (name === "restore") { o.status = "stopped"; o.archived = null; filter = "active"; render(); openDrawer(o); return toast(o.name + " restored. Start it when you are ready."); }
+    if (name === "download") return toast("Downloads summit-archive.zip.");
+    if (name === "remove") return openArchive(o, true);
+  }
+  function randomCode() {
+    var a = "abcdefghjkmnpqrstuvwxyz23456789", s = "";
+    for (var i = 0; i < 12; i++) s += a[Math.floor(Math.random() * a.length)] + (i === 3 || i === 7 ? "-" : "");
+    return s;
+  }
+
+  /* Drawer */
+  var drawerOrg = null, lastFocus = null;
+  function showDrawer() {
+    lastFocus = document.activeElement;
+    var d = $("#drawer"), s = $("#scrim");
+    d.hidden = false; s.classList.remove("hidden");
+    requestAnimationFrame(function () { d.classList.add("on"); s.classList.add("on"); });
+    setTimeout(function () { $("#drawer-close").focus(); }, 50);
+  }
+  function hideDrawer() {
+    var d = $("#drawer"), s = $("#scrim");
+    d.classList.remove("on"); s.classList.remove("on");
+    setTimeout(function () { d.hidden = true; s.classList.add("hidden"); }, 300);
+    drawerOrg = null; document.querySelectorAll("tr.selected").forEach(function (r) { r.classList.remove("selected"); });
+    if (lastFocus) lastFocus.focus();
+  }
+  function refreshDrawer(o) { if (drawerOrg === o) openDrawer(o, true); }
+  function openDrawer(o, keep) {
+    drawerOrg = o;
+    document.querySelectorAll("tr").forEach(function (r) { r.classList.toggle("selected", r.dataset.code === o.code); });
+    $("#drawer-title").textContent = o.name;
+    $("#drawer-sub").innerHTML = statusChip(o).replace('<span class="sub">', ' <span class="muted">').replace("</span></span>", "</span>");
+    var b = "";
+    if (o.status === "problem") {
+      b += '<div class="attention" style="margin-bottom:1.2rem">' + icon("alert") + "<p><b>" + esc(o.problem) + ".</b> The console restarted it each time. The last error was &ldquo;Calendar sync couldn&rsquo;t reach GameChanger&rdquo;. Open its Support tab for the full log.</p></div>";
+    }
+    if (o.oneTime) {
+      b += '<div class="section"><h3>One-time coach password</h3><div class="secret"><code>' + o.oneTime + '</code><button class="btn btn-sm" data-copy="' + o.oneTime + '">' + icon("copy") + "Copy</button></div><small class=\"muted\">Username <b>coach</b>. It works once; the coach chooses their own password right after.</small></div>";
+    }
+    if (o.status === "setup") b += '<div class="section"><h3>Finish setting up</h3>' + checklist(o) + "</div>";
+    b += '<div class="section"><h3>Quick actions</h3><div class="quick">' +
+      (o.status === "archived"
+        ? '<button class="btn btn-outline btn-sm" data-act="restore" data-code="' + o.code + '">' + icon("undo") + "Restore</button>"
+        : '<button class="btn btn-outline btn-sm" data-act="site" data-code="' + o.code + '">' + icon("external") + "Open its site</button>" +
+          (o.status === "paused" ? '<button class="btn btn-outline btn-sm" data-act="resume" data-code="' + o.code + '">' + icon("play") + "Resume</button>"
+            : o.status === "stopped" ? '<button class="btn btn-outline btn-sm" data-act="start" data-code="' + o.code + '">' + icon("play") + "Start</button>"
+            : '<button class="btn btn-outline btn-sm" data-act="pause" data-code="' + o.code + '">' + icon("pause") + "Pause</button>") +
+          '<button class="btn btn-outline btn-sm" data-act="backup" data-code="' + o.code + '">' + icon("backup") + "Back up now</button>" +
+          '<button class="btn btn-outline btn-sm" data-act="reset" data-code="' + o.code + '">' + icon("key") + "Reset coach password</button>") +
+      "</div></div>";
+    b += '<div class="section"><h3>Details</h3><dl class="facts">' +
+      "<dt>Code</dt><dd>" + o.code + "</dd>" +
+      "<dt>Address</dt><dd>https://" + addr(o) + "</dd>" +
+      "<dt>Short link</dt><dd>cutnine.app/login/" + o.code + "/</dd>" +
+      "<dt>Port</dt><dd>" + o.port + "</dd>" +
+      "<dt>Version</dt><dd>" + o.version + (o.version !== VERSION ? " (update waiting)" : "") + "</dd>" +
+      "<dt>Teams / logins</dt><dd>" + o.teams + " teams, " + o.users + " logins</dd>" +
+      "<dt>Last backup</dt><dd>" + esc(o.backup) + "</dd>" +
+      "<dt>Folder</dt><dd>~/CutNine/" + o.code + "</dd>" +
+      "<dt>With CutNine since</dt><dd>" + o.since + "</dd>" +
+      (o.status === "paused" ? "<dt>Log In message</dt><dd>" + esc(o.pauseMsg || "Standard message") + "</dd>" : "") +
+      "</dl></div>";
+    b += '<div class="section"><h3>Recent activity</h3><div class="log">' +
+      (o.status === "setup"
+        ? "<div><time>Today 9:41 PM</time><span>Created from the new organization template</span></div><div><time>Today 9:41 PM</time><span>Started on port " + o.port + "</span></div>"
+        : "<div><time>Today 3:00 AM</time><span>Nightly backup finished</span></div><div><time>Yesterday 6:12 PM</time><span>Coach signed in from the website</span></div><div><time>Dec 15</time><span>Updated to " + o.version + "</span></div>") +
+      "</div></div>";
+    if (o.status !== "archived") {
+      b += '<div class="section"><h3>Delete</h3><div class="danger-zone"><p>Back up, stop and archive this organization. Its data is kept until you remove it.</p><button class="btn btn-outline btn-sm" style="color:var(--bad);border-color:#F2C4C7" data-act="archive" data-code="' + o.code + '">' + icon("archive") + "Delete\u2026</button></div></div>";
+    } else {
+      b += '<div class="section"><h3>Archive</h3><div class="danger-zone"><p>Archived ' + o.archived + ". Kept until you remove it.</p><button class=\"btn btn-outline btn-sm\" style=\"color:var(--bad);border-color:#F2C4C7\" data-act=\"remove\" data-code=\"" + o.code + '">' + icon("trash") + "Remove permanently\u2026</button></div></div>";
+    }
+    $("#drawer-body").innerHTML = b;
+    $("#drawer-foot").classList.add("hidden");
+    if (!keep) showDrawer();
+  }
+
+  function checklist(o) {
+    o.done = o.done || { route: false, publish: false, coach: false };
+    var item = function (key, title, desc, body) {
+      return '<div class="check' + (o.done[key] ? " done" : "") + '" data-check="' + key + '"><div class="check-head"><span class="box">' + (o.done[key] ? icon("check") : "") +
+        '</span><div><div class="check-title">' + title + "</div><p>" + desc + '</p></div></div><div class="check-body">' + body + "</div></div>";
+    };
+    var line = function (label, value) { return '<div class="copyline"><span>' + label + "</span><code>" + value + '</code><button class="btn btn-ghost btn-sm" data-copy="' + value + '">' + icon("copy") + "Copy</button></div>"; };
+    return item("route", "Add the Cloudflare route", "In Cloudflare, open the tunnel cutnine-host, then Routes, then Add route, then Published application.",
+        line("Subdomain", o.code) + line("Domain", "cutnine.app") + line("Service", "http://127.0.0.1:" + o.port) +
+        '<div class="row"><button class="btn btn-outline btn-sm" data-verify="' + o.code + '">' + icon("refresh") + "Check the address</button></div>") +
+      item("publish", "Publish the Log In list", o.name + " was added to the list. Publish the website folder so families can find it.",
+        line("Short link", "cutnine.app/login/" + o.code + "/") +
+        '<div class="row"><button class="btn btn-outline btn-sm" data-done="publish">' + icon("check") + "I published it</button></div>") +
+      item("coach", "Send the coach their sign-in", "Copy a ready-to-send note with the short link and one-time password.",
+        '<div class="row"><button class="btn btn-outline btn-sm" data-copy="Your CutNine site is ready: https://cutnine.app/login/' + o.code + "/ Username: coach, one-time password: " + (o.oneTime || "") + '">' + icon("copy") + 'Copy the note</button><button class="btn btn-outline btn-sm" data-done="coach">' + icon("check") + "I sent it</button></div>");
+  }
+  function markDone(o, key) {
+    o.done[key] = true;
+    o.setupLeft = ["route", "publish", "coach"].filter(function (k) { return !o.done[k]; }).length;
+    if (!o.setupLeft) { o.status = "running"; toast(o.name + " is fully set up."); } else toast("Step done. " + o.setupLeft + " to go.");
+    render(); openDrawer(o, true);
+  }
+
+  /* Onboarding */
+  function slug(name) {
+    var words = name.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+    var skip = ["the", "youth", "softball", "baseball", "club", "league", "little", "fastpitch", "select", "and", "of"];
+    var keep = words.filter(function (w) { return skip.indexOf(w) < 0; });
+    return (keep[0] || words[0] || "").slice(0, 40);
+  }
+  function nextPort() { return Math.max.apply(null, orgs.map(function (o) { return o.port; })) + 1; }
+  function openOnboard() {
+    drawerOrg = null;
+    $("#drawer-title").textContent = "Onboard a team";
+    $("#drawer-sub").textContent = "Creates the organization on this computer and starts it from the new organization template.";
+    $("#drawer-body").innerHTML =
+      '<form id="ob-form" novalidate>' +
+      '<label class="field"><span>Organization name</span><input id="ob-name" placeholder="Westfield Youth Softball" autocomplete="off"></label>' +
+      '<label class="field"><span>Code</span><input id="ob-code" placeholder="westfield" autocomplete="off" spellcheck="false"><small id="ob-code-help">Lowercase letters, numbers and hyphens. It becomes the address and the short link.</small></label>' +
+      '<dl class="facts" style="margin:0.25rem 0 1.25rem"><dt>Address</dt><dd id="ob-addr">-</dd><dt>Short link</dt><dd id="ob-link">-</dd><dt>Port</dt><dd>' + nextPort() + ' <span class="muted" style="font-weight:500">(next free)</span></dd><dt>Starts as</dt><dd>Your Team, from the new organization template</dd></dl>' +
+      '<label class="field"><span>Head coach email (optional)</span><input id="ob-email" type="email" placeholder="coach@example.org" autocomplete="off"><small>Used only to fill in the note you send them.</small></label>' +
+      "</form>";
+    var foot = $("#drawer-foot");
+    foot.classList.remove("hidden");
+    foot.innerHTML = '<button class="btn btn-outline" id="ob-cancel">Cancel</button><button class="btn btn-primary" id="ob-go" disabled>' + icon("plus") + "Create organization</button>";
+    var name = $("#ob-name"), code = $("#ob-code"), touched = false;
+    function check() {
+      var c = code.value.trim(), help = $("#ob-code-help"), ok = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(c), err = "";
+      if (c && !ok) err = "Use lowercase letters, numbers and hyphens, starting and ending with a letter or number.";
+      else if (find(c)) err = "That code is already used by " + find(c).name + ".";
+      else if (["admin", "www", "login", "api", "app", "mail", "status", "guide", "help"].indexOf(c) >= 0) err = "That word is reserved. Pick another code.";
+      help.innerHTML = err ? '<span class="err">' + err + "</span>" : "Lowercase letters, numbers and hyphens. It becomes the address and the short link.";
+      code.setAttribute("aria-invalid", err ? "true" : "false");
+      $("#ob-addr").textContent = c && !err ? "https://" + c + ".cutnine.app" : "-";
+      $("#ob-link").textContent = c && !err ? "cutnine.app/login/" + c + "/" : "-";
+      $("#ob-go").disabled = !(name.value.trim() && c && !err);
+    }
+    name.addEventListener("input", function () { if (!touched) code.value = slug(name.value); check(); });
+    code.addEventListener("input", function () { touched = true; check(); });
+    $("#ob-cancel").onclick = hideDrawer;
+    $("#ob-go").onclick = function () { create(name.value.trim(), code.value.trim()); };
+    showDrawer();
+    setTimeout(function () { name.focus(); }, 80);
+  }
+  function create(name, code) {
+    var port = nextPort();
+    var steps = ["Create the folder ~/CutNine/" + code, "Write instance.json (port " + port + ")", "Start " + name, "Apply the new organization template", "Make the one-time coach password", "Add it to the Log In list"];
+    $("#drawer-title").textContent = "Creating " + name;
+    $("#drawer-sub").textContent = "This takes a few seconds.";
+    $("#drawer-foot").classList.add("hidden");
+    $("#drawer-body").innerHTML = '<ol class="steps">' + steps.map(function (s) { return '<li><span class="dot"></span>' + esc(s) + "</li>"; }).join("") + "</ol>";
+    var lis = document.querySelectorAll(".steps li"), i = 0;
+    (function tick() {
+      if (i > 0) { lis[i - 1].className = "done"; $(".dot", lis[i - 1]).innerHTML = icon("check"); }
+      if (i < lis.length) { lis[i].className = "doing"; i++; setTimeout(tick, 520); return; }
+      var o = { code: code, name: name, port: port, status: "setup", setupLeft: 3, version: VERSION, backup: "Not yet", teams: 1, users: 1, since: "Today", oneTime: randomCode() };
+      orgs.push(o); filter = "active"; render();
+      setTimeout(function () { openDrawer(o, true); toast(name + " is running. Finish the three setup steps."); }, 350);
+    })();
+  }
+
+  /* Pause */
+  var pauseOrg = null;
+  function openPause(o) {
+    pauseOrg = o;
+    $("#pause-title").textContent = "Pause " + o.name;
+    $("#pause-msg").value = ""; $("#pause-count").textContent = "0";
+    $("#pause-form").how.value = "message";
+    $("#pause-dlg").showModal();
+  }
+  $("#pause-msg").addEventListener("input", function () { $("#pause-count").textContent = this.value.length; });
+  $("#pause-dlg").addEventListener("close", function () {
+    if (this.returnValue !== "ok" || !pauseOrg) return;
+    var o = pauseOrg; o.status = "paused"; o.pauseHow = $("#pause-form").how.value; o.pauseMsg = $("#pause-msg").value.trim();
+    render(); refreshDrawer(o);
+    toast(o.pauseHow === "stop" ? o.name + " is paused and its app is stopped." : o.name + " is paused. The Log In page shows your message.");
+  });
+
+  /* Delete (archive) and remove */
+  var archiveOrg = null, removing = false;
+  function openArchive(o, remove) {
+    archiveOrg = o; removing = !!remove;
+    $("#archive-title").textContent = (remove ? "Remove " : "Delete ") + o.name;
+    var body = $("#archive-dlg .dlg-body");
+    $("p", body).textContent = remove ? "This permanently removes the archived folder, data and backups. It can't be undone." : "This takes the organization offline. Its data is kept, not destroyed.";
+    $("ul.plain", body).classList.toggle("hidden", !!remove);
+    $("#archive-label").textContent = "Type " + o.code + " to confirm";
+    $("#archive-code").value = ""; $("#archive-hint").textContent = "";
+    $("#archive-ok").disabled = true;
+    $("#archive-ok").innerHTML = remove ? icon("trash") + "Remove permanently" : icon("archive") + "Back up and delete";
+    $("#archive-dlg").showModal();
+  }
+  $("#archive-code").addEventListener("input", function () { $("#archive-ok").disabled = this.value.trim() !== archiveOrg.code; });
+  $("#archive-dlg").addEventListener("close", function () {
+    if (this.returnValue !== "ok" || !archiveOrg) return;
+    var o = archiveOrg;
+    if (removing) { orgs.splice(orgs.indexOf(o), 1); hideDrawer(); render(); return toast(o.name + " was removed permanently."); }
+    o.status = "archived"; o.archived = "Today"; o.backup = "Just now";
+    render(); refreshDrawer(o);
+    toast(o.name + " was backed up and archived. Restore it from Archived.");
+  });
+
+  /* Events */
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button, tr");
+    if (!t) { closeMenu(); return; }
+    if (t.dataset.menu) { e.stopPropagation(); var m = $(".menu"); if (m && m.parentNode === t.parentNode) return closeMenu(); return openMenu(t, find(t.dataset.menu)); }
+    if (t.dataset.act) { e.stopPropagation(); return act(t.dataset.act, find(t.dataset.code)); }
+    if (t.dataset.filter) { filter = t.dataset.filter; return render(); }
+    if (t.dataset.open) return openDrawer(find(t.dataset.open));
+    if (t.dataset.copy) { if (navigator.clipboard) navigator.clipboard.writeText(t.dataset.copy).catch(function () {}); return toast("Copied."); }
+    if (t.dataset.done) return markDone(drawerOrg, t.dataset.done);
+    if (t.dataset.verify) {
+      t.disabled = true; t.innerHTML = icon("refresh") + "Checking\u2026";
+      return setTimeout(function () { markDone(drawerOrg, "route"); toast("https://" + addr(drawerOrg) + " answered. The route works."); }, 900);
+    }
+    if (t.tagName === "TR" && t.dataset.code) { closeMenu(); return openDrawer(find(t.dataset.code)); }
+    closeMenu();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { if ($(".menu")) return closeMenu(); if (!$("#drawer").hidden) return hideDrawer(); }
+    if (e.key === "Enter" && e.target.tagName === "TR") openDrawer(find(e.target.dataset.code));
+  });
+  $("#q").addEventListener("input", renderRows);
+  $("#scrim").onclick = hideDrawer;
+  $("#drawer-close").onclick = hideDrawer;
+  $("#onboard-open").onclick = openOnboard;
+  $("#signin-form").addEventListener("submit", function (e) {
+    e.preventDefault(); $("#signin").classList.add("hidden"); $("#app").classList.remove("hidden"); render();
+    history.replaceState(null, "", "#console");
+  });
+  $("#signout").onclick = function () { $("#app").classList.add("hidden"); $("#signin").classList.remove("hidden"); history.replaceState(null, "", "#"); };
+  if (location.hash === "#console") { $("#signin").classList.add("hidden"); $("#app").classList.remove("hidden"); render(); }
+})();
+</script>
+</body>
+</html>
