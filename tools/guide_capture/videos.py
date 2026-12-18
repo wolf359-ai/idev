@@ -203,8 +203,7 @@ def video_first_day(pw, one_time, log_path, admin: bool):
     page.locator("#brand-club-name").fill("")
     rec.type(page.locator("#brand-club-name"), "Riverbend Fastpitch")
     rec.caption("Upload your logo. A square icon and a wide logo each have their own slot.", 2.4)
-    inputs = page.locator("input[type=file]")
-    inputs.nth(1).set_input_files(str(LOGO))
+    page.locator(".brand-logo-slot:has(.brand-logo-stage.on-dark) input[type=file]").set_input_files(str(LOGO))
     page.wait_for_timeout(1500)
     rec.caption("Pick a color palette. The whole app, and every email it sends, takes on your colors.", 2.6)
     rec.click(page.locator(".brand-preset").nth(1), 1.2)
@@ -386,7 +385,7 @@ def main(argv: list[str]) -> int:
             if wanted and slug not in wanted:
                 continue
             print(slug)
-            with harness.server("/tmp/guide-capture/video-data") as (one_time, log_path):
+            with harness.server("/tmp/guide-capture/video-data", first_run.placeholder(pw)) as (one_time, log_path):
                 LOGO.parent.mkdir(parents=True, exist_ok=True)
                 b = pw.chromium.launch(executable_path=harness.CHROME)
                 pg = b.new_page()
