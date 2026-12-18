@@ -624,7 +624,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 
   // live = what everyone sees; draft = saved but unpublished; work = on screen now.
   const store = { live: clone(STARTER), draft: null, savedAt: null, work: clone(STARTER), past: [], future: [] };
-  const ui = { target: "login", device: "computer", preview: "dark", open: { login: "surfaces", app: "identity", mobile: "home" }, pop: "" };
+  const ui = { target: "login", device: "computer", preview: "dark", open: { login: "identity", app: "identity", mobile: "home" }, pop: "" };
   const systemMode = () => (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   const resolveMode = (m) => (m === "auto" ? systemMode() : m);
   ui.preview = resolveMode(STARTER.mode);
@@ -756,11 +756,11 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
       { id: "bar", icon: "phone", title: "Phone status bar", sum: (t) => BARS[t.bar], body: barBody },
     ],
     login: [
+      { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · shared with the app`, body: identityBody },
       { id: "surfaces", icon: "drop", title: "Colors & surfaces", sum: (t) => `${cap(ui.preview)} mode · ${presetName(LOGIN_PRESETS, lcol(t), ["bg", "panel", "text", "start", "mid", "end"]) || "custom colors"}`, body: loginColorsBody },
       { id: "content", icon: "layout", title: "Layout & wording", sum: (t) => `${LAYOUTS[t.login.layout]} · “${t.login.title}”`, body: contentBody },
       { id: "type", icon: "type", title: "Lettering & shape", sum: (t) => `${FONTS[t.login.font][1]} · ${cap(t.login.corners)} corners`, body: typeBody },
       { id: "effects", icon: "wand", title: "Effects & motion", sum: effectsSum, body: effectsBody },
-      { id: "identity", icon: "sparkle", title: "Brand identity", sum: (t) => `${t.club_name} · shared with the app`, body: identityBody },
     ],
   };
   const MODES = { dark: "Dark by default", light: "Light by default", auto: "Matches each device" };
