@@ -114,7 +114,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .vsep { width: 1px; height: 24px; background: var(--line); margin: 0 0.15rem; }
 .mode-toggle .seg-btn { padding: 0.32rem 0.5rem; }
 
-.studio-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 360px minmax(0, 1fr); }
+.studio-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px minmax(0, 1fr); }
 
 /* Left: the editor */
 .editor { border-right: 1px solid var(--line-soft); overflow: auto; padding: 1.15rem 1.1rem 2rem; background: color-mix(in srgb, var(--panel-2) 55%, transparent); }
@@ -144,17 +144,18 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .hint { font-size: 0.76rem; color: var(--muted); }
 
 /* Logos */
-.drop { display: flex; align-items: center; gap: 0.8rem; padding: 0.75rem 0.8rem; border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 12px; background: rgba(var(--tint), 0.02); transition: border-color 0.15s, background 0.15s; }
+.drop { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.6rem 0.5rem 0.7rem; border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 12px; background: rgba(var(--tint), 0.02); transition: border-color 0.15s, background 0.15s; }
 .drop.drag { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, transparent); }
-.drop-ico { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: var(--cyan); }
-.drop-ico svg { width: 22px; height: 22px; }
-.drop-thumb { width: 40px; height: 40px; flex: none; border-radius: 8px; border: 1px solid var(--line); padding: 4px; display: grid; place-items: center; overflow: hidden; }
+.drop-ico { width: 26px; height: 26px; flex: none; display: grid; place-items: center; color: var(--cyan); }
+.drop-ico svg { width: 18px; height: 18px; }
+.drop-thumb { width: 32px; height: 32px; flex: none; border-radius: 7px; border: 1px solid var(--line); padding: 3px; display: grid; place-items: center; overflow: hidden; }
 .drop-thumb.dark { background: #0b0f17; }
 .drop-thumb.light { background: #ffffff; border-color: #e5e7eb; }
 .drop-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .drop-text { flex: 1; min-width: 0; }
-.drop-text b { display: block; font-size: 0.88rem; line-height: 1.3; }
-.drop-text small { display: block; font-size: 0.76rem; color: var(--muted); }
+.drop-text b { display: block; font-size: 0.82rem; line-height: 1.3; }
+.drop-text small { display: block; font-size: 0.72rem; line-height: 1.3; color: var(--muted); }
+.drop > .btn-sm, .drop-acts .btn-sm { padding: 0.25rem 0.55rem; font-size: 0.74rem; }
 .drop-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; }
 .drop-acts .btn-text { font-size: 0.72rem; padding: 0.1rem 0.2rem; }
 .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
@@ -319,7 +320,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .lg-embers { position: absolute; inset: 0; pointer-events: none; }
 .lg-glow { position: absolute; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--mid) 34%, transparent), transparent); opacity: calc(var(--glow-k) * 0.9); }
 .lg-brand { position: relative; text-align: center; transform: scale(var(--logo-k)); }
-.lg-brand img, .lg-brand svg { height: 100px; max-width: 240px; display: block; margin: 0 auto; }
+.lg-brand img, .lg-brand svg { height: 150px; max-width: 360px; display: block; margin: 0 auto; }
 .lg-ember { position: absolute; bottom: -10px; width: 3px; height: 3px; border-radius: 50%; animation: rise linear infinite; opacity: 0; }
 @keyframes rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.9; } 100% { transform: translate(var(--dx), -760px); opacity: 0; } }
 .lg-right { position: relative; background: var(--panel); display: flex; align-items: center; padding: 0 70px; }
@@ -351,7 +352,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 @keyframes slideIn { from { opacity: 0; transform: translateX(28px); } }
 @keyframes ignite { 0% { opacity: 0; filter: brightness(3) blur(6px); } 45% { opacity: 1; filter: brightness(1.8) drop-shadow(0 0 28px var(--mid)); } 100% { filter: none; } }
 .pv-login.phone[data-layout="split"] { grid-template-columns: 1fr; grid-template-rows: 300px 1fr; }
-.pv-login.phone .lg-brand img, .pv-login.phone .lg-brand svg { height: 80px; }
+.pv-login.phone .lg-brand img, .pv-login.phone .lg-brand svg { height: 110px; }
 .pv-login.phone .lg-glow { width: 360px; height: 360px; }
 .pv-login.phone[data-layout="split"] .lg-right { padding: 34px 30px 0; align-items: flex-start; }
 .pv-login.phone[data-layout="split"][data-edge="on"] .lg-right::before { width: auto; height: 2px; right: 0; bottom: auto; background: linear-gradient(90deg, var(--start), var(--mid), var(--end)); }
@@ -785,7 +786,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
       label, value: w[kind], thumbBg: kind === "logo_light" ? "light" : "dark", accept: IMG, button: "Upload",
       emptyTitle: w[other] ? `Using ${otherName} logo` : "Drop logo or browse",
       emptySub: w[other] ? "Upload an alternate if needed" : "SVG or PNG · up to 2 MB",
-      setTitle: `Your ${label.toLowerCase()}`, setSub: "Shown wherever the background is " + (kind === "logo_light" ? "light" : "dark"),
+      setTitle: `Your ${label.toLowerCase()}`, setSub: `Used on ${kind === "logo_light" ? "light" : "dark"} backgrounds`,
       onFile: (v) => { change((d) => { d[kind] = v; }); suggestFromLogo(); renderEditor(); },
       onRemove: () => { change((d) => { d[kind] = ""; }); suggestFromLogo(); renderEditor(); },
     });
@@ -803,7 +804,7 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
       logoZone("logo", "Dark mode logo", "logo_light", "light mode"),
       dropZone({
         label: "Favicon & menu icon", value: w.icon, thumbBg: "dark", accept: IMG, button: "Choose",
-        emptyTitle: "Upload favicon", emptySub: "PNG or SVG · square, 32 × 32 px or larger",
+        emptyTitle: "Upload favicon", emptySub: "PNG or SVG · 32 × 32 px",
         setTitle: "Your icon", setSub: "Browser tab and the small menu",
         onFile: (v) => { change((d) => { d.icon = v; }); renderEditor(); },
         onRemove: () => { change((d) => { d.icon = ""; }); renderEditor(); },
