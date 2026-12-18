@@ -72,10 +72,19 @@
   "port": 8766,
   "public_url": "https://foothill.cutnine.app"
 }</code></pre></li>
-  <li>Double-click that folder&rsquo;s <strong>Start idev</strong> launcher. It says <em>Starting Foothill on port 8766</em>, then prints its own one-time coach password.</li>
+  <li>Double-click that folder&rsquo;s <strong>Start idev</strong> launcher. It says <em>Starting Foothill on port 8766</em> and <em>New site: started from the new organization template (Your Team)</em>, then prints its own one-time coach password.</li>
   <li>Sign in and choose a password, exactly as in <a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a>.</li>
   <li>List it on the website&rsquo;s Log In page so families can find it (<a href="organization-login.html">List an organization on the Log In page</a>).</li>
 </ol>
+
+<h2 id="the-new-organization-template">The new organization template</h2>
+<p>Every new organization starts from the same plain look, the one in the Help Center pictures: the name <strong>Your Team</strong>, a blue shield logo and icon, blue colors and a blue sign-in page. The organization then puts on its own name, logo and colors in Branding, as the Help Center describes.</p>
+<ul>
+  <li>The template is applied once, the first time a site starts with no data. Sites that already have data are never changed, so an existing organization keeps its look after an update.</li>
+  <li>For a site that started from the template, <strong>Reset to default</strong> in Branding goes back to the template, not to the built-in look.</li>
+  <li>The template lives in the program folder under <code>templates/new-organization/</code>: <code>template.json</code> holds the name, colors and sign-in look, next to the logo (<code>logo.png</code>), the light-background logo (<code>logo-light.png</code>) and the icon (<code>icon.png</code>). Updates replace this folder, so change the template in the CutNine repository rather than in one organization&rsquo;s folder.</li>
+  <li>If the template can&rsquo;t be read, the launcher says so and the site starts with the built-in look instead. Nothing else is affected.</li>
+</ul>
 
 <h2 id="the-instance-json-fields">The instance.json fields</h2>
 <table>
@@ -104,7 +113,7 @@
       <nav class="pager" aria-label="More guides"><a class="prev" href="cloudflare-address.html"><span class="dir">Previous</span><span class="ttl">Give each organization its own cutnine.app address</span></a><a class="next" href="phone-and-public-link.html"><span class="dir">Next</span><span class="ttl">Use CutNine on a phone, and share a link outside your Wi-Fi</span></a></nav>
       <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
     </main>
-    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#add-an-organization">Add an organization</a></li><li><a href="#the-instance-json-fields">The instance.json fields</a></li><li><a href="#good-to-know">Good to know</a></li></ul></aside>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#add-an-organization">Add an organization</a></li><li><a href="#the-new-organization-template">The new organization template</a></li><li><a href="#the-instance-json-fields">The instance.json fields</a></li><li><a href="#good-to-know">Good to know</a></li></ul></aside>
   </div>
   <footer class="footer">
     <div class="footer-inner">

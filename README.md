@@ -136,6 +136,16 @@ in [`docs/cloudflare-setup.html`](docs/cloudflare-setup.html) (open it in a
 browser). It sets up one Cloudflare Tunnel on the host computer with an address
 for each organization's port.
 
+## New organization template
+
+A brand-new site (no data file yet) starts from `templates/new-organization/`:
+the club name "Your Team", a shield logo, light-background logo and icon, blue
+colors and a blue sign-in page, matching the Help Center pictures. It is applied
+once, at the first start; sites that already have data keep their look. For a site
+that started from it, Reset to default in Branding returns to the template. Edit
+`template.json` and the images in the repository to change how new organizations
+start (updates replace the folder).
+
 ## Help Center, Administrator Guide and website
 
 `website/` is the public cutnine.app site: the landing page (`website/index.html`)
