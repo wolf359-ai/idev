@@ -1052,7 +1052,7 @@ ul.plain { margin: 0 0 1rem 1.1rem; color: var(--slate-700); font-size: 0.93rem;
     closeMenu();
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { if ($(".menu")) return closeMenu(); if (!$("#drawer").hidden) return hideDrawer(); }
+    if (e.key === "Escape") { if ($("dialog[open]")) return; if ($(".menu")) return closeMenu(); if (!$("#drawer").hidden) return hideDrawer(); }
     if (e.key === "Enter" && e.target.tagName === "TR") openDrawer(find(e.target.dataset.code));
   });
   $("#q").addEventListener("input", renderRows);
