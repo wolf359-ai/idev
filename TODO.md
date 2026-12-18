@@ -2,6 +2,16 @@
 
 Open items in the order they will be worked on. Finished items are under Done at the end.
 
+## Pre prod
+Moving Alpha into the Host Console by creating a new organization and restoring Alpha's backup into it.
+- [ ] **Onboard Alpha in the Host Console.** Onboard a team named Alpha with the code `alpha`, and keep the suggested port for now.
+- [ ] **Sign in to the new site.** Use `coach` and the one-time password the console shows, and choose any password. The restore replaces it with Alpha's real one.
+- [ ] **Back up the old Alpha and close it.** In the old Alpha's Site Admin → Backups, make a fresh backup and download it, then close Alpha's window so nothing changes after the backup.
+- [ ] **Restore the backup into the new site.** In the new site's Site Admin → Backups, use Restore from a file… with that backup (and its password if it has one). Alpha's data, photos, branding and logins come across, and the coach password goes back to Alpha's.
+- [ ] **Point the address at the new site.** Either change the `alpha.cutnine.app` route in Cloudflare to the new port and click Check the address, or use Change on the new site's details page to give it the old Alpha's port so the existing route keeps working.
+- [ ] **Finish the setup checklist.** Publish the Log In list from the console's copy and click I published it, then click I sent it (the coach already has their password).
+- [ ] **Keep the old Alpha as a fallback.** Leave its program and data folders untouched for a while. If anything looks wrong, close the new site and start the old Alpha again. Its earlier local backups (`data_backups`) stay in the old data folder.
+
 ## Do now
 
 ## Next: before real families sign in
