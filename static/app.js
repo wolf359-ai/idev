@@ -12453,7 +12453,10 @@
   }
 
   async function resetBranding() {
-    if (!window.confirm("Put the club name, colors and logos back to the Alpha defaults?")) return;
+    const question = brand.starter
+      ? "Put the club name, colors and logos back to how this site started?"
+      : "Put the club name, colors and logos back to the Alpha defaults?";
+    if (!window.confirm(question)) return;
     brandEdit.busy = "reset";
     try {
       applyBranding(await request("/api/branding", { method: "DELETE" }));
@@ -14593,7 +14596,7 @@
         type: "button",
         className: "btn",
         onclick: () => {
-          Object.assign(d, LoginStyle.DEFAULTS);
+          Object.assign(d, LoginStyle.DEFAULTS, brand.starter_login || {});
           loginEdit.note = "";
           refresh();
         },

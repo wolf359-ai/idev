@@ -484,6 +484,10 @@ LOGIN_CHOICES = {
 LOGIN_TEXT_LIMITS = {"title": 60, "sub": 120}
 BRAND_MODES = ("dark", "light")
 BRAND_IMAGES = ("logo", "logo_light", "icon")
+# How a brand-new organization's site starts. Sites that already have data,
+# and Store objects created any other way, keep the built-in defaults above.
+STARTER_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "new-organization"
+STARTER_TEMPLATE_BY = "New organization template"
 BRAND_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 MAX_BRAND_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_CLUB_NAME = 60
@@ -15862,6 +15866,11 @@ class Store:
             image = stored.get(kind)
             view[f"{kind}_version"] = image.get("version", "") if isinstance(image, dict) and image.get("stored") else ""
         view["login"] = login_style(stored.get("login"))
+        with self.lock:
+            starter = self._starter_unlocked()
+        # What Reset to default goes back to: the template this site started from, or the built-in look.
+        view["starter"] = bool(starter)
+        view["starter_login"] = login_style(starter.get("login")) if starter else dict(LOGIN_DEFAULTS)
         view["custom"] = any(
             stored.get(key) not in (None, "", BRAND_DEFAULTS.get(key)) for key in (*BRAND_DEFAULTS, *BRAND_IMAGES)
         ) or view["login"] != LOGIN_DEFAULTS
@@ -15949,9 +15958,39 @@ class Store:
         with self.lock:
             old = self._branding_unlocked()
             self.data["branding"] = {"updated_at": utc_now(), "updated_by": str(by)[:80]}
+            template = self._starter_unlocked()
             self._save()
         for kind in BRAND_IMAGES:
             self._remove_brand_file(old.get(kind))
+        if template:
+            try:
+                return self.apply_starter_template(STARTER_TEMPLATE_DIR.parent / Path(str(template.get("folder") or "")).name, by)
+            except (OSError, ValueError, KeyError) as exc:
+                self.support.error("Branding", f"Couldn't restore the starting template: {exc}")
+        return self.branding()
+
+    def _starter_unlocked(self) -> dict:
+        template = self.data.get("starter_template")
+        return template if isinstance(template, dict) and template.get("folder") else {}
+
+    def apply_starter_template(self, folder: Path = STARTER_TEMPLATE_DIR, by: str = STARTER_TEMPLATE_BY) -> dict:
+        """Give the site the name, logos, colors and sign-in look in folder/template.json.
+        Remembered, so Reset to default comes back to it instead of the built-in look."""
+        try:
+            raw = json.loads((folder / "template.json").read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"template.json isn't valid JSON (line {exc.lineno})") from exc
+        if not isinstance(raw, dict):
+            raise ValueError("template.json should hold one {...} block of settings")
+        settings = {key: raw[key] for key in (*BRAND_DEFAULTS, "login") if key in raw}
+        images = {kind: (folder / Path(str(raw[kind])).name).read_bytes() for kind in BRAND_IMAGES if raw.get(kind)}
+        self.update_branding(settings, by)
+        for kind, data in images.items():
+            self.set_brand_image(kind, data, by)
+        login = {k: v for k, v in login_style(settings.get("login")).items() if v != LOGIN_DEFAULTS[k]}
+        with self.lock:
+            self.data["starter_template"] = {"folder": folder.name, "login": login}
+            self._save()
         return self.branding()
 
     def _remove_brand_file(self, image: object) -> None:
@@ -20426,7 +20465,14 @@ def main() -> None:
             f"Another copy of {APP_NAME} is already using {DATA_PATH.parent}. "
             "Give each organization its own data_folder in instance.json."
         )
+    new_site = not DATA_PATH.exists()
     store = Store(DATA_PATH)
+    if new_site:
+        try:
+            started = store.apply_starter_template()
+            print(f"New site: started from the new organization template ({started['club_name']}).", flush=True)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"Note: couldn't apply the new organization template ({exc}); using the built-in look.", flush=True)
     store.seed_demo_if_empty()
     store.seed_starter_resources()
     store.seed_drill_library()
