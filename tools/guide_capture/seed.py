@@ -21,6 +21,38 @@ def logo_png(page, label="RIVERBEND"):
     return page.locator("svg").screenshot(omit_background=True)
 
 
+def placeholder_images(page):
+    """A made-up "Your Team" logo and icon, so screens of a brand-new site
+    don't show any real club's name or logo."""
+    mark = ("<path d='M{x} {y}h{w}v{h1}l-{half} {h2}l-{half} -{h2}z' fill='#1e293b' stroke='#60a5fa' stroke-width='{s}' stroke-linejoin='round'/>"
+            "<path d='M{cx} {sy}l{a} {b}h{c}l-{d} {e}l{f} {g}l-{h} -{i}l-{h} {i}l{f} -{g}l-{d} -{e}h{c}z' fill='#93c5fd'/>")
+    def shield(x, y, w, s):
+        half, h1, h2 = w / 2, w * 0.62, w * 0.42
+        cx, sy, k = x + half, y + w * 0.16, w / 100
+        return mark.format(x=x, y=y, w=w, h1=h1, h2=h2, half=half, s=s, cx=cx, sy=sy,
+                           a=7.5 * k, b=15 * k, c=16.5 * k, d=13.5 * k, e=10 * k, f=5 * k, g=16 * k, h=13.5 * k, i=9.5 * k)
+    logo = f"""<svg xmlns='http://www.w3.org/2000/svg' width='420' height='300' viewBox='0 0 420 300'>{shield(150, 10, 120, 8)}
+<text x='210' y='236' text-anchor='middle' font-family='Arial Black,Arial,sans-serif' font-weight='900' font-size='58' fill='#ffffff'>YOUR TEAM</text>
+<text x='210' y='278' text-anchor='middle' font-family='Arial,sans-serif' font-size='24' letter-spacing='9' fill='#94a3b8'>SPORTS CLUB</text></svg>"""
+    icon = f"""<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><rect width='160' height='160' rx='34' fill='#1d4ed8'/>{shield(30, 22, 100, 8)}</svg>"""
+    images = []
+    for svg in (logo, icon):
+        page.set_content(f"<body style='margin:0;background:transparent'>{svg}</body>")
+        images.append(page.locator("svg").screenshot(omit_background=True))
+    return images
+
+
+def placeholder_brand(store, logo, icon):
+    """Give a new data file the "Your Team" name, logo and a plain blue sign-in page."""
+    store.set_brand_image("logo", logo)
+    store.set_brand_image("icon", icon)
+    store.update_branding({
+        "club_name": "Your Team", "primary": "#3b82f6", "secondary": "#34d399", "accent": "#7dd3fc", "mode": "dark",
+        "login": {"bg": "#050b1a", "panel": "#0b1530", "text": "#eaf2ff", "start": "#7dd3fc", "mid": "#3b82f6",
+                  "end": "#6366f1", "embers": "calm", "logo_anim": "fade"},
+    })
+
+
 def seed(p, base):
     api = p.api
     out = {}
