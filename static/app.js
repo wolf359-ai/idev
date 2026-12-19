@@ -21550,7 +21550,7 @@
     const limited = state.role === "staff" && !canAdmin();
     const drills = res.library === "drills";
     const sports = [...new Set(shell.teams.map((t) => t.sport || "Softball"))].sort();
-    const bySport = !limited && (drills || (item && item.sport)) && (sports.length > 1 || (item && item.sport));
+    const bySport = !limited && (sports.length > 1 || Boolean(item && item.sport));
     fill(
       teamSelect,
       limited ? null : el("option", { value: "" }, "All teams"),
