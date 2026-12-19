@@ -5638,10 +5638,28 @@
     return d.join(" ");
   }
 
-  function playerPhotoUrl(player) {
-    return player && player.photo_version
-      ? `/api/players/${encodeURIComponent(player.id)}/photo?v=${encodeURIComponent(player.photo_version)}`
-      : "";
+  // Each season keeps its own photo. With a past season picked in the team
+  // switcher (or `team` given), a player shows as they looked that season.
+  function photoSeason(player, team) {
+    if (!player) return "";
+    const base = (state.players || []).find((p) => p.id === player.id) || player;
+    const season = team !== undefined ? team : snapshotSeasonFor(base);
+    return season && season !== base.team_id ? season : "";
+  }
+
+  function playerPhotoVersion(player, team) {
+    if (!player) return "";
+    const base = (state.players || []).find((p) => p.id === player.id) || player;
+    const season = photoSeason(player, team);
+    return season ? (base.season_photos || {})[season] || "" : base.photo_version || player.photo_version || "";
+  }
+
+  function playerPhotoUrl(player, opts = {}) {
+    const version = playerPhotoVersion(player, opts.team);
+    if (!version) return "";
+    const season = photoSeason(player, opts.team);
+    const query = [opts.download ? "download=1" : opts.full ? "full=1" : "", season ? `team=${encodeURIComponent(season)}` : "", `v=${encodeURIComponent(version)}`];
+    return `/api/players/${encodeURIComponent(player.id)}/photo?${query.filter(Boolean).join("&")}`;
   }
 
   // The original is uploaded untouched for websites and social posts; this
@@ -5681,10 +5699,10 @@
     });
   }
 
-  function uploadPlayerPhoto(playerId, file, thumb, onProgress) {
+  function uploadPlayerPhoto(playerId, file, thumb, onProgress, team) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", `/api/players/${encodeURIComponent(playerId)}/photo`);
+      xhr.open("POST", `/api/players/${encodeURIComponent(playerId)}/photo${team ? `?team=${encodeURIComponent(team)}` : ""}`);
       xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
       xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name || "photo"));
       xhr.setRequestHeader("X-Thumb-Length", String(thumb.blob.size));
@@ -5712,12 +5730,15 @@
   function applyPlayerPhoto(playerId, view) {
     const version = (view && view.photo_version) || "";
     const photo = (view && view.photo) || null;
+    const seasons = (view && view.season_photos) || null;
     [state.players.find((p) => p.id === playerId), state.detail && state.detail.id === playerId ? state.detail : null, state.player && state.player.id === playerId ? state.player : null]
       .filter(Boolean)
       .forEach((p) => {
         p.photo_version = version;
         if (photo) p.photo = photo;
         else delete p.photo;
+        if (seasons) p.season_photos = seasons;
+        else delete p.season_photos;
       });
     rep.cache = {};
     [rep.preview && rep.preview.report, rep.mine && rep.mine.report]
@@ -5734,6 +5755,15 @@
     return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
 
+  // Past seasons a player was on, newest first.
+  function pastSeasonsOf(player) {
+    return shell.teams
+      .filter((t) => t.archived && t.id !== player.team_id && (t.roster_snapshot || []).some((r) => r.player_id === player.id))
+      .sort((a, b) => String(b.promoted_at || "").localeCompare(String(a.promoted_at || "")));
+  }
+
+  let photoTarget = "";
+
   function renderEditPlayerPhoto(player) {
     const preview = document.getElementById("edit-player-photo-preview");
     const meta = document.getElementById("edit-player-photo-meta");
@@ -5743,14 +5773,23 @@
     const error = document.getElementById("edit-player-photo-error");
     if (!preview) return;
     error.classList.add("hidden");
-    const url = playerPhotoUrl(player);
+    const current = teamById(player.team_id);
+    const past = pastSeasonsOf(player);
+    document.getElementById("edit-player-photo-title").textContent = current && past.length ? `Photo · ${current.name}` : "Player photo";
+    const url = playerPhotoUrl(player, { team: "" });
     fill(preview, url ? el("img", { src: url, alt: `${player.name}'s photo` }) : el("span", { className: "edit-photo-empty" }, shellIcon("camera", "ico"), "No photo"));
     preview.classList.toggle("has-photo", Boolean(url));
     upload.textContent = url ? "Replace photo" : "Upload photo";
     download.classList.toggle("hidden", !url);
     remove.classList.toggle("hidden", !url);
+    const actions = upload.parentElement;
+    actions.querySelectorAll(".edit-photo-copy").forEach((node) => node.remove());
+    const lastWithPhoto = !url ? past.find((t) => playerPhotoVersion(player, t.id)) : null;
+    if (lastWithPhoto) {
+      actions.append(el("button", { type: "button", className: "btn btn-sm edit-photo-copy", onClick: () => copySeasonPhoto(player, lastWithPhoto.id, "") }, `Use ${lastWithPhoto.name} photo`));
+    }
     if (url) {
-      download.href = `/api/players/${encodeURIComponent(player.id)}/photo?download=1&v=${encodeURIComponent(player.photo_version)}`;
+      download.href = playerPhotoUrl(player, { team: "", download: true });
       const p = player.photo || {};
       const parts = [
         p.width && p.height ? `${p.width} × ${p.height}` : "",
@@ -5762,22 +5801,55 @@
     } else {
       fill(meta, el("span", {}, `Upload the full-size photo (JPEG, PNG or WebP, up to ${PLAYER_PHOTO_MAX_MB} MB). It's kept at full quality for websites and social posts, and saves as soon as it uploads.`));
     }
+    renderEditSeasons(player, past);
+  }
+
+  function renderEditSeasons(player, past) {
+    const box = document.getElementById("edit-player-seasons");
+    if (!box) return;
+    box.classList.toggle("hidden", !past.length);
+    if (!past.length) return box.replaceChildren();
+    fill(
+      box,
+      el("strong", { className: "edit-seasons-title" }, "Past seasons"),
+      el("p", { className: "meta edit-seasons-hint" }, "Each season keeps its own photo. Past seasons, report cards and baseball cards for that season use it."),
+      past.map((team) => {
+        const url = playerPhotoUrl(player, { team: team.id });
+        return el(
+          "div",
+          { className: "edit-season", dataset: { team: team.id } },
+          el("div", { className: "edit-season-thumb" + (url ? " has-photo" : "") }, url ? el("img", { src: url, alt: `${player.name}, ${team.name}` }) : shellIcon("camera", "ico ico-sm")),
+          el("div", { className: "edit-season-info" }, el("strong", {}, team.name), el("span", { className: "meta edit-season-meta" }, url ? "Past season" : "Past season · no photo")),
+          el(
+            "div",
+            { className: "edit-photo-actions" },
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => { photoTarget = team.id; document.getElementById("edit-player-photo-file").click(); } }, url ? "Replace" : "Upload"),
+            url ? el("a", { className: "btn btn-sm", href: playerPhotoUrl(player, { team: team.id, download: true }), download: "" }, "Original") : null,
+            url ? el("button", { type: "button", className: "btn btn-sm", onClick: () => removeEditPlayerPhoto(team.id) }, "Remove") : null,
+          ),
+        );
+      }),
+    );
   }
 
   function editPhotoPlayer() {
     return state.players.find((p) => p.id === editTargetId) || null;
   }
 
-  async function handleEditPlayerPhoto(file) {
+  function editPhotoFail(message) {
+    const error = document.getElementById("edit-player-photo-error");
+    error.textContent = message;
+    error.classList.remove("hidden");
+  }
+
+  async function handleEditPlayerPhoto(file, team = "") {
     const player = editPhotoPlayer();
     const error = document.getElementById("edit-player-photo-error");
-    const meta = document.getElementById("edit-player-photo-meta");
+    const row = team ? document.querySelector(`.edit-season[data-team="${CSS.escape(team)}"] .edit-season-meta`) : null;
+    const meta = row || document.getElementById("edit-player-photo-meta");
     const upload = document.getElementById("edit-player-photo-upload");
     if (!player || !file) return;
-    const fail = (message) => {
-      error.textContent = message;
-      error.classList.remove("hidden");
-    };
+    const fail = editPhotoFail;
     error.classList.add("hidden");
     if (file.type && !PLAYER_PHOTO_TYPES.includes(file.type)) {
       fail("Use a JPEG, PNG or WebP photo. Ask the photographer for JPEG if you have HEIC, TIFF or RAW files.");
@@ -5789,9 +5861,9 @@
     }
     upload.disabled = true;
     try {
-      fill(meta, el("span", {}, "Preparing…"));
+      fill(meta, row ? "Preparing…" : el("span", {}, "Preparing…"));
       const thumb = await makePlayerThumb(file);
-      const view = await uploadPlayerPhoto(player.id, file, thumb, (pct) => fill(meta, el("span", {}, `Uploading… ${pct}%`)));
+      const view = await uploadPlayerPhoto(player.id, file, thumb, (pct) => fill(meta, row ? `Uploading… ${pct}%` : el("span", {}, `Uploading… ${pct}%`)), team);
       applyPlayerPhoto(player.id, view);
       renderEditPlayerPhoto(editPhotoPlayer() || view);
     } catch (err) {
@@ -5802,29 +5874,41 @@
     }
   }
 
-  async function removeEditPlayerPhoto() {
-    const player = editPhotoPlayer();
-    if (!player || !window.confirm(`Remove ${String(player.name || "this player").split(/\s+/)[0]}'s photo? Download it first if you don't have a copy.`)) return;
+  async function copySeasonPhoto(player, fromTeam, toTeam) {
     try {
-      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo`, { method: "DELETE" });
+      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo/copy`, { method: "POST", body: JSON.stringify({ from_team: fromTeam, to_team: toTeam }) });
       applyPlayerPhoto(player.id, view);
       renderEditPlayerPhoto(editPhotoPlayer() || view);
     } catch (err) {
-      const error = document.getElementById("edit-player-photo-error");
-      error.textContent = err.message;
-      error.classList.remove("hidden");
+      editPhotoFail(err.message);
+    }
+  }
+
+  async function removeEditPlayerPhoto(team = "") {
+    const player = editPhotoPlayer();
+    const season = team ? ` ${(teamById(team) || {}).name || "past season"}` : "";
+    if (!player || !window.confirm(`Remove ${String(player.name || "this player").split(/\s+/)[0]}'s${season} photo? Download it first if you don't have a copy.`)) return;
+    try {
+      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo${team ? `?team=${encodeURIComponent(team)}` : ""}`, { method: "DELETE" });
+      applyPlayerPhoto(player.id, view);
+      renderEditPlayerPhoto(editPhotoPlayer() || view);
+    } catch (err) {
+      editPhotoFail(err.message);
     }
   }
 
   if (document.getElementById("edit-player-photo-file")) {
     const photoInput = document.getElementById("edit-player-photo-file");
-    document.getElementById("edit-player-photo-upload").addEventListener("click", () => photoInput.click());
+    document.getElementById("edit-player-photo-upload").addEventListener("click", () => {
+      photoTarget = "";
+      photoInput.click();
+    });
     photoInput.addEventListener("change", () => {
       const file = photoInput.files && photoInput.files[0];
       photoInput.value = "";
-      handleEditPlayerPhoto(file);
+      handleEditPlayerPhoto(file, photoTarget);
     });
-    document.getElementById("edit-player-photo-remove").addEventListener("click", removeEditPlayerPhoto);
+    document.getElementById("edit-player-photo-remove").addEventListener("click", () => removeEditPlayerPhoto(""));
   }
 
   function renderHero(player, m) {
@@ -8433,12 +8517,173 @@
     );
   }
 
+  // Card view: the team photo sheet, one block per team, each player with
+  // the photo from that team's season.
+  const rosterCards = { view: readStored("idev.rosterView", "table") === "cards" ? "cards" : "table", sort: readStored("idev.rosterCardSort", "class") };
+  const ROSTER_CARD_SORTS = [["class", "Class"], ["number", "Number"], ["name", "Name"]];
+
+  function renderManageToolbar() {
+    const view = document.getElementById("manage-view");
+    const tools = document.getElementById("manage-tools");
+    if (!view || !tools) return;
+    const setView = (mode) => () => {
+      rosterCards.view = mode;
+      writeStored("idev.rosterView", mode);
+      renderManagePlayers();
+    };
+    fill(
+      view,
+      ["table", "cards"].map((mode) =>
+        el(
+          "button",
+          { type: "button", className: "seg-btn" + (rosterCards.view === mode ? " on" : ""), "aria-pressed": String(rosterCards.view === mode), onClick: setView(mode) },
+          shellIcon(mode === "cards" ? "grid" : "list", "ico ico-sm"),
+          mode === "cards" ? "Cards" : "Table",
+        )),
+    );
+    if (rosterCards.view !== "cards") {
+      fill(tools, el("span", { className: "manage-hint" }, "Right-click a row for options"));
+      return;
+    }
+    fill(
+      tools,
+      el(
+        "label",
+        { className: "manage-sort" },
+        "Sort",
+        el(
+          "select",
+          { onChange: (e) => { rosterCards.sort = e.target.value; writeStored("idev.rosterCardSort", e.target.value); renderManagePlayers(); } },
+          ROSTER_CARD_SORTS.map(([value, label]) => el("option", { value, selected: rosterCards.sort === value }, label)),
+        ),
+      ),
+      el("button", { type: "button", className: "btn btn-sm", onClick: printRosterCards }, shellIcon("printer", "ico ico-sm"), "Print cards"),
+    );
+  }
+
+  // The teams the card view shows, each with its players as they were on it.
+  function rosterCardGroups(players) {
+    const picked = manageFilter.team ? teamById(manageFilter.team) : null;
+    const teams = picked
+      ? [picked]
+      : [...shell.teams].sort((a, b) => Boolean(a.archived) - Boolean(b.archived)).filter((t) => players.some((p) => p.team_id === t.id));
+    const byNumber = (p) => (p.number === null || p.number === undefined || p.number === "" ? 999 : Number(p.number));
+    const sorts = {
+      class: (a, b) => (Number(a.grad_year) || 9999) - (Number(b.grad_year) || 9999) || byNumber(a) - byNumber(b),
+      number: (a, b) => byNumber(a) - byNumber(b) || (a.name || "").localeCompare(b.name || ""),
+      name: (a, b) => (a.name || "").localeCompare(b.name || ""),
+    };
+    return teams.map((team) => {
+      const snapshot = team.archived && Array.isArray(team.roster_snapshot) ? team.roster_snapshot : [];
+      const list = players
+        .filter((p) => (picked ? onManageTeam(p, team) : p.team_id === team.id))
+        .map((p) => {
+          const then = snapshot.find((r) => r.player_id === p.id);
+          return then ? { ...p, number: then.number ?? p.number, position: then.position || p.position, card_team: team.id } : { ...p, card_team: team.id };
+        })
+        .sort(sorts[rosterCards.sort] || sorts.class);
+      return { team, players: list };
+    });
+  }
+
+  function rosterCardLine(p) {
+    const hasNumber = p.number !== null && p.number !== undefined && p.number !== "";
+    const pos = [p.position, p.secondary_position].filter(Boolean).map((x) => POSITION_ABBR[x] || x).join(" / ");
+    return [hasNumber ? `# ${p.number}` : "", pos].filter(Boolean).join(" · ");
+  }
+
+  function initialsOf(name) {
+    return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  }
+
+  function rosterCard(p, opts = {}) {
+    const url = playerPhotoUrl(p, { team: p.card_team });
+    const base = state.players.find((x) => x.id === p.id) || p;
+    const kids = [
+      el("span", { className: "rcard-year" }, p.grad_year ? String(p.grad_year) : "\u00a0"),
+      el(
+        "span",
+        { className: "rcard-photo" + (url ? "" : " empty") },
+        url ? el("img", { src: url, alt: "", loading: opts.print ? "eager" : "lazy" }) : [el("b", {}, initialsOf(p.name)), opts.print ? null : el("span", {}, "No photo")],
+      ),
+      el("span", { className: "rcard-name" }, p.name || ""),
+      el("span", { className: "rcard-line" }, rosterCardLine(p) || "\u00a0"),
+    ];
+    if (opts.print) return el("div", { className: "rcard" }, kids);
+    const card = el(
+      "button",
+      {
+        type: "button",
+        className: "rcard",
+        title: `${p.name}. Click to edit and add photos; right-click for options.`,
+        onClick: () => editPlayer(base),
+        onContextmenu: (event) => {
+          event.preventDefault();
+          openPlayerMenu(base, card, event.clientX, event.clientY);
+        },
+      },
+      kids,
+    );
+    return card;
+  }
+
+  function renderRosterCards(players) {
+    const groups = rosterCardGroups(players);
+    managePlayerList.classList.add("roster-cards-mode");
+    managePlayerList.classList.remove("scroll-rows");
+    managePlayerList.style.maxHeight = "";
+    managePlayerList.replaceChildren(
+      ...groups.map(({ team, players: list }) => {
+        const missing = list.filter((p) => !playerPhotoUrl(p, { team: p.card_team })).length;
+        const bits = [team.sport, plural(list.length, "player"), missing ? `${missing} without a photo` : "", team.archived ? "past season" : ""].filter(Boolean);
+        return el(
+          "section",
+          { className: "rcard-team" },
+          el("div", { className: "rcard-team-bar" }, el("h3", {}, team.name), el("span", {}, bits.join(" · "))),
+          el("div", { className: "rcard-grid" }, list.map((p) => rosterCard(p))),
+        );
+      }),
+    );
+  }
+
+  function printRosterCards() {
+    const groups = rosterCardGroups(filteredManagePlayers()).filter((g) => g.players.length);
+    if (!groups.length) return;
+    const rows = (list) => {
+      const out = [];
+      for (let i = 0; i < list.length; i += 4) out.push(list.slice(i, i + 4));
+      return out;
+    };
+    fill(
+      document.getElementById("print-root"),
+      groups.map(({ team, players: list }) =>
+        el(
+          "section",
+          { className: "sheet-team roster-sheet" },
+          el("header", { className: "roster-sheet-head" }, el("h1", {}, team.name), el("p", {}, [team.sport, plural(list.length, "player")].filter(Boolean).join(" · "))),
+          rows(list).flatMap((row, i) => [
+            i ? el("hr", { className: "roster-sheet-rule" }) : null,
+            el("div", { className: "roster-sheet-row" }, row.map((p) => rosterCard(p, { print: true }))),
+          ]).filter(Boolean),
+        )),
+    );
+    document.body.classList.add("print-themed");
+    const clear = () => {
+      document.body.classList.remove("print-themed");
+      window.removeEventListener("afterprint", clear);
+    };
+    window.addEventListener("afterprint", clear);
+    runPrint();
+  }
+
   function renderManagePlayers() {
     if (!managePlayerList) {
       return;
     }
     closePlayerMenu();
     renderManageFilters();
+    renderManageToolbar();
+    managePlayerList.classList.remove("roster-cards-mode");
     const shownPlayers = filteredManagePlayers();
     if (managePlayerCount) {
       managePlayerCount.textContent = plural(shownPlayers.length, "player");
@@ -8452,6 +8697,11 @@
     if (!shownPlayers.length) {
       managePlayerList.replaceChildren(el("p", { className: "meta manage-empty" }, "No players match these filters."));
       fitManageListHeight();
+      return;
+    }
+    if (rosterCards.view === "cards") {
+      manageListResize.disconnect();
+      renderRosterCards(shownPlayers);
       return;
     }
     const head = el(
@@ -18033,7 +18283,7 @@
       tagline: (s.taglines || {})[p.id] || "",
       grad: p.grad_year || "",
       stats: p.stats || {},
-      photo: p.photo_version ? `/api/players/${encodeURIComponent(p.id)}/photo?full=1&v=${encodeURIComponent(p.photo_version)}` : "",
+      photo: playerPhotoUrl(p, { full: true, team: p.team_id }),
     };
   }
 
@@ -19157,7 +19407,7 @@
             el("td", {}, el("strong", {}, p.name)),
             el("td", {}, p.position || "—"),
             el("td", {}, teamShort(p.team_id)),
-            el("td", {}, p.photo_version ? el("span", { className: "rep-up" }, "Yes") : el("span", { className: "meta" }, "None")),
+            el("td", {}, playerPhotoUrl(p) ? el("span", { className: "rep-up" }, "Yes") : el("span", { className: "meta" }, "None")),
             el("td", {}, cards.saved[p.id] ? el("span", { className: "rep-up" }, savedCardDate(cards.saved[p.id])) : el("span", { className: "meta" }, "—")),
             keys.map((k) => el("td", { className: "num" }, cardStatText(k, p.stats))),
           )) : el("tr", {}, el("td", { colspan: String(7 + keys.length), className: "meta" }, "No players match."))),
@@ -19667,7 +19917,7 @@
         el(
           "aside",
           { className: "ev-side" },
-          el("div", { className: "ev-photo-band" }, el("div", { className: "ev-photo" }, p.photo_version ? el("img", { src: playerPhotoUrl(p), alt: "" }) : svgEl("svg", { viewBox: "0 0 120 130", width: "120", height: "130", "aria-hidden": "true" }, svgEl("circle", { cx: "60", cy: "46", r: "26", fill: "#8a8a8a" }), svgEl("path", { d: "M8 130c0-34 22-48 52-48s52 14 52 48z", fill: "#8a8a8a" })))),
+          el("div", { className: "ev-photo-band" }, el("div", { className: "ev-photo" }, playerPhotoUrl(p) ? el("img", { src: playerPhotoUrl(p), alt: "" }) : svgEl("svg", { viewBox: "0 0 120 130", width: "120", height: "130", "aria-hidden": "true" }, svgEl("circle", { cx: "60", cy: "46", r: "26", fill: "#8a8a8a" }), svgEl("path", { d: "M8 130c0-34 22-48 52-48s52 14 52 48z", fill: "#8a8a8a" })))),
           el(
             "div",
             { className: "ev-side-body" },
@@ -19820,7 +20070,7 @@
       el(
         "header",
         { className: "rep-card-head" },
-        p.photo_version ? el("img", { className: "rep-card-photo", src: playerPhotoUrl(p), alt: "" }) : null,
+        playerPhotoUrl(p) ? el("img", { className: "rep-card-photo", src: playerPhotoUrl(p), alt: "" }) : null,
         el(
           "div",
           { className: "rep-card-title" },
