@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Season photos and card view (mockup) | CutNine</title>
+<style>
+/* The app's own tokens (static/style.css), dark then light. */
+:root {
+  --bg: #080b11; --bg-2: #0a0e15; --panel: #10151f; --panel-2: #0d121b; --panel-3: #141b27;
+  --line: #1c2735; --line-soft: #161f2b; --ink: #e7eef6; --ink-strong: #fff; --muted: #8494a5; --muted-2: #5f6d7e;
+  --cyan: #3b82f6; --green: #34d399; --orange: #7dd3fc; --red: #f5566c; --warn: #fb923c;
+  --on-primary: #ffffff; --tint: 255, 255, 255;
+  --top-1: #0c1119; --top-2: #090d14; --side-1: #0b0f17; --side-2: #080b11;
+  --field-bg: #0b1019; --btn-bg: #121826; --btn-hover: #16202f;
+  --action: var(--cyan); --action-hover: color-mix(in srgb, var(--cyan) 88%, #fff); --on-action: var(--on-primary);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, 0.35), 0 18px 40px rgba(0, 0, 0, 0.45);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
+}
+:root[data-mode="light"] {
+  --bg: #f9fafb; --bg-2: #f3f4f6; --panel: #ffffff; --panel-2: #f9fafb; --panel-3: #f3f4f6;
+  --line: #e5e7eb; --line-soft: #eceef1; --ink: #101828; --ink-strong: #101828; --muted: #687080; --muted-2: #687080;
+  --tint: 16, 24, 40; --top-1: #ffffff; --top-2: #ffffff; --side-1: #ffffff; --side-2: #ffffff;
+  --field-bg: #ffffff; --btn-bg: #ffffff; --btn-hover: #f3f4f6;
+  --action: #101828; --action-hover: #1d2939; --on-action: #ffffff;
+  --shadow-pop: 0 4px 6px -2px rgb(16 24 40 / 0.05), 0 16px 32px -6px rgb(16 24 40 / 0.16);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--cyan) 6%, transparent), transparent 60%), var(--bg);
+  color: var(--ink); font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; line-height: 1.45;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+::selection { background: color-mix(in srgb, var(--cyan) 35%, transparent); }
+input { caret-color: var(--cyan); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+html { scrollbar-color: var(--line) transparent; }
+svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- App shell (as in the app) ---------- */
+.app { display: grid; grid-template-columns: 256px minmax(0, 1fr); height: 100vh; }
+.side { display: flex; flex-direction: column; background: linear-gradient(180deg, var(--side-1), var(--side-2)); border-right: 1px solid var(--line-soft); min-height: 0; }
+.side-head { padding: 1rem 1rem 0.8rem; display: flex; justify-content: center; }
+.side-head .logo { height: 54px; }
+.side-nav { flex: 1; overflow: auto; padding: 0.4rem 0.6rem; display: flex; flex-direction: column; gap: 2px; }
+.nav-sep { height: 1px; background: var(--line-soft); margin: 0.45rem 0.3rem; }
+.nav-item { all: unset; cursor: pointer; display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.7rem; border-radius: 9px; color: var(--muted); font-size: 0.88rem; font-weight: 600; transition: background-color 0.12s, color 0.12s; }
+.nav-item:hover { background: rgba(var(--tint), 0.04); color: var(--ink); }
+.nav-item:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.nav-item.active { background: color-mix(in srgb, var(--cyan) 10%, transparent); color: var(--ink); box-shadow: inset 3px 0 0 var(--orange); }
+.nav-item.active .ico { color: var(--cyan); }
+.nav-new { margin-left: auto; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; padding: 0.1rem 0.4rem; border-radius: 999px; background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--ink); }
+.side-foot { display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1rem; border-top: 1px solid var(--line-soft); font-size: 0.8rem; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: linear-gradient(180deg, #fb923c, #f97316); color: #2a1405; }
+.side-foot small { display: block; color: var(--muted); font-size: 0.72rem; }
+
+.app-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.top { display: flex; align-items: center; gap: 1rem; padding: 0.7rem 1.4rem; background: linear-gradient(180deg, var(--top-1), var(--top-2)); position: relative; }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--cyan), color-mix(in srgb, var(--cyan) 30%, transparent) 70%, transparent); }
+.top-title { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.top-title b { color: var(--orange); font-weight: 700; }
+.top-sub { font-size: 0.82rem; color: var(--muted); letter-spacing: 0.02em; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.who { border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.75rem; }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; border: 1px solid var(--line); background: var(--btn-bg); border-radius: 9px; padding: 0.45rem 0.85rem; font-size: 0.86rem; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; transition: border-color 0.15s, background 0.15s, transform 0.05s; }
+.btn:hover { border-color: color-mix(in srgb, var(--cyan) 50%, transparent); background: var(--btn-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; border-color: var(--line); background: var(--btn-bg); }
+.btn-primary { background: var(--action); border-color: transparent; color: var(--on-action); font-weight: 700; }
+:root:not([data-mode="light"]) .btn-primary { background: linear-gradient(180deg, var(--cyan), color-mix(in srgb, var(--cyan) 85%, #000)); }
+.btn-primary:hover { background: var(--action-hover); border-color: transparent; }
+.btn-primary:disabled { background: var(--action); }
+.btn-sm { padding: 0.3rem 0.6rem; font-size: 0.78rem; border-radius: 8px; }
+.icon-btn { width: 34px; height: 34px; padding: 0; }
+.btn-text { border: 0; background: none; color: var(--muted); padding: 0.3rem 0.4rem; font-size: 0.8rem; font-weight: 600; }
+.btn-text:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.btn-text.danger:hover { color: var(--red); }
+
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); }
+.seg-btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.7rem; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.on { background: color-mix(in srgb, var(--cyan) 14%, transparent); color: var(--ink); }
+:root[data-mode="light"] .seg-btn.on { background: var(--panel); box-shadow: 0 1px 2px rgb(16 24 40 / 0.1); }
+.seg-lg .seg-btn { padding: 0.4rem 0.95rem; font-size: 0.86rem; }
+
+/* Event type colors (static/style.css) */
+:root { --t-practice: #22d3ee; --t-game: #fb923c; --t-tournament: #a78bfa; --t-training: #34d399; --t-scrimmage: #f6c552; }
+:root[data-mode="light"] { --t-practice: #0e7490; --t-game: #c2410c; --t-tournament: #7c3aed; --t-training: #047857; --t-scrimmage: #a16207; }
+.t-practice { --tc: var(--t-practice); } .t-game { --tc: var(--t-game); } .t-tournament { --tc: var(--t-tournament); }
+.t-training { --tc: var(--t-training); } .t-scrimmage { --tc: var(--t-scrimmage); }
+
+.ico-sm { width: 14px; height: 14px; }
+.meta { color: var(--muted); font-size: 0.84rem; }
+textarea, select { font: inherit; color: inherit; }
+
+/* ---------- Page ---------- */
+.page { flex: 1; min-height: 0; overflow: auto; padding: 1.3rem 1.4rem 2rem; }
+.page-head { display: flex; align-items: baseline; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.page-head h1 { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.01em; }
+.card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 1rem 1.1rem 1.2rem; }
+
+/* ---------- Roster & Logins ---------- */
+.section { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 1rem 1.1rem 1.2rem; margin-bottom: 1rem; }
+.section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.section h2 { font-size: 0.98rem; font-weight: 800; }
+.filters { display: grid; gap: 0.4rem; margin-top: 0.8rem; }
+.chips { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.filter-label { width: 3.6rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.65rem; border: 1px solid var(--line); border-radius: 999px; background: none; font-size: 0.76rem; font-weight: 600; color: var(--ink); }
+.chip:hover { border-color: color-mix(in srgb, var(--cyan) 45%, transparent); }
+.chip.on { border-color: color-mix(in srgb, var(--orange) 70%, transparent); background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.chip-count { font-size: 0.68rem; color: var(--muted); }
+.chip-past { font-size: 0.58rem; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); }
+.past-note { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; max-width: 70ch; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin: 0.9rem 0 0.6rem; }
+.toolbar .left { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.count-label { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+.select-sm { padding: 0.3rem 0.5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--field-bg); font-size: 0.78rem; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.tbl { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+th { text-align: left; padding: 0.5rem 0.7rem; font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); }
+td { padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--line-soft); }
+tr:last-child td { border-bottom: 0; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: rgba(var(--tint), 0.03); }
+.num { display: inline-grid; place-items: center; min-width: 1.9rem; padding: 0.05rem 0.3rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.74rem; color: var(--muted); }
+.thumb { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 0.5rem; background: var(--panel-3); }
+.thumb svg { width: 100%; height: 100%; display: block; }
+.name-cell { display: flex; align-items: center; font-weight: 700; }
+.tag { display: inline-block; margin-left: 0.4rem; padding: 0.02rem 0.4rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
+
+/* ---------- Card view ---------- */
+.team-block + .team-block { margin-top: 1.4rem; }
+.team-bar { display: flex; align-items: baseline; gap: 0.6rem; padding-bottom: 0.45rem; margin-bottom: 0.9rem; border-bottom: 3px solid var(--team, var(--orange)); }
+.team-bar h3 { font-size: 0.95rem; font-weight: 800; }
+.team-bar span { font-size: 0.78rem; color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 1.3rem 1rem; }
+.pcard { all: unset; cursor: pointer; display: grid; justify-items: center; gap: 0.3rem; text-align: center; border-radius: 10px; padding: 0.4rem 0.3rem 0.5rem; transition: background-color 0.15s; }
+.pcard:hover { background: rgba(var(--tint), 0.04); }
+.pcard:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.pcard .yr { font-size: 0.92rem; font-weight: 800; letter-spacing: 0.02em; }
+.pcard .ph { position: relative; width: 100%; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; background: var(--panel-3); box-shadow: 0 1px 0 rgba(var(--tint), 0.06) inset; }
+.pcard .ph svg { width: 100%; height: 100%; display: block; }
+.pcard .nm { font-size: 0.92rem; font-weight: 800; line-height: 1.2; }
+.pcard .ps { font-size: 0.74rem; color: var(--muted); letter-spacing: 0.02em; }
+.ph-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.35rem; padding: 0.6rem; color: var(--muted); font-size: 0.74rem; border: 1px dashed var(--line); border-radius: 6px; }
+.ph-empty b { font-size: 1.6rem; color: var(--ink); opacity: 0.55; letter-spacing: 0.04em; }
+.ph-flag { position: absolute; left: 6px; bottom: 6px; padding: 0.1rem 0.4rem; border-radius: 999px; background: rgba(8, 11, 17, 0.72); color: #fff; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.04em; }
+
+/* ---------- Edit player dialog ---------- */
+.modal { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); padding: 1.2rem 1.25rem 1.1rem; width: min(620px, 94vw); box-shadow: var(--shadow-pop); }
+.modal::backdrop { background: rgba(4, 8, 14, 0.62); }
+:root[data-mode="light"] .modal::backdrop { background: rgb(16 24 40 / 0.35); }
+.modal h2 { font-size: 1.1rem; font-weight: 800; }
+.modal .sub { font-size: 0.8rem; color: var(--muted); margin: 0.15rem 0 1rem; }
+.season-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.8rem; }
+.sp { display: grid; gap: 0.4rem; padding: 0.55rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.sp.current { border-color: color-mix(in srgb, var(--orange) 55%, transparent); }
+.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; font-size: 0.74rem; font-weight: 700; }
+.sp-head em { font-style: normal; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange); }
+.sp-team { font-size: 0.7rem; color: var(--muted); margin-top: -0.3rem; }
+.sp .ph { position: relative; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: var(--panel-3); }
+.sp .ph svg { width: 100%; height: 100%; display: block; }
+.sp-title { font-size: 0.84rem; font-weight: 700; margin-bottom: 0.5rem; }
+.sp-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.sp-actions .btn { padding: 0.25rem 0.5rem; font-size: 0.72rem; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
+.hint { font-size: 0.76rem; color: var(--muted); margin-top: 0.8rem; }
+
+.toast { position: fixed; z-index: 90; left: 50%; bottom: 1.4rem; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; max-width: min(520px, calc(100vw - 2rem)); padding: 0.65rem 0.95rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-3); box-shadow: var(--shadow-pop); font-size: 0.84rem; transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.mock-ctl { display: flex; align-items: center; gap: 0.5rem; text-transform: none; letter-spacing: 0; }
+.pmode { display: flex; gap: 2px; }
+.pmode-btn { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); display: grid; place-items: center; }
+.pmode-btn:hover { color: var(--ink); background: rgba(var(--tint), 0.05); }
+.pmode-btn.on { color: var(--ink); background: rgba(var(--tint), 0.09); }
+
+/* ---------- Print: one team per page, like a team photo sheet ---------- */
+@media print {
+  :root { --bg: #fff; --panel: #fff; --ink: #111; --muted: #444; --line: #ccc; --panel-3: #eee; }
+  body { background: #fff; color: #111; }
+  .side, .top, .page-head, .no-print, .section:first-of-type { display: none !important; }
+  .app { display: block; height: auto; }
+  .page { overflow: visible; padding: 0; }
+  .section { border: 0; padding: 0; }
+  .team-block { break-after: page; }
+  .cards { grid-template-columns: repeat(4, 1fr); }
+  .pcard { break-inside: avoid; }
+  .team-bar { border-bottom-color: #c9a646; }
+}
+
+@media (max-width: 1180px) {
+  .app { grid-template-columns: 76px minmax(0, 1fr); }
+  .side-head .logo, .nav-item span, .side-foot div { display: none; }
+  .nav-item { justify-content: center; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
+  .side { display: none; }
+  .top { flex-wrap: wrap; gap: 0.5rem; padding: 0.7rem 0.9rem; }
+  .top-sub { display: none; }
+  .top-right { margin-left: 0; width: 100%; justify-content: space-between; }
+  .page { padding: 1rem 0.75rem 2rem; overflow: visible; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0.7rem; }
+  .tbl { overflow-x: auto; }
+  .hide-sm { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Main menu">
+    <div class="side-head" id="side-logo"></div>
+    <nav class="side-nav" id="side-nav" aria-label="Pages"></nav>
+    <div class="side-foot"><span class="avatar">C</span><div><small>Welcome back</small><b>Coach</b></div></div>
+  </aside>
+  <div class="app-body">
+    <header class="top">
+      <div><div class="top-title">All teams <b>(4)</b></div><div class="top-sub">Mockup: season photos and the card view</div></div>
+      <div class="top-right">
+        <div class="pmode" role="group" aria-label="Light or dark">
+          <button type="button" class="pmode-btn" data-mode="light" title="Light mode" aria-label="Light mode"></button>
+          <button type="button" class="pmode-btn on" data-mode="dark" title="Dark mode" aria-label="Dark mode"></button>
+        </div>
+      </div>
+    </header>
+    <main class="page">
+      <div class="page-head"><h1>Roster &amp; Logins</h1></div>
+      <section class="section no-print">
+        <div class="section-head">
+          <div><h2>Add players</h2><p class="meta">Add one player by name, position, and jersey number, or import a whole roster from GameChanger or a pasted list.</p></div>
+          <div class="chips"><button type="button" class="btn btn-primary">Add player</button><button type="button" class="btn">Import roster</button></div>
+        </div>
+      </section>
+      <section class="section">
+        <div class="no-print">
+          <h2>Manage players</h2>
+          <p class="meta">Click a player to edit them and their photo for each season. Switch to Cards to see the whole team with photos.</p>
+          <div class="filters" id="filters"></div>
+        </div>
+        <div class="toolbar no-print" id="toolbar"></div>
+        <div id="body"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<dialog class="modal" id="player-modal" aria-labelledby="pm-title"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const ICONS = {
+    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+    chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+    printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  };
+  const svg = (n, c = "ico") => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+  // ---------- Demo data (made-up names; drawn portraits stand in for photos) ----------
+  const TEAMS = [
+    { id: "t32", name: "Alpha-2032 Nocentini", sport: "Softball", season: "Fall 2026" },
+    { id: "t31", name: "Alpha-2031", sport: "Baseball", season: "Spring 2027" },
+    { id: "t33s", name: "Alpha-2033-Harrop-Spring", sport: "Softball", season: "Spring 2027" },
+    { id: "t33f", name: "Alpha-2033-Harrop-Fall", sport: "Softball", season: "Fall 2026", past: true, next: "t33s" },
+  ];
+  const team = (id) => TEAMS.find((t) => t.id === id);
+  const P = (name, num, pos, pos2, cls, teamId, photos, seed) => ({ id: name.toLowerCase().replace(/\W+/g, "-"), name, num, pos, pos2, cls, team: teamId, photos, seed });
+  // photos: team id -> photo key. Harrop players were on the Fall team and moved up to Spring.
+  const players = [
+    P("Avery Holt", 7, "SS", "P", 2033, "t33s", { t33f: 1, t33s: 1 }, 11),
+    P("Brooke Lindqvist", 27, "CF", "2B", 2033, "t33s", { t33f: 1, t33s: 1 }, 12),
+    P("Cora Vance", 33, "1B", "C", 2032, "t33s", { t33f: 1, t33s: 1 }, 13),
+    P("Delaney Ruiz", 16, "LF", "P", 2033, "t33s", { t33f: 1 }, 14),
+    P("Emery Castillo", 18, "3B", "LF", 2033, "t33s", { t33f: 1, t33s: 1 }, 15),
+    P("Finley Okafor", 23, "2B", "UT", 2033, "t33s", { t33f: 1 }, 16),
+    P("Greer Whitfield", 19, "P", "SS", 2033, "t33s", { t33f: 1, t33s: 1 }, 17),
+    P("Harper Quinn", 1, "1B", "RF", 2032, "t33s", { t33f: 1, t33s: 1 }, 18),
+    P("Iris Dunmore", 3, "2B", "CF", 2034, "t33s", {}, 19),
+    P("Juniper Hale", 4, "P", "RF", 2033, "t33s", { t33f: 1, t33s: 1 }, 20),
+    P("Kenzie Abbott", 11, "C", "UT", 2033, "t33s", { t33f: 1, t33s: 1 }, 21),
+    P("Lila Moreau", 31, "1B", "P", 2032, "t32", { t32: 1 }, 31),
+    P("Maren Solis", 41, "1B", "OF", 2032, "t32", { t32: 1 }, 32),
+    P("Nadia Brooks", 14, "C", "3B", 2032, "t32", { t32: 1 }, 33),
+    P("Opal Fischer", 50, "3B", "OF", 2032, "t32", { t32: 1 }, 34),
+    P("Piper Lane", 35, "2B", "SS", 2032, "t32", { t32: 1 }, 35),
+    P("Quinn Adler", 5, "2B", "OF", 2032, "t32", {}, 36),
+    P("Reese Kaplan", 28, "C", "SS", 2032, "t32", { t32: 1 }, 37),
+    P("Sloane Mercer", 0, "C", "3B", 2032, "t32", { t32: 1 }, 38),
+  ];
+  // A drawn stand-in for a photo. Fall photos have warm autumn backgrounds, spring ones are green,
+  // so it is easy to see which season's photo is showing.
+  const SKIN = ["#f1c7a6", "#e8b48f", "#c98e68", "#f5d2b8", "#a86f4c", "#efbf9a"];
+  const HAIR = ["#5a3a22", "#2b1d14", "#8a5a33", "#d9b26a", "#3d2a1d", "#b07a45", "#e6c784"];
+  function portrait(p, teamId) {
+    const t = team(teamId);
+    const fall = t.season.startsWith("Fall");
+    const s = p.seed + (fall ? 0 : 3);
+    const skin = SKIN[p.seed % SKIN.length], hair = HAIR[(p.seed * 3) % HAIR.length];
+    const bg = fall ? ["#3d4a22", "#a7792f", "#d9a54a"] : ["#1f4a35", "#5b8f4a", "#a9c97a"];
+    const tilt = (s % 5) - 2;
+    const long = s % 3 !== 0;
+    const id = `g${p.id}${teamId}`;
+    return `<svg viewBox="0 0 120 160" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(p.name)}, ${esc(t.season)} photo">
+      <defs><radialGradient id="${id}" cx="${30 + (s % 4) * 15}%" cy="25%" r="90%"><stop offset="0" stop-color="${bg[2]}"/><stop offset="0.5" stop-color="${bg[1]}"/><stop offset="1" stop-color="${bg[0]}"/></radialGradient>
+      <filter id="b${id}"><feGaussianBlur stdDeviation="5"/></filter></defs>
+      <rect width="120" height="160" fill="url(#${id})"/>
+      <g filter="url(#b${id})" opacity="0.55"><circle cx="${15 + (s * 7) % 90}" cy="${20 + (s * 5) % 40}" r="14" fill="${bg[2]}"/><circle cx="${90 - (s * 9) % 60}" cy="${50 + (s * 3) % 30}" r="10" fill="#fff6d0"/><circle cx="${100 - (s * 4) % 30}" cy="18" r="9" fill="${bg[1]}"/></g>
+      <g transform="rotate(${tilt} 60 90)">
+        ${long ? `<path d="M34 62 Q30 30 60 26 Q90 30 86 62 L90 120 L30 120 Z" fill="${hair}"/>` : ""}
+        <path d="M18 160 Q20 118 60 112 Q100 118 102 160 Z" fill="#1d2a4f"/>
+        <text x="60" y="150" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="700" font-size="22" fill="#f0e2b6">Gold</text>
+        <rect x="52" y="92" width="16" height="22" rx="6" fill="${skin}"/>
+        <ellipse cx="60" cy="68" rx="21" ry="25" fill="${skin}"/>
+        <path d="M38 64 Q38 38 60 38 Q84 38 82 64 Q74 50 60 49 Q46 50 38 64 Z" fill="${hair}"/>
+        <circle cx="52" cy="68" r="2" fill="#2a1a10"/><circle cx="68" cy="68" r="2" fill="#2a1a10"/>
+        <path d="M52 80 Q60 86 68 80" stroke="#8a3b2e" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      </g>
+    </svg>`;
+  }
+  const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2);
+  // The photo a card shows for a team: that season's photo, or (for the current team only)
+  // the most recent earlier one, flagged with its season until a new photo is added.
+  function photoFor(p, teamId) {
+    if (p.photos[teamId]) return { html: portrait(p, teamId), from: null };
+    const t = team(teamId);
+    if (!t.past) {
+      const prev = TEAMS.find((x) => x.past && x.next === teamId && p.photos[x.id]);
+      if (prev) return { html: portrait(p, prev.id), from: prev.season };
+    }
+    return null;
+  }
+
+  const state = { sport: "", team: "t33s", view: "cards", sort: "cls" };
+  const onTeam = (p, t) => (t.past ? t.id === "t33f" && p.team === "t33s" : p.team === t.id);
+  const sortFns = { num: (a, b) => a.num - b.num, name: (a, b) => a.name.localeCompare(b.name), cls: (a, b) => a.cls - b.cls || a.num - b.num };
+
+  let toastTimer;
+  function toast(t) { const n = $("toast"); n.innerHTML = t; n.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove("show"), 3400); }
+
+  function renderShell() {
+    const items = [["home", "Home"], ["calendar", "Schedule"], ["trend", "Player Development"], ["chart", "Reports"], null, ["shield", "Team & Staff"], ["users", "Roster & Logins", true], ["star", "Tryouts"], ["mail", "Messages"]];
+    $("side-nav").innerHTML = items.map((i) => (i ? `<a class="nav-item${i[2] ? " active" : ""}" href="#" ${i[2] ? 'aria-current="page"' : ""}>${svg(i[0])}<span>${i[1]}</span></a>` : '<div class="nav-sep"></div>')).join("");
+    $("side-logo").innerHTML = `<svg class="logo" viewBox="0 0 200 124" role="img" aria-label="Your Team"><g transform="translate(70 0)"><path d="M10 6h40v30L30 54 10 36z" fill="#1e293b" stroke="#60a5fa" stroke-width="5" stroke-linejoin="round"/></g><text x="100" y="92" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="25" fill="currentColor">YOUR TEAM</text></svg>`;
+    document.querySelectorAll(".pmode-btn").forEach((b) => { b.innerHTML = svg(b.dataset.mode === "light" ? "sun" : "moon"); });
+  }
+
+  function renderFilters() {
+    const sports = ["Baseball", "Softball"];
+    const teams = TEAMS.filter((t) => !state.sport || t.sport === state.sport);
+    const count = (t) => players.filter((p) => onTeam(p, t)).length;
+    const pt = state.team && team(state.team);
+    $("filters").innerHTML = `
+      <div class="chips" role="group" aria-label="Filter by sport"><span class="filter-label">Sport</span>
+        <button type="button" class="chip${!state.sport ? " on" : ""}" data-sport="">All sports</button>
+        ${sports.map((s) => `<button type="button" class="chip${state.sport === s ? " on" : ""}" data-sport="${s}">${s} <span class="chip-count">${players.filter((p) => team(p.team).sport === s).length}</span></button>`).join("")}</div>
+      <div class="chips" role="group" aria-label="Filter by team"><span class="filter-label">Team</span>
+        <button type="button" class="chip${!state.team ? " on" : ""}" data-team="">All teams</button>
+        ${teams.map((t) => `<button type="button" class="chip${state.team === t.id ? " on" : ""}" data-team="${t.id}">${esc(t.name)}${t.past ? ' <span class="chip-past">PAST</span>' : ""} <span class="chip-count">${count(t)}</span></button>`).join("")}</div>
+      ${pt && pt.past ? `<p class="past-note">${esc(pt.name)} is a past season. These are the 11 players on its roster when it moved up to ${esc(team(pt.next).name)}, shown with their <b>${esc(pt.season)}</b> photos; the Team column shows where each one is now.</p>` : ""}`;
+  }
+
+  function shownTeams() {
+    return state.team ? [team(state.team)] : TEAMS.filter((t) => !t.past && (!state.sport || t.sport === state.sport));
+  }
+
+  function renderToolbar(n) {
+    $("toolbar").innerHTML = `
+      <div class="left">
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" class="seg-btn${state.view === "table" ? " on" : ""}" data-view="table" aria-pressed="${state.view === "table"}">${svg("list", "ico ico-sm")}Table</button>
+          <button type="button" class="seg-btn${state.view === "cards" ? " on" : ""}" data-view="cards" aria-pressed="${state.view === "cards"}">${svg("grid", "ico ico-sm")}Cards</button>
+        </div>
+        <span class="count-label">${n} ${n === 1 ? "player" : "players"}</span>
+      </div>
+      <div class="left">
+        ${state.view === "cards" ? `<label class="meta">Sort <select class="select-sm" id="sort"><option value="num"${state.sort === "num" ? " selected" : ""}>Number</option><option value="name"${state.sort === "name" ? " selected" : ""}>Name</option><option value="cls"${state.sort === "cls" ? " selected" : ""}>Class</option></select></label>
+        <button type="button" class="btn btn-sm" id="print">${svg("printer", "ico ico-sm")}Print cards</button>` : `<span class="meta">Right-click a row for options</span>`}
+      </div>`;
+  }
+
+  function renderCards(teams) {
+    return teams.map((t) => {
+      const list = players.filter((p) => onTeam(p, t)).sort(sortFns[state.sort]);
+      if (!list.length) return `<div class="team-block"><div class="team-bar"><h3>${esc(t.name)}</h3><span>${esc(t.season)} · no players yet</span></div></div>`;
+      const missing = list.filter((p) => !p.photos[t.id]).length;
+      return `<div class="team-block"><div class="team-bar"><h3>${esc(t.name)}</h3><span>${esc(t.season)} · ${t.sport} · ${list.length} players${missing ? ` · ${missing} without a ${esc(t.season)} photo` : ""}</span></div>
+        <div class="cards">${list.map((p) => {
+          const ph = photoFor(p, t.id);
+          return `<button type="button" class="pcard" data-player="${p.id}" aria-label="${esc(p.name)}, #${p.num}">
+            <span class="yr">${p.cls}</span>
+            <span class="ph">${ph ? ph.html + (ph.from ? `<span class="ph-flag" title="No ${esc(t.season)} photo yet">${esc(ph.from)} photo</span>` : "") : `<span class="ph-empty"><b>${initials(p.name)}</b>No ${esc(t.season)} photo<br>Click to add one</span>`}</span>
+            <span class="nm">${esc(p.name)}</span>
+            <span class="ps"># ${String(p.num).padStart(2, p.num === 0 ? "0" : " ").trim()} · ${p.pos} / ${p.pos2}</span>
+          </button>`;
+        }).join("")}</div></div>`;
+    }).join("");
+  }
+
+  function renderTable(teams) {
+    const rows = teams.flatMap((t) => players.filter((p) => onTeam(p, t)).map((p) => [p, t])).sort((a, b) => a[0].name.localeCompare(b[0].name));
+    return `<div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th>Team</th><th class="hide-sm">Position</th><th class="hide-sm">2nd position</th><th>Class</th></tr></thead><tbody>
+      ${rows.map(([p, t]) => { const ph = photoFor(p, t.id); const now = team(p.team); return `<tr data-player="${p.id}"><td><span class="num">${p.num}</span></td><td><span class="name-cell"><span class="thumb">${ph ? ph.html : ""}</span>${esc(p.name)}</span></td><td>${esc(now.name)}<span class="tag">${now.sport.toUpperCase()}</span></td><td class="hide-sm">${p.pos}</td><td class="hide-sm">${p.pos2}</td><td>${p.cls}</td></tr>`; }).join("")}
+    </tbody></table></div>`;
+  }
+
+  function render() {
+    renderFilters();
+    const teams = shownTeams();
+    const n = teams.reduce((a, t) => a + players.filter((p) => onTeam(p, t)).length, 0);
+    renderToolbar(n);
+    $("body").innerHTML = state.view === "cards" ? renderCards(teams) : renderTable(teams);
+  }
+
+  // ---------- Edit player: photos by season ----------
+  let editing = null;
+  function openPlayer(id) {
+    editing = players.find((p) => p.id === id);
+    renderPlayer();
+    $("player-modal").showModal();
+  }
+  function renderPlayer() {
+    const p = editing;
+    const seasons = [team(p.team), ...TEAMS.filter((t) => t.past && t.next === p.team)];
+    $("player-modal").innerHTML = `
+      <h2 id="pm-title">${esc(p.name)}</h2>
+      <p class="sub">#${p.num} · ${p.pos} / ${p.pos2} · Class of ${p.cls} · ${esc(team(p.team).name)}</p>
+      <p class="sp-title">Photos by season</p>
+      <div class="season-photos">${seasons.map((t, i) => {
+        const has = Boolean(p.photos[t.id]);
+        const prev = !has && !t.past ? seasons.find((x) => x.past && p.photos[x.id]) : null;
+        return `<div class="sp${i === 0 ? " current" : ""}">
+          <div class="sp-head"><span>${esc(t.season)}</span>${i === 0 ? "<em>Current</em>" : ""}</div>
+          <div class="sp-team">${esc(t.name)}</div>
+          <div class="ph">${has ? portrait(p, t.id) : `<span class="ph-empty"><b>${initials(p.name)}</b>No photo for this season</span>`}</div>
+          <div class="sp-actions">
+            <button type="button" class="btn" data-up="${t.id}">${svg("upload", "ico ico-sm")}${has ? "Replace" : "Upload"}</button>
+            ${has ? `<button type="button" class="btn" data-dl="${t.id}">${svg("download", "ico ico-sm")}Original</button>` : ""}
+            ${prev ? `<button type="button" class="btn" data-copy="${t.id}" data-from="${prev.id}">${svg("copy", "ico ico-sm")}Use ${esc(prev.season)} photo</button>` : ""}
+            ${has ? `<button type="button" class="btn" data-rm="${t.id}">Remove</button>` : ""}
+          </div>
+        </div>`;
+      }).join("")}</div>
+      <p class="hint">Each season keeps its own photo. Past seasons, report cards and baseball cards from that season use the photo from that season. Players with no photo this season show last season's photo, marked with its season, until you add a new one.</p>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Close</button></div>`;
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    const chip = t.closest("[data-sport]");
+    if (chip) { state.sport = chip.dataset.sport; if (state.team && state.sport && team(state.team).sport !== state.sport) state.team = ""; return render(); }
+    const tchip = t.closest("[data-team]");
+    if (tchip) { state.team = tchip.dataset.team; return render(); }
+    const v = t.closest("[data-view]");
+    if (v) { state.view = v.dataset.view; return render(); }
+    if (t.closest("#print")) return window.print();
+    const pl = t.closest("[data-player]");
+    if (pl) return openPlayer(pl.dataset.player);
+    if (t.closest("[data-close]")) { $("player-modal").close(); return render(); }
+    const up = t.closest("[data-up]");
+    if (up) { editing.photos[up.dataset.up] = 1; renderPlayer(); return toast(`Uploaded a ${esc(team(up.dataset.up).season)} photo for ${esc(editing.name)}.`); }
+    const cp = t.closest("[data-copy]");
+    if (cp) { editing.photos[cp.dataset.copy] = 1; renderPlayer(); return toast(`Copied the ${esc(team(cp.dataset.from).season)} photo to ${esc(team(cp.dataset.copy).season)}.`); }
+    const rm = t.closest("[data-rm]");
+    if (rm) { delete editing.photos[rm.dataset.rm]; renderPlayer(); return toast(`Removed the ${esc(team(rm.dataset.rm).season)} photo.`); }
+    if (t.closest("[data-dl]")) return toast("Downloads the original file.");
+    const pm = t.closest(".pmode-btn");
+    if (pm) { document.documentElement.dataset.mode = pm.dataset.mode; document.querySelectorAll(".pmode-btn").forEach((x) => x.classList.toggle("on", x === pm)); }
+  });
+  document.addEventListener("change", (e) => { if (e.target.id === "sort") { state.sort = e.target.value; render(); } });
+  $("player-modal").addEventListener("close", render);
+  $("player-modal").addEventListener("click", (e) => { if (e.target === $("player-modal")) $("player-modal").close(); });
+
+  renderShell();
+  render();
+})();
+</script>
+</body>
+</html>
