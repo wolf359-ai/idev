@@ -689,6 +689,14 @@ MAX_EVENTS = 5000
 MAX_EVENT_DAYS = 14
 MAX_EVENT_TITLE_LEN = 100
 MAX_EVENT_LOCATION_LEN = 120
+MAX_LOCATIONS = 200
+MAX_LOCATION_NAME_LEN = 80
+MAX_LOCATION_ADDRESS_LEN = 160
+MAX_LOCATION_FIELDS = 30
+MAX_LOCATION_FIELD_LEN = 30
+MAX_LOCATION_PHONE_LEN = 30
+MAX_LOCATION_NOTE_LEN = 500
+MAX_LOCATION_ALIASES = 20
 MAX_EVENT_NOTES_LEN = 1000
 # GameChanger has no API, but every team schedule can be shared as a calendar
 # subscription link (iCalendar). Games pulled from it are owned by GameChanger:
@@ -4112,6 +4120,9 @@ SUPPORT_ACTIONS = (
     (None, r"/api/contacts/[^/]+/login", "Changed a parent login"),
     (None, r"/api/staff/[^/]+/password", "Changed a staff password"),
     (None, r"/api/events/[^/]+/rsvp", "Answered an event RSVP"),
+    ("POST", r"/api/locations", "Added a location"),
+    ("PUT", r"/api/locations/[^/]+", "Changed a location"),
+    ("DELETE", r"/api/locations/[^/]+", "Deleted a location"),
     ("POST", r"/api/resources/categories", "Added a resource category"),
     ("PUT", r"/api/resources/categories/[^/]+", "Renamed a resource category"),
     ("POST", r"/api/resources/categories/[^/]+/delete", "Deleted a resource category"),
@@ -4424,6 +4435,8 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC
         if path == "/api/cards" or path.startswith("/api/cards/"):
             return PERM_CONTENT
+        if path == "/api/locations":
+            return PERM_AUTHED  # families get the places their events use, without staff notes (do_GET)
         if path in ("/api/team", "/api/teams", "/api/events"):
             # Team name/season is shown in the header for any signed-in user;
             # team and event lists are narrowed to the viewer's teams in do_GET.
@@ -4556,7 +4569,7 @@ def required_permission(method: str, path: str):
         # Players answer "I'll be there / can't make it" for their own team.
         if re.fullmatch(rf"/api/events/{ID_RE}/rsvp", path):
             return PERM_AUTHED
-        if path == "/api/events":
+        if path in ("/api/events", "/api/locations"):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/(?:resources|store)/{ID_RE}/seen", path):
             return PERM_AUTHED
@@ -4592,7 +4605,7 @@ def required_permission(method: str, path: str):
             return PERM_CONTENT
         if re.fullmatch(rf"/api/players/{ID_RE}/drills/{ID_RE}", path):
             return PERM_CONTENT
-        if re.fullmatch(rf"/api/(?:alarms|messages|events|resources|store|programs|practice-plans)/{ID_RE}", path):
+        if re.fullmatch(rf"/api/(?:alarms|messages|events|locations|resources|store|programs|practice-plans)/{ID_RE}", path):
             return PERM_CONTENT
         if path == "/api/resources/deleted" or re.fullmatch(rf"/api/resources/{ID_RE}/permanent", path):
             return PERM_CONTENT
@@ -4601,7 +4614,7 @@ def required_permission(method: str, path: str):
         if re.fullmatch(rf"/api/social/{ID_RE}(?:/image)?", path):
             return PERM_CONTENT
         return PERM_ADMIN
-    if method == "PUT" and re.fullmatch(rf"/api/(?:events|resources|store|social|programs|practice-plans|messages)/{ID_RE}", path):
+    if method == "PUT" and re.fullmatch(rf"/api/(?:events|locations|resources|store|social|programs|practice-plans|messages)/{ID_RE}", path):
         return PERM_CONTENT
     if method == "PUT" and re.fullmatch(rf"/api/practice-plans/{ID_RE}/review", path):
         return PERM_CONTENT
@@ -4671,6 +4684,7 @@ class Store:
             "messages": [],
             "teams": [],
             "events": [],
+            "locations": [],
             "resources": [],
             "resource_categories": {},
             "programs": [],
@@ -4716,6 +4730,7 @@ class Store:
             "messages",
             "teams",
             "events",
+            "locations",
             "resources",
             "programs",
             "practice_plans",
@@ -6609,7 +6624,9 @@ class Store:
                 raise PermissionError("You can only schedule events for your teams")
             if len(self.data["events"]) >= MAX_EVENTS:
                 raise ValueError("The schedule is full; delete old events first")
+            resolved = self._resolve_location_unlocked(payload, fields["location"])
             event = {"id": new_id("event"), "team_id": team_id, **fields, "rsvps": {}, "created_at": utc_now()}
+            self._apply_location_unlocked(event, resolved)
             self.data["events"].append(event)
             self._save()
             return self._event_view(event, None)
@@ -6628,6 +6645,7 @@ class Store:
                 raise KeyError("Event not found")
             if event.get("source") == CALENDAR_SOURCE:
                 raise ValueError("This game comes from GameChanger. Change it in GameChanger and it will update here.")
+            resolved = self._resolve_location_unlocked(payload, fields["location"])
             if "team_id" in payload:
                 team_id = self._team_id_for_unlocked(payload.get("team_id"))
                 if scope is not None and team_id not in scope:
@@ -6636,6 +6654,7 @@ class Store:
                     event["rsvps"] = {}
                 event["team_id"] = team_id
             event.update(fields)
+            self._apply_location_unlocked(event, resolved)
             self._save()
             return self._event_view(event, None)
 
@@ -6647,6 +6666,207 @@ class Store:
             self.data["events"] = [e for e in self.data["events"] if e.get("id") != event_id]
             self.data["practice_plans"] = [p for p in self._plans_unlocked() if p.get("event_id") != event_id]
             self._save()
+
+    # -- saved locations -----------------------------------------------------
+    # Fields and venues the teams use. Events and tryouts keep the place's
+    # display text in "location", so everything that shows it keeps working;
+    # "location_id" links the saved details (address, parking, staff notes).
+    def _locations_unlocked(self) -> list[dict]:
+        found = self.data.get("locations")
+        if not isinstance(found, list):
+            found = self.data["locations"] = []
+        return found
+
+    def _find_location_unlocked(self, location_id: object) -> dict | None:
+        lid = str(location_id or "")
+        return next((loc for loc in self._locations_unlocked() if lid and loc.get("id") == lid), None)
+
+    @staticmethod
+    def _place_key(text: object) -> str:
+        return " ".join(str(text or "").casefold().split())
+
+    def _match_location_unlocked(self, text: object) -> dict | None:
+        """The saved place a typed or synced location names: its name, its
+        address, or a GameChanger wording it was saved from."""
+        key = self._place_key(text)
+        if not key:
+            return None
+        for loc in self._locations_unlocked():
+            names = [loc.get("name"), loc.get("address"), *(loc.get("aliases") or [])]
+            if any(self._place_key(name) == key for name in names if name):
+                return loc
+        return None
+
+    @staticmethod
+    def _location_label(loc: dict, field: str = "") -> str:
+        return f"{loc.get('name', '')} · {field}" if field else str(loc.get("name", ""))
+
+    def _link_location_unlocked(self, item: dict, loc: dict | None, field: str = "") -> None:
+        """Point an event or tryout at a saved place, or unlink it. Games from
+        GameChanger keep GameChanger's wording; the rest show the saved name."""
+        if loc is None:
+            item.pop("location_id", None)
+            item.pop("field", None)
+            return
+        item["location_id"] = loc["id"]
+        if item.get("source") == CALENDAR_SOURCE or not field:
+            item.pop("field", None)
+        else:
+            item["field"] = field
+        if item.get("source") != CALENDAR_SOURCE:
+            item["location"] = self._location_label(loc, field)
+
+    def _linked_items_unlocked(self, location_id: str) -> list[dict]:
+        return [item for item in (*self.data["events"], *self._tryouts_unlocked()) if item.get("location_id") == location_id]
+
+    @staticmethod
+    def _location_note(value: object, field: str) -> str:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return ""
+        text = clean_text_block(value, field, MAX_LOCATION_NOTE_LEN * 2)
+        if len(text) > MAX_LOCATION_NOTE_LEN:
+            raise ValueError(f"{field} must be {MAX_LOCATION_NOTE_LEN} characters or fewer")
+        return text
+
+    def _parse_location(self, payload: object) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Send the location in the request body")
+        raw_fields = payload.get("fields") or []
+        if not isinstance(raw_fields, list):
+            raise ValueError("Fields must be a list")
+        fields: list[str] = []
+        for raw in raw_fields:
+            text = clean_optional_text(raw, MAX_LOCATION_FIELD_LEN * 4)
+            if not text:
+                continue
+            if len(text) > MAX_LOCATION_FIELD_LEN:
+                raise ValueError(f"Field names must be {MAX_LOCATION_FIELD_LEN} characters or fewer")
+            if text.casefold() not in {f.casefold() for f in fields}:
+                fields.append(text)
+        if len(fields) > MAX_LOCATION_FIELDS:
+            raise ValueError(f"A location can have at most {MAX_LOCATION_FIELDS} fields")
+        return {
+            "name": clean_text(payload.get("name"), "Name", MAX_LOCATION_NAME_LEN),
+            "address": parse_optional_name(payload.get("address"), "Address", MAX_LOCATION_ADDRESS_LEN),
+            "fields": fields,
+            "phone": parse_optional_name(payload.get("phone"), "Phone", MAX_LOCATION_PHONE_LEN),
+            "directions": self._location_note(payload.get("directions"), "Parking and directions"),
+            "staff_notes": self._location_note(payload.get("staff_notes"), "Staff notes"),
+        }
+
+    def _check_location_name_unlocked(self, name: str, location_id: str = "") -> None:
+        key = self._place_key(name)
+        if any(loc.get("id") != location_id and self._place_key(loc.get("name")) == key for loc in self._locations_unlocked()):
+            raise ValueError(f"There's already a location called {name}")
+
+    def _new_location_unlocked(self, fields: dict) -> dict:
+        if len(self._locations_unlocked()) >= MAX_LOCATIONS:
+            raise ValueError("The location list is full; delete one you no longer use first")
+        self._check_location_name_unlocked(fields["name"])
+        now = utc_now()
+        return {"id": new_id("place"), **fields, "aliases": [], "created_at": now, "updated_at": now}
+
+    def _location_view(self, loc: dict, staff: bool, uses: int = 0) -> dict:
+        view = {
+            "id": loc.get("id"),
+            "name": loc.get("name", ""),
+            "address": loc.get("address", ""),
+            "fields": list(loc.get("fields") or []),
+            "phone": loc.get("phone", ""),
+            "directions": loc.get("directions", ""),
+        }
+        if staff:
+            view["staff_notes"] = loc.get("staff_notes", "")
+            view["uses"] = uses
+        return view
+
+    def list_locations(self, scope: set | None, staff: bool, only_ids: set | None = None) -> list[dict]:
+        """Saved places. Families only get the ones their events use, and
+        never the staff notes."""
+        with self.lock:
+            uses: dict[str, int] = {}
+            for event in self.data["events"]:
+                if event.get("location_id") and (scope is None or event.get("team_id") in scope):
+                    uses[event["location_id"]] = uses.get(event["location_id"], 0) + 1
+            found = [
+                self._location_view(loc, staff, uses.get(loc.get("id"), 0))
+                for loc in self._locations_unlocked()
+                if only_ids is None or loc.get("id") in only_ids
+            ]
+        found.sort(key=lambda loc: str(loc["name"]).casefold())
+        return found
+
+    def save_location(self, payload: object, location_id: str | None = None) -> dict:
+        fields = self._parse_location(payload)
+        link = clean_optional_text(payload.get("link"), MAX_EVENT_LOCATION_LEN) if isinstance(payload, dict) else ""
+        with self.lock:
+            linked = 0
+            if location_id:
+                loc = self._find_location_unlocked(location_id)
+                if loc is None:
+                    raise KeyError("Location not found")
+                self._check_location_name_unlocked(fields["name"], location_id)
+                loc.update(fields)
+                loc["updated_at"] = utc_now()
+                for item in self._linked_items_unlocked(location_id):
+                    self._link_location_unlocked(item, loc, item.get("field", ""))
+            else:
+                loc = self._new_location_unlocked(fields)
+                self._locations_unlocked().append(loc)
+                key = self._place_key(link)
+                if key:
+                    for item in (*self.data["events"], *self._tryouts_unlocked()):
+                        if not item.get("location_id") and self._place_key(item.get("location")) == key:
+                            self._link_location_unlocked(item, loc)
+                            linked += 1
+                    if key not in (self._place_key(loc["name"]), self._place_key(loc["address"])):
+                        loc["aliases"] = [link]
+            self._save()
+            uses = sum(1 for e in self.data["events"] if e.get("location_id") == loc["id"])
+            return {"location": self._location_view(loc, True, uses), "linked": linked}
+
+    def delete_location(self, location_id: str) -> dict:
+        with self.lock:
+            loc = self._find_location_unlocked(location_id)
+            if loc is None:
+                raise KeyError("Location not found")
+            items = self._linked_items_unlocked(location_id)
+            for item in items:
+                item.pop("location_id", None)
+                item.pop("field", None)
+            self.data["locations"] = [x for x in self._locations_unlocked() if x.get("id") != location_id]
+            self._save()
+            return {"name": loc.get("name", ""), "unlinked": len(items)}
+
+    def _resolve_location_unlocked(self, payload: dict, text: str) -> tuple[dict | None, str, dict | None]:
+        """(saved place, field, place to create) for an event or tryout form.
+        Raises before anything changes, so a bad choice leaves the item as it was."""
+        location_id = str(payload.get("location_id") or "").strip()
+        if location_id:
+            loc = self._find_location_unlocked(location_id)
+            if loc is None:
+                raise ValueError("That saved location was deleted. Pick another one.")
+            field = clean_optional_text(payload.get("field"), MAX_LOCATION_FIELD_LEN * 4)
+            if field:
+                field = next((f for f in loc.get("fields") or [] if f.casefold() == field.casefold()), None)
+                if field is None:
+                    raise ValueError(f"Pick one of the fields at {loc.get('name', '')}")
+            return loc, field, None
+        match = self._match_location_unlocked(text)
+        if match is None and text and payload.get("save_location") is True:
+            created = self._new_location_unlocked({
+                "name": clean_text(text, "Location name", MAX_LOCATION_NAME_LEN),
+                "address": parse_optional_name(payload.get("location_address"), "Address", MAX_LOCATION_ADDRESS_LEN),
+                "fields": [], "phone": "", "directions": "", "staff_notes": "",
+            })
+            return created, "", created
+        return match, "", None
+
+    def _apply_location_unlocked(self, item: dict, resolved: tuple[dict | None, str, dict | None]) -> None:
+        loc, field, created = resolved
+        if created is not None:
+            self._locations_unlocked().append(created)
+        self._link_location_unlocked(item, loc, field)
 
     # -- GameChanger schedule sync ------------------------------------------
     # Each GameChanger calendar link is its own entry assigned to a team (or
@@ -7029,6 +7249,7 @@ class Store:
                 }
                 if calendar_id:
                     event["calendar_id"] = calendar_id
+                self._link_location_unlocked(event, self._match_location_unlocked(event.get("location")))
                 self.data["events"].append(event)
                 counts["cancelled" if item["cancelled"] else "added"] += 1
                 continue
@@ -7042,6 +7263,7 @@ class Store:
                     counts["updated"] += 1
                 event.update(item)
                 event["synced_at"] = now
+                self._link_location_unlocked(event, self._match_location_unlocked(event.get("location")))
             else:
                 counts["unchanged"] += 1
         if mark_missing:
@@ -10764,7 +10986,7 @@ class Store:
                 })
             entries.sort(key=lambda e: (e.get("bib") is None, e.get("bib") or 0, str(e.get("name") or "").casefold()))
             return {
-                **{k: tryout.get(k) for k in ("id", "name", "date", "location", "team_ids", "signup_open", "signup_token", "notes", "created_at", "created_by")},
+                **{k: tryout.get(k) for k in ("id", "name", "date", "location", "location_id", "team_ids", "signup_open", "signup_token", "notes", "created_at", "created_by")},
                 "rubric": [dict(i) for i in rubric],
                 "entries": entries,
                 "delivery": {"email": self.notifier.email_ready, "text": self.notifier.text_ready},
@@ -10787,8 +11009,11 @@ class Store:
                 if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
                     raise ValueError("Pick the tryout date")
                 tryout["date"] = date
-            if "location" in payload:
-                tryout["location"] = clean_optional_text(payload.get("location"), 120)
+            resolved = None
+            if "location" in payload or "location_id" in payload:
+                text = clean_optional_text(payload.get("location"), MAX_EVENT_LOCATION_LEN)
+                resolved = self._resolve_location_unlocked(payload, text)
+                tryout["location"] = text
             if "notes" in payload:
                 tryout["notes"] = clean_optional_text(payload.get("notes"), 400)
             if "team_ids" in payload:
@@ -10805,6 +11030,8 @@ class Store:
                 tryout["rubric"] = self._parse_rubric(payload.get("rubric") if "rubric" in payload else [dict(i) for i in DEFAULT_TRYOUT_RUBRIC])
             if payload.get("new_link"):
                 tryout["signup_token"] = secrets.token_urlsafe(18)
+            if resolved is not None:
+                self._apply_location_unlocked(tryout, resolved)
             tryout["updated_at"] = utc_now()
             if not tryout_id:
                 self._tryouts_unlocked().append(tryout)
@@ -11486,6 +11713,7 @@ class Store:
                 "name": tryout.get("name", ""),
                 "date": tryout.get("date", ""),
                 "location": tryout.get("location", ""),
+                "address": (self._find_location_unlocked(tryout.get("location_id")) or {}).get("address", ""),
                 "notes": tryout.get("notes", ""),
                 "open": bool(tryout.get("signup_open")),
                 "club": self._branding_name_unlocked(),
@@ -18679,13 +18907,21 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/events":
                 query = parse_qs(parsed.query)
                 viewer = session.get("player_id") if session.get("role") == "player" else None
+                scope = self.store.team_scope(session)
                 events = self.store.list_events(
-                    self.store.team_scope(session),
+                    scope,
                     (query.get("from") or [None])[0],
                     (query.get("to") or [None])[0],
                     viewer,
                 )
-                send_json(self, 200, {"events": events})
+                used = None if viewer is None else {e["location_id"] for e in events if e.get("location_id")}
+                send_json(self, 200, {"events": events, "locations": self.store.list_locations(scope, viewer is None, used)})
+                return
+            if path == "/api/locations":
+                family = session.get("role") == "player"
+                scope = self.store.team_scope(session)
+                used = {e["location_id"] for e in self.store.list_events(scope) if e.get("location_id")} if family else None
+                send_json(self, 200, {"locations": self.store.list_locations(scope, not family, used)})
                 return
             if path == "/api/staff":
                 send_json(self, 200, {"staff": self.store.list_staff()})
@@ -19842,6 +20078,11 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/resources/categories":
                 send_json(self, 201, self.store.add_resource_category(payload, self._actor(session)))
                 return
+            if path == "/api/locations":
+                result = self.store.save_location(payload)
+                self._log_subject = result["location"]["name"]
+                send_json(self, 201, result)
+                return
             cat_delete = re.fullmatch(rf"/api/resources/categories/({CATEGORY_ID_RE})/delete", path)
             if cat_delete:
                 result = self.store.delete_resource_category(cat_delete.group(1), payload)
@@ -20416,6 +20657,12 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self.store.update_event(event_match.group(1), payload, self.store.team_scope(session)),
                 )
                 return
+            location_match = re.fullmatch(rf"/api/locations/({ID_RE})", path)
+            if location_match:
+                result = self.store.save_location(payload, location_match.group(1))
+                self._log_subject = result["location"]["name"]
+                send_json(self, 200, result)
+                return
             send_json(self, 404, {"error": "Not found"})
         except PermissionError as exc:
             send_json(self, 403, {"error": str(exc)})
@@ -20560,6 +20807,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if event_match:
                 self.store.delete_event(event_match.group(1), self.store.team_scope(session))
                 send_json(self, 200, {"ok": True})
+                return
+            location_match = re.fullmatch(rf"/api/locations/({ID_RE})", path)
+            if location_match:
+                result = self.store.delete_location(location_match.group(1))
+                self._log_subject = result["name"]
+                send_json(self, 200, result)
                 return
             if path == "/api/resources/deleted":
                 library = parse_library(parse_qs(parsed.query).get("library", [""])[0])
