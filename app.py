@@ -687,6 +687,9 @@ EVENT_TYPES = ("practice", "game", "tournament", "training", "scrimmage")
 EVENT_RSVP = ("yes", "no")
 MAX_EVENTS = 5000
 MAX_EVENT_DAYS = 14
+MAX_SERIES_EVENTS = 200
+MAX_SERIES_DAYS = 366
+WEEKDAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MAX_EVENT_TITLE_LEN = 100
 MAX_EVENT_LOCATION_LEN = 120
 MAX_LOCATIONS = 200
@@ -2700,6 +2703,66 @@ def parse_event(payload: object) -> dict:
         "location": parse_optional_name(payload.get("location"), "Location", MAX_EVENT_LOCATION_LEN),
         "notes": parse_optional_notes(payload.get("notes")),
     }
+
+
+def parse_repeat(payload: dict, fields: dict) -> dict | None:
+    """A weekly repeat for a new event: which weekdays (Monday is 0), each
+    with its own times, every one or two weeks, until a last date."""
+    raw = payload.get("repeat")
+    if not raw:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("Repeat must be an object")
+    every = raw.get("every", 1)
+    if every not in (1, 2):
+        raise ValueError("Repeat every week or every two weeks")
+    if fields["end_date"] != fields["date"]:
+        raise ValueError("Repeating events have to start and end on the same day")
+    until = parse_event_date(raw.get("until"), "Repeat until")
+    first = datetime.strptime(fields["date"], "%Y-%m-%d")
+    last = datetime.strptime(until, "%Y-%m-%d")
+    if last < first:
+        raise ValueError("Repeat until can't be before the start date")
+    if (last - first).days > MAX_SERIES_DAYS:
+        raise ValueError("A repeating event can run for at most a year")
+    days_raw = raw.get("days")
+    if not isinstance(days_raw, list) or not days_raw:
+        raise ValueError("Pick at least one day to repeat on")
+    days = []
+    for item in days_raw:
+        if not isinstance(item, dict) or not isinstance(item.get("day"), int) or isinstance(item.get("day"), bool) or not 0 <= item["day"] <= 6:
+            raise ValueError("Repeat days must be Monday (0) to Sunday (6)")
+        if any(d["day"] == item["day"] for d in days):
+            raise ValueError("Each day can only be picked once")
+        name = WEEKDAY_NAMES[item["day"]]
+        if fields["all_day"]:
+            start_time = end_time = ""
+        else:
+            start_time = parse_event_time(item.get("start_time"), f"{name} start time")
+            end_time = parse_event_time(item.get("end_time"), f"{name} end time")
+            if not start_time:
+                raise ValueError(f"{name} needs a start time")
+            if end_time and end_time < start_time:
+                raise ValueError(f"{name} end time can't be before its start time")
+        days.append({"day": item["day"], "start_time": start_time, "end_time": end_time})
+    days.sort(key=lambda d: d["day"])
+    return {"every": every, "until": until, "days": days}
+
+
+def repeat_dates(date: str, repeat: dict) -> list[tuple[str, dict]]:
+    """(date, day settings) for each occurrence. Weeks count from the week
+    (Monday to Sunday) holding the start date."""
+    first = datetime.strptime(date, "%Y-%m-%d")
+    last = datetime.strptime(repeat["until"], "%Y-%m-%d")
+    week0 = first - timedelta(days=first.weekday())
+    by_day = {d["day"]: d for d in repeat["days"]}
+    out = []
+    day = first
+    while day <= last:
+        if day.weekday() in by_day and ((day - week0).days // 7) % repeat["every"] == 0:
+            out.append((day.strftime("%Y-%m-%d"), by_day[day.weekday()]))
+        day += timedelta(days=1)
+    return out
 
 
 def parse_calendar_url(value: object) -> str:
@@ -6617,19 +6680,44 @@ class Store:
         return events
 
     def add_event(self, payload: object, scope: set | None) -> dict:
+        """Add one event, or with `repeat` one event per occurrence, linked by
+        a shared series_id. Returns the first event, with `series_count`."""
         fields = parse_event(payload)
+        repeat = parse_repeat(payload, fields)
+        occurrences = repeat_dates(fields["date"], repeat) if repeat else []
+        if repeat and not occurrences:
+            raise ValueError("None of the picked days fall between the start date and Repeat until")
+        if len(occurrences) > MAX_SERIES_EVENTS:
+            raise ValueError(f"That repeats {len(occurrences)} times; one series can have at most {MAX_SERIES_EVENTS} events")
         with self.lock:
             team_id = self._team_id_for_unlocked(payload.get("team_id"))
             if scope is not None and team_id not in scope:
                 raise PermissionError("You can only schedule events for your teams")
-            if len(self.data["events"]) >= MAX_EVENTS:
+            if len(self.data["events"]) + max(1, len(occurrences)) > MAX_EVENTS:
                 raise ValueError("The schedule is full; delete old events first")
             resolved = self._resolve_location_unlocked(payload, fields["location"])
-            event = {"id": new_id("event"), "team_id": team_id, **fields, "rsvps": {}, "created_at": utc_now()}
-            self._apply_location_unlocked(event, resolved)
-            self.data["events"].append(event)
+            now = utc_now()
+            if not repeat:
+                event = {"id": new_id("event"), "team_id": team_id, **fields, "rsvps": {}, "created_at": now}
+                self._apply_location_unlocked(event, resolved)
+                self.data["events"].append(event)
+                self._save()
+                return self._event_view(event, None)
+            series_id = new_id("series")
+            created = []
+            for index, (day, times) in enumerate(occurrences):
+                event = {
+                    "id": new_id("event"), "team_id": team_id, **fields,
+                    "date": day, "end_date": day,
+                    "start_time": times["start_time"], "end_time": times["end_time"],
+                    "series_id": series_id, "repeat": repeat,
+                    "rsvps": {}, "created_at": now,
+                }
+                self._apply_location_unlocked(event, resolved if index == 0 else (resolved[0], resolved[1], None))
+                created.append(event)
+            self.data["events"].extend(created)
             self._save()
-            return self._event_view(event, None)
+            return {**self._event_view(created[0], None), "series_count": len(created)}
 
     def _event_unlocked(self, event_id: str) -> dict:
         for event in self.data["events"]:
@@ -6638,7 +6726,13 @@ class Store:
         raise KeyError("Event not found")
 
     def update_event(self, event_id: str, payload: object, scope: set | None) -> dict:
+        """With apply="following" on a repeating event, also change the later
+        events in its series: everything but their dates, and the new times on
+        the ones that fall on the same weekday as this one."""
         fields = parse_event(payload)
+        following = payload.get("apply") == "following"
+        if following and fields["end_date"] != fields["date"]:
+            raise ValueError("Repeating events have to start and end on the same day")
         with self.lock:
             event = self._event_unlocked(event_id)
             if scope is not None and event.get("team_id") not in scope:
@@ -6653,19 +6747,54 @@ class Store:
                 if team_id != event.get("team_id"):
                     event["rsvps"] = {}
                 event["team_id"] = team_id
+            old_weekday = datetime.strptime(event["date"], "%Y-%m-%d").weekday()
             event.update(fields)
             self._apply_location_unlocked(event, resolved)
+            changed = 0
+            if following and event.get("series_id"):
+                shared = {k: fields[k] for k in ("type", "title", "all_day", "location", "notes")}
+                for other in self._series_after_unlocked(event):
+                    if other.get("team_id") != event["team_id"]:
+                        other["rsvps"] = {}
+                    other["team_id"] = event["team_id"]
+                    other.update(shared)
+                    if datetime.strptime(other["date"], "%Y-%m-%d").weekday() == old_weekday:
+                        other["start_time"] = fields["start_time"]
+                        other["end_time"] = fields["end_time"]
+                    elif fields["all_day"]:
+                        other["start_time"] = other["end_time"] = ""
+                    self._link_location_unlocked(other, self._find_location_unlocked(event.get("location_id")), event.get("field", ""))
+                    changed += 1
             self._save()
-            return self._event_view(event, None)
+            view = self._event_view(event, None)
+            if following:
+                view["series_changed"] = changed
+            return view
 
-    def delete_event(self, event_id: str, scope: set | None) -> None:
+    def _series_after_unlocked(self, event: dict) -> list[dict]:
+        """The other events in this event's series on or after its date."""
+        sid = event.get("series_id")
+        if not sid:
+            return []
+        return [
+            e for e in self.data["events"]
+            if e is not event and e.get("series_id") == sid and e.get("date", "") >= event.get("date", "")
+        ]
+
+    def delete_event(self, event_id: str, scope: set | None, following: bool = False) -> int:
+        """Delete an event, or with `following` it and the later events in
+        its series. Returns how many were deleted."""
         with self.lock:
             event = self._event_unlocked(event_id)
             if scope is not None and event.get("team_id") not in scope:
                 raise KeyError("Event not found")
-            self.data["events"] = [e for e in self.data["events"] if e.get("id") != event_id]
-            self.data["practice_plans"] = [p for p in self._plans_unlocked() if p.get("event_id") != event_id]
+            gone = {event_id}
+            if following:
+                gone |= {e.get("id") for e in self._series_after_unlocked(event)}
+            self.data["events"] = [e for e in self.data["events"] if e.get("id") not in gone]
+            self.data["practice_plans"] = [p for p in self._plans_unlocked() if p.get("event_id") not in gone]
             self._save()
+            return len(gone)
 
     # -- saved locations -----------------------------------------------------
     # Fields and venues the teams use. Events and tryouts keep the place's
@@ -20805,8 +20934,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             event_match = re.fullmatch(rf"/api/events/({ID_RE})", path)
             if event_match:
-                self.store.delete_event(event_match.group(1), self.store.team_scope(session))
-                send_json(self, 200, {"ok": True})
+                following = parse_qs(parsed.query).get("series", [""])[0] == "following"
+                removed = self.store.delete_event(event_match.group(1), self.store.team_scope(session), following)
+                send_json(self, 200, {"ok": True, "deleted": removed})
                 return
             location_match = re.fullmatch(rf"/api/locations/({ID_RE})", path)
             if location_match:
