@@ -5345,10 +5345,6 @@ html {
   color: var(--muted);
 }
 
-.chip-team.on {
-  --tc: var(--cyan);
-}
-
 .chip-check {
   width: 14px;
   height: 14px;
@@ -5358,71 +5354,10 @@ html {
   border-radius: 4px;
 }
 
-.chip-team.on .chip-check {
-  border-color: var(--cyan);
-  background: var(--cyan);
-  color: var(--on-primary);
-}
-
 .chip-check .ico {
   width: 11px;
   height: 11px;
   stroke-width: 3;
-}
-
-.chip-sport {
-  font-size: 0.66rem;
-  color: var(--muted-2);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.chips.team-strip {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent);
-}
-
-.chips.team-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.team-strip .chip {
-  flex: none;
-  white-space: nowrap;
-}
-
-.team-strip .chip:last-child {
-  margin-right: 1.5rem;
-}
-
-.chip-all-teams.on {
-  --tc: var(--ink);
-}
-
-.chip-team.chip-past {
-  border-style: dashed;
-}
-
-.chip-past-toggle {
-  color: var(--muted);
-}
-
-.chip-past-toggle::after {
-  content: "\25B8";
-  margin-left: 0.15rem;
-  transition: transform 0.15s;
-}
-
-.chip-past-toggle.open::after {
-  transform: rotate(90deg);
-}
-
-.chip-past-toggle:disabled {
-  cursor: default;
-  opacity: 0.7;
 }
 
 .past-season-note {
@@ -5483,7 +5418,9 @@ html {
   display: none;
 }
 
-.cat-filter .pick-menu {
+.cat-filter .pick-menu,
+.team-filter .pick-menu,
+.manage-team-pick .pick-menu {
   display: block;
 }
 
@@ -5495,12 +5432,10 @@ html {
 }
 
 @media screen and (max-width: 760px) {
-  .team-filter .team-strip,
   .type-filter .chips {
     display: none;
   }
 
-  .team-filter .pick-menu,
   .type-filter .pick-menu {
     display: block;
   }
@@ -5606,6 +5541,38 @@ html {
 
 .pick-menu-name {
   flex: 1;
+}
+
+.pick-menu-search {
+  margin: 0.15rem 0.15rem 0.3rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.86rem;
+}
+
+.pick-menu-list {
+  display: grid;
+  gap: 0.1rem;
+  max-height: min(22rem, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pick-menu-head {
+  padding: 0.55rem 0.6rem 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.pick-menu-head:first-child {
+  padding-top: 0.25rem;
+}
+
+.pick-menu-none {
+  margin: 0;
+  padding: 0.5rem 0.6rem;
 }
 
 .pick-menu-sep {
@@ -19044,18 +19011,6 @@ button.offer-ico:focus-visible {
   }
 }
 
-/* Past-season team chips in Roster & Logins → Manage players. */
-.chip-past-tag {
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 0 0.35rem;
-}
-
 .past-roster-note {
   margin: 0.25rem 0 0;
   max-width: 70rem;
@@ -19830,19 +19785,8 @@ button.offer-ico:focus-visible {
   color: var(--on-action);
 }
 
-:root[data-mode="light"] .chip.on :is(.chip-count, .chip-sport, .menu-icon) {
+:root[data-mode="light"] .chip.on :is(.chip-count, .menu-icon) {
   color: rgb(255 255 255 / 0.72);
-}
-
-:root[data-mode="light"] :is(.chip-team, .chip-all-teams).on {
-  border-color: var(--action);
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--action);
-}
-
-:root[data-mode="light"] :is(.chip-team, .chip-all-teams).on :is(.chip-count, .chip-sport) {
-  color: var(--muted);
 }
 
 :root[data-mode="light"] .chip-check {
@@ -19850,7 +19794,7 @@ button.offer-ico:focus-visible {
   background: var(--panel);
 }
 
-:root[data-mode="light"] .chip-team.on .chip-check {
+:root[data-mode="light"] .pick-menu-opt.on .chip-check {
   border-color: var(--action);
   background: var(--action);
   color: var(--on-action);
