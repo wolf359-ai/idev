@@ -28,6 +28,12 @@
     return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   }
 
+  function mapsUrl(place) {
+    const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const q = encodeURIComponent(place);
+    return apple ? `https://maps.apple.com/?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`;
+  }
+
   function field(label, input, hint) {
     return el("label", {}, label, hint ? el("span", { className: "meta" }, ` ${hint}`) : null, input);
   }
@@ -71,6 +77,9 @@
       el("p", { className: "eyebrow" }, info.club),
       el("h1", {}, info.name),
       el("p", { className: "meta" }, [prettyDate(info.date), info.location].filter(Boolean).join(" · ")),
+      info.address
+        ? el("p", { className: "meta" }, el("a", { href: mapsUrl(info.address), target: "_blank", rel: "noopener" }, info.address))
+        : null,
       info.notes ? el("p", { className: "signup-notes" }, info.notes) : null,
     ];
     if (!info.open) {
