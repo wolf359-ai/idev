@@ -41,19 +41,25 @@ class InstanceConfigTests(unittest.TestCase):
         env = {}
         instance_config.apply(settings, env)
         self.assertEqual(env, {
-            "IDEV_INSTANCE": "Foothill",
-            "IDEV_PORT": "8766",
-            "IDEV_DATA": str(Path("~/Foothill data").expanduser() / "data.json"),
-            "IDEV_PUBLIC_URL": "https://foothill.cutnine.app",
+            "CUTNINE_INSTANCE": "Foothill",
+            "CUTNINE_PORT": "8766",
+            "CUTNINE_DATA": str(Path("~/Foothill data").expanduser() / "data.json"),
+            "CUTNINE_PUBLIC_URL": "https://foothill.cutnine.app",
         })
 
     def test_settings_set_by_hand_win(self):
         self.write({"name": "Foothill", "port": 8766})
+        env = {"CUTNINE_PORT": "9000"}
+        instance_config.apply(instance_config.load(self.root), env)
+        self.assertEqual(env["CUTNINE_PORT"], "9000")
+        self.assertEqual(env["CUTNINE_INSTANCE"], "Foothill")
+        self.assertNotIn("CUTNINE_DATA", env)
+
+    def test_old_settings_set_by_hand_still_win(self):
+        self.write({"name": "Foothill", "port": 8766})
         env = {"IDEV_PORT": "9000"}
         instance_config.apply(instance_config.load(self.root), env)
-        self.assertEqual(env["IDEV_PORT"], "9000")
-        self.assertEqual(env["IDEV_INSTANCE"], "Foothill")
-        self.assertNotIn("IDEV_DATA", env)
+        self.assertEqual(env, {"IDEV_PORT": "9000", "CUTNINE_INSTANCE": "Foothill"})
 
     def test_relative_data_folder_is_inside_program_folder(self):
         self.write({"name": "Alpha", "data_folder": "data here"})
@@ -92,9 +98,9 @@ class InstanceConfigTests(unittest.TestCase):
     def test_each_organization_gets_its_own_default_folder(self):
         (self.root / "Documents").mkdir()
         self.assertEqual(app.default_data_path(self.root),
-                         self.root / "Documents" / "idev data" / "data.json")
+                         self.root / "Documents" / "CutNine data" / "data.json")
         self.assertEqual(app.default_data_path(self.root, instance="Foothill"),
-                         self.root / "Documents" / "idev data - Foothill" / "data.json")
+                         self.root / "Documents" / "CutNine data - Foothill" / "data.json")
 
     def test_updates_never_replace_the_settings_file(self):
         self.assertIn(instance_config.FILE_NAME, start.KEEP)

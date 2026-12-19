@@ -75,21 +75,21 @@
   <li><strong>Unzip it.</strong> Right-click the zip and choose <strong>Extract All</strong> on Windows, or double-click it on a Mac. Move the folder somewhere permanent, such as your Documents folder. Do not run it from inside the zip.</li>
   <li><strong>Start it.</strong> Open the folder and double-click the launcher for your computer:
     <ul>
-      <li><strong>Windows:</strong> <code>Start idev.bat</code></li>
-      <li><strong>Mac:</strong> <code>Start idev.command</code></li>
+      <li><strong>Windows:</strong> <code>Start CutNine.bat</code></li>
+      <li><strong>Mac:</strong> <code>Start CutNine.command</code></li>
     </ul>
   </li>
   <li><strong>Leave the window open.</strong> A text window appears, checks for updates, and opens your web browser at <code>http://127.0.0.1:8765</code>. That window <em>is</em> CutNine running. Closing it stops CutNine.</li>
 </ol>
 
-<div class="note warn"><span class="label">Mac only</span>The first time, macOS may say <code>Start idev.command</code> &ldquo;cannot be opened because it is from an unidentified developer&rdquo;. Right-click (or Control-click) the file, choose <strong>Open</strong>, then click <strong>Open</strong> again. You only need to do this once.</div>
+<div class="note warn"><span class="label">Mac only</span>The first time, macOS may say <code>Start CutNine.command</code> &ldquo;cannot be opened because it is from an unidentified developer&rdquo;. Right-click (or Control-click) the file, choose <strong>Open</strong>, then click <strong>Open</strong> again. You only need to do this once.</div>
 
 <h2 id="what-the-window-shows">What the window shows</h2>
 <figure class="shot"><a href="assets/shots/terminal-start.webp" aria-label="Open the full-size screenshot: The start-up window printing the data folder, the address and a one-time coach password"><img src="assets/shots/terminal-start.webp" width="900" height="404" loading="lazy" alt="The start-up window printing the data folder, the address and a one-time coach password"></a><figcaption>The start-up window. The password in the box is different every time it prints. Yours will not match this one.</figcaption></figure>
 <p>Look for these three things:</p>
 <ul>
   <li><strong>The address</strong>, <code>http://127.0.0.1:8765</code>. That only works on this computer.</li>
-  <li><strong>Where your data is saved</strong>, by default a folder named <code>idev data</code> inside Documents.</li>
+  <li><strong>Where your data is saved</strong>, by default a folder named <code>CutNine data</code> inside Documents.</li>
   <li><strong>The one-time coach password</strong>, shown as three groups of four letters and digits. You will type it on the sign-in page. <a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a> walks through that step.</li>
 </ul>
 <p>If you close the window before signing in, just start CutNine again. It prints a new one-time password each time until you choose your own.</p>
@@ -111,7 +111,7 @@
   <tbody>
     <tr><td>&ldquo;Python 3 is not installed&rdquo;</td><td>Install Python from python.org (step 1), then start CutNine again. On Windows, make sure <strong>Add python.exe to PATH</strong> was ticked.</td></tr>
     <tr><td>&ldquo;Port 8765 is already used&rdquo;</td><td>Another program, or another CutNine organization, is using that port. See <a href="multiple-organizations.html">Run more than one organization on one computer</a> to give each organization its own.</td></tr>
-    <tr><td>&ldquo;Another copy of idev is already using&hellip;&rdquo;</td><td>CutNine is already running with that data folder. Look for its window, or close it and start again.</td></tr>
+    <tr><td>&ldquo;Another copy of CutNine is already using&hellip;&rdquo;</td><td>CutNine is already running with that data folder. Look for its window, or close it and start again.</td></tr>
     <tr><td>&ldquo;Could not check for updates&rdquo;</td><td>Harmless. It started the version you have. Check the internet connection if you expected an update.</td></tr>
   </tbody>
 </table>

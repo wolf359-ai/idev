@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""idev — a tiny local web app for softball player development.
+"""CutNine — a tiny local web app for softball player development.
 
 No packages to install. From this folder run:
 
@@ -56,7 +56,7 @@ import letter_import
 import public_tunnel
 import qr_code
 import site_backup
-from app_identity import APP_NAME
+from app_identity import APP_NAME, DATA_DIR_NAME, LEGACY_DATA_DIR_NAME, setting
 from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
 from email.message import EmailMessage
 
@@ -534,8 +534,8 @@ MAX_SOCIAL_SECRET_LEN = 2000
 SOCIAL_POST_TIMEOUT = 20
 X_TEXT_LIMIT = 280
 X_LINK_LEN = 23
-FACEBOOK_GRAPH_VERSION = os.environ.get("IDEV_FACEBOOK_GRAPH_VERSION", "v23.0")
-LINKEDIN_API_VERSION = os.environ.get("IDEV_LINKEDIN_VERSION", "202610")
+FACEBOOK_GRAPH_VERSION = setting("FACEBOOK_GRAPH_VERSION", "v23.0")
+LINKEDIN_API_VERSION = setting("LINKEDIN_VERSION", "202610")
 # AI-written report summaries. "chat" providers are free websites: the app
 # builds the prompt and the coach pastes the reply back. "api" providers are
 # called by the server with a key saved in AI settings (Ollama needs no key).
@@ -642,7 +642,7 @@ MAX_RESOURCE_TITLE_LEN = 120
 MAX_RESOURCE_NOTES_LEN = 1000
 MAX_RESOURCE_URL_LEN = 2000
 MAX_FLAG_NOTE_LEN = 300
-MAX_RESOURCE_BYTES = int(float(os.environ.get("IDEV_MAX_UPLOAD_MB", "100")) * 1024 * 1024)
+MAX_RESOURCE_BYTES = int(float(setting("MAX_UPLOAD_MB", "100")) * 1024 * 1024)
 # Only types a browser can't run as script in this site's origin; HTML and SVG
 # are deliberately absent. The flag says whether to open in the browser.
 RESOURCE_FILE_TYPES = {
@@ -709,12 +709,12 @@ MAX_CALENDAR_URL_LEN = 2000
 MAX_CALENDAR_BYTES = 2 * 1024 * 1024
 MAX_CALENDAR_EVENTS = 1000
 CALENDAR_FETCH_TIMEOUT = 20
-CALENDAR_SYNC_HOURS = float(os.environ.get("IDEV_CALENDAR_SYNC_HOURS", "3"))
+CALENDAR_SYNC_HOURS = float(setting("CALENDAR_SYNC_HOURS", "3"))
 CALENDAR_HOUR_CHOICES = (0, 1, 3, 6, 12, 24)
 CALENDAR_SCHEDULER_SECONDS = 60
 MAX_CALENDARS = 100
 MAX_CALENDAR_NAME = 80
-CALENDAR_ALLOW_PRIVATE = os.environ.get("IDEV_CALENDAR_ALLOW_PRIVATE") == "1"
+CALENDAR_ALLOW_PRIVATE = setting("CALENDAR_ALLOW_PRIVATE") == "1"
 # Fundraiser logos are looked up on the fundraiser's site in the background.
 LOGO_FETCH_TIMEOUT = 5
 LOGO_MAX_REDIRECTS = 3
@@ -724,7 +724,7 @@ LOGO_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "i
               "image/x-icon": ".ico"}
 # Test-only: lets the logo lookup reach loopback/private hosts so browser tests
 # can serve a fixture site locally. Never set this on a real install.
-LOGO_ALLOW_PRIVATE = os.environ.get("IDEV_ALLOW_PRIVATE_FETCH") == "1"
+LOGO_ALLOW_PRIVATE = setting("ALLOW_PRIVATE_FETCH") == "1"
 # Numeric performance metrics that track a personal record (PR). "higher_better"
 # marks speed/velocity (a new max is a PR); time metrics improve as they drop.
 PR_METRICS = {
@@ -741,9 +741,9 @@ MAX_CUSTOM_METRIC_VALUE = 100000
 MAX_TESTING_ROWS = 200
 # Keep this many timestamped snapshots in data_backups/ so an accidental
 # deletion or corruption of the data file never loses the roster.
-MAX_BACKUPS = int(os.environ.get("IDEV_MAX_BACKUPS", "40"))
+MAX_BACKUPS = int(setting("MAX_BACKUPS", "40"))
 # Largest backup file Site Admin → Backups accepts for a restore upload.
-MAX_RESTORE_BYTES = int(float(os.environ.get("IDEV_MAX_RESTORE_MB", "4096")) * 1024 * 1024)
+MAX_RESTORE_BYTES = int(float(setting("MAX_RESTORE_MB", "4096")) * 1024 * 1024)
 BACKUP_SCHEDULER_SECONDS = 60
 BACKUP_LOCATION_NAMES = {"local": "This computer", "onedrive": "OneDrive", "google": "Google Drive", "folder": "Another folder"}
 MAX_BACKUP_LOCATIONS = 6
@@ -757,14 +757,17 @@ try:
 except instance_config.InstanceError as exc:
     raise SystemExit(str(exc)) from exc
 # Which organization this copy is for (from instance.json); "" for a single copy.
-INSTANCE_NAME = os.environ.get("IDEV_INSTANCE", "").strip()
-HOST = os.environ.get("IDEV_HOST", "0.0.0.0")
-PORT = int(os.environ.get("IDEV_PORT", "8765"))
-DATA_DIR_NAME = "idev data"
+INSTANCE_NAME = setting("INSTANCE", "").strip()
+HOST = setting("HOST", "0.0.0.0")
+PORT = int(setting("PORT", "8765"))
 # The ready-made backup folders (this computer, OneDrive, Google Drive) are
 # per organization too, so two copies never share one restore list.
 BACKUP_FOLDER_NAME = (
     f"{site_backup.BACKUP_FOLDER_NAME} - {INSTANCE_NAME}" if INSTANCE_NAME else site_backup.BACKUP_FOLDER_NAME
+)
+LEGACY_BACKUP_FOLDER_NAME = (
+    f"{site_backup.LEGACY_BACKUP_FOLDER_NAME} - {INSTANCE_NAME}" if INSTANCE_NAME
+    else site_backup.LEGACY_BACKUP_FOLDER_NAME
 )
 # Where data lived before it moved out of the program folder; moved on first run.
 LEGACY_DATA_PATH = ROOT / "data.json"
@@ -782,6 +785,28 @@ def default_data_path(home: Path | None = None, instance: str = "") -> Path:
     return home / folder / "data.json"
 
 
+def rename_old_data_folder(target: Path) -> Path:
+    """Rename the data folder from before the program was called CutNine
+    ("idev data") to its new name, the first time only. Returns the data file
+    to use: the old one when another copy holds that folder or it can't be renamed."""
+    new_dir = target.parent
+    if not new_dir.name.startswith(DATA_DIR_NAME):
+        return target
+    old_dir = new_dir.with_name(LEGACY_DATA_DIR_NAME + new_dir.name[len(DATA_DIR_NAME):])
+    if new_dir.exists() or not old_dir.is_dir():
+        return target
+    old_target = old_dir / target.name
+    claim = instance_config.lock_data_folder(old_dir)
+    if claim is None:
+        return old_target
+    claim.close()
+    try:
+        old_dir.rename(new_dir)
+    except OSError:
+        return old_target
+    return target
+
+
 def migrate_legacy_data(target: Path, legacy: Path = LEGACY_DATA_PATH) -> bool:
     """Copy data.json and data_backups/ from the program folder to `target`'s
     folder, the first time only. The old file is renamed, not deleted."""
@@ -796,17 +821,17 @@ def migrate_legacy_data(target: Path, legacy: Path = LEGACY_DATA_PATH) -> bool:
     return True
 
 
-DATA_FROM_ENV = bool(os.environ.get("IDEV_DATA"))
-DATA_PATH = Path(os.environ["IDEV_DATA"]) if DATA_FROM_ENV else default_data_path(instance=INSTANCE_NAME)
+DATA_FROM_ENV = bool(setting("DATA"))
+DATA_PATH = Path(setting("DATA")) if DATA_FROM_ENV else default_data_path(instance=INSTANCE_NAME)
 
 # --- Authentication / session configuration --------------------------------
-# The session cookie is not marked Secure by default because idev is served
+# The session cookie is not marked Secure by default because CutNine is served
 # over plain HTTP on localhost, where browsers refuse Secure cookies and login
-# would silently break. Set IDEV_HTTPS=1 when serving behind TLS to add Secure.
+# would silently break. Set CUTNINE_HTTPS=1 when serving behind TLS to add Secure.
 SESSION_COOKIE = "id"
 SESSION_IDLE_SECONDS = 30 * 60
 SESSION_ABSOLUTE_SECONDS = 8 * 60 * 60
-COOKIE_SECURE = os.environ.get("IDEV_HTTPS", "").strip().lower() in {"1", "true", "yes", "on"}
+COOKIE_SECURE = setting("HTTPS", "").strip().lower() in {"1", "true", "yes", "on"}
 # Human-chosen coach password: slow, salted KDF (PBKDF2-HMAC-SHA256, >=600k).
 PBKDF2_ALGO = "pbkdf2_sha256"
 PBKDF2_ITERATIONS = 600_000
@@ -825,17 +850,17 @@ LOGIN_MAX_FAILURES = 10
 LOGIN_WINDOW_SECONDS = 5 * 60
 LOGIN_BLOCK_SECONDS = 5 * 60
 # Forgot password: a six-digit code sent by email or text. Codes live only in
-# memory, so restarting idev cancels any that are outstanding.
+# memory, so restarting CutNine cancels any that are outstanding.
 RESET_CODE_SECONDS = 15 * 60
 RESET_MAX_ATTEMPTS = 5
 RESET_RESEND_SECONDS = 60
 RESET_MAX_PER_ACCOUNT = 5  # codes per account per hour
 RESET_MAX_PER_CLIENT = 10  # requests per address per hour
-ADMIN_PASSWORD_ENV = os.environ.get("IDEV_ADMIN_PASSWORD")
+ADMIN_PASSWORD_ENV = setting("ADMIN_PASSWORD")
 # A fixed public address (a named Cloudflare tunnel or other proxy) for links
 # in emails and texts. Without it, a quick tunnel's address is used while one
-# runs, and otherwise the address the coach opened idev at.
-PUBLIC_URL_ENV = os.environ.get("IDEV_PUBLIC_URL", "").strip().rstrip("/")
+# runs, and otherwise the address the coach opened CutNine at.
+PUBLIC_URL_ENV = setting("PUBLIC_URL", "").strip().rstrip("/")
 # Web addresses whose Log In form may sign people in here (the CutNine
 # website). "off" turns signing in from the website off.
 WEBSITE_ORIGINS_DEFAULT = "https://cutnine.app https://www.cutnine.app"
@@ -853,10 +878,10 @@ def website_origins(raw: str | None) -> frozenset[str]:
     return frozenset(origins)
 
 
-WEBSITE_ORIGINS = website_origins(os.environ.get("IDEV_WEBSITE_ORIGINS"))
+WEBSITE_ORIGINS = website_origins(setting("WEBSITE_ORIGINS"))
 WEBSITE_LOGIN_PATH = "/login/website"
 # The coach signs in with this username plus the admin password.
-ADMIN_USERNAME = os.environ.get("IDEV_ADMIN_USERNAME", "coach").strip() or "coach"
+ADMIN_USERNAME = setting("ADMIN_USERNAME", "coach").strip() or "coach"
 
 PERM_PUBLIC = "public"
 PERM_COACH = "coach"
@@ -1321,8 +1346,8 @@ def clean_ai_text(text: object) -> str:
 
 # Canva Connect API. Brand templates and autofill need a Canva Enterprise
 # team; the hosts can be pointed at a fake server for tests.
-CANVA_AUTH_URL = os.environ.get("IDEV_CANVA_AUTH_URL", "https://www.canva.com/api/oauth/authorize")
-CANVA_API = os.environ.get("IDEV_CANVA_API", "https://api.canva.com/rest").rstrip("/")
+CANVA_AUTH_URL = setting("CANVA_AUTH_URL", "https://www.canva.com/api/oauth/authorize")
+CANVA_API = setting("CANVA_API", "https://api.canva.com/rest").rstrip("/")
 CANVA_SCOPES = (
     "profile:read asset:read asset:write design:meta:read design:content:write "
     "brandtemplate:meta:read brandtemplate:content:read"
@@ -1562,18 +1587,18 @@ class Notifier:
     def __init__(self, env: dict | None = None):
         env = os.environ if env is None else env
         try:
-            port = int(env.get("IDEV_SMTP_PORT", "587") or 587)
+            port = int(setting("SMTP_PORT", "587", env) or 587)
         except ValueError:
             port = 587
         self._env = {
-            "smtp_host": env.get("IDEV_SMTP_HOST", "").strip(),
+            "smtp_host": setting("SMTP_HOST", "", env).strip(),
             "smtp_port": port,
-            "smtp_user": env.get("IDEV_SMTP_USER", "").strip(),
-            "smtp_password": env.get("IDEV_SMTP_PASSWORD", ""),
-            "smtp_from": env.get("IDEV_SMTP_FROM", "").strip(),
-            "twilio_sid": env.get("IDEV_TWILIO_SID", "").strip(),
-            "twilio_token": env.get("IDEV_TWILIO_TOKEN", ""),
-            "twilio_from": env.get("IDEV_TWILIO_FROM", "").strip(),
+            "smtp_user": setting("SMTP_USER", "", env).strip(),
+            "smtp_password": setting("SMTP_PASSWORD", "", env),
+            "smtp_from": setting("SMTP_FROM", "", env).strip(),
+            "twilio_sid": setting("TWILIO_SID", "", env).strip(),
+            "twilio_token": setting("TWILIO_TOKEN", "", env),
+            "twilio_from": setting("TWILIO_FROM", "", env).strip(),
         }
         self.configure({})
 
@@ -13567,7 +13592,7 @@ class Store:
                 "Fix the address, or allow it again in Site Admin → Email & texting"
             )
         domain = (getattr(self.notifier, "smtp_from", "") or "").rpartition("@")[2].strip(" >") or "idev.local"
-        message_id = email.utils.make_msgid(APP_NAME, domain=domain)
+        message_id = email.utils.make_msgid(APP_NAME.lower(), domain=domain)
         copies = {k: v for k, v in copies.items() if v}
         extra = {"reply_to": reply_to} if reply_to else {}
         if files:
@@ -13715,7 +13740,7 @@ class Store:
 
     def _apply_bounce_unlocked(self, bounce: bounce_check.Bounce) -> dict | None:
         """Match a bounce to the email it answers and record it. Bounces for
-        mail idev didn't send (the mailbox may be someone's own) are ignored."""
+        mail CutNine didn't send (the mailbox may be someone's own) are ignored."""
         ids = set(bounce.message_ids)
         recipient = bounce.recipient.casefold()
         guess_after = (datetime.now(timezone.utc) - timedelta(days=BOUNCE_GUESS_DAYS)).isoformat()
@@ -15919,7 +15944,7 @@ class Store:
         elif version["source"] == "git":
             add("updates", "Updates", "ok", f"Pulled from GitHub each time {APP_NAME} starts", version["updated_at"], "Last update")
         else:
-            add("updates", "Updates", "warn", f"Start {APP_NAME} with Start idev to get updates automatically")
+            add("updates", "Updates", "warn", f"Start {APP_NAME} with its Start {APP_NAME} launcher to get updates automatically")
         return checks
 
     def support_overview(self) -> dict:
@@ -15991,8 +16016,12 @@ class Store:
     def _backup_locations(self) -> dict:
         """Folder per kind of location; None when that cloud app isn't on this computer."""
         found = self.cloud_finder()
-        cloud = {key: (Path(found[key]) / BACKUP_FOLDER_NAME if found.get(key) else None) for key in ("onedrive", "google")}
-        return {"local": self.path.parent.parent / BACKUP_FOLDER_NAME, **cloud, "_roots": found}
+
+        def folder(parent: Path) -> Path:
+            return site_backup.adopt_old_folder(parent / BACKUP_FOLDER_NAME, LEGACY_BACKUP_FOLDER_NAME)
+
+        cloud = {key: (folder(Path(found[key])) if found.get(key) else None) for key in ("onedrive", "google")}
+        return {"local": folder(self.path.parent.parent), **cloud, "_roots": found}
 
     def _backup_location_records_unlocked(self) -> list[dict]:
         """The places backups go. Settings from before there could be more
@@ -16059,7 +16088,7 @@ class Store:
                     "size": stat.st_size,
                     "size_label": human_size(stat.st_size),
                     "at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).replace(microsecond=0).isoformat(),
-                    "protected": path.suffix == site_backup.ENCRYPTED_SUFFIX,
+                    "protected": path.suffix in site_backup.ENCRYPTED_SUFFIXES,
                 })
         files.sort(key=lambda f: (f["at"], f["name"]), reverse=True)
         data_dir = self.path.parent.resolve()
@@ -16372,12 +16401,12 @@ class Store:
             manifest, raw = site_backup.read_archive(archive)
             restored = self._normalize(raw)
             if restored is None:
-                raise ValueError(f"This file isn't an {APP_NAME} backup")
+                raise ValueError(f"This file isn't a {APP_NAME} backup")
             staged = work / "files"
             files = site_backup.extract_files(archive, staged)
 
             self.backup_dir.mkdir(parents=True, exist_ok=True)
-            safety = site_backup.backup_filename(datetime.now(), False, self.backup_dir).replace("idev-backup-", "before-restore-")
+            safety = site_backup.backup_filename(datetime.now(), False, self.backup_dir).replace("cutnine-backup-", "before-restore-")
             self._write_site_archive(self.backup_dir, {}, safety)
             for old in sorted(self.backup_dir.glob("before-restore-*.zip"), reverse=True)[BEFORE_RESTORE_KEEP:]:
                 old.unlink(missing_ok=True)
@@ -18599,7 +18628,7 @@ class IdevHandler(BaseHTTPRequestHandler):
     def _client_key(self) -> str:
         address = self.client_address[0] if self.client_address else "unknown"
         # Everyone arriving through a tunnel (the quick public link, or a
-        # permanent one behind IDEV_PUBLIC_URL) connects from this computer;
+        # permanent one behind CUTNINE_PUBLIC_URL) connects from this computer;
         # Cloudflare passes on who they really are.
         visitor = str(self.headers.get("CF-Connecting-IP") or "").strip()
         tunneled = bool(PUBLIC_URL_ENV) or (self.tunnel is not None and bool(self.tunnel.public_url()))
@@ -18994,7 +19023,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/support/bundle":
                 stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
                 send_json(self, 200, self.store.support_bundle(), extra_headers=[
-                    ("Content-Disposition", f'attachment; filename="idev-support-{stamp}.json"'),
+                    ("Content-Disposition", f'attachment; filename="cutnine-support-{stamp}.json"'),
                 ])
                 return
             brand_image = re.fullmatch(BRAND_IMAGE_PATH, path)
@@ -20077,7 +20106,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             length = -1
         if length > MAX_RESTORE_BYTES or length <= 0:
             self.close_connection = True
-            raise ValueError(f"Choose an {APP_NAME} backup file to restore")
+            raise ValueError(f"Choose a {APP_NAME} backup file to restore")
         password = unquote(self.headers.get("X-Backup-Password", ""))
         try:
             result = self.store.restore_uploaded_backup(self.rfile, length, password, self._actor(session))
@@ -21193,7 +21222,7 @@ for _name in ("do_GET", "do_POST", "do_PUT", "do_DELETE"):
 
 def start_backup_scheduler(store: Store, seconds: float = BACKUP_SCHEDULER_SECONDS) -> threading.Thread:
     """Run Site Admin → Backups on its schedule. A run missed while the
-    computer was off happens the next time idev starts."""
+    computer was off happens the next time CutNine starts."""
 
     def loop() -> None:
         while True:
@@ -21289,7 +21318,7 @@ def make_server(
 
 def start_report_scheduler(store: Store, seconds: float = REPORT_SCHEDULER_SECONDS) -> threading.Thread:
     """Send scheduled progress reports. A send missed while the computer was
-    off goes out the next time idev starts."""
+    off goes out the next time CutNine starts."""
 
     def loop() -> None:
         while True:
@@ -21367,6 +21396,11 @@ def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS
 
 
 def main() -> None:
+    global DATA_PATH
+    if not DATA_FROM_ENV and not DATA_PATH.parent.exists():
+        DATA_PATH = rename_old_data_folder(DATA_PATH)
+        if DATA_PATH.parent.is_dir() and DATA_PATH.parent.name.startswith(DATA_DIR_NAME):
+            print(f"Renamed your data folder to {DATA_PATH.parent}", flush=True)
     if not DATA_FROM_ENV and migrate_legacy_data(DATA_PATH):
         print(f"Moved your data to {DATA_PATH.parent}", flush=True)
     elif not DATA_FROM_ENV and LEGACY_DATA_PATH.is_file():

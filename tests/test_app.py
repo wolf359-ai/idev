@@ -30,15 +30,15 @@ class DataLocationTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_default_path_prefers_documents(self) -> None:
-        self.assertEqual(app.default_data_path(self.home), self.home / "idev data" / "data.json")
+        self.assertEqual(app.default_data_path(self.home), self.home / "CutNine data" / "data.json")
         (self.home / "OneDrive" / "Documents").mkdir(parents=True)
         self.assertEqual(
             app.default_data_path(self.home),
-            self.home / "OneDrive" / "Documents" / "idev data" / "data.json",
+            self.home / "OneDrive" / "Documents" / "CutNine data" / "data.json",
         )
         (self.home / "Documents").mkdir()
         self.assertEqual(
-            app.default_data_path(self.home), self.home / "Documents" / "idev data" / "data.json"
+            app.default_data_path(self.home), self.home / "Documents" / "CutNine data" / "data.json"
         )
 
     def test_migrates_program_folder_data_once(self) -> None:
@@ -46,7 +46,7 @@ class DataLocationTests(unittest.TestCase):
         legacy.write_text('{"players": [{"id": "p1", "name": "Allison"}]}')
         (self.program / "data_backups").mkdir()
         (self.program / "data_backups" / "data-1.json").write_text("{}")
-        target = self.home / "idev data" / "data.json"
+        target = self.home / "CutNine data" / "data.json"
 
         self.assertTrue(app.migrate_legacy_data(target, legacy))
         self.assertIn("Allison", target.read_text())
@@ -58,8 +58,31 @@ class DataLocationTests(unittest.TestCase):
         self.assertFalse(app.migrate_legacy_data(target, legacy))
         self.assertIn("Allison", target.read_text())
 
+    def test_renames_old_data_folder_once(self) -> None:
+        old = self.home / "idev data - Foothill"
+        old.mkdir()
+        (old / "data.json").write_text('{"players": []}')
+        target = self.home / "CutNine data - Foothill" / "data.json"
+        self.assertEqual(app.rename_old_data_folder(target), target)
+        self.assertTrue(target.is_file())
+        self.assertFalse(old.exists())
+        old.mkdir()
+        self.assertEqual(app.rename_old_data_folder(target), target)
+        self.assertTrue(old.exists())
+
+    def test_keeps_old_data_folder_while_another_copy_uses_it(self) -> None:
+        old = self.home / "idev data"
+        old.mkdir()
+        claim = app.instance_config.lock_data_folder(old)
+        try:
+            target = self.home / "CutNine data" / "data.json"
+            self.assertEqual(app.rename_old_data_folder(target), old / "data.json")
+            self.assertFalse(target.parent.exists())
+        finally:
+            claim.close()
+
     def test_no_migration_without_legacy_file(self) -> None:
-        target = self.home / "idev data" / "data.json"
+        target = self.home / "CutNine data" / "data.json"
         self.assertFalse(app.migrate_legacy_data(target, self.program / "data.json"))
         self.assertFalse(target.exists())
 
@@ -1968,7 +1991,7 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(payload["app"], "idev")
         status, html = self.call("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn("idev", html)
+        self.assertIn("CutNine", html)
         self.assertIn("Player development", html)
         self.assertIn('id="side-nav"', html)
         self.assertIn('id="home-view"', html)

@@ -174,7 +174,7 @@ class StoreBounceTests(unittest.TestCase):
         first = self.send()
         self.assertEqual((first["delivery"]["sent"], first["delivery"]["failed"]), (2, 0))
         mid = self.store.notifier.ids["chris@example.com"]
-        self.assertTrue(mid.startswith("<") and mid.endswith(".idev@gmail.com>"))
+        self.assertTrue(mid.startswith("<") and mid.endswith(".cutnine@gmail.com>"))
         box = FakeImap({11: dsn("chris@example.com", mid), 12: b"From: friend@example.com\r\nSubject: hi\r\n\r\nhi\r\n"})
         self.use_mailbox(box)
         result = self.store.check_bounces()

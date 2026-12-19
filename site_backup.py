@@ -33,10 +33,15 @@ FILES_PREFIX = "files/"
 # memory instead), the per-save snapshots, the support log, leftovers and
 # downloaded programs (cloudflared for the public link).
 SKIP_NAMES = {"data.json", "data.json.tmp", "data.json.moved", "data_backups", "support_log.json", ".restore-staging", ".restore-old", "tools"}
-BACKUP_FOLDER_NAME = "idev backups"
-BACKUP_NAME_RE = re.compile(r"idev-backup-\d{4}-\d{2}-\d{2}-\d{6}(?:-\d+)?\.(?:zip|idevbackup)")
+BACKUP_FOLDER_NAME = "CutNine backups"
+# Names from before the program was called CutNine; still read, never written.
+LEGACY_BACKUP_FOLDER_NAME = "idev backups"
+BACKUP_NAME_RE = re.compile(
+    r"(?:cutnine|idev)-backup-(\d{4}-\d{2}-\d{2}-\d{6})(?:-(\d+))?\.(?:zip|cutninebackup|idevbackup)"
+)
 PLAIN_SUFFIX = ".zip"
-ENCRYPTED_SUFFIX = ".idevbackup"
+ENCRYPTED_SUFFIX = ".cutninebackup"
+ENCRYPTED_SUFFIXES = (ENCRYPTED_SUFFIX, ".idevbackup")
 
 MAGIC = b"IDEVBAK1"
 SALT_BYTES = 16
@@ -122,17 +127,17 @@ def is_encrypted(path: Path) -> bool:
 def decrypt_file(src: Path, dst: Path, password: str) -> None:
     size = src.stat().st_size
     if size < HEADER_BYTES + TAG_BYTES:
-        raise ValueError(f"This file isn't an {APP_NAME} backup")
+        raise ValueError(f"This file isn't a {APP_NAME} backup")
     with open(src, "rb") as reader:
         header = reader.read(HEADER_BYTES)
         if not header.startswith(MAGIC):
-            raise ValueError(f"This file isn't an {APP_NAME} backup")
+            raise ValueError(f"This file isn't a {APP_NAME} backup")
         offset = len(MAGIC)
         salt = header[offset:offset + SALT_BYTES]
         iterations = int.from_bytes(header[offset + SALT_BYTES:offset + SALT_BYTES + 4], "big")
         nonce = header[offset + SALT_BYTES + 4:]
         if not 1 <= iterations <= 10_000_000:
-            raise ValueError(f"This file isn't an {APP_NAME} backup")
+            raise ValueError(f"This file isn't a {APP_NAME} backup")
         enc_key, mac_key = _subkeys(derive_master_key(password, salt, iterations), nonce)
         body = size - HEADER_BYTES - TAG_BYTES
         mac = hmac.new(mac_key, header, hashlib.sha256)
@@ -199,13 +204,13 @@ def read_archive(zip_path: Path) -> tuple[dict, dict]:
         with zipfile.ZipFile(zip_path) as archive:
             names = set(archive.namelist())
             if MANIFEST_NAME not in names or DATA_NAME not in names:
-                raise ValueError(f"This file isn't an {APP_NAME} backup")
+                raise ValueError(f"This file isn't a {APP_NAME} backup")
             manifest = json.loads(archive.read(MANIFEST_NAME).decode("utf-8"))
             data = json.loads(archive.read(DATA_NAME).decode("utf-8"))
     except (zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError, KeyError) as exc:
-        raise ValueError(f"This file isn't an {APP_NAME} backup, or it is damaged") from exc
+        raise ValueError(f"This file isn't a {APP_NAME} backup, or it is damaged") from exc
     if not isinstance(manifest, dict) or not isinstance(data, dict):
-        raise ValueError(f"This file isn't an {APP_NAME} backup")
+        raise ValueError(f"This file isn't a {APP_NAME} backup")
     if int(manifest.get("format") or 0) > ARCHIVE_FORMAT:
         raise ValueError(f"This backup was made by a newer version of {APP_NAME}. Update {APP_NAME}, then restore it.")
     return manifest, data
@@ -296,7 +301,7 @@ def cloud_folders(home: Path | None = None, env: dict | None = None) -> dict:
 
 
 def backup_filename(when: datetime, encrypted: bool, folder: Path) -> str:
-    stem = "idev-backup-" + when.strftime("%Y-%m-%d-%H%M%S")
+    stem = "cutnine-backup-" + when.strftime("%Y-%m-%d-%H%M%S")
     suffix = ENCRYPTED_SUFFIX if encrypted else PLAIN_SUFFIX
     name = stem + suffix
     n = 2
@@ -306,15 +311,33 @@ def backup_filename(when: datetime, encrypted: bool, folder: Path) -> str:
     return name
 
 
+def adopt_old_folder(folder: Path, old_name: str) -> Path:
+    """`folder`, after renaming its sibling `old_name` to it the first time.
+    The old folder when the rename isn't possible."""
+    old = folder.with_name(old_name)
+    if folder.exists() or not old.is_dir():
+        return folder
+    try:
+        old.rename(folder)
+    except OSError:
+        return old
+    return folder
+
+
+def _backup_order(path: Path) -> tuple[str, int]:
+    match = BACKUP_NAME_RE.fullmatch(path.name)
+    return (match.group(1), int(match.group(2) or 1)) if match else ("", 0)
+
+
 def list_backups(folder: Path | None) -> list[Path]:
-    """idev backups in `folder`, newest first."""
+    """Backups in `folder`, newest first."""
     if not folder or not folder.is_dir():
         return []
     try:
         found = [p for p in folder.iterdir() if p.is_file() and BACKUP_NAME_RE.fullmatch(p.name)]
     except OSError:
         return []
-    return sorted(found, key=lambda p: p.name, reverse=True)
+    return sorted(found, key=_backup_order, reverse=True)
 
 
 def prune(folder: Path, keep: int) -> int:

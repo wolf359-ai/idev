@@ -1,6 +1,6 @@
 (() => {
   // Keep in step with APP_NAME in app_identity.py.
-  const APP_NAME = "idev";
+  const APP_NAME = "CutNine";
   document.title = `${APP_NAME} — player development`;
   document.querySelectorAll(".app-name").forEach((node) => { node.textContent = APP_NAME; });
   const loginView = document.getElementById("login-view");
@@ -15509,7 +15509,7 @@
       saveBar,
     );
 
-    const fileInput = el("input", { type: "file", accept: ".idevbackup,.zip", className: "hidden" });
+    const fileInput = el("input", { type: "file", accept: ".cutninebackup,.idevbackup,.zip", className: "hidden" });
     fileInput.addEventListener("change", () => pickRestoreFile(fileInput.files[0]));
     const r = siteAdmin.restore;
     const restorePanel = r
@@ -15946,7 +15946,7 @@
     } }, menuIcon("copy"), siteAdmin.phoneCopied === url ? "Copied" : "Copy");
     let body;
     if (pub.fixed_url) {
-      body = [el("p", { className: "meta" }, "Links in emails and texts use the public address set in IDEV_PUBLIC_URL."), el("div", { className: "phone-url" }, el("code", {}, pub.fixed_url), copy(pub.fixed_url))];
+      body = [el("p", { className: "meta" }, "Links in emails and texts use the public address set in CUTNINE_PUBLIC_URL."), el("div", { className: "phone-url" }, el("code", {}, pub.fixed_url), copy(pub.fixed_url))];
     } else if (pub.status === "on") {
       body = [
         el("p", { className: "meta" }, "Open this from any phone or network. Accept and Decline buttons in letters sent now use it. It changes each time the link starts."),
@@ -15959,7 +15959,7 @@
         el("p", { className: "meta" }, "Gives this computer a temporary https address through a free Cloudflare quick tunnel, so phones on cellular data and families tapping Accept in an email can reach it. No Cloudflare account is needed."),
         pub.installed ? null : el("p", { className: "meta" }, `The first time, ${APP_NAME} downloads Cloudflare's cloudflared program (about 40 MB) into its data folder.`),
         pub.status === "error" ? el("p", { className: "error", role: "alert" }, pub.error) : null,
-        v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's set to 123 with IDEV_ADMIN_PASSWORD, and with a public link anyone on the internet could try it.") : null,
+        v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's set to 123 with CUTNINE_ADMIN_PASSWORD, and with a public link anyone on the internet could try it.") : null,
         el(
           "button",
           { type: "button", className: "btn btn-primary", disabled: busy || v.default_password, onClick: () => tunnelAction("start") },
@@ -15991,8 +15991,8 @@
     }
     const refresh = el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: () => { siteAdmin.phone = null; renderSiteAdmin(); } }, "Refresh");
     const warnings = [
-      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), `IDEV_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start ${APP_NAME} (see Coach login in the setup guide).`) : null,
-      v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, `Phones can't reach ${APP_NAME} right now. `), `It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start ${APP_NAME} again.`) : null,
+      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), `CUTNINE_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start ${APP_NAME} (see Coach login in the setup guide).`) : null,
+      v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, `Phones can't reach ${APP_NAME} right now. `), `It's only listening on this computer because CUTNINE_HOST (or the older IDEV_HOST) is set to 127.0.0.1. Remove it, or set it to 0.0.0.0, and start ${APP_NAME} again.`) : null,
     ];
     const many = v.addresses.length > 1;
     const cards = v.addresses.map((a, i) =>
@@ -19761,9 +19761,9 @@
     if (!b.supported && b.ready) {
       intro = "Reading bounces from Outlook or Microsoft 365 isn't available yet. Bounced mail still lands in that mailbox.";
     } else if (!b.ready) {
-      intro = "Once email is set up with an app password, idev reads the sending mailbox every hour for “couldn't deliver” replies.";
+      intro = `Once email is set up with an app password, ${APP_NAME} reads the sending mailbox every hour for “couldn't deliver” replies.`;
     } else {
-      intro = `Every hour idev reads ${b.host} for “couldn't deliver” replies to the email it sent, using the same app password. It only reads: bounces stay in the mailbox, unread. An address that bounces is skipped on later sends until it's changed on the contact or allowed again here.`;
+      intro = `Every hour ${APP_NAME} reads ${b.host} for “couldn't deliver” replies to the email it sent, using the same app password. It only reads: bounces stay in the mailbox, unread. An address that bounces is skipped on later sends until it's changed on the contact or allowed again here.`;
     }
     const status = b.error
       ? el("p", { className: "meta delivery-result bad" }, `Last check ${formatSyncTime(b.checked_at)}: ${b.error}`)

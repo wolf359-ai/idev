@@ -27,7 +27,7 @@ related: cloudflare-address, troubleshooting
   <li>The phone must be on the same Wi-Fi, not cellular data or a guest network.</li>
   <li><strong>Mac:</strong> if macOS asks whether Python can accept incoming connections, click <strong>Allow</strong>. You can also check System Settings &rarr; Network &rarr; Firewall &rarr; Options.</li>
   <li><strong>Windows:</strong> allow Python on <strong>Private</strong> networks under Windows Security &rarr; Firewall &amp; network protection &rarr; Allow an app through firewall.</li>
-  <li>The tab warns you if the coach password was set to <code>123</code> with <code>IDEV_ADMIN_PASSWORD</code>, or if CutNine was started with <code>IDEV_HOST=127.0.0.1</code>, which keeps it to this computer only.</li>
+  <li>The tab warns you if the coach password was set to <code>123</code> with <code>CUTNINE_ADMIN_PASSWORD</code>, or if CutNine was started with <code>CUTNINE_HOST=127.0.0.1</code>, which keeps it to this computer only.</li>
 </ul>
 
 <h2>The temporary public link</h2>
@@ -44,7 +44,7 @@ related: cloudflare-address, troubleshooting
 </ul>
 
 <h2>A permanent address</h2>
-<p>For real use, give your organization a fixed address such as <code>yourclub.cutnine.app</code>. Follow {{a:cloudflare-address}}, then set <code>public_url</code> in <code>instance.json</code>, or start CutNine with <code>IDEV_PUBLIC_URL=https://your.address</code>. Links in every email, text, letter and QR code then use that address. The phone tab then shows it with its own QR code.</p>
+<p>For real use, give your organization a fixed address such as <code>yourclub.cutnine.app</code>. Follow {{a:cloudflare-address}}, then set <code>public_url</code> in <code>instance.json</code>, or start CutNine with <code>CUTNINE_PUBLIC_URL=https://your.address</code>. Links in every email, text, letter and QR code then use that address. The phone tab then shows it with its own QR code.</p>
 
 <h2>What families need</h2>
 <ul>

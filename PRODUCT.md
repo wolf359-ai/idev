@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **Coaches and team staff (primary).** The head coach and assistant coaches of a 12U fastpitch softball team (Alpha 12U-2033). They use idev mostly on a laptop, after practice, to record how each player is developing; occasionally on a phone.
+- **Coaches and team staff (primary).** The head coach and assistant coaches of a 12U fastpitch softball team (Alpha 12U-2033). They use CutNine mostly on a laptop, after practice, to record how each player is developing; occasionally on a phone.
 - **Players and their families (secondary).** Each player can be given a login that shows only their own development, read-only.
 
 ## Product Purpose
@@ -17,14 +17,14 @@ A clear development-progress tracker for each player across a season: skill rati
 
 ## Positioning
 
-More than a spreadsheet and not a GameChanger replacement: GameChanger records game stats; idev tracks development over time (coach-rated skills, progress history, focus areas, drills, PRs), and uses imported GameChanger stats as supporting evidence.
+More than a spreadsheet and not a GameChanger replacement: GameChanger records game stats; CutNine tracks development over time (coach-rated skills, progress history, focus areas, drills, PRs), and uses imported GameChanger stats as supporting evidence.
 
 ## Operating Context
 
 - Coaches rate skills (1–5, half points allowed), add notes grouped as focus areas or top skills, assign drills, and log metrics such as exit velocity, pitch velocity, throw speed, distance, and base-running time.
 - After games, a coach exports season stats from GameChanger as CSV and imports them; players are matched by name and jersey number.
 - Admin work (players, player logins, stats import, staff access, team info) lives in an Admin window next to Sign out.
-- Runs locally on the coach's computer (`python3 app.py` or the Start idev launcher); data is a JSON file in `Documents/idev data`.
+- Runs locally on the coach's computer (`python3 app.py` or the Start CutNine launcher); data is a JSON file in `Documents/CutNine data`.
 
 ## Capabilities and Constraints
 

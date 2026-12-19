@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to update idev and start it.
+rem Double-click to update CutNine and start it.
 cd /d "%~dp0"
 where py >nul 2>nul
 if %errorlevel%==0 (

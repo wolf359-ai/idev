@@ -110,6 +110,26 @@ class ValidationTests(TempHost):
             self.assertEqual(self.console.config_path.stat().st_mode & 0o777, 0o600)
 
 
+class RenameTests(TempHost):
+    def test_data_dir_follows_the_renamed_folder(self) -> None:
+        old = self.tmp / "Documents" / "idev data - Foothill"
+        org = {"code": "foothill", "data_dir": str(old)}
+        old.mkdir(parents=True)
+        self.assertEqual(self.console.data_dir(org), old)
+        old.rename(old.with_name("CutNine data - Foothill"))
+        self.assertEqual(self.console.data_dir(org), old.with_name("CutNine data - Foothill"))
+
+    def test_copy_program_retires_old_launchers(self) -> None:
+        source, target = self.tmp / "src", self.tmp / "dst"
+        source.mkdir()
+        (source / "Start CutNine.command").write_text("new")
+        target.mkdir()
+        (target / "Start idev.command").write_text("old")
+        host_ops.copy_program(source, target)
+        self.assertTrue((target / "Start CutNine.command").exists())
+        self.assertFalse((target / "Start idev.command").exists())
+
+
 class AuthTests(TempHost):
     def test_password_hash(self) -> None:
         record = host_console.hash_password("correct horse battery")
