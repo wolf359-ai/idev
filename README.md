@@ -520,7 +520,7 @@ marked `Secure`.
 
 ## What you can do
 
-- **Team filter** — with more than one team, pick which teams to show on Schedule, Reports, Resources, Store, Social and Contacts: a row of team chips on a computer, or a **Teams** menu with checkboxes on a phone. **All teams** shows everything, and the choice carries over between pages. On a phone the Schedule and Coming up event types work the same way, from an **Events** menu beside **Teams**
+- **Team filter** — with more than one team, pick which teams to show on Schedule, Reports, Resources, Store, Social and Contacts from the **Teams** menu: check one or more teams, or use **All softball teams** / **All baseball teams** when there are both. With more than six teams the menu has a search box, and past seasons are listed only after **Show past seasons**. **All teams** shows everything, and the choice carries over between pages. The player table on Roster & Logins has the same kind of menu for its Team filter. On a phone the Schedule and Coming up event types work the same way, from an **Events** menu beside **Teams**
 - **Players** — name, position, and jersey number
 - **Player photos** — on **Roster & Logins**, open a player with **Edit player** (double-click the row or right-click it) and use **Upload photo** at the top. The original file is kept untouched (JPEG, PNG or WebP up to 25 MB) so professional photos can be reused for the website and social posts; **Download original** gets it back and **Replace** or **Remove** change it. The app also keeps a small copy for progress reports and the player's own avatar. Photos save as soon as they upload, are stored in `CutNine data/player_photos`, and are only shown to signed-in coaches, staff and that player. Each season keeps its own photo: a new season starts blank, and **Past seasons** in Edit player holds the photo for each earlier team, which reports, player cards and avatars use when that past season is picked
 - **Roster card view** — **Cards** on Roster & Logins shows each team as a photo sheet (class year, photo, name, number and positions, an accent-colored line between rows), sorted by class, number or name; **Print cards** prints four across, one team per page, in the site's light or dark mode
@@ -864,7 +864,7 @@ tabs:
   them with **Outside contact**; staff limited to some teams can only add them
   for their own teams. All staff can see them.
 
-Use the team chips and search on any tab. **Copy emails** copies the addresses
+Use the Teams menu and search on any tab. **Copy emails** copies the addresses
 in the current list, and **Save to phone** downloads a `team-contacts.vcf` file
 of everyone shown with a phone or email; open it on your phone to add them
 to your contacts.
@@ -880,7 +880,7 @@ to your contacts.
   notes.
 - **Reach them fast.** Tap a phone number to call, **Text** to send a text, or
   an email address to write. **Copy emails** copies the addresses of every
-  family shown (use the team chips and search to narrow it); paste them in
+  family shown (use the Teams menu and search to narrow it); paste them in
   the Bcc line. **Missing contacts** shows players with nobody listed.
 - **Emergency sheet** prints one page per team with each player's contacts,
   emergency and primary first.
