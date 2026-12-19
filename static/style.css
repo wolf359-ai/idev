@@ -6476,6 +6476,20 @@ html {
   background: var(--panel-2);
 }
 
+.team-row {
+  cursor: context-menu;
+}
+
+.team-row:hover,
+.team-row.menu-open {
+  background: color-mix(in srgb, var(--cyan) 6%, var(--panel-2));
+}
+
+.team-row:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
 .team-row-name {
   font-weight: 700;
 }
