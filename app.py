@@ -10986,7 +10986,7 @@ class Store:
                 })
             entries.sort(key=lambda e: (e.get("bib") is None, e.get("bib") or 0, str(e.get("name") or "").casefold()))
             return {
-                **{k: tryout.get(k) for k in ("id", "name", "date", "location", "location_id", "team_ids", "signup_open", "signup_token", "notes", "created_at", "created_by")},
+                **{k: tryout.get(k) for k in ("id", "name", "date", "location", "location_id", "field", "team_ids", "signup_open", "signup_token", "notes", "created_at", "created_by")},
                 "rubric": [dict(i) for i in rubric],
                 "entries": entries,
                 "delivery": {"email": self.notifier.email_ready, "text": self.notifier.text_ready},

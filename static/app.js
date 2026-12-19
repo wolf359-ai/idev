@@ -3261,11 +3261,12 @@
     return day ? parseYmd(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "No date yet";
   }
 
-  function openTryoutEditor(t) {
+  async function openTryoutEditor(t) {
     const editing = Boolean(t);
+    if (!shell.locations) await loadLocations().catch(() => {});
     const name = el("input", { type: "text", maxlength: "80", required: true, placeholder: "e.g. Spring 12U tryouts", value: t ? t.name : "" });
     const date = el("input", { type: "date", value: t ? t.date || "" : "" });
-    const where = el("input", { type: "text", maxlength: "120", placeholder: "Field or address", value: t ? t.location || "" : "" });
+    const where = locationPicker(t || {}, "Location");
     const notes = el("textarea", { rows: "3", maxlength: "400", placeholder: "Shown on the sign-up form, e.g. bring a glove and cleats; arrive 15 minutes early" });
     notes.value = t ? t.notes || "" : "";
     const teamBoxes = (shell.teams || []).map((team) => {
@@ -3277,14 +3278,14 @@
       [
         goalField("Name", name),
         goalField("Date", date),
-        goalField("Location", where),
+        where.node,
         goalField("Note for families", notes, "(optional)"),
         teamBoxes.length ? el("fieldset", { className: "checkin-group" }, el("legend", {}, "For teams"), el("p", { className: "meta" }, "Optional. Staff limited to some teams only see tryouts for their teams."), teamBoxes.map((b) => b.row)) : null,
         editing ? null : el("p", { className: "meta" }, "You'll get a sign-up link to share and a starter rubric you can change under Setup."),
       ],
       editing ? "Save" : "Create tryout",
       () => {
-        const body = { name: name.value.trim(), date: date.value, location: where.value.trim(), notes: notes.value.trim(), team_ids: teamBoxes.filter((b) => b.box.checked).map((b) => b.box.value) };
+        const body = { name: name.value.trim(), date: date.value, ...where.read(), notes: notes.value.trim(), team_ids: teamBoxes.filter((b) => b.box.checked).map((b) => b.box.value) };
         if (editing) return tryoutWrite("PUT", `/api/tryouts/${t.id}`, body, "Tryout saved.");
         return tryoutApi("POST", "/api/tryouts", body).then((made) => {
           tryoutUi.tab = "checkin";
@@ -9975,6 +9976,10 @@
     archive: '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    map: '<path d="M14.1 6.3 9.9 4.2a2 2 0 0 0-1.8 0L3.6 6.4A1 1 0 0 0 3 7.3v12.1a1 1 0 0 0 1.4.9l3.7-1.8a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.2a1 1 0 0 0 .6-.9V5.4a1 1 0 0 0-1.4-.9l-3.7 1.8a2 2 0 0 1-1.8 0z"/><path d="M15 6.8v15M9 3.2v15"/>',
+    car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2.7-3.6A2 2 0 0 0 13.7 6H7.2a2 2 0 0 0-1.8 1.1L4 10l-1.4.5A1.5 1.5 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H16a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 22Z"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="11.5" cy="7" r="1.2"/><circle cx="16.5" cy="9" r="1.2"/>',
     sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
@@ -10278,6 +10283,7 @@
     const range = eventsWindow();
     const data = await request(`/api/events?from=${range.from}&to=${range.to}`);
     shell.events = data.events || [];
+    shell.locations = data.locations || [];
     shell.eventsLoaded = true;
     renderShell();
   }
@@ -10998,6 +11004,25 @@
     });
   }
 
+  // A shortcut on the row; the event popup has the same action as a real button.
+  function saveChip(ev) {
+    const offer = ev.source === "gamechanger" ? saveLocationOffer(ev) : null;
+    if (!offer) return null;
+    return el(
+      "span",
+      {
+        className: "loc-save-chip",
+        title: "Save this place to Locations",
+        onClick: (e) => {
+          e.stopPropagation();
+          openLocations("form", blankLocation(offer));
+        },
+      },
+      shellIcon("plus", "ico ico-sm"),
+      "Save location",
+    );
+  }
+
   function eventRow(ev, day) {
     const span = eventSpanDays(ev);
     const dayIndex = Math.round((day - parseYmd(ev.date)) / 86400000) + 1;
@@ -11018,7 +11043,7 @@
           ev.title,
           span > 1 ? el("span", { className: "ev-days" }, ` · day ${dayIndex} of ${span}`) : null,
         ),
-        ev.location ? el("span", { className: "ev-sub" }, shellIcon("pin", "ico ico-sm"), ev.location) : null,
+        ev.location ? el("span", { className: "ev-sub" }, shellIcon("pin", "ico ico-sm"), el("span", { className: "ev-where" }, ev.location), saveChip(ev)) : null,
       ),
       !isPlayerView() && shell.teams.length > 1 ? el("span", { className: "ev-team" }, teamShort(ev.team_id)) : el("span", {}),
       ev.cancelled
@@ -11725,6 +11750,483 @@
     ];
   }
 
+  // ----- Saved locations -----
+  function locationById(id) {
+    return id ? (shell.locations || []).find((loc) => loc.id === id) || null : null;
+  }
+
+  function placeKey(text) {
+    return String(text || "").trim().split(/\s+/).join(" ").toLowerCase();
+  }
+
+  function mapsUrl(place) {
+    const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const q = encodeURIComponent(place);
+    return apple ? `https://maps.apple.com/?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`;
+  }
+
+  function mapsLink(place, label) {
+    return el("a", { className: "btn btn-sm", href: mapsUrl(place), target: "_blank", rel: "noopener" }, shellIcon("map", "ico ico-sm"), label || "Open in Maps");
+  }
+
+  async function loadLocations() {
+    const data = await request("/api/locations");
+    shell.locations = data.locations || [];
+  }
+
+  function locationSummary(loc) {
+    const n = (loc.fields || []).length;
+    return [n ? plural(n, "field") : "", loc.address].filter(Boolean).join(" · ");
+  }
+
+  // Venue name, field, address, maps, phone and notes for an event or tryout.
+  function venueBlock(item) {
+    const loc = locationById(item.location_id);
+    if (!loc) return null;
+    const staff = !isPlayerView();
+    const synced = item.source === "gamechanger";
+    const title = synced || !item.field ? loc.name : `${loc.name} · ${item.field}`;
+    return el(
+      "div",
+      { className: "loc-venue" },
+      el("div", { className: "loc-venue-name" }, shellIcon("pin"), el("div", {}, title, loc.address ? el("small", {}, loc.address) : null)),
+      el(
+        "div",
+        { className: "loc-venue-actions" },
+        mapsLink(loc.address || loc.name),
+        loc.phone ? el("a", { className: "btn btn-sm", href: `tel:${loc.phone.replace(/[^\d+]/g, "")}` }, shellIcon("phone", "ico ico-sm"), loc.phone) : null,
+      ),
+      loc.directions
+        ? el("div", {}, el("p", { className: "loc-note-h" }, shellIcon("car", "ico ico-sm"), "Parking & directions"), el("p", { className: "loc-note-t" }, loc.directions))
+        : null,
+      staff && loc.staff_notes
+        ? el("div", { className: "loc-staff-note" }, el("p", { className: "loc-note-h" }, shellIcon("lock", "ico ico-sm"), "Staff only"), el("p", { className: "loc-note-t" }, loc.staff_notes))
+        : null,
+    );
+  }
+
+  // The "Save location" offer on a place typed by hand or synced from GameChanger.
+  function saveLocationOffer(item) {
+    if (!canContent() || item.location_id || !item.location) return null;
+    const [name, ...rest] = item.location.split(",");
+    return { name: name.trim().slice(0, 80), address: rest.join(",").trim().slice(0, 160), link: item.location };
+  }
+
+  let locSheet = null;
+  const locUi = { mode: "list", query: "", draft: null, confirm: false, status: "", flash: "", busy: false };
+
+  function openLocations(mode, draft) {
+    closeEventPop();
+    if (!locSheet) {
+      locSheet = el("dialog", { className: "loc-sheet", "aria-labelledby": "loc-sheet-title" });
+      locSheet.addEventListener("click", (e) => {
+        if (e.target === locSheet) hideDialog(locSheet);
+      });
+      locSheet.addEventListener("close", () => {
+        locUi.status = "";
+      });
+      document.body.append(locSheet);
+    }
+    if (!locSheet.open || mode === "form") locUi.status = "";
+    locUi.mode = mode || "list";
+    locUi.draft = draft || null;
+    locUi.confirm = false;
+    renderLocations();
+    if (!locSheet.open) showDialog(locSheet);
+    const first = locSheet.querySelector(locUi.mode === "form" ? "#loc-name" : "#loc-search");
+    if (first) first.focus();
+    loadLocations().then(() => { if (locSheet.open && locUi.mode === "list") renderLocations(); }).catch(() => {});
+  }
+
+  function blankLocation(extra) {
+    return { id: "", name: "", address: "", fields: [], phone: "", directions: "", staff_notes: "", link: "", ...(extra || {}) };
+  }
+
+  function renderLocations() {
+    if (locUi.mode === "form") renderLocationForm();
+    else renderLocationList();
+  }
+
+  function sheetHead(title, back) {
+    return el(
+      "div",
+      { className: "loc-sheet-head" },
+      back ? el("button", { type: "button", className: "icon-btn", "aria-label": "Back to locations", onClick: () => openLocations("list") }, shellIcon("chevL")) : null,
+      el("h2", { id: "loc-sheet-title" }, title),
+      el("button", { type: "button", className: "icon-btn", "aria-label": "Close", onClick: () => hideDialog(locSheet) }, shellIcon("x")),
+    );
+  }
+
+  function renderLocationList() {
+    const all = shell.locations || [];
+    const q = placeKey(locUi.query);
+    const list = all
+      .filter((loc) => !q || placeKey(`${loc.name} ${loc.address} ${(loc.fields || []).join(" ")}`).includes(q))
+      .sort((a, b) => (b.uses || 0) - (a.uses || 0) || a.name.localeCompare(b.name));
+    const search = el("input", { id: "loc-search", type: "search", placeholder: "Search by name or address", value: locUi.query, "aria-label": "Search locations" });
+    search.addEventListener("input", () => {
+      locUi.query = search.value;
+      const pos = search.selectionStart;
+      renderLocationList();
+      const again = locSheet.querySelector("#loc-search");
+      again.focus();
+      again.setSelectionRange(pos, pos);
+    });
+    const flash = locUi.flash;
+    locUi.flash = "";
+    fill(
+      locSheet,
+      sheetHead("Locations"),
+      el(
+        "div",
+        { className: "loc-sheet-body" },
+        el("p", { className: "loc-intro" }, "Fields and venues your teams use. Pick one when adding an event or tryout, and families get the address, a map link and parking notes."),
+        locUi.status ? el("p", { className: "loc-status", role: "status" }, shellIcon("check", "ico ico-sm"), locUi.status) : null,
+        all.length ? el("label", { className: "loc-search" }, shellIcon("search", "ico ico-sm"), search) : null,
+        el(
+          "div",
+          { className: "loc-list" },
+          list.map((loc) =>
+            el(
+              "button",
+              { type: "button", className: "loc-item" + (flash === loc.id ? " flash" : ""), onClick: () => openLocations("form", { ...blankLocation(), ...loc, fields: [...(loc.fields || [])] }) },
+              el("span", { className: "loc-item-pin" }, shellIcon("pin")),
+              el("span", { className: "loc-item-main" }, el("b", {}, loc.name), el("small", {}, locationSummary(loc) || "No address yet")),
+              el("span", { className: "loc-item-uses" }, loc.uses ? plural(loc.uses, "event") : "Not used yet"),
+            ),
+          ),
+          all.length && !list.length ? el("p", { className: "loc-empty" }, `No saved location matches "${locUi.query.trim()}".`) : null,
+          !all.length ? el("p", { className: "loc-empty" }, "No saved locations yet. Add the fields you use most, or save one while adding an event.") : null,
+        ),
+      ),
+      el(
+        "div",
+        { className: "loc-sheet-foot" },
+        el("span", { className: "meta loc-grow" }, all.length ? `${all.length} saved` : ""),
+        el("button", { type: "button", className: "btn btn-primary", onClick: () => openLocations("form", blankLocation({ name: locUi.query.trim().slice(0, 80) })) }, shellIcon("plus"), "Add location"),
+      ),
+    );
+  }
+
+  function renderLocationForm() {
+    const d = locUi.draft;
+    const editing = Boolean(d.id);
+    const name = el("input", { id: "loc-name", maxlength: "80", placeholder: "Central Park", value: d.name, required: true });
+    const address = el("input", { id: "loc-address", maxlength: "160", placeholder: "Street, city", value: d.address, "aria-label": "Address" });
+    const check = mapsLink(d.address || d.name || "", "Check");
+    check.classList.remove("btn-sm");
+    address.addEventListener("input", () => {
+      check.href = mapsUrl(address.value || name.value);
+    });
+    const tagInput = el("input", { maxlength: "30", placeholder: d.fields.length ? "Add another" : "Field 1, Varsity…", "aria-label": "Add a field" });
+    const phone = el("input", { maxlength: "30", placeholder: "Front desk or groundskeeper", value: d.phone });
+    const directions = el("textarea", { maxlength: "500", rows: "3", placeholder: "Where to park, which entrance, how long the walk is" }, d.directions);
+    const staffNotes = el("textarea", { maxlength: "500", rows: "3", placeholder: "Gate codes, lock combinations, who has the key" }, d.staff_notes);
+    const nameErr = el("span", { className: "loc-err hidden" }, "Give the location a name.");
+    const readDraft = () => {
+      Object.assign(d, { name: name.value, address: address.value, phone: phone.value, directions: directions.value, staff_notes: staffNotes.value });
+    };
+    const addTag = () => {
+      const v = tagInput.value.trim();
+      if (v && !d.fields.some((f) => f.toLowerCase() === v.toLowerCase())) d.fields.push(v);
+      readDraft();
+      renderLocationForm();
+      locSheet.querySelector(".loc-tags input").focus();
+    };
+    tagInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === ",") {
+        e.preventDefault();
+        addTag();
+      } else if (e.key === "Backspace" && !tagInput.value && d.fields.length) {
+        d.fields.pop();
+        readDraft();
+        renderLocationForm();
+        locSheet.querySelector(".loc-tags input").focus();
+      }
+    });
+    name.addEventListener("input", () => nameErr.classList.add("hidden"));
+    const save = async () => {
+      readDraft();
+      if (tagInput.value.trim()) d.fields.push(tagInput.value.trim());
+      if (!d.name.trim()) {
+        nameErr.classList.remove("hidden");
+        name.focus();
+        return;
+      }
+      const body = { name: d.name, address: d.address, fields: d.fields, phone: d.phone, directions: d.directions, staff_notes: d.staff_notes };
+      if (!editing && d.link) body.link = d.link;
+      try {
+        const result = await request(editing ? `/api/locations/${encodeURIComponent(d.id)}` : "/api/locations", { method: editing ? "PUT" : "POST", body: JSON.stringify(body) });
+        const saved = result.location;
+        locUi.status = editing
+          ? `Saved ${saved.name}.${saved.uses ? " Its events show the change." : ""}`
+          : result.linked
+            ? `Saved ${saved.name}. ${plural(result.linked, "event")} now ${result.linked === 1 ? "uses" : "use"} it.`
+            : `Saved ${saved.name}.`;
+        locUi.flash = saved.id;
+        await loadEvents();
+        openLocations("list");
+      } catch (error) {
+        showError(error.message);
+      }
+    };
+    const remove = async () => {
+      try {
+        const result = await request(`/api/locations/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+        locUi.status = `Deleted ${result.name}.`;
+        await loadEvents();
+        openLocations("list");
+      } catch (error) {
+        showError(error.message);
+      }
+    };
+    const uses = d.uses || 0;
+    fill(
+      locSheet,
+      sheetHead(editing ? "Edit location" : "New location", true),
+      el(
+        "form",
+        { className: "loc-sheet-body loc-form", id: "loc-form", novalidate: true, onSubmit: (e) => { e.preventDefault(); save(); } },
+        d.link ? el("p", { className: "loc-intro" }, `From the schedule: "${d.link}". Saving links every event at this place.`) : null,
+        el("label", { className: "loc-fld" }, el("span", {}, "Name"), name, nameErr),
+        el("div", { className: "loc-fld" }, el("span", {}, "Address"), el("div", { className: "loc-addr" }, address, check), el("small", {}, "Every event here gets an Open in Maps button.")),
+        el(
+          "div",
+          { className: "loc-fld" },
+          el("span", {}, "Fields or diamonds ", el("em", {}, "(optional)")),
+          el(
+            "div",
+            { className: "loc-tags", onClick: (e) => { if (e.target === e.currentTarget) tagInput.focus(); } },
+            d.fields.map((f, i) =>
+              el("span", { className: "loc-tag" }, f, el("button", { type: "button", "aria-label": `Remove ${f}`, onClick: () => { readDraft(); d.fields.splice(i, 1); renderLocationForm(); } }, shellIcon("x", "ico ico-sm"))),
+            ),
+            tagInput,
+          ),
+          el("small", {}, "Press Enter after each one. You pick the field when adding an event."),
+        ),
+        el("label", { className: "loc-fld" }, el("span", {}, "Phone ", el("em", {}, "(optional)")), phone),
+        el("label", { className: "loc-fld" }, el("span", {}, shellIcon("car", "ico ico-sm"), "Parking & directions ", el("em", {}, "· families see this")), directions),
+        el("label", { className: "loc-fld loc-fld-staff" }, el("span", {}, shellIcon("lock", "ico ico-sm"), "Staff notes ", el("em", {}, "· only coaches and staff")), staffNotes),
+        locUi.confirm
+          ? el(
+              "div",
+              { className: "loc-confirm", role: "alert" },
+              el("p", {}, el("b", {}, `Delete ${d.name}?`), " ", uses ? `${plural(uses, "event")} ${uses === 1 ? "keeps" : "keep"} "${d.name}" as plain text, without the map button or notes.` : "No events use it."),
+              el(
+                "div",
+                {},
+                el("button", { type: "button", className: "btn btn-danger btn-sm", onClick: remove }, "Delete location"),
+                el("button", { type: "button", className: "btn btn-sm", onClick: () => { readDraft(); locUi.confirm = false; renderLocationForm(); } }, "Keep it"),
+              ),
+            )
+          : null,
+      ),
+      el(
+        "div",
+        { className: "loc-sheet-foot" },
+        editing
+          ? el("button", { type: "button", className: "btn-text danger loc-grow", onClick: () => { readDraft(); locUi.confirm = true; renderLocationForm(); const yes = locSheet.querySelector(".loc-confirm .btn-danger"); if (yes) yes.focus(); } }, shellIcon("trash", "ico ico-sm"), "Delete")
+          : el("span", { className: "loc-grow" }),
+        el("button", { type: "button", className: "btn", onClick: () => openLocations("list") }, "Cancel"),
+        el("button", { type: "submit", form: "loc-form", className: "btn btn-primary" }, editing ? "Save changes" : "Save location"),
+      ),
+    );
+  }
+
+  // Location box for the event and tryout forms: pick a saved place (then its
+  // field), or type a new one and optionally save it to Locations.
+  let pickerSeq = 0;
+  function locationPicker(initial, labelText) {
+    pickerSeq += 1;
+    const ids = { label: `loc-pick-label-${pickerSeq}`, list: `loc-pick-list-${pickerSeq}` };
+    const start = locationById(initial.location_id);
+    const st = { id: start ? start.id : "", field: start ? initial.field || "" : "", saveNew: !initial.location, address: "", active: -1, open: false };
+    const input = el("input", {
+      type: "text",
+      role: "combobox",
+      maxlength: "120",
+      autocomplete: "off",
+      "aria-autocomplete": "list",
+      "aria-expanded": "false",
+      "aria-controls": ids.list,
+      "aria-labelledby": ids.label,
+      placeholder: "Search saved places or type an address",
+      value: start ? start.name : initial.location || "",
+    });
+    const clear = el("button", { type: "button", className: "loc-clear", "aria-label": "Clear location" }, shellIcon("x", "ico ico-sm"));
+    const box = el("div", { className: "loc-combo-input" }, shellIcon("pin", "ico ico-sm loc-pin"), input, clear);
+    const list = el("div", { className: "loc-listbox hidden", id: ids.list, role: "listbox" });
+    const extra = el("div", { className: "loc-extra" });
+    const node = el("div", { className: "loc-pick" }, el("span", { className: "loc-pick-label", id: ids.label }, labelText || "Location"), el("div", { className: "loc-combo" }, box, list), extra);
+
+    const typed = () => input.value.trim();
+    const options = () => {
+      const q = placeKey(typed());
+      const saved = (shell.locations || [])
+        .filter((loc) => !q || st.id || placeKey(`${loc.name} ${loc.address}`).includes(q))
+        .sort((a, b) => (b.uses || 0) - (a.uses || 0) || a.name.localeCompare(b.name));
+      const out = saved.map((loc) => ({ loc }));
+      if (q && !st.id && !(shell.locations || []).some((loc) => placeKey(loc.name) === q)) out.push({ text: typed() });
+      return out;
+    };
+    const mark = (text) => {
+      const q = typed();
+      const i = q && !st.id ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+      return i < 0 ? [text] : [text.slice(0, i), el("mark", {}, text.slice(i, i + q.length)), text.slice(i + q.length)];
+    };
+    const renderList = () => {
+      const opts = options();
+      if (st.active >= opts.length) st.active = opts.length - 1;
+      const show = st.open && opts.length > 0;
+      list.classList.toggle("hidden", !show);
+      input.setAttribute("aria-expanded", String(show));
+      if (st.active >= 0 && show) input.setAttribute("aria-activedescendant", `${ids.list}-${st.active}`);
+      else input.removeAttribute("aria-activedescendant");
+      if (!show) return;
+      fill(
+        list,
+        opts[0].loc ? el("p", { className: "loc-opt-group" }, "Saved locations") : null,
+        opts.map((o, i) =>
+          [
+            o.text && i > 0 ? el("div", { className: "loc-opt-sep" }) : null,
+            el(
+              "div",
+              {
+                className: "loc-opt",
+                role: "option",
+                id: `${ids.list}-${i}`,
+                "aria-selected": String(i === st.active),
+                onPointerdown: (e) => e.preventDefault(),
+                onClick: () => choose(i),
+              },
+              shellIcon(o.loc ? "pin" : "plus", "ico ico-sm"),
+              o.loc
+                ? el("span", {}, el("b", {}, mark(o.loc.name)), el("small", {}, mark(locationSummary(o.loc) || "No address yet")))
+                : el("span", {}, el("b", {}, `Use "${o.text}"`), el("small", {}, canContent() ? "A new place. You can save it to Locations below." : "A place just for this one.")),
+            ),
+          ],
+        ),
+      );
+      const on = list.querySelector('[aria-selected="true"]');
+      if (on) on.scrollIntoView({ block: "nearest" });
+    };
+    const renderExtra = () => {
+      const loc = locationById(st.id);
+      box.classList.toggle("linked", Boolean(loc));
+      clear.classList.toggle("hidden", !typed());
+      if (loc) {
+        const fields = loc.fields || [];
+        const select = fields.length
+          ? el("select", { "aria-label": `Field at ${loc.name}` }, el("option", { value: "" }, "Any / not set"), fields.map((f) => el("option", { value: f, selected: f === st.field }, f)))
+          : null;
+        if (select) select.addEventListener("change", () => { st.field = select.value; });
+        fill(
+          extra,
+          select ? el("label", { className: "loc-field-pick" }, el("span", {}, "Field"), select) : null,
+          el("p", { className: "loc-picked" }, shellIcon("map", "ico ico-sm"), loc.address || "No address saved", loc.directions ? " · parking notes included" : ""),
+        );
+        return;
+      }
+      const text = typed();
+      if (!text || !canContent() || (shell.locations || []).some((l) => placeKey(l.name) === placeKey(text))) {
+        fill(extra);
+        return;
+      }
+      const toggle = el("input", { type: "checkbox", checked: st.saveNew });
+      toggle.addEventListener("change", () => { st.saveNew = toggle.checked; renderExtra(); });
+      const addr = st.saveNew ? el("input", { type: "text", maxlength: "160", placeholder: "Street, city", value: st.address, "aria-label": "Address" }) : null;
+      if (addr) addr.addEventListener("input", () => { st.address = addr.value; });
+      fill(
+        extra,
+        el(
+          "div",
+          { className: "loc-new" },
+          el("label", { className: "check-row" }, toggle, `Save "${text}" to Locations`),
+          st.saveNew
+            ? [el("label", { className: "loc-fld" }, el("span", {}, "Address ", el("em", {}, "(optional)")), addr), el("small", { className: "meta" }, "Add fields and parking notes later from Locations.")]
+            : el("small", { className: "meta" }, "It shows here only, still with an Open in Maps button."),
+        ),
+      );
+    };
+    function choose(i) {
+      const o = options()[i];
+      if (!o) return;
+      if (o.loc) {
+        st.field = (o.loc.fields || []).includes(st.field) ? st.field : "";
+        st.id = o.loc.id;
+        input.value = o.loc.name;
+      } else {
+        st.id = "";
+        input.value = o.text;
+      }
+      st.open = false;
+      st.active = -1;
+      renderList();
+      renderExtra();
+      const next = extra.querySelector("select");
+      if (next) next.focus();
+    }
+    input.addEventListener("input", () => {
+      st.id = "";
+      st.open = true;
+      st.active = typed() ? 0 : -1;
+      renderList();
+      renderExtra();
+    });
+    input.addEventListener("focus", () => {
+      st.open = true;
+      renderList();
+    });
+    input.addEventListener("blur", () => {
+      st.open = false;
+      st.active = -1;
+      renderList();
+    });
+    input.addEventListener("keydown", (e) => {
+      const opts = options();
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        st.open = true;
+        st.active = e.key === "ArrowDown" ? Math.min(opts.length - 1, st.active + 1) : Math.max(0, st.active - 1);
+        renderList();
+      } else if (e.key === "Enter" && st.open && opts.length && !list.classList.contains("hidden")) {
+        e.preventDefault();
+        choose(st.active >= 0 ? st.active : 0);
+      } else if (e.key === "Escape" && !list.classList.contains("hidden")) {
+        e.preventDefault();
+        e.stopPropagation();
+        st.open = false;
+        renderList();
+      }
+    });
+    clear.addEventListener("click", () => {
+      st.id = "";
+      st.field = "";
+      input.value = "";
+      st.open = true;
+      st.active = -1;
+      renderExtra();
+      input.focus();
+      renderList();
+    });
+    renderExtra();
+    return {
+      node,
+      read() {
+        const loc = locationById(st.id);
+        const text = loc ? loc.name : typed();
+        const known = (shell.locations || []).some((l) => placeKey(l.name) === placeKey(text));
+        return {
+          location: text,
+          location_id: loc ? loc.id : "",
+          field: loc ? st.field : "",
+          save_location: Boolean(!loc && text && st.saveNew && canContent() && !known),
+          location_address: !loc && st.saveNew ? st.address.trim() : "",
+        };
+      },
+    };
+  }
+
   // ----- Schedule -----
   function renderSchedule() {
     const today = todayDate();
@@ -11737,7 +12239,16 @@
       loadEvents().catch((error) => showError(error.message));
     };
     const actions = canContent()
-      ? [el("button", { type: "button", className: "btn btn-primary btn-brand", onClick: () => openEventModal(null) }, shellIcon("plus"), "Add event")]
+      ? [
+          el(
+            "button",
+            { type: "button", className: "btn", onClick: () => openLocations("list") },
+            shellIcon("pin", "ico ico-sm"),
+            "Locations",
+            (shell.locations || []).length ? el("span", { className: "loc-count" }, String(shell.locations.length)) : null,
+          ),
+          el("button", { type: "button", className: "btn btn-primary btn-brand", onClick: () => openEventModal(null) }, shellIcon("plus"), "Add event"),
+        ]
       : [];
     const linkedTeams = canAdmin() ? shell.teams.filter((t) => t.gc_calendar_url && !t.archived && teamSelected(t.id)) : [];
     if (linkedTeams.length) {
@@ -11983,8 +12494,21 @@
       el("h3", { id: "event-pop-title", className: "pop-title" + (ev.cancelled ? " cancelled" : "") }, ev.title),
       el("p", { className: "pop-line" }, shellIcon("calendar", "ico ico-sm"), dateLine),
       el("p", { className: "pop-line" }, shellIcon("clock", "ico ico-sm"), eventTimeLabel(ev)),
-      ev.location ? el("p", { className: "pop-line" }, shellIcon("pin", "ico ico-sm"), ev.location) : null,
       team ? el("p", { className: "pop-line" }, shellIcon("users", "ico ico-sm"), `${team.name} · ${team.sport}`) : null,
+      venueBlock(ev) ||
+        (ev.location
+          ? [
+              el("p", { className: "pop-line pop-where" }, shellIcon("pin", "ico ico-sm"), ev.location),
+              el(
+                "div",
+                { className: "loc-venue-actions" },
+                mapsLink(ev.location),
+                saveLocationOffer(ev)
+                  ? el("button", { type: "button", className: "btn btn-sm", onClick: () => openLocations("form", blankLocation(saveLocationOffer(ev))) }, shellIcon("plus", "ico ico-sm"), "Save location")
+                  : null,
+              ),
+            ]
+          : null),
       ev.notes ? el("p", { className: "pop-note" }, ev.notes) : null,
       ev.source === "gamechanger" && !isPlayerView()
         ? el(
@@ -12073,6 +12597,8 @@
     return shell.teams;
   }
 
+  let eventLocation = null;
+
   function openEventModal(ev, date, type) {
     closeEventPop();
     eventForm.reset();
@@ -12090,7 +12616,6 @@
       f.all_day.checked = Boolean(ev.all_day);
       f.start_time.value = ev.start_time || "";
       f.end_time.value = ev.end_time || "";
-      f.location.value = ev.location || "";
       f.notes.value = ev.notes || "";
     } else {
       const picked = shell.teams.filter((t) => shell.teamSel.has(t.id));
@@ -12101,6 +12626,8 @@
       f.start_time.value = "18:00";
       f.end_time.value = "20:00";
     }
+    eventLocation = locationPicker(ev || {}, "Location");
+    fill(document.getElementById("event-location-slot"), eventLocation.node);
     deleteEventBtn.classList.toggle("hidden", !ev);
     syncAllDay();
     showDialog(eventModal);
@@ -12128,7 +12655,7 @@
       all_day: f.all_day.checked,
       start_time: f.all_day.checked ? "" : f.start_time.value,
       end_time: f.all_day.checked ? "" : f.end_time.value,
-      location: f.location.value,
+      ...eventLocation.read(),
       notes: f.notes.value,
     };
     try {
