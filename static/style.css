@@ -7472,13 +7472,15 @@ html {
 }
 
 .res-actions .btn,
-.res-empty .btn {
+.res-empty .btn,
+.prog-actions .btn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
 }
 
-.res-actions .btn .menu-icon {
+.res-actions .btn .menu-icon,
+.prog-actions .btn .menu-icon {
   width: 0.85rem;
   height: 0.85rem;
 }
