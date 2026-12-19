@@ -3867,6 +3867,9 @@ def public_player(player: dict) -> dict:
             "by": photo.get("by", ""),
             "at": photo.get("at", ""),
         }
+    seasons = player.get("season_photos")
+    if isinstance(seasons, dict) and seasons:
+        view["season_photos"] = {tid: rec.get("version", "") for tid, rec in seasons.items() if isinstance(rec, dict)}
     return view
 
 
@@ -4609,7 +4612,7 @@ def required_permission(method: str, path: str):
             # A player may log activity (e.g. opening a drill link) on their own
             # profile; a coach or content staff may log it for anyone.
             return (PERM_PLAYER_OWN, act_match.group(1))
-        photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
+        photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo(?:/copy)?", path)
         if photo_match:
             # A player (or parent) may set her own photo; content staff anyone's.
             return (PERM_PLAYER_OWN, photo_match.group(1))
@@ -5103,7 +5106,34 @@ class Store:
                 changed = True
         if self._migrate_calendars_unlocked():
             changed = True
+        if self._migrate_season_photos_unlocked():
+            changed = True
         return changed
+
+    def _past_team_ids_unlocked(self, player: dict) -> list[str]:
+        """Past seasons a player was on, newest first."""
+        pid = player.get("id")
+        past = [
+            t for t in self.data["teams"]
+            if t.get("archived") and t.get("id") != player.get("team_id")
+            and any(r.get("player_id") == pid for r in t.get("roster_snapshot") or [])
+        ]
+        past.sort(key=lambda t: str(t.get("promoted_at") or ""), reverse=True)
+        return [t["id"] for t in past]
+
+    def _migrate_season_photos_unlocked(self) -> bool:
+        """Photos used to be one per player. Each season now keeps its own, and
+        a photo taken before this counts as the player's latest past season's."""
+        if self.data.get("season_photos_ready"):
+            return False
+        self.data["season_photos_ready"] = True
+        for player in self.data["players"]:
+            if not player.get("photo"):
+                continue
+            past = self._past_team_ids_unlocked(player)
+            if past:
+                player.setdefault("season_photos", {})[past[0]] = player.pop("photo")
+        return True
 
     def _team_unlocked(self, team_id: str) -> dict:
         for team in self.data["teams"]:
@@ -5244,6 +5274,8 @@ class Store:
                             }
                         )
                     player["stats"] = empty_stat_counts()
+                if player.get("photo"):
+                    player.setdefault("season_photos", {})[team_id] = player.pop("photo")
                 player["team_id"] = team["id"]
                 moved += 1
             if copy_staff:
@@ -5271,6 +5303,7 @@ class Store:
                 raise ValueError(f"Undo {target.get('name', 'the newer season')} first")
             moved_at = source.get("promoted_at")
             moved = 0
+            dropped: list = []
             for player in self.data["players"]:
                 if player.get("team_id") != new_id_:
                     continue
@@ -5287,6 +5320,12 @@ class Store:
                         history.remove(saved)
                         if not history:
                             player.pop("stats_history", None)
+                seasons = player.get("season_photos")
+                if isinstance(seasons, dict) and team_id in seasons:
+                    dropped.append(player.get("photo"))
+                    player["photo"] = seasons.pop(team_id)
+                    if not seasons:
+                        player.pop("season_photos", None)
                 player["team_id"] = team_id
                 moved += 1
             for event in self.data["events"]:
@@ -5310,7 +5349,10 @@ class Store:
             for key in ("archived", "promoted_to", "promoted_at", "roster_snapshot"):
                 source.pop(key, None)
             self._save()
-            return self._team_public_unlocked(source, moved)
+            view = self._team_public_unlocked(source, moved)
+        for photo in dropped:
+            self._remove_player_photo(photo)
+        return view
 
     def delete_team(self, team_id: str) -> None:
         with self.lock:
@@ -5330,8 +5372,17 @@ class Store:
             for member in self.data["staff"]:
                 if isinstance(member.get("team_ids"), list):
                     member["team_ids"] = [t for t in member["team_ids"] if t != team_id]
+            gone_photos = []
+            for player in self.data["players"]:
+                seasons = player.get("season_photos")
+                if isinstance(seasons, dict) and team_id in seasons:
+                    gone_photos.append(seasons.pop(team_id))
+                    if not seasons:
+                        player.pop("season_photos", None)
             self._save()
         self._remove_message_files(gone_posts)
+        for photo in gone_photos:
+            self._remove_player_photo(photo)
 
     def team_scope(self, session: dict | None) -> set | None:
         """Teams a session may see: None means every team (the coach and
@@ -8496,11 +8547,30 @@ class Store:
             raise
         return stored
 
+    def _photo_slot_unlocked(self, player: dict, team_id: object) -> tuple[dict, str]:
+        """Where a season's photo lives: `photo` for the player's current team,
+        `season_photos[team]` for a past season they were on."""
+        tid = str(team_id or "")
+        if not tid or tid == player.get("team_id"):
+            return player, "photo"
+        if tid not in self._past_team_ids_unlocked(player):
+            raise KeyError("That player wasn't on that team")
+        seasons = player.get("season_photos")
+        if not isinstance(seasons, dict):
+            seasons = player["season_photos"] = {}
+        return seasons, tid
+
+    @staticmethod
+    def _tidy_season_photos(player: dict) -> None:
+        if not player.get("season_photos"):
+            player.pop("season_photos", None)
+
     def set_player_photo(
         self, player_id: str, data: bytes, by: str = "", thumb: bytes = b"", file_name: object = "",
-        width: object = 0, height: object = 0,
+        width: object = 0, height: object = 0, team_id: object = "",
     ) -> dict:
-        """Attach (or replace) a player's photo. The original is kept untouched
+        """Attach (or replace) a player's photo for a season (their current
+        team unless `team_id` names a past one). The original is kept untouched
         for websites and social posts; `thumb` is a small copy for the app."""
         if not data:
             raise ValueError("The file is empty")
@@ -8522,11 +8592,12 @@ class Store:
             dims.append(number if 0 < number <= 100_000 else 0)
         with self.lock:
             player = self._player_unlocked(player_id)
+            box, key = self._photo_slot_unlocked(player, team_id)
             self.player_photo_dir.mkdir(parents=True, exist_ok=True)
             stored = self._write_player_photo_file(data, kind)
             thumb_stored = self._write_player_photo_file(thumb, thumb_kind) if thumb else ""
-            old = player.get("photo")
-            player["photo"] = {
+            old = box.get(key)
+            box[key] = {
                 "stored": stored,
                 "type": kind,
                 "size": len(data),
@@ -8544,22 +8615,57 @@ class Store:
         self._remove_player_photo(old)
         return view
 
-    def remove_player_photo(self, player_id: str) -> dict:
+    def remove_player_photo(self, player_id: str, team_id: object = "") -> dict:
         with self.lock:
             player = self._player_unlocked(player_id)
-            old = player.pop("photo", None)
+            box, key = self._photo_slot_unlocked(player, team_id)
+            old = box.pop(key, None)
+            self._tidy_season_photos(player)
             if old:
                 self._save()
             view = public_player(player)
         self._remove_player_photo(old)
         return view
 
-    def player_photo(self, player_id: str, full: bool = False) -> tuple[Path, str, dict]:
+    def copy_player_photo(self, player_id: str, from_team: object, to_team: object = "") -> dict:
+        """Use one season's photo for another (copied, so each can change on its own)."""
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            src_box, src_key = self._photo_slot_unlocked(player, from_team)
+            source = dict(src_box.get(src_key) or {})
+            self._tidy_season_photos(player)
+        if not source.get("stored"):
+            raise ValueError("That season has no photo to copy")
+        files = {}
+        for key in ("stored", "thumb_stored"):
+            if source.get(key):
+                path = self.player_photo_dir / Path(source[key]).name
+                if not path.is_file():
+                    raise ValueError("The photo is missing from the player_photos folder")
+                files[key] = path.read_bytes()
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            box, key = self._photo_slot_unlocked(player, to_team)
+            copy = dict(source, version=uuid.uuid4().hex[:12])
+            copy["stored"] = self._write_player_photo_file(files["stored"], source.get("type", ""))
+            copy["thumb_stored"] = (
+                self._write_player_photo_file(files["thumb_stored"], source.get("thumb_type", "")) if "thumb_stored" in files else ""
+            )
+            old = box.get(key)
+            box[key] = copy
+            self._save()
+            view = public_player(player)
+        self._remove_player_photo(old)
+        return view
+
+    def player_photo(self, player_id: str, full: bool = False, team_id: object = "") -> tuple[Path, str, dict]:
         """The photo file, its content type and the photo record. Without
         `full`, the small copy is used when there is one."""
         with self.lock:
             player = self._player_unlocked(player_id)
-            photo = dict(player.get("photo") or {})
+            box, key = self._photo_slot_unlocked(player, team_id)
+            photo = dict(box.get(key) or {})
+            self._tidy_season_photos(player)
             photo["player_name"] = player.get("name", "")
         if not photo.get("stored"):
             raise KeyError("No photo yet")
@@ -8573,7 +8679,10 @@ class Store:
 
     def delete_player(self, player_id: str) -> None:
         with self.lock:
-            self._remove_player_photo(self._player_unlocked(player_id).get("photo"))
+            doomed = self._player_unlocked(player_id)
+            self._remove_player_photo(doomed.get("photo"))
+            for old in (doomed.get("season_photos") or {}).values():
+                self._remove_player_photo(old)
             self._remove_saved_card_files(self._cards_unlocked()["saved"].pop(player_id, None))
             self.data["players"] = [
                 player for player in self.data["players"] if player.get("id") != player_id
@@ -19009,6 +19118,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self._photo_player_id(session, photo_match.group(1)),
                     full="full" in query or "download" in query,
                     download="download" in query,
+                    team_id=self._photo_team(session, query),
                 )
                 return
             measure_match = re.fullmatch(rf"/api/players/({ID_RE})/measurements", path)
@@ -19754,8 +19864,16 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise KeyError("Player not found")
         return player_id
 
-    def _send_player_photo(self, player_id: str, full: bool = False, download: bool = False) -> None:
-        path, kind, photo = self.store.player_photo(player_id, full)
+    @staticmethod
+    def _photo_team(session: dict | None, query: dict) -> str:
+        """`?team=` picks a past season's photo; families only reach the current one."""
+        team_id = (query.get("team") or [""])[0]
+        if team_id and (session or {}).get("role") == "player":
+            raise PermissionError("Only staff can see past seasons' photos")
+        return team_id
+
+    def _send_player_photo(self, player_id: str, full: bool = False, download: bool = False, team_id: str = "") -> None:
+        path, kind, photo = self.store.player_photo(player_id, full, team_id)
         etag = f'"{photo.get("version") or path.stem}{"-full" if full else ""}"'
         if not download and etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
             self.send_response(304)
@@ -19921,6 +20039,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             self.store.set_player_photo(
                 self._photo_player_id(session, player_id), data[thumb_length:], by, data[:thumb_length], name,
                 self.headers.get("X-Photo-Width"), self.headers.get("X-Photo-Height"),
+                self._photo_team(session, parse_qs(urlparse(self.path).query)),
             ),
         )
 
@@ -20106,6 +20225,18 @@ class IdevHandler(BaseHTTPRequestHandler):
             photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
             if photo_match:
                 self._handle_player_photo_upload(session, photo_match.group(1))
+                return
+            copy_match = re.fullmatch(rf"/api/players/({ID_RE})/photo/copy", path)
+            if copy_match:
+                if session.get("role") == "player":
+                    send_json(self, 403, {"error": "Only staff can copy photos between seasons"})
+                    return
+                payload = json_body(self)
+                if not isinstance(payload, dict):
+                    raise ValueError("Send which seasons to copy between")
+                send_json(self, 200, self.store.copy_player_photo(
+                    self._photo_player_id(session, copy_match.group(1)), payload.get("from_team"), payload.get("to_team"),
+                ))
                 return
             if path == "/api/cards/templates":
                 self._handle_card_template_upload()
@@ -20977,7 +21108,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
             if photo_match:
-                send_json(self, 200, self.store.remove_player_photo(self._photo_player_id(session, photo_match.group(1))))
+                send_json(self, 200, self.store.remove_player_photo(
+                    self._photo_player_id(session, photo_match.group(1)), self._photo_team(session, parse_qs(parsed.query)),
+                ))
                 return
             image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
             if image_match:
