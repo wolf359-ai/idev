@@ -21761,3 +21761,278 @@ button.offer-ico:focus-visible {
     animation: none;
   }
 }
+
+/* Roster & Logins: card view and the edit dialog's past-season photos */
+.manage-toolbar-side {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.manage-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.manage-sort {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.manage-sort select {
+  width: auto;
+  padding: 0.25rem 1.8rem 0.25rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.table-wrap.roster-cards-mode {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+
+.rcard-team + .rcard-team {
+  margin-top: 1.6rem;
+}
+
+.rcard-team-bar {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.7rem;
+  margin-bottom: 0.4rem;
+}
+
+.rcard-team-bar h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.rcard-team-bar span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+/* No gap between columns, so each card's bottom rule joins its neighbors'
+   into one line under the row. */
+.rcard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+  row-gap: 1rem;
+}
+
+.rcard {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.3rem;
+  padding: 0.6rem 0.55rem 0.85rem;
+  text-align: center;
+  border-bottom: 2px solid color-mix(in srgb, var(--brand-accent, var(--orange)) 70%, transparent);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.rcard:hover,
+.rcard.menu-open {
+  background: rgba(var(--tint), 0.04);
+}
+
+.rcard:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.rcard-year {
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.rcard-photo {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--panel-2);
+}
+
+.rcard-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rcard-photo.empty {
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.rcard-photo.empty b {
+  font-size: 1.6rem;
+  color: var(--ink);
+  opacity: 0.5;
+  letter-spacing: 0.04em;
+}
+
+.rcard-name {
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.rcard-line {
+  color: var(--muted);
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+}
+
+.edit-seasons {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0.5rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(var(--tint), 0.02);
+}
+
+.edit-seasons-hint {
+  margin: -0.3rem 0 0.1rem;
+  font-size: 0.76rem;
+}
+
+.edit-season {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.edit-season-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 52px;
+  border-radius: 7px;
+  overflow: hidden;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px dashed var(--line);
+}
+
+.edit-season-thumb.has-photo {
+  border-style: solid;
+}
+
+.edit-season-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.edit-season-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  font-size: 0.85rem;
+}
+
+/* Printed card sheet: 4 across, a theme-colored rule between rows, on the
+   page color of the site's light or dark mode. */
+@media print {
+  html:has(body.printing-sheet.print-themed),
+  body.printing-sheet.print-themed {
+    background: var(--bg) !important;
+    color: var(--ink);
+  }
+
+  .roster-sheet {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    min-height: 100vh;
+    box-sizing: border-box;
+  }
+
+  .roster-sheet {
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  .roster-sheet-head {
+    margin-bottom: 0.2in;
+    padding-bottom: 0.08in;
+    border-bottom: 3px solid var(--brand-accent, var(--orange));
+  }
+
+  .roster-sheet-head h1 {
+    margin: 0;
+    font-size: 16pt;
+  }
+
+  .roster-sheet-head p {
+    margin: 0.04in 0 0;
+    font-size: 9pt;
+    opacity: 0.7;
+  }
+
+  .roster-sheet-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.22in;
+    break-inside: avoid;
+  }
+
+  .roster-sheet-rule {
+    margin: 0.16in 0;
+    border: 0;
+    border-top: 2px solid var(--brand-accent, var(--orange));
+  }
+
+  .roster-sheet .rcard {
+    background: none;
+    display: grid;
+    justify-items: center;
+    gap: 0.04in;
+    padding: 0;
+    border: 0;
+    text-align: center;
+  }
+
+  .roster-sheet .rcard-year {
+    font-size: 10.5pt;
+  }
+
+  .roster-sheet .rcard-photo {
+    border-radius: 3px;
+  }
+
+  .roster-sheet .rcard-name {
+    font-size: 10pt;
+  }
+
+  .roster-sheet .rcard-line {
+    font-size: 8pt;
+    color: inherit;
+    opacity: 0.7;
+  }
+}

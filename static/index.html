@@ -270,8 +270,11 @@
           </div>
           <div id="manage-filters" class="manage-filters" hidden></div>
           <div class="manage-toolbar" hidden>
-            <span id="manage-player-count" class="manage-count"></span>
-            <span class="manage-hint">Right-click a row for options</span>
+            <div class="manage-toolbar-side">
+              <div id="manage-view" class="seg" role="group" aria-label="Roster view"></div>
+              <span id="manage-player-count" class="manage-count"></span>
+            </div>
+            <div id="manage-tools" class="manage-toolbar-side"></div>
           </div>
           <div id="manage-player-list" class="table-wrap"></div>
         </div>
@@ -1447,7 +1450,7 @@
         <div class="edit-photo">
           <div class="edit-photo-preview" id="edit-player-photo-preview"></div>
           <div class="edit-photo-info">
-            <strong>Player photo</strong>
+            <strong id="edit-player-photo-title">Player photo</strong>
             <p class="meta edit-photo-meta" id="edit-player-photo-meta" role="status"></p>
             <div class="edit-photo-actions">
               <button type="button" class="btn btn-sm" id="edit-player-photo-upload">Upload photo</button>
@@ -1458,6 +1461,7 @@
           </div>
           <input type="file" id="edit-player-photo-file" class="hidden" accept="image/jpeg,image/png,image/webp" aria-label="Player photo file">
         </div>
+        <div class="edit-seasons hidden" id="edit-player-seasons"></div>
         <label>
           Name
           <input id="edit-player-name" name="name" maxlength="80" required>
