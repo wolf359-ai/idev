@@ -10266,6 +10266,7 @@
     collapseAll: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
     pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
@@ -12798,6 +12799,7 @@
       el("h3", { id: "event-pop-title", className: "pop-title" + (ev.cancelled ? " cancelled" : "") }, ev.title),
       el("p", { className: "pop-line" }, shellIcon("calendar", "ico ico-sm"), dateLine),
       el("p", { className: "pop-line" }, shellIcon("clock", "ico ico-sm"), eventTimeLabel(ev)),
+      ev.series_id ? el("p", { className: "pop-line" }, shellIcon("repeat", "ico ico-sm"), seriesNote(ev)) : null,
       team ? el("p", { className: "pop-line" }, shellIcon("users", "ico ico-sm"), `${team.name} · ${team.sport}`) : null,
       venueBlock(ev) ||
         (ev.location
@@ -12863,9 +12865,14 @@
   }
 
   async function removeEvent(ev) {
-    if (!window.confirm(`Delete "${ev.title}" from the schedule?`)) return;
+    let query = "";
+    if (ev.series_id) {
+      const choice = await askSeriesScope(`Delete "${ev.title}"`, "Delete");
+      if (!choice) return;
+      if (choice === "following") query = "?series=following";
+    } else if (!window.confirm(`Delete "${ev.title}" from the schedule?`)) return;
     try {
-      await request(`/api/events/${encodeURIComponent(ev.id)}`, { method: "DELETE" });
+      await request(`/api/events/${encodeURIComponent(ev.id)}${query}`, { method: "DELETE" });
       closeEventPop();
       hideDialog(eventModal);
       await loadEvents();
@@ -12891,10 +12898,163 @@
   });
   window.addEventListener("resize", closeEventPop);
 
+  // Resolves "one", "following", or null when cancelled.
+  function askSeriesScope(title, verb) {
+    return new Promise((resolve) => {
+      let picked = "one";
+      const option = (value, label) =>
+        el("label", { className: "check-row" },
+          el("input", { type: "radio", name: "series-scope", value, checked: value === picked, onChange: () => { picked = value; } }),
+          label);
+      const sheet = el("dialog", { className: "modal series-ask", "aria-labelledby": "series-ask-title" });
+      const done = (value) => { resolve(value); hideDialog(sheet); sheet.remove(); };
+      fill(sheet, el("form", { className: "form", onSubmit: (e) => { e.preventDefault(); done(picked); } },
+        el("h3", { className: "modal-title", id: "series-ask-title" }, title),
+        el("p", { className: "meta" }, "This event repeats."),
+        option("one", "Only this event"),
+        option("following", "This and all later events in the series"),
+        el("div", { className: "row modal-actions" },
+          el("button", { type: "submit", className: "btn " + (verb === "Delete" ? "btn-danger" : "btn-primary") }, verb),
+          el("button", { type: "button", className: "btn", onClick: () => done(null) }, "Cancel")),
+      ));
+      sheet.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
+      document.body.append(sheet);
+      showDialog(sheet);
+      sheet.querySelector("input").focus();
+    });
+  }
+
   // ----- Event dialog -----
+  const REPEAT_ORDER = [0, 1, 2, 3, 4, 5, 6]; // JS getDay(): Sunday first, like the calendar
+  const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const DAY_LETTER = ["S", "M", "T", "W", "T", "F", "S"];
+  const MAX_SERIES_EVENTS = 200;
+  const toServerDay = (jsDay) => (jsDay + 6) % 7;
+
+  function repeatDates(start, every, until, days) {
+    const out = [];
+    const first = parseYmd(start);
+    const last = parseYmd(until);
+    if (!first || !last || last < first) return out;
+    const week0 = addDays(first, -((first.getDay() + 6) % 7));
+    for (let day = first; day <= last && out.length <= MAX_SERIES_EVENTS; day = addDays(day, 1)) {
+      const weeks = Math.floor(Math.round((day - week0) / 86400000) / 7);
+      if (days.has(day.getDay()) && weeks % every === 0) out.push(day);
+    }
+    return out;
+  }
+
+  // Weekly repeat for a new event: weekday toggles, each picked day with its
+  // own times, every one or two weeks, until a last date.
+  function repeatEditor() {
+    const f = eventForm.elements;
+    const st = { on: false, every: 1, until: "", days: new Map() };
+    const node = el("div", { className: "repeat-box" });
+    const summary = el("p", { className: "meta repeat-summary", "aria-live": "polite" });
+    const timesBox = el("div", { className: "repeat-times" });
+    const dayBox = el("div", { className: "repeat-days", role: "group", "aria-label": "Repeat on" });
+
+    function defaultTimes() {
+      const last = [...st.days.values()].pop();
+      return last ? { ...last } : { start: f.start_time.value || "18:00", end: f.end_time.value || "" };
+    }
+    function renderDays() {
+      fill(dayBox, REPEAT_ORDER.map((d) =>
+        el("button", {
+          type: "button",
+          className: "repeat-day" + (st.days.has(d) ? " on" : ""),
+          "aria-pressed": String(st.days.has(d)),
+          "aria-label": DAY_SHORT[d],
+          title: DAY_SHORT[d],
+          onClick: () => {
+            if (st.days.has(d)) st.days.delete(d);
+            else st.days.set(d, defaultTimes());
+            renderDays();
+            renderTimes();
+            renderSummary();
+          },
+        }, DAY_LETTER[d])));
+    }
+    function renderTimes() {
+      const picked = REPEAT_ORDER.filter((d) => st.days.has(d));
+      timesBox.classList.toggle("hidden", f.all_day.checked || !picked.length);
+      fill(timesBox, picked.map((d) => {
+        const t = st.days.get(d);
+        return el("div", { className: "repeat-time" },
+          el("span", { className: "repeat-time-day" }, DAY_SHORT[d]),
+          el("input", { type: "time", value: t.start, required: !f.all_day.checked, "aria-label": `${DAY_SHORT[d]} start time`, onInput: (e) => { t.start = e.target.value; } }),
+          el("span", { className: "meta" }, "to"),
+          el("input", { type: "time", value: t.end, "aria-label": `${DAY_SHORT[d]} end time`, onInput: (e) => { t.end = e.target.value; } }));
+      }));
+    }
+    function renderSummary() {
+      const dates = repeatDates(f.date.value, st.every, st.until, new Set(st.days.keys()));
+      if (!st.days.size) summary.textContent = "Pick the days it happens on.";
+      else if (!dates.length) summary.textContent = "None of those days fall between the date and Until.";
+      else if (dates.length > MAX_SERIES_EVENTS) summary.textContent = `That's more than ${MAX_SERIES_EVENTS} events. Pick an earlier Until date.`;
+      else summary.textContent = `Creates ${plural(dates.length, "event")}, ${fmtDay(dates[0])} to ${fmtDay(dates[dates.length - 1])}.`;
+    }
+    function sync() {
+      eventTimes.classList.toggle("hidden", st.on || f.all_day.checked);
+      f.start_time.required = !st.on && !f.all_day.checked;
+      document.getElementById("event-end-date-wrap").classList.toggle("hidden", st.on);
+      if (st.on) f.end_date.value = "";
+    }
+    function render() {
+      const toggle = el("label", { className: "check-row" },
+        el("input", { type: "checkbox", checked: st.on, onChange: (e) => {
+          st.on = e.target.checked;
+          if (st.on && !st.days.size && f.date.value) st.days.set(parseYmd(f.date.value).getDay(), defaultTimes());
+          if (st.on && !st.until && f.date.value) st.until = ymd(addDays(parseYmd(f.date.value), 7 * 8 - 1));
+          render();
+        } }),
+        "Repeats weekly");
+      sync();
+      if (!st.on) return fill(node, toggle);
+      renderDays();
+      renderTimes();
+      renderSummary();
+      fill(node, toggle,
+        el("div", { className: "form-grid-2" },
+          el("label", {}, "Every",
+            el("select", { onChange: (e) => { st.every = Number(e.target.value); renderSummary(); } },
+              el("option", { value: "1", selected: st.every === 1 }, "Week"),
+              el("option", { value: "2", selected: st.every === 2 }, "2 weeks"))),
+          el("label", {}, "Until",
+            el("input", { type: "date", value: st.until, required: true, min: f.date.value, onInput: (e) => { st.until = e.target.value; renderSummary(); } }))),
+        el("div", { className: "repeat-label" }, "On these days, each with its own time"),
+        dayBox,
+        timesBox,
+        summary);
+    }
+    render();
+    return {
+      node,
+      refresh() { if (st.on) { renderTimes(); renderSummary(); node.querySelector("input[type=date]").min = f.date.value; } sync(); },
+      read() {
+        if (!st.on) return null;
+        return {
+          every: st.every,
+          until: st.until,
+          days: [...st.days.entries()].map(([d, t]) => ({ day: toServerDay(d), start_time: f.all_day.checked ? "" : t.start, end_time: f.all_day.checked ? "" : t.end })),
+        };
+      },
+    };
+  }
+
+  function seriesNote(ev) {
+    const r = ev.repeat || {};
+    const days = (r.days || []).map((d) => DAY_SHORT[(d.day + 1) % 7]).join(", ");
+    const until = r.until ? ` until ${fmtDay(parseYmd(r.until))}` : "";
+    return `Repeats ${r.every === 2 ? "every 2 weeks" : "weekly"}${days ? ` on ${days}` : ""}${until}`;
+  }
+
+  let eventRepeat = null;
+
   function syncAllDay() {
     eventTimes.classList.toggle("hidden", eventAllDay.checked);
     eventForm.elements.start_time.required = !eventAllDay.checked;
+    if (eventRepeat) eventRepeat.refresh();
   }
 
   function editableTeams() {
@@ -12932,6 +13092,12 @@
     }
     eventLocation = locationPicker(ev || {}, "Location");
     fill(document.getElementById("event-location-slot"), eventLocation.node);
+    document.getElementById("event-end-date-wrap").classList.remove("hidden");
+    eventRepeat = ev ? null : repeatEditor();
+    fill(
+      document.getElementById("event-repeat-slot"),
+      eventRepeat ? eventRepeat.node : ev && ev.series_id ? el("p", { className: "meta repeat-note" }, shellIcon("repeat", "ico ico-sm"), seriesNote(ev)) : null,
+    );
     deleteEventBtn.classList.toggle("hidden", !ev);
     syncAllDay();
     showDialog(eventModal);
@@ -12939,6 +13105,7 @@
   }
 
   if (eventAllDay) eventAllDay.addEventListener("change", syncAllDay);
+  eventForm.elements.date.addEventListener("input", () => { if (eventRepeat) eventRepeat.refresh(); });
   document.getElementById("cancel-event").addEventListener("click", () => hideDialog(eventModal));
   eventModal.addEventListener("click", (event) => {
     if (event.target === eventModal) hideDialog(eventModal);
@@ -12962,6 +13129,18 @@
       ...eventLocation.read(),
       notes: f.notes.value,
     };
+    const repeat = eventRepeat ? eventRepeat.read() : null;
+    if (repeat) {
+      if (!repeat.days.length) return showError("Pick at least one day for the event to repeat on.");
+      const first = repeat.days[0];
+      Object.assign(body, { repeat, end_date: body.date, start_time: first.start_time, end_time: first.end_time });
+    }
+    const editing = shell.events.find((item) => item.id === shell.editingEventId);
+    if (editing && editing.series_id) {
+      const choice = await askSeriesScope("Save changes", "Save");
+      if (!choice) return;
+      if (choice === "following") body.apply = "following";
+    }
     try {
       if (shell.editingEventId) {
         await request(`/api/events/${encodeURIComponent(shell.editingEventId)}`, { method: "PUT", body: JSON.stringify(body) });
