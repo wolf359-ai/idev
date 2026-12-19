@@ -1587,9 +1587,26 @@
     ].filter(Boolean);
     const next = team.promoted_to ? teamById(team.promoted_to) : null;
     const snapshot = Array.isArray(team.roster_snapshot) ? team.roster_snapshot : [];
-    return el(
+    const row = el(
       "div",
-      { className: "team-row" + (team.archived ? " past" : "") },
+      {
+        className: "team-row" + (team.archived ? " past" : ""),
+        tabIndex: 0,
+        title: "Right-click for options",
+        onContextmenu: (e) => {
+          if (e.target.closest("button, summary")) return;
+          e.preventDefault();
+          teamRowMenu(team, next, row, e.clientX, e.clientY);
+        },
+        onKeydown: (e) => {
+          if (e.target !== row) return;
+          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            e.preventDefault();
+            const box = row.getBoundingClientRect();
+            teamRowMenu(team, next, row, box.left + 24, box.bottom);
+          }
+        },
+      },
       el(
         "div",
         {},
@@ -1657,6 +1674,41 @@
           : null,
       ),
     );
+    return row;
+  }
+
+  function teamRowMenu(team, next, row, x, y) {
+    const count = team.archived && Array.isArray(team.roster_snapshot) && team.roster_snapshot.length ? team.roster_snapshot.length : team.player_count || 0;
+    showContextMenu({
+      title: team.name,
+      sub: [team.sport, [team.season, team.year].filter(Boolean).join(" "), team.archived ? "Past season" : plural(count, "player")].filter(Boolean).join(" · "),
+      groups: [
+        {
+          label: "Players",
+          items: [{ label: `View ${team.archived ? "season roster" : "players"} in Roster & Logins`, icon: "users", action: () => showTeamRoster(team) }],
+        },
+        {
+          label: "Team",
+          items: [
+            { label: "Edit team", icon: "edit", action: () => openTeamModal(team) },
+            !team.archived ? { label: "Schedule", icon: "calendar", action: () => openGcScheduleModal(team) } : null,
+            !team.archived && team.player_count ? { label: "New season", icon: "upload", action: () => openPromoteModal(team) } : null,
+            team.archived && next && !next.promoted_to ? { label: "Undo new season", icon: "history", action: () => undoPromote(team, next) } : null,
+            shell.teams.length > 1 ? { label: "Delete team", icon: "delete", danger: true, action: () => removeTeam(team) } : null,
+          ].filter(Boolean),
+        },
+      ],
+      row,
+      x,
+      y,
+    });
+  }
+
+  function showTeamRoster(team) {
+    manageFilter.sport = "";
+    manageFilter.team = team.id;
+    openRoster();
+    renderManagePlayers();
   }
 
   async function undoPromote(team, next) {
@@ -8170,6 +8222,8 @@
 
   // Lucide icon outlines (24x24, stroked); static markup only.
   const MENU_ICONS = {
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
     sms: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     accept: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
