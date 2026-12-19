@@ -21090,3 +21090,674 @@ button.offer-ico:focus-visible {
   .ts-uses-tag,
   .ts-switch::after { transition: none; }
 }
+
+/* ---------- Saved locations (Schedule) ---------- */
+.loc-count {
+  min-width: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: rgba(var(--tint), 0.08);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.ev-sub .ev-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loc-save-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.3rem;
+  padding: 0.02rem 0.45rem;
+  border: 1px dashed color-mix(in srgb, var(--orange) 60%, transparent);
+  border-radius: 999px;
+  color: var(--orange);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.loc-save-chip:hover {
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
+}
+
+.loc-venue {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.loc-venue-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.loc-venue-name .ico {
+  color: var(--orange);
+  margin-top: 1px;
+}
+
+.loc-venue-name small {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.loc-venue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.loc-sheet .btn,
+.loc-venue-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-decoration: none;
+}
+
+.loc-venue-actions .btn {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
+}
+
+.pop:has(.loc-venue) {
+  width: min(340px, calc(100vw - 16px));
+}
+
+.loc-note-h {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.loc-note-t {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.loc-staff-note {
+  padding: 0.45rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 25%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+
+.loc-staff-note .loc-note-h {
+  color: color-mix(in srgb, var(--warn) 80%, var(--ink));
+}
+
+/* The Locations panel slides in from the right as a modal dialog. */
+.loc-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.85);
+}
+
+.loc-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  animation: loc-sheet-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes loc-sheet-in {
+  from { transform: translateX(40px); opacity: 0; }
+}
+
+.loc-sheet::backdrop {
+  background: rgba(4, 8, 14, 0.45);
+}
+
+:root[data-mode="light"] .loc-sheet {
+  box-shadow: var(--shadow-xl);
+}
+
+:root[data-mode="light"] .loc-sheet::backdrop {
+  background: rgb(16 24 40 / 0.25);
+}
+
+.loc-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem 1.1rem 0.8rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.loc-sheet-head h2 {
+  margin: 0 auto 0 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.loc-sheet-head .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-color: transparent;
+  background: none;
+}
+
+.loc-sheet-body {
+  flex: 1;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 0.8rem;
+  padding: 0.9rem 1.1rem 1.2rem;
+}
+
+.loc-sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.8rem 1.1rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.loc-grow {
+  margin-right: auto;
+}
+
+.loc-intro {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.loc-status {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--green) 35%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+  font-size: 0.82rem;
+}
+
+.loc-status .ico {
+  color: var(--green);
+}
+
+.loc-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field-bg);
+  color: var(--muted);
+}
+
+.loc-search:focus-within {
+  border-color: color-mix(in srgb, var(--cyan) 60%, transparent);
+}
+
+.loc-search input,
+.loc-search input:focus {
+  margin: 0;
+  padding: 0.55rem 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.loc-list {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.loc-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.7rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.loc-item:hover {
+  border-color: color-mix(in srgb, var(--cyan) 45%, transparent);
+  background: rgba(var(--tint), 0.04);
+}
+
+.loc-item.flash {
+  animation: loc-flash 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes loc-flash {
+  0% { border-color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--panel-2)); }
+}
+
+.loc-item-pin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
+  color: var(--orange);
+}
+
+.loc-item-main {
+  min-width: 0;
+}
+
+.loc-item b,
+.loc-item small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.loc-item b {
+  font-size: 0.88rem;
+}
+
+.loc-item small,
+.loc-item-uses {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.loc-item-uses {
+  white-space: nowrap;
+}
+
+.loc-empty {
+  padding: 1.2rem;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.loc-fld {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.loc-form .loc-fld > span,
+.loc-pick .loc-fld > span,
+.loc-field-pick > span,
+.loc-pick-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.loc-form .loc-fld > span {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.loc-fld em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.loc-fld input,
+.loc-fld textarea,
+.loc-fld select {
+  margin: 0;
+}
+
+.loc-fld textarea {
+  min-height: 4.4rem;
+}
+
+.loc-fld small {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.loc-fld-staff textarea {
+  background: color-mix(in srgb, var(--warn) 5%, var(--field-bg));
+}
+
+.loc-fld-staff > span .ico {
+  color: var(--warn);
+}
+
+.loc-err {
+  color: var(--red);
+  font-size: 0.74rem;
+}
+
+.loc-addr {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.loc-addr .btn {
+  flex: none;
+  text-decoration: none;
+}
+
+.loc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field-bg);
+  cursor: text;
+}
+
+.loc-tags:focus-within {
+  border-color: color-mix(in srgb, var(--cyan) 60%, transparent);
+}
+
+.loc-tags input,
+.loc-tags input:focus {
+  flex: 1;
+  width: auto;
+  min-width: 8rem;
+  margin: 0;
+  padding: 0.2rem 0.3rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.loc-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.15rem 0.25rem 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(var(--tint), 0.08);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.loc-tag button {
+  display: grid;
+  place-items: center;
+  padding: 0.1rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.loc-tag button:hover {
+  color: var(--ink);
+  background: rgba(var(--tint), 0.1);
+}
+
+.loc-confirm {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--red) 40%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--red) 7%, transparent);
+  font-size: 0.82rem;
+}
+
+.loc-confirm div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.loc-sheet-foot .btn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loc-sheet-foot .btn-text:hover {
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Location box in the event and tryout forms. */
+.loc-pick {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.loc-combo {
+  position: relative;
+}
+
+.loc-combo-input {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line-field, var(--line-input, var(--line)));
+  border-radius: 9px;
+  background: var(--field-bg);
+  color: var(--muted);
+}
+
+.loc-combo-input:focus-within {
+  border-color: color-mix(in srgb, var(--cyan) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 12%, transparent);
+}
+
+.loc-combo-input.linked .loc-pin {
+  color: var(--orange);
+}
+
+.loc-combo-input input,
+.loc-combo-input input:focus {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.loc-clear {
+  display: grid;
+  place-items: center;
+  padding: 0.2rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.loc-clear:hover {
+  color: var(--ink);
+}
+
+.loc-listbox {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-3);
+  box-shadow: 0 22px 48px -14px rgba(0, 0, 0, 0.85);
+}
+
+:root[data-mode="light"] .loc-listbox {
+  box-shadow: var(--shadow-xl);
+}
+
+.loc-opt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: center;
+  padding: 0.45rem 0.55rem;
+  border-radius: 7px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.loc-opt .ico {
+  color: var(--muted);
+}
+
+.loc-opt b {
+  display: block;
+  font-size: 0.84rem;
+}
+
+.loc-opt small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.loc-opt mark {
+  background: none;
+  color: var(--cyan);
+}
+
+.loc-opt:hover,
+.loc-opt[aria-selected="true"] {
+  background: rgba(var(--tint), 0.07);
+}
+
+.loc-opt[aria-selected="true"] .ico {
+  color: var(--orange);
+}
+
+.loc-opt-sep {
+  height: 1px;
+  margin: 0.25rem 0.2rem;
+  background: var(--line-soft);
+}
+
+.loc-opt-group {
+  padding: 0.35rem 0.55rem 0.15rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.loc-extra:empty {
+  display: none;
+}
+
+.loc-extra {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.form label.loc-field-pick,
+.loc-field-pick {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.loc-field-pick select {
+  margin: 0;
+}
+
+.loc-picked {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.loc-new {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+
+.form .loc-new label.check-row {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.form .loc-new label.loc-fld {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .loc-sheet {
+    width: 100vw;
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loc-sheet[open],
+  .loc-item.flash {
+    animation: none;
+  }
+}
