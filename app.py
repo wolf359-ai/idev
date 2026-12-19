@@ -14354,13 +14354,18 @@ class Store:
             raise PermissionError("You can only add resources for your teams")
         return team_id
 
+    def _resource_sport_fits(self, item: dict, team_id: object) -> bool:
+        """An item for every team of one sport fits only that sport's teams."""
+        sport = item.get("sport")
+        return not sport or self._team_sports_unlocked().get(team_id) == sport
+
     def _resource_players_unlocked(self, item: dict, scope: set | None) -> list[dict]:
         team_id = item.get("team_id")
         return [
             p
             for p in self.data["players"]
             if (team_id and p.get("team_id") == team_id)
-            or (not team_id and (scope is None or p.get("team_id") in scope))
+            or (not team_id and (scope is None or p.get("team_id") in scope) and self._resource_sport_fits(item, p.get("team_id")))
         ]
 
     def _resource_reaches_player(self, item: dict, player: dict) -> bool:
@@ -14368,7 +14373,9 @@ class Store:
             return False
         shared = item.get("shared")
         if shared == "team":
-            return not item.get("team_id") or item.get("team_id") == player.get("team_id")
+            if item.get("team_id"):
+                return item.get("team_id") == player.get("team_id")
+            return self._resource_sport_fits(item, player.get("team_id"))
         if shared == "players":
             return player.get("id") in (item.get("shared_player_ids") or [])
         return False
@@ -14390,7 +14397,7 @@ class Store:
 
     def _resource_player_view(self, item: dict, player_id: str) -> dict:
         keep = ("id", "library", "title", "category", "kind", "url", "file_name", "file_ext", "file_size",
-                "notes", "team_id", "pinned", "shared_at", "created_at", "updated_at")
+                "notes", "team_id", "sport", "pinned", "shared_at", "created_at", "updated_at")
         view = {k: item.get(k) for k in keep if k in item}
         view["seen"] = player_id in (item.get("seen_by") or [])
         return view
@@ -14568,7 +14575,11 @@ class Store:
                     for item in self.data["resources"]
                     if not item.get("deleted_at")
                     and resource_library(item) == library
-                    and (scope is None or not item.get("team_id") or item.get("team_id") in scope)
+                    and (
+                        scope is None
+                        or item.get("team_id") in scope
+                        or (not item.get("team_id") and (not item.get("sport") or any(self._resource_sport_fits(item, t) for t in scope)))
+                    )
                 ]
         items.sort(key=lambda r: (not r.get("pinned"), r.get("title", "").casefold()))
         return items
@@ -14582,8 +14593,19 @@ class Store:
             "title": clean_text(payload.get("title"), "Title", MAX_RESOURCE_TITLE_LEN),
             "category": category,
             "notes": parse_optional_notes(payload.get("notes"))[:MAX_RESOURCE_NOTES_LEN],
-            "team_id": self._resource_team_unlocked(payload.get("team_id"), scope),
+            **self._resource_audience_unlocked(payload, scope),
         }
+
+    def _resource_audience_unlocked(self, payload: dict, scope: set | None) -> dict:
+        """One team, every team of one sport, or every team."""
+        team_id = self._resource_team_unlocked(payload.get("team_id"), scope)
+        sport = " ".join(str(payload.get("sport") or "").split())
+        if team_id or not sport:
+            return {"team_id": team_id, "sport": ""}
+        for known in SPORTS:
+            if sport.casefold() == known.casefold():
+                return {"team_id": "", "sport": known}
+        raise ValueError("Choose softball, baseball, or every team")
 
     def _new_resource_unlocked(self, fields: dict, by: str) -> dict:
         if self._active_resource_count(fields.get("library", "resources")) >= MAX_RESOURCES:
@@ -14700,7 +14722,7 @@ class Store:
             fields = self._resource_fields(payload, scope, resource_library(item))
             if item.get("kind") == "link":
                 fields["url"] = parse_resource_url(payload.get("url", item.get("url")))
-            if fields["team_id"] != item.get("team_id"):
+            if fields["team_id"] != item.get("team_id") or fields["sport"] != (item.get("sport") or ""):
                 item["shared_player_ids"] = []
                 if item.get("shared") == "players":
                     item["shared"] = "none"
