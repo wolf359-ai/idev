@@ -38,7 +38,7 @@ def terminal_html(lines: list[str]) -> str:
     body = "\n".join(html.escape(line) for line in lines)
     return f"""<body style="margin:0;background:#0b1120;display:grid;place-items:center;height:100vh">
 <div style="width:900px;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5);font-family:ui-monospace,Menlo,Consolas,monospace">
-<div style="background:#263456;color:#cbd5e1;padding:10px 16px;font-size:13px">Start idev</div>
+<div style="background:#263456;color:#cbd5e1;padding:10px 16px;font-size:13px">Start CutNine</div>
 <pre style="margin:0;background:#0f172a;color:#e2e8f0;padding:22px 24px;font-size:16px;line-height:1.55;white-space:pre-wrap">{body}</pre></div></body>"""
 
 
@@ -58,10 +58,10 @@ def main() -> int:
             if not ln.startswith("127.0.0.1")
         ]
         printed = [
-            ln.replace(f":{harness.PORT}", ":8765").replace(f"{DATA}/data.json", "/Users/you/Documents/idev data/data.json")
+            ln.replace(f":{harness.PORT}", ":8765").replace(f"{DATA}/data.json", "/Users/you/Documents/CutNine data/data.json")
             for ln in printed
         ]
-        lines = ["Checking for updates...", "idev is up to date.", ""] + printed
+        lines = ["Checking for updates...", "CutNine is up to date.", ""] + printed
         browser, context = harness.launch(pw, 1280, 800)
         page = context.new_page()
         page.set_content(terminal_html(lines))

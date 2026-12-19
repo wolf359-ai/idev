@@ -1,4 +1,4 @@
-# idev
+# CutNine
 
 A very small local web app for tracking softball player development.
 
@@ -13,46 +13,53 @@ A "repo" is just the project folder stored on GitHub. You do not need to know Gi
 2. Download the zip: https://github.com/wolf359-ai/idev/archive/refs/heads/main.zip
 3. Unzip the file. You should get a folder that contains `app.py`.
 
-You only download the zip once. After that, idev updates itself (see below).
+You only download the zip once. After that, CutNine updates itself (see below).
 
 ## Run it (and get updates automatically)
 
-Double-click the launcher in the idev folder:
+Double-click the launcher in that folder:
 
-- **Mac:** `Start idev.command`
-- **Windows:** `Start idev.bat`
+- **Mac:** `Start CutNine.command`
+- **Windows:** `Start CutNine.bat`
 
-Each time you start idev this way, it checks GitHub for a newer version,
-downloads it if there is one, and then opens idev in your browser. If the
-computer is offline, idev just starts with the version you already have.
+Each time you start CutNine this way, it checks GitHub for a newer version,
+downloads it if there is one, and then opens CutNine in your browser. If the
+computer is offline, CutNine just starts with the version you already have.
 
 ## Where your data is saved
 
 Your roster, ratings, notes, and logins are saved in a folder named
-**idev data** inside your **Documents** folder (`Documents/idev data/data.json`),
+**CutNine data** inside your **Documents** folder (`Documents/CutNine data/data.json`),
 not in the program folder. Updates, a fresh download, or deleting the program
 folder never touch it. Timestamped backups are kept next to it in
-`Documents/idev data/data_backups`. When idev starts, the window shows the exact
+`Documents/CutNine data/data_backups`. When CutNine starts, the window shows the exact
 location.
 
-If your computer has no Documents folder, idev uses `idev data` in your home
-folder instead. To use a different file, set `IDEV_DATA` to its path before
+If your computer has no Documents folder, CutNine uses `CutNine data` in your home
+folder instead. To use a different file, set `CUTNINE_DATA` to its path before
 starting.
 
-Leave the window that opens running while you use idev. Close it (or press
-`Ctrl+C`) to stop. To pick up an update, close idev and start it again.
+Leave the window that opens running while you use CutNine. Close it (or press
+`Ctrl+C`) to stop. To pick up an update, close CutNine and start it again.
 
 The first time on a Mac, macOS may say the file "cannot be opened because it
 is from an unidentified developer". Right-click (or Control-click)
-`Start idev.command`, choose **Open**, then click **Open** again. You only have
+`Start CutNine.command`, choose **Open**, then click **Open** again. You only have
 to do this once.
 
 **Moving from an older copy:** older versions kept `data.json` inside the
 program folder. The first time the new version starts, it moves that file (and
-`data_backups`) into `Documents/idev data` for you and renames the old file
-to `data.json.moved`. If your players are in a different, older idev folder,
+`data_backups`) into `Documents/CutNine data` for you and renames the old file
+to `data.json.moved`. If your players are in a different, older CutNine folder,
 copy that folder's `data.json` into the new program folder once before you
-start idev, and it will be moved automatically.
+start CutNine, and it will be moved automatically.
+
+**Upgrading from idev:** CutNine used to be called idev. The first time an
+idev copy starts after updating, it renames `Documents/idev data` to
+`Documents/CutNine data` and `idev backups` to `CutNine backups`, and swaps
+`Start idev` for the `Start CutNine` launcher (double-click that one from then
+on). Settings named `IDEV_…` still work when no `CUTNINE_…` one is set, and
+older `.idevbackup` and `idev-backup-…` files still show up and restore.
 
 ### Full backups (Site Admin → Backups)
 
@@ -65,12 +72,12 @@ For a complete copy you can keep somewhere else, open **Site Admin → Backups**
   and settings) plus every photo, attachment, card, resource and store or social
   image.
 - **Where backups go:** add or remove locations under **Backup settings**:
-  this computer (`Documents/idev backups`), **OneDrive**, **Google Drive**, and
+  this computer (`Documents/CutNine backups`), **OneDrive**, **Google Drive**, and
   any other folders such as a USB or network drive. Each backup is saved to
   every location, so you can keep one copy here and one in the cloud. OneDrive
   and Google Drive use their desktop apps' sync folders, so install the app
-  (OneDrive, or Google Drive for desktop) and sign in. idev saves into an
-  `idev backups` folder there and the app uploads it. idev keeps the newest 10
+  (OneDrive, or Google Drive for desktop) and sign in. CutNine saves into an
+  `CutNine backups` folder there and the app uploads it. CutNine keeps the newest 10
   backups in each location by default. If one location can't be reached (say a
   USB drive is unplugged), the backup is still saved to the others and the
   missed one is reported. Removing a location leaves the backups already there.
@@ -79,16 +86,16 @@ For a complete copy you can keep somewhere else, open **Site Admin → Backups**
   and **Restore** for each.
 - **Activity log** records each backup, download and restore: when, who (or
   the schedule) and the result, including any that failed.
-- **Schedule:** daily, weekly or monthly at a set time. Backups run while idev is
-  running; one missed while the computer was off runs the next time idev starts.
+- **Schedule:** daily, weekly or monthly at a set time. Backups run while CutNine is
+  running; one missed while the computer was off runs the next time CutNine starts.
   A failed scheduled backup tries again an hour later and shows up in
   **Support**.
-- **Password:** protected backups are encrypted (`.idevbackup` files) and can
-  only be opened by idev with the password. Without the password they can't be
+- **Password:** protected backups are encrypted (`.cutninebackup` files) and can
+  only be opened by CutNine with the password. Without the password they can't be
   restored, so keep it somewhere safe. Unprotected backups are plain `.zip`
   files that anyone with the file can read.
 - **Restore** a backup from the list, or **Restore from a file…**. Everything in
-  idev is replaced with the backup, except the backup settings. The data from
+  CutNine is replaced with the backup, except the backup settings. The data from
   just before is saved to `data_backups/before-restore-….zip` first.
 
 ## More than one organization on one computer
@@ -96,12 +103,12 @@ For a complete copy you can keep somewhere else, open **Site Admin → Backups**
 Each organization (for example Alpha and Foothill) runs from its own program
 folder, with its own data, port and web address. A program folder without the
 settings file below runs exactly as described above, on port 8765 with
-`Documents/idev data`.
+`Documents/CutNine data`.
 
 To add an organization:
 
 1. Download and unzip a fresh copy (see **Get it onto your computer**) and
-   rename the folder, for example `idev Foothill`. Start from a fresh download
+   rename the folder, for example `CutNine Foothill`. Start from a fresh download
    rather than copying another organization's folder.
 2. In that folder, create a file named `instance.json`:
 
@@ -116,16 +123,16 @@ To add an organization:
    - `name` (required): letters, numbers, spaces and `. & ' _ -`, up to 60.
    - `port`: a different number for each organization (8766, 8767, …).
    - `data_folder` (optional): where its data lives. Without it, the data goes
-     in `Documents/idev data - Foothill`.
+     in `Documents/CutNine data - Foothill`.
    - `public_url` (optional): the address families use, for links in emails,
      letters and QR codes.
-3. Double-click that folder's `Start idev` launcher. The window says
+3. Double-click that folder's `Start CutNine` launcher. The window says
    "Starting Foothill on port 8766" and prints its own one-time coach password.
 
 Updates never replace `instance.json`. Each folder updates itself when you
 start it. If two organizations are set to the same port or the same data
 folder, the second one stops with a message instead of mixing up their data.
-Its ready-made backup folders are its own too (`Documents/idev backups - Foothill`,
+Its ready-made backup folders are its own too (`Documents/CutNine backups - Foothill`,
 and the same name in OneDrive and Google Drive), so restore lists never mix.
 If you add another folder, such as a USB drive, pick a different one for each
 organization.
@@ -208,7 +215,7 @@ published with the site.
 The website's **Log In** button opens `website/login/`, where visitors type their
 organization's code or address, then their username and password. The form posts
 straight to that organization's server (`POST /login/website`), which only accepts it
-from the origins in `IDEV_WEBSITE_ORIGINS` (default `https://cutnine.app
+from the origins in `CUTNINE_WEBSITE_ORIGINS` (default `https://cutnine.app
 https://www.cutnine.app`; `off` turns it off). A wrong password lands on the
 organization's own sign-in page with a note. Each organization also has a short link, `cutnine.app/login/<code>/`, and can be
 paused with a message. The list is `website/organizations.json`, managed with
@@ -245,11 +252,11 @@ python app.py
 
 That address only works on the same computer that is running `app.py`. Leave the terminal window open while you use the app. Press `Ctrl+C` in the terminal when you want to stop.
 
-The first launch creates two sample players so you can click around. Your changes are saved in `Documents/idev data` (see "Where your data is saved").
+The first launch creates two sample players so you can click around. Your changes are saved in `Documents/CutNine data` (see "Where your data is saved").
 
 ## Signing in
 
-idev has a single sign-in page: everyone enters a **username and password**.
+CutNine has a single sign-in page: everyone enters a **username and password**.
 Which account the credentials belong to decides what they can do:
 
 - **Coach** — full access to the roster, ratings, stats, and notes. The main
@@ -260,7 +267,7 @@ Which account the credentials belong to decides what they can do:
 
 ### Coach login
 
-The **first** time you run `app.py`, idev makes a random one-time coach
+The **first** time you run `app.py`, CutNine makes a random one-time coach
 password and prints it in the terminal:
 
 ```
@@ -268,15 +275,15 @@ First-time setup. Sign in with this one-time password:
     username: coach
     password: k7mp-x3qd-9wfa
 You'll choose your own password right after. Until you do,
-a new one-time password is printed each time idev starts.
+a new one-time password is printed each time CutNine starts.
 ```
 
-Sign in with it and idev asks you to choose your own coach password (at least
+Sign in with it and CutNine asks you to choose your own coach password (at least
 8 characters, and not `123` or the username) before anything else opens. Until
 you do, every other page refuses the one-time password. If you lose the
-terminal window, start idev again for a fresh one.
+terminal window, start CutNine again for a fresh one.
 
-Copies of idev set up before this change used the default password `123`.
+Copies of CutNine set up before this change used the default password `123`.
 They keep working, but the next sign-in with `123` goes straight to the same
 "Choose your password" step, and `123` can't be chosen again.
 
@@ -298,14 +305,14 @@ banner above the form, and a Caps Lock warning appears while typing the password
 
 The coach password is stored only as a salted hash in `data.json`, never in
 plain text. To set it from the command line instead (for example on a server,
-or if you forget it), start idev with an environment variable. This skips the
+or if you forget it), start CutNine with an environment variable. This skips the
 setup step and replaces whatever password was there:
 
 ```bash
-IDEV_ADMIN_PASSWORD="your-own-password" python3 app.py
+CUTNINE_ADMIN_PASSWORD="your-own-password" python3 app.py
 ```
 
-The coach username defaults to `coach`; change it with `IDEV_ADMIN_USERNAME` if
+The coach username defaults to `coach`; change it with `CUTNINE_ADMIN_USERNAME` if
 you like.
 
 ### Privacy Policy and Terms
@@ -329,7 +336,7 @@ this step.
    **Logins** tab. It lists every player and whether they have a login.
 2. Click **Set login** next to the player, then choose a username and password
    and share it with them (or their family).
-3. The player opens idev and signs in with those credentials. They see only
+3. The player opens CutNine and signs in with those credentials. They see only
    their own skills, ratings, stats, notes, and progress — they cannot see or
    change anyone else.
 4. To turn off access, click **Remove** next to the player on the **Logins** tab
@@ -352,29 +359,29 @@ can't be used to find out who has an account. A code works once and stops
 working after 5 wrong tries; an account can get a new code once a minute and
 5 an hour, and one computer can ask 10 times an hour. Wrong codes count toward
 the same lockout as wrong passwords. A reset signs that account out
-everywhere. Codes are kept only in memory, so restarting idev cancels them.
+everywhere. Codes are kept only in memory, so restarting CutNine cancels them.
 
 Anyone with no email or phone on file still asks the coach, who sets a new
 password on **Roster & Logins**, **Team & Staff** or the contact. Site Admin →
 Support → Activity shows each request, including ones that couldn't be sent
 because nothing is on file. The main coach password can't be reset this way;
-it is set where idev runs (see [Coach login](#coach-login)).
+it is set where CutNine runs (see [Coach login](#coach-login)).
 
 ### Use on your phone
 
-Phones and tablets on the same Wi-Fi as the computer running idev can use it
+Phones and tablets on the same Wi-Fi as the computer running CutNine can use it
 too. In **Site Admin → Use on your phone**, scan the QR code with the phone's
 camera (or type the address shown under it) and sign in as usual. The tab warns
-you if `IDEV_ADMIN_PASSWORD` sets the coach password to `123`, or if idev was started
+you if `CUTNINE_ADMIN_PASSWORD` sets the coach password to `123`, or if CutNine was started
 with `HOST=127.0.0.1`, which keeps it to this computer only. If the page won't
-open on the phone, the tab's help section explains how to let idev through
+open on the phone, the tab's help section explains how to let CutNine through
 the Mac or Windows firewall.
 
 #### Public link (outside your Wi-Fi)
 
 To test from phones on cellular data or another network, or to try the
 **Accept** and **Decline** buttons in a tryout letter from a family's phone,
-press **Turn on public link** on the same tab. idev starts a free
+press **Turn on public link** on the same tab. CutNine starts a free
 [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/do-more-with-tunnels/trycloudflare/)
 and shows a temporary `https://….trycloudflare.com` address with a QR code. No
 Cloudflare account is needed. The first time, it downloads Cloudflare's
@@ -384,13 +391,13 @@ unless `cloudflared` is already installed (for example with
 
 - Letters and payment links sent while the public link is on use its address,
   so they open from anywhere. They stop working when the link is turned off or
-  idev stops, and the address changes each time it starts, so use it for
+  CutNine stops, and the address changes each time it starts, so use it for
   testing, not for real letters.
 - It won't start while the coach password is `123` or a one-time password.
 - For a permanent address, set up a named Cloudflare tunnel (see
   [`docs/cloudflare-setup.html`](docs/cloudflare-setup.html)) and set
-  `public_url` in `instance.json`, or start idev with
-  `IDEV_PUBLIC_URL=https://your.address`. Links in emails and texts then always
+  `public_url` in `instance.json`, or start CutNine with
+  `CUTNINE_PUBLIC_URL=https://your.address`. Links in emails and texts then always
   use that address.
 
 ### Roles and access levels
@@ -405,7 +412,7 @@ unless `cloudflared` is already installed (for example with
 | **Read-only** | — | — | — | — | Yes |
 
 **Site admin** is a role on top of Full access. Only Site admins change the
-settings that affect how idev runs: everything in **Site Admin** (email and
+settings that affect how CutNine runs: everything in **Site Admin** (email and
 texting, test sends and bounce handling, organization payment settings and
 whether families see Fees, calendar sync, backups and restores, the public
 link) and the club's look in **Theme Studio**. Backup files can only be downloaded by Site admins, because a
@@ -508,14 +515,14 @@ A Site admin's row is view-only for Full staff who aren't Site admins.
 Clearing the username in the form reverts them to name-based login.
 
 Passwords are stored only as salted hashes, never in plain text. If you serve
-idev over HTTPS behind a proxy, set `IDEV_HTTPS=1` so the session cookie is
+CutNine over HTTPS behind a proxy, set `CUTNINE_HTTPS=1` so the session cookie is
 marked `Secure`.
 
 ## What you can do
 
 - **Team filter** — with more than one team, pick which teams to show on Schedule, Reports, Resources, Store, Social and Contacts: a row of team chips on a computer, or a **Teams** menu with checkboxes on a phone. **All teams** shows everything, and the choice carries over between pages. On a phone the Schedule and Coming up event types work the same way, from an **Events** menu beside **Teams**
 - **Players** — name, position, and jersey number
-- **Player photos** — on **Roster & Logins**, open a player with **Edit player** (double-click the row or right-click it) and use **Upload photo** at the top. The original file is kept untouched (JPEG, PNG or WebP up to 25 MB) so professional photos can be reused for the website and social posts; **Download original** gets it back and **Replace** or **Remove** change it. The app also keeps a small copy for progress reports and the player's own avatar. Photos save as soon as they upload, are stored in `idev data/player_photos`, and are only shown to signed-in coaches, staff and that player. Each season keeps its own photo: a new season starts blank, and **Past seasons** in Edit player holds the photo for each earlier team, which reports, player cards and avatars use when that past season is picked
+- **Player photos** — on **Roster & Logins**, open a player with **Edit player** (double-click the row or right-click it) and use **Upload photo** at the top. The original file is kept untouched (JPEG, PNG or WebP up to 25 MB) so professional photos can be reused for the website and social posts; **Download original** gets it back and **Replace** or **Remove** change it. The app also keeps a small copy for progress reports and the player's own avatar. Photos save as soon as they upload, are stored in `CutNine data/player_photos`, and are only shown to signed-in coaches, staff and that player. Each season keeps its own photo: a new season starts blank, and **Past seasons** in Edit player holds the photo for each earlier team, which reports, player cards and avatars use when that past season is picked
 - **Roster card view** — **Cards** on Roster & Logins shows each team as a photo sheet (class year, photo, name, number and positions, an accent-colored line between rows), sorted by class, number or name; **Print cards** prints four across, one team per page, in the site's light or dark mode
 - **Roster import** — preview and import players from a GameChanger Stats CSV or pasted list
 - **Skills** — hitting, fielding, throwing, and other softball skills
@@ -539,11 +546,11 @@ CSV that contains the same player list:
 
 1. In GameChanger, open your team and go to **Stats**.
 2. Choose **Export Stats** and save the CSV.
-3. In idev, click **Roster & Logins** in the side menu, select the CSV under
+3. In CutNine, click **Roster & Logins** in the side menu, select the CSV under
    **Import roster** on the **Players** tab, and preview it.
 4. Confirm the import.
 
-idev reads GameChanger's `Number`, `First`, and `Last` columns (or `#` and
+CutNine reads GameChanger's `Number`, `First`, and `Last` columns (or `#` and
 `Roster`). If position is not included,
 the player is added as Utility and can be edited later. You can also paste one
 player per line, or use CSV rows such as `7,Alex Rivera,SS`. Existing players
@@ -555,7 +562,7 @@ Use the same GameChanger **Export Stats** CSV to fill in each player's season
 totals instead of typing them in:
 
 1. In GameChanger, open your team, go to **Stats**, and choose **Export Stats**.
-2. In idev, open **Player Development → Game stats** and click **Import CSV**.
+2. In CutNine, open **Player Development → Game stats** and click **Import CSV**.
 3. Pick the team the file is for, then select the CSV (or paste it). The preview
    shows each matched player's old and new GP, AB, H, HR, RBI, AVG, OPS and E.
 4. Check any players in the file who aren't on the roster yet to add them to
@@ -668,7 +675,7 @@ set up a schedule to send every player's report to their family weekly or
 monthly (for example the 1st of each month at 5 PM), for every team or the
 teams you pick, with the period, design, written summary, note and email or
 text choice it should use. Each schedule shows its next send and how the last
-one went, and can be sent now, paused, edited or deleted. idev has to be
+one went, and can be sent now, paused, edited or deleted. CutNine has to be
 running at the scheduled time; a send it misses goes out the next time it
 starts, and failures are counted in Site Admin → Support and listed in the
 support bundle. Only progress reports can be
@@ -740,7 +747,7 @@ her details. Coaches, *Full* and *Manager* staff can use it.
   PNG and upload it. The app puts each player's photo behind it and her name
   and stats along the bottom.
 - **Save card** keeps the finished card with the player: the front and back are
-  saved as print-quality PNGs in `idev data/saved_cards`, with the template,
+  saved as print-quality PNGs in `CutNine data/saved_cards`, with the template,
   season, who saved it and when. The saved card shows under the preview with
   **Front** and **Back** downloads and **Remove**, and the players table has a
   *Saved card* column. Saving again replaces it (the app asks first); tick
@@ -767,7 +774,7 @@ The **Resources** page (book icon in the menu) keeps the team's paperwork in one
 place. Coaches and Manager-level staff can:
 
 - **Upload a document** (PDF, Word, Excel, PowerPoint, text, images, video or
-  audio, up to 100 MB; set `IDEV_MAX_UPLOAD_MB` to change the limit) or **add a
+  audio, up to 100 MB; set `CUTNINE_MAX_UPLOAD_MB` to change the limit) or **add a
   link** (YouTube, Hudl, the league site, an online waiver form).
 - Give each item a category (Rule book, League document, Waiver or form,
   Uniforms & equipment, Training video, Link, Other) and a team, or leave it for all teams.
@@ -1093,16 +1100,16 @@ Passwords and tokens are saved in the data file on this computer and are never
 sent back to the browser; leave the box blank to keep the saved one.
 **Turn off email** / **Turn off texting** remove them.
 
-You can instead set these before starting idev (settings saved in Site Admin win):
+You can instead set these before starting CutNine (settings saved in Site Admin win):
 
 | Setting | What it is |
 | --- | --- |
-| `IDEV_SMTP_HOST` | Mail server, e.g. `smtp.gmail.com` |
-| `IDEV_SMTP_PORT` | `587` (default, STARTTLS) or `465` (SSL) |
-| `IDEV_SMTP_USER` / `IDEV_SMTP_PASSWORD` | Mail login (for Gmail, an app password) |
-| `IDEV_SMTP_FROM` | The From address (defaults to the user) |
-| `IDEV_TWILIO_SID` / `IDEV_TWILIO_TOKEN` | Twilio account SID and auth token |
-| `IDEV_TWILIO_FROM` | Your Twilio phone number, e.g. `+15551234567` |
+| `CUTNINE_SMTP_HOST` | Mail server, e.g. `smtp.gmail.com` |
+| `CUTNINE_SMTP_PORT` | `587` (default, STARTTLS) or `465` (SSL) |
+| `CUTNINE_SMTP_USER` / `CUTNINE_SMTP_PASSWORD` | Mail login (for Gmail, an app password) |
+| `CUTNINE_SMTP_FROM` | The From address (defaults to the user) |
+| `CUTNINE_TWILIO_SID` / `CUTNINE_TWILIO_TOKEN` | Twilio account SID and auth token |
+| `CUTNINE_TWILIO_FROM` | Your Twilio phone number, e.g. `+15551234567` |
 
 Texts need a mobile number with 10 digits (US) or a `+` country code. The sent
 message shows how many emails and texts went out and any that failed.
@@ -1114,17 +1121,17 @@ reminder, or confirms a payment, the email's Reply-To is their address, so a
 family that hits Reply reaches that coach rather than the shared mailbox.
 Tryout letters reply to the signature email on the template. Messages from the
 main coach login reply to the sending mailbox. Emails also link to the right
-page of the app (Messages, Reminders or Fees) when idev has a public address: a
-running public link or `IDEV_PUBLIC_URL`.
+page of the app (Messages, Reminders or Fees) when CutNine has a public address: a
+running public link or `CUTNINE_PUBLIC_URL`.
 
 **Bounced email.** A typo on a real domain (say `chirs@gmail.com`) is accepted
 when it's sent and only comes back later as a "couldn't deliver" email. Once
-an hour idev reads the sending mailbox with the same app password (Gmail,
+an hour CutNine reads the sending mailbox with the same app password (Gmail,
 Yahoo, iCloud and AOL; not Outlook or Microsoft 365 yet) and matches each bounce
 to the email it answers. It only reads: bounces stay in the mailbox, unread.
 That email then shows as failed on the message, reminder, fee notice or tryout
 letter, with the reason. When the mailbox doesn't exist, the contact's email
-gets a **Bounced** tag and idev stops sending to it until the address is changed
+gets a **Bounced** tag and CutNine stops sending to it until the address is changed
 on the contact or **Allow again** is pressed. **Site Admin → Email & texting →
 Bounced email** shows the last check, recent bounces and the skipped addresses,
 with a **Check now** button.
@@ -1248,12 +1255,12 @@ Staff limited to some teams can send in-app posts only to their teams.
 ## Sync the GameChanger schedule
 
 GameChanger has no API, but it can share a team's schedule as a calendar
-subscription link (the kind phone calendars subscribe to). idev reads that link:
+subscription link (the kind phone calendars subscribe to). CutNine reads that link:
 
 1. In the GameChanger app, open the team's **Schedule**, choose the option to
    sync or subscribe to your calendar, and copy the link (it usually starts with
    `webcal://`).
-2. In idev, open **Site Admin → Calendar sync** and click **Add a calendar**.
+2. In CutNine, open **Site Admin → Calendar sync** and click **Add a calendar**.
 3. Pick the team or age group, paste the link, and click **Add calendar**.
 
 Add one calendar for each team or age group in GameChanger. A team can have more
@@ -1271,12 +1278,12 @@ For a team with a single calendar you can also click **Schedule** on the team in
 
 Choose how often calendars sync under **Automatic sync** (every 1, 3, 6, 12 or
 24 hours, or off; the default is every 3 hours, or
-`IDEV_CALENDAR_SYNC_HOURS` if set). **Sync all now** syncs every calendar at
+`CUTNINE_CALENDAR_SYNC_HOURS` if set). **Sync all now** syncs every calendar at
 once, and coaches can click **Sync GameChanger** on the Schedule page at any
 time. A calendar that fails shows the error on the tab and in the
 **Site Admin → Support** health checks. Games are
 matched by GameChanger's own ID, so changed times or fields update in place
-instead of being duplicated. Synced games are read-only in idev; change them in
+instead of being duplicated. Synced games are read-only in CutNine; change them in
 GameChanger. A future game that disappears from GameChanger stays on the
 Schedule marked **Cancelled** (and can then be deleted). **Remove link** in
 the team's Schedule window stops syncing all of that team's calendars and turns

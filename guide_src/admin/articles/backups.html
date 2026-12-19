@@ -5,7 +5,7 @@ order: 1
 level: Intermediate
 minutes: 8
 summary: Make full backups on a schedule to your computer, OneDrive, Google Drive or a USB drive, protect them with a password, and restore one if something goes wrong.
-keywords: backup restore schedule password onedrive google drive usb zip idevbackup data safety lost recover
+keywords: backup restore schedule password onedrive google drive usb zip cutninebackup idevbackup data safety lost recover
 related: updates-support, multiple-organizations, troubleshooting
 ---
 <p>Your data lives in one folder on the computer that runs CutNine. A backup is a full copy you can keep somewhere else. Make one before anything risky, and let a schedule make them for you.</p>
@@ -22,9 +22,9 @@ related: updates-support, multiple-organizations, troubleshooting
 <h2>Set up automatic backups</h2>
 <p>Under <strong>Backup settings</strong>:</p>
 <ul>
-  <li><strong>Where backups go.</strong> Click <strong>Add a location</strong>. Choose this computer (<code>Documents/idev backups</code>), <strong>OneDrive</strong>, <strong>Google Drive</strong> (greyed out until that app is installed and signed in), or <strong>Another folder</strong> such as a USB drive or network folder. Every backup is saved to every location, up to six.</li>
+  <li><strong>Where backups go.</strong> Click <strong>Add a location</strong>. Choose this computer (<code>Documents/CutNine backups</code>), <strong>OneDrive</strong>, <strong>Google Drive</strong> (greyed out until that app is installed and signed in), or <strong>Another folder</strong> such as a USB drive or network folder. Every backup is saved to every location, up to six.</li>
   <li><strong>Schedule.</strong> Choose <strong>Off</strong>, <strong>Daily</strong>, <strong>Weekly</strong> or <strong>Monthly</strong>, plus a time. Keep the newest 5, 10, 20, 30 or all backups in each place.</li>
-  <li><strong>Password.</strong> Tick <strong>Password protect backups</strong>, enter at least 8 characters, and type it again. Protected backups are encrypted <code>.idevbackup</code> files. Unprotected ones are plain <code>.zip</code> files.</li>
+  <li><strong>Password.</strong> Tick <strong>Password protect backups</strong>, enter at least 8 characters, and type it again. Protected backups are encrypted <code>.cutninebackup</code> files (<code>.idevbackup</code> from before the rename to CutNine). Unprotected ones are plain <code>.zip</code> files.</li>
 </ul>
 <p>Click <strong>Save backup settings</strong>. A scheduled backup runs only while CutNine is running. If one is missed, it runs the next time CutNine starts, and a failed one retries an hour later and shows in the Support tab.</p>
 
@@ -32,7 +32,7 @@ related: updates-support, multiple-organizations, troubleshooting
 
 <h2>Restore a backup</h2>
 <ol class="steps">
-  <li>In <strong>Saved backups</strong>, click <strong>Restore</strong> beside the file, or <strong>Restore from a file&hellip;</strong> to pick a <code>.idevbackup</code> or <code>.zip</code> from anywhere.</li>
+  <li>In <strong>Saved backups</strong>, click <strong>Restore</strong> beside the file, or <strong>Restore from a file&hellip;</strong> to pick a <code>.cutninebackup</code>, <code>.idevbackup</code> or <code>.zip</code> from anywhere.</li>
   <li>If it is protected, type the <strong>Backup password</strong>.</li>
   <li>Read the warning, then click <strong>Replace everything with this backup</strong>. The app reloads in a few seconds.</li>
 </ol>

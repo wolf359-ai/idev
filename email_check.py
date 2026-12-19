@@ -8,13 +8,14 @@ network that blocks DNS never stops a send.
 
 from __future__ import annotations
 
-import os
 import random
 import re
 import socket
 import struct
 import threading
 import time
+
+from app_identity import setting
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -185,7 +186,7 @@ def _lookup(domain: str) -> str:
 def mail_domain_status(domain: str) -> str:
     """One of ok, none (can't receive email) or unknown (DNS unreachable)."""
     domain = domain.lower().strip(".")
-    if os.environ.get("IDEV_SKIP_MX") == "1":
+    if setting("SKIP_MX") == "1":
         return "unknown"
     now = time.time()
     with _cache_lock:

@@ -54,8 +54,8 @@ def server(data: str, prepare=None):
             sys.path.insert(0, str(REPO))
         import app
         prepare(app.Store(Path(data) / "data.json"))
-    env = {k: v for k, v in os.environ.items() if not k.startswith("IDEV_")}
-    env.update(IDEV_DATA=f"{data}/data.json", IDEV_PORT=str(PORT))
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("IDEV_", "CUTNINE_"))}
+    env.update(CUTNINE_DATA=f"{data}/data.json", CUTNINE_PORT=str(PORT))
     log_path = f"{data}/server.log"
     log = open(log_path, "w")
     proc = subprocess.Popen(["python3", "app.py"], cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)

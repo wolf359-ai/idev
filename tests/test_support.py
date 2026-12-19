@@ -222,7 +222,7 @@ class SupportHttpTests(unittest.TestCase):
         body = json.loads(response.read())
         conn.close()
         self.assertEqual(response.status, 200)
-        self.assertRegex(response.getheader("Content-Disposition"), r'attachment; filename="idev-support-\d{8}-\d{4}\.json"')
+        self.assertRegex(response.getheader("Content-Disposition"), r'attachment; filename="cutnine-support-\d{8}-\d{4}\.json"')
         self.assertIn("checks", body)
 
         _s, teams = self.call("GET", "/api/teams")

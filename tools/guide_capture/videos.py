@@ -168,12 +168,12 @@ def video_first_day(pw, one_time, log_path, admin: bool):
     context, page, rec = new_recording(browser)
     if admin:
         printed = [
-            ln.rstrip().replace(f":{harness.PORT}", ":8765").replace("/tmp/guide-capture/video-data/data.json", "/Users/you/Documents/idev data/data.json")
+            ln.rstrip().replace(f":{harness.PORT}", ":8765").replace("/tmp/guide-capture/video-data/data.json", "/Users/you/Documents/CutNine data/data.json")
             for ln in Path(log_path).read_text().splitlines() if not ln.startswith("127.0.0.1")
         ]
-        page.set_content(first_run.terminal_html(["Checking for updates...", "idev is up to date.", ""] + printed))
+        page.set_content(first_run.terminal_html(["Checking for updates...", "CutNine is up to date.", ""] + printed))
         rec.t0 = time.time()
-        rec.caption("Start idev from its launcher. A window opens and prints the address and a one-time password.", 4.5)
+        rec.caption("Start CutNine from its launcher. A window opens and prints the address and a one-time password.", 4.5)
         rec.caption("Keep that window open while the organization uses the app.", 2.5, log=False)
         page.goto(harness.BASE + "/")
         page.wait_for_selector("#login-username")

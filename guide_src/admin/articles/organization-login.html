@@ -5,7 +5,7 @@ order: 7
 level: Intermediate
 minutes: 8
 summary: Add each organization to the cutnine.app Log In page with one command, so families can type a code or use a short link. Pause an organization with a message when needed.
-keywords: log in login page organization code short link deep link paused pause organizations.json tools/organizations.py cutnine.app find organization website sign in username password IDEV_WEBSITE_ORIGINS
+keywords: log in login page organization code short link deep link paused pause organizations.json tools/organizations.py cutnine.app find organization website sign in username password CUTNINE_WEBSITE_ORIGINS
 related: cloudflare-address, multiple-organizations, first-sign-in
 ---
 <p>Families and coaches start at <strong>cutnine.app</strong> and choose <strong>Log In</strong>. They type their organization&rsquo;s <strong>code</strong> (such as <code>foothill</code>) or its address (such as <code>foothill.cutnine.app</code>), and CutNine sends them to that organization&rsquo;s own sign-in page. Each organization also gets a <strong>short link</strong>, <code>cutnine.app/login/foothill/</code>, which you can put in emails, flyers and QR codes.</p>
@@ -57,7 +57,7 @@ python3 tools/organizations.py resume foothill</code></pre>
   <li>If the password is wrong, or sign-in is blocked or turned off, the visitor lands on the organization&rsquo;s own sign-in page with a note saying why, and can sign in there.</li>
   <li>Each sign-in shows in the organization&rsquo;s activity log as &ldquo;Signed in (from the website)&rdquo;.</li>
 </ul>
-<p>To change which websites may sign people in, start the organization with <code>IDEV_WEBSITE_ORIGINS</code> set to a space-separated list of addresses, such as <code>https://cutnine.app https://login.rivercity.org</code>. Set it to <code>off</code> to turn sign-in from a website off for that organization. Its own sign-in page and short link still work.</p>
+<p>To change which websites may sign people in, start the organization with <code>CUTNINE_WEBSITE_ORIGINS</code> set to a space-separated list of addresses, such as <code>https://cutnine.app https://login.rivercity.org</code>. Set it to <code>off</code> to turn sign-in from a website off for that organization. Its own sign-in page and short link still work.</p>
 <div class="note warn"><span class="label">Heads up</span>Older CutNine versions don&rsquo;t accept sign-in from the website. Update an organization ({{a:updates-support}}) before you list it. Otherwise visitors who sign in on cutnine.app see a plain error from the organization&rsquo;s server and need to use its short link instead.</div>
 
 <h2>Other commands</h2>
@@ -77,7 +77,7 @@ python3 tools/organizations.py resume foothill</code></pre>
   <li><strong>&ldquo;Code is reserved&rdquo; or &ldquo;already used&rdquo;.</strong> Choose another code. Two organizations cannot share a code or an address.</li>
   <li><strong>The address is refused.</strong> It must start with <code>https://</code> and be only the address, with no path after it. Only <code>localhost</code> may use <code>http://</code>, for testing.</li>
   <li><strong>The short link shows a 404.</strong> The short-link page was not published. Run <code>check</code>, then publish the whole website folder again.</li>
-  <li><strong>Visitors always land on the organization&rsquo;s page with &ldquo;Signing in from the CutNine website isn&rsquo;t available&rdquo;.</strong> <code>IDEV_WEBSITE_ORIGINS</code> doesn&rsquo;t include the website&rsquo;s address, or is <code>off</code>. Fix the setting and restart the organization.</li>
+  <li><strong>Visitors always land on the organization&rsquo;s page with &ldquo;Signing in from the CutNine website isn&rsquo;t available&rdquo;.</strong> <code>CUTNINE_WEBSITE_ORIGINS</code> doesn&rsquo;t include the website&rsquo;s address, or is <code>off</code>. Fix the setting and restart the organization.</li>
   <li><strong>Visitors see a plain error after typing their password on cutnine.app.</strong> The organization runs a CutNine version from before sign-in from the website. Update it.</li>
   <li><strong>The Log In page says it can&rsquo;t load the list.</strong> <code>organizations.json</code> was not published next to the Log In page, or the visitor is offline.</li>
 </ul>
