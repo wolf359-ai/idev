@@ -20532,8 +20532,26 @@
     renderResources();
   }
 
+  function teamSport(teamId) {
+    const team = teamById(teamId);
+    return team ? team.sport || "Softball" : "";
+  }
+
+  function resourceFitsTeam(item, teamId) {
+    if (item.team_id) return item.team_id === teamId;
+    return !item.sport || !teamId || teamSport(teamId) === item.sport;
+  }
+
+  function resourceAudience(item) {
+    const team = item.team_id ? teamById(item.team_id) : null;
+    if (team) return team.name;
+    return item.sport ? `All ${item.sport.toLowerCase()} teams` : "All teams";
+  }
+
   function resourceInScope(item) {
-    return !item.team_id || isPlayerView() || teamSelected(item.team_id);
+    if (isPlayerView()) return true;
+    if (item.team_id) return teamSelected(item.team_id);
+    return !item.sport || shell.teams.some((t) => teamSelected(t.id) && resourceFitsTeam(item, t.id));
   }
 
   function resourceMatches(item) {
@@ -20640,11 +20658,10 @@
     previewingFile = null;
     fill(document.getElementById("resource-preview-badge"), resourceBadge(item));
     document.getElementById("resource-preview-title").textContent = item.title;
-    const team = item.team_id ? teamById(item.team_id) : null;
     document.getElementById("resource-preview-meta").textContent = [
       resourceCategory(item.category).one,
       item.kind === "link" ? resourceHost(item.url) : [String(item.file_ext || "").toUpperCase(), fmtBytes(item.file_size)].filter(Boolean).join(" · "),
-      !isPlayerView() && shell.teams.length > 1 ? (team ? team.name : "All teams") : "",
+      !isPlayerView() && shell.teams.length > 1 ? resourceAudience(item) : "",
     ].filter(Boolean).join(" · ");
     const notes = document.getElementById("resource-preview-notes");
     notes.textContent = item.notes || "";
@@ -20777,10 +20794,9 @@
 
   function resourceRow(item) {
     const player = isPlayerView();
-    const team = item.team_id ? teamById(item.team_id) : null;
     const facts = [
       item.kind === "link" ? resourceHost(item.url) : [String(item.file_ext || "").toUpperCase(), fmtBytes(item.file_size)].filter(Boolean).join(" · "),
-      !player && shell.teams.length > 1 ? (team ? team.name : "All teams") : "",
+      !player && shell.teams.length > 1 ? resourceAudience(item) : "",
       `Added ${formatDay(item.created_at)}${!player && item.created_by ? ` by ${item.created_by}` : ""}`,
     ].filter(Boolean);
     const row = el(
@@ -21476,15 +21492,18 @@
     resourceError("");
     const teamSelect = document.getElementById("resource-team");
     const limited = state.role === "staff" && !canAdmin();
+    const drills = res.library === "drills";
+    const sports = [...new Set(shell.teams.map((t) => t.sport || "Softball"))].sort();
+    const bySport = !limited && (drills || (item && item.sport)) && (sports.length > 1 || (item && item.sport));
     fill(
       teamSelect,
       limited ? null : el("option", { value: "" }, "All teams"),
+      bySport ? [...new Set([...sports, ...(item && item.sport ? [item.sport] : [])])].map((sport) => el("option", { value: `sport:${sport}` }, `All ${sport.toLowerCase()} teams`)) : null,
       shell.teams.filter((t) => !t.archived || (item && item.team_id === t.id)).map((t) => el("option", { value: t.id }, t.name)),
     );
     document.getElementById("resource-team-label").classList.toggle("hidden", shell.teams.length < 2 && !limited);
     fillCategorySelect();
     showNewCategory(false);
-    const drills = res.library === "drills";
     document.getElementById("resource-title").placeholder = drills ? "e.g. Soft toss drill" : "e.g. 2027 USA Softball rule book";
     resourceForm.querySelector(".resource-kind").classList.toggle("hidden", Boolean(item));
     document.getElementById("resource-modal-title").textContent = item
@@ -21495,7 +21514,7 @@
     if (item) {
       document.getElementById("resource-title").value = item.title;
       document.getElementById("resource-category").value = item.category;
-      teamSelect.value = item.team_id || "";
+      teamSelect.value = item.team_id || (item.sport ? `sport:${item.sport}` : "");
       document.getElementById("resource-notes").value = item.notes || "";
       document.getElementById("resource-url").value = item.url || "";
       setResourceKind(item.kind);
@@ -21676,10 +21695,12 @@
     resourceError("");
     const save = document.getElementById("resource-save");
     const label = save.textContent;
+    const audience = document.getElementById("resource-team").value;
     const body = {
       title: document.getElementById("resource-title").value.trim(),
       category: document.getElementById("resource-category").value,
-      team_id: document.getElementById("resource-team").value,
+      team_id: audience.startsWith("sport:") ? "" : audience,
+      sport: audience.startsWith("sport:") ? audience.slice(6) : "",
       notes: document.getElementById("resource-notes").value,
       library: res.library,
     };
@@ -21718,7 +21739,7 @@
     res.sharingProgram = Boolean(program);
     resourceShareForm.reset();
     const roster = state.players
-      .filter((p) => (item.team_id ? p.team_id === item.team_id : teamSelected(p.team_id)))
+      .filter((p) => (item.team_id ? p.team_id === item.team_id : teamSelected(p.team_id) && resourceFitsTeam(item, p.team_id)))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const team = item.team_id ? teamById(item.team_id) : null;
     document.getElementById("resource-share-title").textContent = `Send "${item.title}"`;
@@ -22819,7 +22840,7 @@
 
 
   function planLibraryFiles(ev) {
-    return libraries.drills.items.filter((r) => !r.team_id || r.team_id === ev.team_id);
+    return libraries.drills.items.filter((r) => resourceFitsTeam(r, ev.team_id));
   }
 
   function planLibraryOptions(ev, option) {
@@ -22924,7 +22945,7 @@
     }
     const d = planUi.draft;
     const rerender = () => renderPlanPage();
-    const drills = (libraries.drills.items || []).filter((r) => !r.deleted_at && (!r.team_id || !plan.team_id || r.team_id === plan.team_id)).sort((a, b) => a.title.localeCompare(b.title));
+    const drills = (libraries.drills.items || []).filter((r) => !r.deleted_at && (!plan.team_id || resourceFitsTeam(r, plan.team_id))).sort((a, b) => a.title.localeCompare(b.title));
     const coaches = [...new Set((state.staff || []).map((s) => s.name).filter(Boolean))];
     const textInput = (obj, key, attrs) => el("input", { type: "text", value: obj[key] || "", onInput: (e) => (obj[key] = e.target.value), ...attrs });
     const drillSelect = (obj) =>
@@ -23420,7 +23441,7 @@
 
   function programFits(item) {
     const team = document.getElementById("program-team").value;
-    return !item.team_id || item.team_id === team;
+    return item.team_id ? item.team_id === team : resourceFitsTeam(item, team);
   }
 
   function renderProgramBuilder() {

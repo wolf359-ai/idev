@@ -7,6 +7,7 @@ import io
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,6 +43,34 @@ class DrillLibraryTests(unittest.TestCase):
 
     def player(self, pid: str) -> dict:
         return {"role": "player", "player_id": pid}
+
+    def test_drill_for_every_team_of_one_sport(self) -> None:
+        self.store.update_team(self.other, {"name": "Other 14U", "sport": "Baseball"})
+        item = self.drill(team_id="", sport="baseball")
+        self.assertEqual((item["team_id"], item["sport"]), ("", "Baseball"))
+        shared = self.store.share_resource(item["id"], {"audience": "team", "notify": False}, None, "Coach")
+        self.assertEqual(shared["audience_count"], 1)
+        self.assertEqual([r["id"] for r in self.store.list_resources(self.player(self.zoe), "drills")], [item["id"]])
+        self.assertEqual(self.store.list_resources(self.player(self.ava), "drills"), [])
+        with self.assertRaises(ValueError):
+            self.store.share_resource(item["id"], {"audience": "players", "player_ids": [self.ava], "notify": False}, None, "Coach")
+
+        moved = self.store.update_resource(item["id"], {"title": item["title"], "category": "hitting", "team_id": "", "sport": "Softball"}, None)
+        self.assertEqual((moved["sport"], moved["audience_count"]), ("Softball", 2))
+        picked = self.store.update_resource(item["id"], {"title": item["title"], "category": "hitting", "team_id": self.other, "sport": "Softball"}, None)
+        self.assertEqual((picked["team_id"], picked["sport"]), (self.other, ""))
+        with self.assertRaisesRegex(ValueError, "softball, baseball"):
+            self.drill(team_id="", sport="Cricket")
+
+    def test_staff_see_sport_drills_only_for_their_sport(self) -> None:
+        self.store.update_team(self.other, {"name": "Other 14U", "sport": "Baseball"})
+        baseball = self.drill("Baseball.pdf", team_id="", sport="Baseball")["id"]
+        everyone = self.drill("Everyone.pdf", team_id="")["id"]
+        staff = {"role": "staff"}
+        with mock.patch.object(self.store, "team_scope", return_value={self.team}):
+            self.assertEqual({r["id"] for r in self.store.list_resources(staff, "drills")}, {everyone})
+        with mock.patch.object(self.store, "team_scope", return_value={self.other}):
+            self.assertEqual({r["id"] for r in self.store.list_resources(staff, "drills")}, {everyone, baseball})
 
     def test_seeding_adds_pdfs_and_programs_once(self) -> None:
         added = self.store.seed_drill_library()
