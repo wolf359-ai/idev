@@ -520,6 +520,7 @@ marked `Secure`.
 - **Skills** — hitting, fielding, throwing, and other softball skills
 - **Ratings** — click 1–5 on a skill; click the left half of a circle for a half point (e.g. 3.5). Each click is saved as a new rating
 - **Resources** — upload rule books, league documents and waivers, or add links to training videos; send them to players, flag them for review, and see who opened them
+- **Saved locations** — keep the fields and venues your teams use under **Locations** on Schedule (address, fields, phone, parking and directions, staff-only notes), pick one with its field when adding an event or tryout, and families get the address, an Open in Maps button and parking notes on each event
 - **GameChanger schedule** — paste a team's GameChanger calendar link and its games, times, and fields stay in sync on the Schedule
 - **GameChanger stats** — common offense and defense totals (AVG, OBP, SLG, OPS, and FLD% are calculated)
 - **Skill radar** — a spider chart of every skill's current rating, so strengths and weaknesses stand out at a glance
