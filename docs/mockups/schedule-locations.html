@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Schedule locations (mockup) | CutNine</title>
+<style>
+@font-face { font-family: "Chakra Petch"; src: url("../../static/fonts/chakra-petch-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url("../../static/fonts/chakra-petch-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url("../../static/fonts/chakra-petch-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
+/* The app's own tokens (static/style.css), dark then light. */
+:root {
+  --bg: #080b11; --bg-2: #0a0e15; --panel: #10151f; --panel-2: #0d121b; --panel-3: #141b27;
+  --line: #1c2735; --line-soft: #161f2b; --ink: #e7eef6; --ink-strong: #fff; --muted: #8494a5; --muted-2: #5f6d7e;
+  --cyan: #3b82f6; --green: #34d399; --orange: #7dd3fc; --red: #f5566c; --warn: #fb923c;
+  --on-primary: #ffffff; --tint: 255, 255, 255;
+  --top-1: #0c1119; --top-2: #090d14; --side-1: #0b0f17; --side-2: #080b11;
+  --field-bg: #0b1019; --btn-bg: #121826; --btn-hover: #16202f;
+  --action: var(--cyan); --action-hover: color-mix(in srgb, var(--cyan) 88%, #fff); --on-action: var(--on-primary);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, 0.35), 0 18px 40px rgba(0, 0, 0, 0.45);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
+}
+:root[data-mode="light"] {
+  --bg: #f9fafb; --bg-2: #f3f4f6; --panel: #ffffff; --panel-2: #f9fafb; --panel-3: #f3f4f6;
+  --line: #e5e7eb; --line-soft: #eceef1; --ink: #101828; --ink-strong: #101828; --muted: #687080; --muted-2: #687080;
+  --tint: 16, 24, 40; --top-1: #ffffff; --top-2: #ffffff; --side-1: #ffffff; --side-2: #ffffff;
+  --field-bg: #ffffff; --btn-bg: #ffffff; --btn-hover: #f3f4f6;
+  --action: #101828; --action-hover: #1d2939; --on-action: #ffffff;
+  --shadow-pop: 0 4px 6px -2px rgb(16 24 40 / 0.05), 0 16px 32px -6px rgb(16 24 40 / 0.16);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--cyan) 6%, transparent), transparent 60%), var(--bg);
+  color: var(--ink); font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; line-height: 1.45;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+::selection { background: color-mix(in srgb, var(--cyan) 35%, transparent); }
+input { caret-color: var(--cyan); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+html { scrollbar-color: var(--line) transparent; }
+svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- App shell (as in the app) ---------- */
+.app { display: grid; grid-template-columns: 256px minmax(0, 1fr); height: 100vh; }
+.side { display: flex; flex-direction: column; background: linear-gradient(180deg, var(--side-1), var(--side-2)); border-right: 1px solid var(--line-soft); min-height: 0; }
+.side-head { padding: 1rem 1rem 0.8rem; display: flex; justify-content: center; }
+.side-head .logo { height: 54px; }
+.side-nav { flex: 1; overflow: auto; padding: 0.4rem 0.6rem; display: flex; flex-direction: column; gap: 2px; }
+.nav-sep { height: 1px; background: var(--line-soft); margin: 0.45rem 0.3rem; }
+.nav-item { all: unset; cursor: pointer; display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.7rem; border-radius: 9px; color: var(--muted); font-size: 0.88rem; font-weight: 600; transition: background-color 0.12s, color 0.12s; }
+.nav-item:hover { background: rgba(var(--tint), 0.04); color: var(--ink); }
+.nav-item:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.nav-item.active { background: color-mix(in srgb, var(--cyan) 10%, transparent); color: var(--ink); box-shadow: inset 3px 0 0 var(--orange); }
+.nav-item.active .ico { color: var(--cyan); }
+.nav-new { margin-left: auto; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; padding: 0.1rem 0.4rem; border-radius: 999px; background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--ink); }
+.side-foot { display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1rem; border-top: 1px solid var(--line-soft); font-size: 0.8rem; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: linear-gradient(180deg, #fb923c, #f97316); color: #2a1405; }
+.side-foot small { display: block; color: var(--muted); font-size: 0.72rem; }
+
+.app-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.top { display: flex; align-items: center; gap: 1rem; padding: 0.7rem 1.4rem; background: linear-gradient(180deg, var(--top-1), var(--top-2)); position: relative; }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--cyan), color-mix(in srgb, var(--cyan) 30%, transparent) 70%, transparent); }
+.top-title { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.top-title b { color: var(--orange); font-weight: 700; }
+.top-sub { font-size: 0.82rem; color: var(--muted); letter-spacing: 0.02em; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.who { border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.75rem; }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; border: 1px solid var(--line); background: var(--btn-bg); border-radius: 9px; padding: 0.45rem 0.85rem; font-size: 0.86rem; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; transition: border-color 0.15s, background 0.15s, transform 0.05s; }
+.btn:hover { border-color: color-mix(in srgb, var(--cyan) 50%, transparent); background: var(--btn-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; border-color: var(--line); background: var(--btn-bg); }
+.btn-primary { background: var(--action); border-color: transparent; color: var(--on-action); font-weight: 700; }
+:root:not([data-mode="light"]) .btn-primary { background: linear-gradient(180deg, var(--cyan), color-mix(in srgb, var(--cyan) 85%, #000)); }
+.btn-primary:hover { background: var(--action-hover); border-color: transparent; }
+.btn-primary:disabled { background: var(--action); }
+.btn-sm { padding: 0.3rem 0.6rem; font-size: 0.78rem; border-radius: 8px; }
+.icon-btn { width: 34px; height: 34px; padding: 0; }
+.btn-text { border: 0; background: none; color: var(--muted); padding: 0.3rem 0.4rem; font-size: 0.8rem; font-weight: 600; }
+.btn-text:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.btn-text.danger:hover { color: var(--red); }
+
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); }
+.seg-btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.7rem; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.on { background: color-mix(in srgb, var(--cyan) 14%, transparent); color: var(--ink); }
+:root[data-mode="light"] .seg-btn.on { background: var(--panel); box-shadow: 0 1px 2px rgb(16 24 40 / 0.1); }
+.seg-lg .seg-btn { padding: 0.4rem 0.95rem; font-size: 0.86rem; }
+
+/* Event type colors (static/style.css) */
+:root { --t-practice: #22d3ee; --t-game: #fb923c; --t-tournament: #a78bfa; --t-training: #34d399; --t-scrimmage: #f6c552; }
+:root[data-mode="light"] { --t-practice: #0e7490; --t-game: #c2410c; --t-tournament: #7c3aed; --t-training: #047857; --t-scrimmage: #a16207; }
+.t-practice { --tc: var(--t-practice); } .t-game { --tc: var(--t-game); } .t-tournament { --tc: var(--t-tournament); }
+.t-training { --tc: var(--t-training); } .t-scrimmage { --tc: var(--t-scrimmage); }
+
+.ico-sm { width: 14px; height: 14px; }
+.meta { color: var(--muted); font-size: 0.84rem; }
+textarea, select { font: inherit; color: inherit; }
+
+/* ---------- Page ---------- */
+.page { flex: 1; min-height: 0; overflow: auto; padding: 1.3rem 1.4rem 2rem; }
+.page-head { display: flex; align-items: baseline; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.page-head h1 { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.01em; }
+.card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 1rem 1.1rem 1.2rem; }
+
+.cal-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+.cal-nav { display: flex; align-items: center; gap: 0.5rem; }
+.cal-month { min-width: 10.5rem; text-align: center; font-size: 1.05rem; font-weight: 700; }
+.cal-tools { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.btn .count { min-width: 1.35rem; padding: 0 0.35rem; border-radius: 999px; background: rgba(var(--tint), 0.08); color: var(--muted); font-size: 0.72rem; font-weight: 700; text-align: center; }
+.is-new { box-shadow: 0 0 0 1px color-mix(in srgb, var(--orange) 55%, transparent); }
+
+/* Agenda (list view), as in the app */
+.agenda { display: grid; gap: 0.9rem; }
+.agenda-day { display: grid; gap: 0.35rem; }
+.agenda-date { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-2); }
+.agenda-date.today { color: var(--orange); }
+.ev-row { cursor: pointer; display: grid; grid-template-columns: 7.6rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-left: 3px solid var(--tc); border-radius: 8px; background: var(--panel-2); transition: background-color 0.12s ease; text-align: left; width: 100%; }
+.ev-row:hover { background: color-mix(in srgb, var(--tc) 7%, var(--panel-2)); }
+.ev-time { font-size: 0.76rem; white-space: nowrap; }
+.btn-text { display: inline-flex; align-items: center; gap: 0.3rem; }
+.ev-main { display: grid; min-width: 0; gap: 0.1rem; }
+.ev-title { font-size: 0.86rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-sub { display: flex; align-items: center; gap: 0.3rem; font-size: 0.74rem; color: var(--muted); min-width: 0; }
+.ev-sub .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-sub .where.linked { color: var(--ink); }
+.ev-team { padding: 0.1rem 0.45rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.7rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.save-chip { flex: none; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.05rem 0.45rem; border: 1px dashed color-mix(in srgb, var(--orange) 60%, transparent); border-radius: 999px; background: none; color: var(--orange); font-size: 0.68rem; font-weight: 700; }
+.save-chip:hover { background: color-mix(in srgb, var(--orange) 12%, transparent); }
+.gc-tag { flex: none; font-size: 0.66rem; color: var(--muted-2); }
+.empty { padding: 1.4rem; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); text-align: center; font-size: 0.86rem; }
+
+/* Month grid */
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.month-dow { padding: 0.4rem 0.5rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.month-cell { min-height: 6.4rem; padding: 0.35rem; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.month-cell:nth-child(7n) { border-right: 0; }
+.month-cell.out { background: rgba(var(--tint), 0.015); }
+.month-cell.out .day-n { color: var(--muted-2); opacity: 0.6; }
+.day-n { font-size: 0.74rem; font-weight: 700; color: var(--muted); padding: 0.05rem 0.25rem; }
+.month-cell.today .day-n { color: var(--orange); }
+.cal-ev { display: flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.35rem; border: 0; border-radius: 5px; background: color-mix(in srgb, var(--tc) 13%, transparent); font-size: 0.7rem; text-align: left; min-width: 0; }
+.cal-ev:hover { background: color-mix(in srgb, var(--tc) 22%, transparent); }
+.cal-ev b { color: var(--tc); font-weight: 700; flex: none; }
+.cal-ev span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Event popover ---------- */
+.pop { position: fixed; z-index: 60; width: min(340px, calc(100vw - 16px)); display: grid; gap: 0.5rem; padding: 0.85rem 0.95rem 0.95rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-3); box-shadow: var(--shadow-pop); }
+.pop-head { display: flex; justify-content: space-between; align-items: center; }
+.pop-head .icon-btn { width: 28px; height: 28px; border: 0; background: none; color: var(--muted); }
+.type-pill { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tc); font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.pop-title { font-size: 1rem; font-weight: 800; }
+.pop-line { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--muted); }
+.venue { display: grid; gap: 0.45rem; padding: 0.65rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.venue-name { display: flex; align-items: flex-start; gap: 0.45rem; font-size: 0.86rem; font-weight: 700; }
+.venue-name .ico { color: var(--orange); margin-top: 1px; }
+.venue-name small { display: block; font-weight: 500; color: var(--muted); font-size: 0.76rem; margin-top: 0.1rem; }
+.venue-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.note-h { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); display: flex; align-items: center; gap: 0.3rem; }
+.note-t { font-size: 0.78rem; line-height: 1.45; }
+.staff-note { padding: 0.45rem 0.55rem; border-radius: 8px; background: color-mix(in srgb, var(--warn) 9%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 25%, transparent); }
+.staff-note .note-h { color: color-mix(in srgb, var(--warn) 80%, var(--ink)); }
+.pop-actions { display: flex; gap: 0.4rem; margin-top: 0.2rem; }
+.plain-where { display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; }
+.plain-where .btn-text { padding: 0; color: var(--cyan); }
+
+/* ---------- Locations sheet ---------- */
+.scrim { position: fixed; inset: 0; z-index: 70; background: rgba(4, 8, 14, 0.45); opacity: 0; pointer-events: none; transition: opacity 0.2s var(--ease); }
+:root[data-mode="light"] .scrim { background: rgb(16 24 40 / 0.25); }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.sheet { position: fixed; z-index: 71; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); box-shadow: var(--shadow-pop); transform: translateX(104%); transition: transform 0.28s var(--ease); }
+.sheet.open { transform: none; }
+.sheet-head { display: flex; align-items: center; gap: 0.6rem; padding: 1rem 1.1rem 0.8rem; border-bottom: 1px solid var(--line-soft); }
+.sheet-head h2 { font-size: 1.1rem; font-weight: 800; margin-right: auto; }
+.sheet-head .icon-btn { border: 0; background: none; color: var(--muted); border-radius: 8px; display: grid; place-items: center; }
+.sheet-head .icon-btn:hover { color: var(--ink); background: rgba(var(--tint), 0.06); }
+.sheet-body { flex: 1; overflow: auto; padding: 0.9rem 1.1rem 1.2rem; display: grid; align-content: start; gap: 0.8rem; }
+.sheet-foot { display: flex; align-items: center; gap: 0.5rem; padding: 0.8rem 1.1rem; border-top: 1px solid var(--line-soft); }
+.sheet-foot .grow { margin-right: auto; }
+
+.search { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.7rem; border: 1px solid var(--line); border-radius: 9px; background: var(--field-bg); color: var(--muted); }
+.search input { flex: 1; border: 0; background: none; padding: 0.55rem 0; outline: none; color: var(--ink); }
+.search:focus-within { border-color: color-mix(in srgb, var(--cyan) 60%, transparent); }
+.loc-list { display: grid; gap: 0.4rem; }
+.loc-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.7rem; align-items: center; width: 100%; padding: 0.65rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); text-align: left; transition: border-color 0.15s, background 0.15s; }
+.loc-item:hover { border-color: color-mix(in srgb, var(--cyan) 45%, transparent); background: var(--btn-hover); }
+.loc-item .pin { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--orange) 12%, transparent); color: var(--orange); }
+.loc-item b { display: block; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loc-item small { display: block; font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loc-item .uses { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.loc-item.flash { animation: flash 1.4s var(--ease); }
+@keyframes flash { 0% { border-color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--panel-2)); } }
+.sheet-intro { font-size: 0.8rem; color: var(--muted); }
+
+/* Form */
+.form { display: grid; gap: 0.85rem; }
+.fld { display: grid; gap: 0.3rem; }
+.fld > span { font-size: 0.78rem; font-weight: 700; display: flex; align-items: center; gap: 0.35rem; }
+.fld > span em { font-style: normal; font-weight: 500; color: var(--muted); }
+.fld input, .fld textarea, .fld select { width: 100%; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 9px; background: var(--field-bg); outline: none; }
+.fld textarea { min-height: 4.4rem; resize: vertical; line-height: 1.4; }
+.fld input:focus, .fld textarea:focus, .fld select:focus { border-color: color-mix(in srgb, var(--cyan) 60%, transparent); }
+.fld input::placeholder, .fld textarea::placeholder { color: var(--muted); }
+.fld small { font-size: 0.74rem; color: var(--muted); }
+.fld.staff textarea { background: color-mix(in srgb, var(--warn) 5%, var(--field-bg)); }
+.fld.staff > span .ico { color: var(--warn); }
+.fld.err input { border-color: var(--red); }
+.fld .err-t { color: var(--red); font-size: 0.74rem; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.row3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 0.6rem; }
+.addr-row { display: flex; gap: 0.4rem; }
+.addr-row input { flex: 1; }
+.tags { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; padding: 0.35rem; border: 1px solid var(--line); border-radius: 9px; background: var(--field-bg); }
+.tags:focus-within { border-color: color-mix(in srgb, var(--cyan) 60%, transparent); }
+.tags input { flex: 1; min-width: 8rem; border: 0 !important; padding: 0.2rem 0.3rem !important; background: none !important; }
+.tag { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.15rem 0.25rem 0.15rem 0.55rem; border-radius: 999px; background: rgba(var(--tint), 0.08); font-size: 0.78rem; font-weight: 600; }
+.tag button { border: 0; background: none; color: var(--muted); display: grid; place-items: center; padding: 0.1rem; border-radius: 50%; }
+.tag button:hover { color: var(--ink); background: rgba(var(--tint), 0.1); }
+.confirm { display: grid; gap: 0.6rem; padding: 0.75rem 0.8rem; border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--red) 7%, transparent); font-size: 0.82rem; }
+.confirm div { display: flex; gap: 0.4rem; }
+.btn-danger { background: var(--red); color: #fff; border-color: transparent; font-weight: 700; }
+.btn-danger:hover { background: color-mix(in srgb, var(--red) 88%, #000); border-color: transparent; }
+
+/* ---------- Add event dialog ---------- */
+.modal { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); padding: 1.2rem 1.25rem 1.1rem; width: min(500px, 94vw); box-shadow: var(--shadow-pop); overflow: visible; }
+.modal::backdrop { background: rgba(4, 8, 14, 0.62); }
+:root[data-mode="light"] .modal::backdrop { background: rgb(16 24 40 / 0.35); }
+.modal h2 { font-size: 1.1rem; font-weight: 800; margin-bottom: 0.9rem; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
+.combo { position: relative; }
+.combo-input { display: flex; align-items: center; gap: 0.45rem; padding: 0 0.6rem; border: 1px solid var(--line); border-radius: 9px; background: var(--field-bg); color: var(--muted); }
+.combo-input:focus-within { border-color: color-mix(in srgb, var(--cyan) 60%, transparent); }
+.combo-input input { flex: 1; border: 0 !important; background: none !important; padding: 0.55rem 0 !important; }
+.combo-input .clear { border: 0; background: none; color: var(--muted); display: grid; place-items: center; padding: 0.2rem; border-radius: 6px; }
+.combo-input .clear:hover { color: var(--ink); }
+.combo-input.linked .ico-pin { color: var(--orange); }
+.listbox { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); max-height: 16rem; overflow: auto; padding: 0.3rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-3); box-shadow: var(--shadow-pop); }
+.opt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.55rem; align-items: center; padding: 0.45rem 0.55rem; border-radius: 7px; cursor: pointer; }
+.opt .ico { color: var(--muted); }
+.opt b { display: block; font-size: 0.84rem; font-weight: 700; }
+.opt small { display: block; font-size: 0.74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opt mark { background: none; color: var(--cyan); }
+.opt[aria-selected="true"] { background: rgba(var(--tint), 0.07); }
+.opt[aria-selected="true"] .ico { color: var(--orange); }
+.opt-sep { height: 1px; background: var(--line-soft); margin: 0.25rem 0.2rem; }
+.opt-group { padding: 0.35rem 0.55rem 0.15rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
+.picked { display: flex; align-items: center; gap: 0.4rem; font-size: 0.76rem; color: var(--muted); }
+.newloc { display: grid; gap: 0.55rem; padding: 0.65rem 0.7rem; border: 1px dashed var(--line); border-radius: 10px; }
+.check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--cyan); }
+
+/* ---------- Toast ---------- */
+.toast { position: fixed; z-index: 90; left: 50%; bottom: 1.4rem; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; max-width: min(520px, calc(100vw - 2rem)); padding: 0.65rem 0.95rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-3); box-shadow: var(--shadow-pop); font-size: 0.84rem; transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); display: flex; gap: 0.5rem; align-items: center; }
+.toast .ico { color: var(--green); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.mock-ctl { display: flex; align-items: center; gap: 0.5rem; text-transform: none; letter-spacing: 0; }
+.mock-ctl .lbl { font-size: 0.72rem; color: var(--muted-2); letter-spacing: 0.08em; text-transform: uppercase; }
+.pmode { display: flex; gap: 2px; }
+.pmode-btn { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); display: grid; place-items: center; }
+.pmode-btn:hover { color: var(--ink); background: rgba(var(--tint), 0.05); }
+.pmode-btn.on { color: var(--ink); background: rgba(var(--tint), 0.09); }
+
+@media (max-width: 1180px) {
+  .app { grid-template-columns: 76px minmax(0, 1fr); }
+  .side-head .logo, .nav-item span, .nav-new, .side-foot div { display: none; }
+  .nav-item { justify-content: center; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
+  .side { display: none; }
+  .top { flex-wrap: wrap; gap: 0.5rem; padding: 0.7rem 0.9rem; }
+  .top-sub { display: none; }
+  .top-right { margin-left: 0; width: 100%; justify-content: space-between; }
+  .page { padding: 1rem 0.75rem 2rem; overflow: visible; }
+  .card { padding: 0.8rem 0.75rem 1rem; }
+  .cal-toolbar { gap: 0.6rem; }
+  .cal-nav { width: 100%; justify-content: space-between; }
+  .cal-month { min-width: 0; }
+  .cal-tools { width: 100%; }
+  .cal-tools .grow-sm { margin-right: auto; }
+  .btn .lbl-long { display: none; }
+  .ev-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.6rem; }
+  .ev-time { grid-column: 1 / -1; color: var(--muted); }
+  .month-cell { min-height: 4.2rem; padding: 0.2rem; }
+  .cal-ev { padding: 0; background: none; justify-content: center; }
+  .cal-ev span { display: none; }
+  .cal-ev b { width: 7px; height: 7px; border-radius: 50%; background: var(--tc); overflow: hidden; color: transparent; }
+  .pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; border-radius: 16px 16px 0 0; padding-bottom: 1.4rem; max-height: 80vh; overflow: auto; }
+  .row3 { grid-template-columns: 1fr 1fr; }
+  .row3 > :first-child { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Main menu">
+    <div class="side-head" id="side-logo"></div>
+    <nav class="side-nav" id="side-nav" aria-label="Pages"></nav>
+    <div class="side-foot"><span class="avatar">C</span><div><small>Welcome back</small><b>Coach</b></div></div>
+  </aside>
+
+  <div class="app-body">
+    <header class="top">
+      <div><div class="top-title">Your Team · <b>Softball</b></div><div class="top-sub">Team Roster: 14 · Head Coach: Casey Morgan</div></div>
+      <div class="top-right">
+        <div class="mock-ctl">
+          <span class="lbl">Mockup: view as</span>
+          <div class="seg" role="group" aria-label="View as">
+            <button type="button" class="seg-btn on" data-role="staff" aria-pressed="true">Coach</button>
+            <button type="button" class="seg-btn" data-role="family" aria-pressed="false">Family</button>
+          </div>
+        </div>
+        <div class="pmode" role="group" aria-label="Light or dark">
+          <button type="button" class="pmode-btn" data-mode="light" title="Light mode" aria-label="Light mode"></button>
+          <button type="button" class="pmode-btn on" data-mode="dark" title="Dark mode" aria-label="Dark mode"></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <div class="page-head">
+        <h1>Schedule</h1>
+        <p class="meta">Practices, games and tournaments for 12U Gold and 14U Blue.</p>
+      </div>
+      <section class="card" aria-label="Calendar">
+        <div class="cal-toolbar">
+          <div class="cal-nav">
+            <button type="button" class="btn icon-btn" id="prev" aria-label="Previous month"></button>
+            <h2 class="cal-month" id="month-label"></h2>
+            <button type="button" class="btn icon-btn" id="next" aria-label="Next month"></button>
+            <button type="button" class="btn btn-sm" id="today">Today</button>
+          </div>
+          <div class="cal-tools">
+            <div class="seg grow-sm" role="group" aria-label="Calendar view">
+              <button type="button" class="seg-btn" data-view="month" aria-pressed="false"></button>
+              <button type="button" class="seg-btn on" data-view="list" aria-pressed="true"></button>
+            </div>
+            <button type="button" class="btn staff-only" id="sync" title="Pull the latest games from GameChanger"><span class="lbl-long">Sync GameChanger</span><span class="lbl-short"></span></button>
+            <button type="button" class="btn staff-only is-new" id="open-locations"></button>
+            <button type="button" class="btn btn-primary staff-only" id="add-event"></button>
+          </div>
+        </div>
+        <div id="cal-body"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="pop hidden" id="pop" role="dialog" aria-label="Event"></div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="sheet" id="sheet" aria-label="Locations" aria-hidden="true">
+  <div class="sheet-head" id="sheet-head"></div>
+  <div class="sheet-body" id="sheet-body"></div>
+  <div class="sheet-foot" id="sheet-foot"></div>
+</aside>
+
+<dialog class="modal" id="event-modal" aria-labelledby="event-modal-title">
+  <form class="form" id="event-form" method="dialog" novalidate>
+    <h2 id="event-modal-title">Add event</h2>
+    <div class="row2">
+      <label class="fld"><span>Team</span><select name="team"><option>12U Gold</option><option>14U Blue</option></select></label>
+      <label class="fld"><span>Type</span><select name="type"><option value="practice">Practice</option><option value="game">Game</option><option value="tournament">Tournament</option><option value="training">Training</option><option value="scrimmage">Scrimmage</option></select></label>
+    </div>
+    <label class="fld"><span>Title</span><input name="title" maxlength="80" value="Practice" required></label>
+    <div class="row3">
+      <label class="fld"><span>Date</span><input type="date" name="date" value="2026-12-22"></label>
+      <label class="fld"><span>Start</span><input type="time" name="start" value="18:00"></label>
+      <label class="fld"><span>End</span><input type="time" name="end" value="20:00"></label>
+    </div>
+    <div class="fld" id="where-fld">
+      <span id="where-label">Location</span>
+      <div class="combo" id="combo"></div>
+      <div id="where-extra"></div>
+    </div>
+    <label class="fld"><span>Notes <em>(optional)</em></span><textarea name="notes" rows="2" placeholder="Bring helmets and water"></textarea></label>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="cancel-event">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save event</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  const ICONS = {
+    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+    chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
+    clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
+    book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    contact: '<path d="M16 2v2"/><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/><path d="M8 2v2"/><circle cx="12" cy="11" r="3"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+    star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+    palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H16a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 22Z"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="11.5" cy="7" r="1.2"/><circle cx="16.5" cy="9" r="1.2"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
+    pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chevL: '<path d="m15 18-6-6 6-6"/>',
+    chevR: '<path d="m9 18 6-6-6-6"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    map: '<path d="M14.1 6.3 9.9 4.2a2 2 0 0 0-1.8 0L3.6 6.4A1 1 0 0 0 3 7.3v12.1a1 1 0 0 0 1.4.9l3.7-1.8a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.2a1 1 0 0 0 .6-.9V5.4a1 1 0 0 0-1.4-.9l-3.7 1.8a2 2 0 0 1-1.8 0z"/><path d="M15 6.8v15M9 3.2v15"/>',
+    car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2.7-3.6A2 2 0 0 0 13.7 6H7.2a2 2 0 0 0-1.8 1.1L4 10l-1.4.5A1.5 1.5 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    edit: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    sync: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  };
+  const svg = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
+  const shield = (stroke, fill) => `<path d="M10 6h40v30L30 54 10 36z" fill="${fill}" stroke="${stroke}" stroke-width="5" stroke-linejoin="round"/><path d="m30 17 3.6 7.3 8 1.2-5.8 5.6 1.4 8L30 35.3l-7.2 3.8 1.4-8-5.8-5.6 8-1.2z" fill="${stroke}"/>`;
+  const LOGOS = {
+    dark: `<svg class="logo" viewBox="0 0 200 124" role="img" aria-label="Your Team"><g transform="translate(70 0)">${shield("#60a5fa", "#1e293b")}</g><text x="100" y="92" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="25" fill="#ffffff">YOUR TEAM</text><text x="100" y="114" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" letter-spacing="5" fill="#94a3b8">SPORTS CLUB</text></svg>`,
+    light: `<svg class="logo" viewBox="0 0 200 124" role="img" aria-label="Your Team"><g transform="translate(70 0)">${shield("#2563eb", "#dbeafe")}</g><text x="100" y="92" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="25" fill="#0f172a">YOUR TEAM</text><text x="100" y="114" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" letter-spacing="5" fill="#475569">SPORTS CLUB</text></svg>`,
+  };
+
+  // ---------- Demo data ----------
+  const TODAY = "2026-12-18";
+  const TYPES = { practice: "Practice", game: "Game", tournament: "Tournament", training: "Training", scrimmage: "Scrimmage" };
+  let nextId = 100;
+  const venues = [
+    { id: "v1", name: "Central Park", address: "1200 Park Ave, Springfield", fields: ["Field 1", "Field 2", "Field 3", "Field 4"], phone: "(555) 201-4410",
+      directions: "Lot B off Park Ave is closest to Fields 3 and 4. Restrooms are behind Field 2.", staff: "Equipment shed code 4417. The light switch box is beside the Field 3 dugout." },
+    { id: "v2", name: "Lincoln High School", address: "455 Lincoln Way, Springfield", fields: ["Varsity", "JV"], phone: "",
+      directions: "Park in the student lot on 5th St. The front lot is staff only on weekdays.", staff: "Gate opens 30 minutes before practice. If it's locked, call Coach Reyes at (555) 310-2287." },
+    { id: "v3", name: "Swing Shop Training Center", address: "88 Industrial Rd, Unit C, Springfield", fields: [], phone: "(555) 448-0921",
+      directions: "Indoor cages. Enter through the side door and sign in at the front desk.", staff: "Booked under Your Team. We have cages 1–4." },
+    { id: "v4", name: "Maple Elementary", address: "730 Maple St, Springfield", fields: [], phone: "",
+      directions: "Back field, reached from the Oak St entrance.", staff: "" },
+    { id: "v5", name: "Riverside Sports Complex", address: "2100 River Rd, Riverton", fields: ["Field 1", "Field 2", "Field 3", "Field 4", "Field 5", "Field 6"], phone: "",
+      directions: "Parking is $10 cash at the main gate. Allow 15 minutes to walk to Fields 5 and 6.", staff: "" },
+  ];
+  const ev = (date, start, end, type, title, team, venue, field, extra = {}) => ({ id: "e" + nextId++, date, start, end, type, title, team, venue, field, location: "", ...extra });
+  const events = [
+    ev("2026-12-16", "18:00", "20:00", "practice", "Practice", "12U Gold", "v1", "Field 3"),
+    ev("2026-12-18", "17:30", "19:00", "training", "Hitting cages", "12U Gold", "v3", ""),
+    ev("2026-12-19", "09:00", "11:00", "practice", "Practice", "14U Blue", "v2", "JV"),
+    ev("2026-12-19", "12:00", "14:00", "scrimmage", "Scrimmage vs. Hawks", "12U Gold", "v1", "Field 4"),
+    ev("2026-12-22", "18:00", "20:00", "practice", "Practice", "12U Gold", "v1", "Field 3"),
+    ev("2026-12-23", "18:00", "20:00", "practice", "Practice", "14U Blue", "v4", ""),
+    ev("2026-12-29", "17:30", "19:00", "training", "Hitting cages", "14U Blue", "v3", ""),
+    ev("2027-01-02", "08:00", "", "tournament", "Winter Classic, day 1", "12U Gold", null, "", { location: "Twin Creeks Sports Complex, 4500 Creek Pkwy", gc: true }),
+    ev("2027-01-03", "08:00", "", "tournament", "Winter Classic, day 2", "12U Gold", null, "", { location: "Twin Creeks Sports Complex, 4500 Creek Pkwy", gc: true }),
+    ev("2027-01-05", "18:00", "20:00", "practice", "Practice", "12U Gold", "v1", "Field 3"),
+    ev("2027-01-09", "10:00", "12:00", "game", "vs. Riverton Rockets", "14U Blue", "v5", "Field 2", { gc: true }),
+    ev("2027-01-10", "13:00", "15:00", "game", "at Springfield Storm", "12U Gold", null, "", { location: "Hillside Park Field 2", gc: true }),
+  ];
+
+  const state = { role: "staff", view: "list", month: new Date(2026, 11, 1), sheet: null, popFor: null };
+  const isStaff = () => state.role === "staff";
+  const venueOf = (e) => venues.find((v) => v.id === e.venue) || null;
+  const usesOf = (v) => events.filter((e) => e.venue === v.id).length;
+  const whereText = (e) => { const v = venueOf(e); return v ? [v.name, e.field].filter(Boolean).join(" · ") : e.location; };
+  const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const fmtTime = (t) => { if (!t) return "All day"; const [h, m] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+  const timeRange = (e) => (e.start ? (e.end ? `${fmtTime(e.start)} – ${fmtTime(e.end)}` : fmtTime(e.start)) : "All day");
+
+  let toastTimer;
+  function toast(text) {
+    const t = $("toast");
+    t.innerHTML = `${svg("check")}<span>${text}</span>`;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 3600);
+  }
+  const openMaps = (q) => toast(`Opens Google Maps (Apple Maps on iPhone and iPad) at <b>${esc(q)}</b>.`);
+
+  // ---------- Shell ----------
+  function renderShell() {
+    $("side-logo").innerHTML = document.documentElement.dataset.mode === "light" ? LOGOS.light : LOGOS.dark;
+    const groups = [
+      [["home", "Home"], ["calendar", "Schedule", true], ["trend", "Player Development"], ["chart", "Reports"], ["clipboard", "Drills & Plans"], ["book", "Resources"]],
+      [["shield", "Team & Staff"], ["users", "Roster & Logins"], ["star", "Tryouts"], ["contact", "Contacts"], ["mail", "Messages"], ["palette", "Theme Studio"], ["settings", "Site Admin"], ["help", "Help"]],
+    ];
+    $("side-nav").innerHTML = groups.map((g) => g.map(([icon, label, on]) =>
+      `<a class="nav-item${on ? " active" : ""}" href="#" ${on ? 'aria-current="page"' : ""} title="${label}">${svg(icon)}<span>${label}</span></a>`).join("")).join('<div class="nav-sep"></div>');
+    document.querySelectorAll(".pmode-btn").forEach((b) => { b.innerHTML = svg(b.dataset.mode === "light" ? "sun" : "moon"); });
+    $("prev").innerHTML = svg("chevL");
+    $("next").innerHTML = svg("chevR");
+    document.querySelector('[data-view="month"]').innerHTML = `${svg("grid", "ico ico-sm")}Month`;
+    document.querySelector('[data-view="list"]').innerHTML = `${svg("list", "ico ico-sm")}List`;
+    $("sync").insertAdjacentHTML("afterbegin", svg("sync", "ico ico-sm"));
+    $("add-event").innerHTML = `${svg("plus")}<span>Add event</span>`;
+  }
+  function renderToolbar() {
+    $("open-locations").innerHTML = `${svg("pin", "ico ico-sm")}<span>Locations</span><span class="count">${venues.length}</span>`;
+    document.querySelectorAll(".staff-only").forEach((b) => b.classList.toggle("hidden", !isStaff()));
+  }
+
+  // ---------- Calendar ----------
+  function monthEvents() {
+    const y = state.month.getFullYear(), m = state.month.getMonth();
+    return events.filter((e) => { const d = parseDate(e.date); return d.getFullYear() === y && d.getMonth() === m; })
+      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  }
+  function whereHtml(e) {
+    const text = whereText(e);
+    if (!text) return "";
+    const linked = Boolean(venueOf(e));
+    const save = !linked && isStaff() ? `<button type="button" class="save-chip" data-save="${e.id}" title="Save this place to Locations">${svg("plus", "ico ico-sm")}Save location</button>` : "";
+    return `<span class="ev-sub">${svg("pin", "ico ico-sm")}<span class="where${linked ? " linked" : ""}">${esc(text)}</span>${save}</span>`;
+  }
+  function renderList() {
+    const list = monthEvents();
+    if (!list.length) return `<div class="empty">Nothing scheduled this month.</div>`;
+    const days = [...new Set(list.map((e) => e.date))];
+    return `<div class="agenda">${days.map((d) => {
+      const date = parseDate(d);
+      const label = (d === TODAY ? "Today · " : "") + date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+      return `<div class="agenda-day"><div class="agenda-date${d === TODAY ? " today" : ""}">${label}</div>${list.filter((e) => e.date === d).map((e) =>
+        `<div class="ev-row t-${e.type}" role="button" tabindex="0" data-ev="${e.id}">
+          <span class="ev-time">${timeRange(e)}</span>
+          <span class="ev-main"><span class="ev-title">${esc(e.title)}</span>${whereHtml(e)}</span>
+          <span class="ev-team">${esc(e.team)}</span>
+        </div>`).join("")}</div>`;
+    }).join("")}</div>`;
+  }
+  function renderMonth() {
+    const first = state.month;
+    const start = new Date(first); start.setDate(1 - first.getDay());
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      if (i >= 35 && d.getMonth() !== first.getMonth()) break;
+      const key = ymd(d);
+      const evs = events.filter((e) => e.date === key).sort((a, b) => a.start.localeCompare(b.start));
+      cells.push(`<div class="month-cell${d.getMonth() !== first.getMonth() ? " out" : ""}${key === TODAY ? " today" : ""}"><span class="day-n">${d.getDate()}</span>${evs.map((e) =>
+        `<button type="button" class="cal-ev t-${e.type}" data-ev="${e.id}" title="${esc(e.title)}${whereText(e) ? " · " + esc(whereText(e)) : ""}"><b>${e.start ? fmtTime(e.start).replace(":00", "").replace(" ", "").toLowerCase() : "•"}</b><span>${esc(e.title)}</span></button>`).join("")}</div>`);
+    }
+    return `<div class="month">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => `<div class="month-dow">${d}</div>`).join("")}${cells.join("")}</div>`;
+  }
+  function renderCalendar() {
+    $("month-label").textContent = state.month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    document.querySelectorAll("[data-view]").forEach((b) => { const on = b.dataset.view === state.view; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    $("cal-body").innerHTML = state.view === "list" ? renderList() : renderMonth();
+  }
+
+  // ---------- Event popover ----------
+  function openPop(id, anchor) {
+    const e = events.find((x) => x.id === id);
+    if (!e) return;
+    state.popFor = id;
+    const v = venueOf(e);
+    const date = parseDate(e.date).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+    let where = "";
+    if (v) {
+      where = `<div class="venue">
+        <div class="venue-name">${svg("pin")}<div>${esc(v.name)}${e.field ? ` · ${esc(e.field)}` : ""}<small>${esc(v.address)}</small></div></div>
+        <div class="venue-actions">
+          <button type="button" class="btn btn-sm" data-maps="${esc(v.address || v.name)}">${svg("map", "ico ico-sm")}Open in Maps</button>
+          ${v.phone ? `<button type="button" class="btn btn-sm" data-call="${esc(v.phone)}">${svg("phone", "ico ico-sm")}${esc(v.phone)}</button>` : ""}
+        </div>
+        ${v.directions ? `<div><div class="note-h">${svg("car", "ico ico-sm")}Parking &amp; directions</div><p class="note-t">${esc(v.directions)}</p></div>` : ""}
+        ${isStaff() && v.staff ? `<div class="staff-note"><div class="note-h">${svg("lock", "ico ico-sm")}Staff only</div><p class="note-t">${esc(v.staff)}</p></div>` : ""}
+      </div>`;
+    } else if (e.location) {
+      where = `<div class="plain-where">${svg("pin", "ico ico-sm")}<span>${esc(e.location)}</span></div>
+        <div class="venue-actions"><button type="button" class="btn btn-sm" data-maps="${esc(e.location)}">${svg("map", "ico ico-sm")}Open in Maps</button>
+        ${isStaff() ? `<button type="button" class="btn btn-sm" data-save="${e.id}">${svg("plus", "ico ico-sm")}Save location</button>` : ""}</div>`;
+    }
+    $("pop").className = `pop t-${e.type}`;
+    $("pop").innerHTML = `
+      <div class="pop-head"><span class="type-pill">${TYPES[e.type]}</span><button type="button" class="btn icon-btn" id="pop-close" aria-label="Close">${svg("x")}</button></div>
+      <h3 class="pop-title">${esc(e.title)}</h3>
+      <p class="pop-line">${svg("clock", "ico ico-sm")}${date} · ${timeRange(e)}</p>
+      <p class="pop-line">${svg("shield", "ico ico-sm")}${esc(e.team)}${e.gc ? " · from GameChanger" : ""}</p>
+      ${where}
+      ${isStaff() ? `<div class="pop-actions"><button type="button" class="btn btn-sm" data-edit="${e.id}">${svg("edit", "ico ico-sm")}Edit</button></div>` : ""}`;
+    const pop = $("pop");
+    pop.style.left = "0px"; pop.style.top = "0px";
+    const r = anchor.getBoundingClientRect();
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let left = Math.min(Math.max(8, r.left + Math.min(r.width, 360) - 40), innerWidth - pw - 8);
+    let top = r.bottom + 6;
+    if (top + ph > innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+    $("pop-close").focus({ preventScroll: true });
+  }
+  function closePop() { $("pop").classList.add("hidden"); state.popFor = null; }
+
+  // ---------- Locations sheet ----------
+  let draft = null, query = "", confirmDelete = false, pendingFor = null, flashId = null;
+  function openSheet(mode = "list", venue = null, prefill = null) {
+    closePop();
+    state.sheet = mode;
+    confirmDelete = false;
+    draft = mode === "form" ? (venue ? { ...venue, fields: [...venue.fields] } : { id: "", name: "", address: "", fields: [], phone: "", directions: "", staff: "", ...prefill }) : null;
+    $("sheet").classList.add("open");
+    $("sheet").setAttribute("aria-hidden", "false");
+    $("scrim").classList.add("open");
+    renderSheet();
+    setTimeout(() => (mode === "form" ? $("loc-name") : $("loc-search"))?.focus(), 60);
+  }
+  function closeSheet() {
+    state.sheet = null; pendingFor = null;
+    $("sheet").classList.remove("open");
+    $("sheet").setAttribute("aria-hidden", "true");
+    $("scrim").classList.remove("open");
+    $("open-locations").focus({ preventScroll: true });
+  }
+  function renderSheet() {
+    if (state.sheet === "list") return renderSheetList();
+    renderSheetForm();
+  }
+  function renderSheetList() {
+    $("sheet-head").innerHTML = `<h2>Locations</h2><button type="button" class="btn icon-btn" data-close-sheet aria-label="Close">${svg("x")}</button>`;
+    const q = query.trim().toLowerCase();
+    const list = venues.filter((v) => !q || `${v.name} ${v.address} ${v.fields.join(" ")}`.toLowerCase().includes(q))
+      .sort((a, b) => usesOf(b) - usesOf(a) || a.name.localeCompare(b.name));
+    $("sheet-body").innerHTML = `
+      <p class="sheet-intro">Fields and venues your teams use. Pick one when adding an event, and families get the address, a map link and parking notes.</p>
+      <label class="search">${svg("search", "ico ico-sm")}<span class="sr-only">Search locations</span><input id="loc-search" type="search" placeholder="Search by name or address" value="${esc(query)}"></label>
+      <div class="loc-list">${list.map((v) => {
+        const n = usesOf(v);
+        const sub = [v.fields.length ? `${v.fields.length} ${v.fields.length === 1 ? "field" : "fields"}` : "", v.address].filter(Boolean).join(" · ");
+        return `<button type="button" class="loc-item${flashId === v.id ? " flash" : ""}" data-venue="${v.id}"><span class="pin">${svg("pin")}</span><span><b>${esc(v.name)}</b><small>${esc(sub || "No address yet")}</small></span><span class="uses">${n ? `${n} ${n === 1 ? "event" : "events"}` : "Not used yet"}</span></button>`;
+      }).join("") || `<div class="empty">No saved location matches “${esc(query)}”.</div>`}</div>`;
+    flashId = null;
+    $("sheet-foot").innerHTML = `<span class="meta grow">${venues.length} saved</span><button type="button" class="btn btn-primary" data-new-venue>${svg("plus")}Add location</button>`;
+  }
+  function renderSheetForm() {
+    const editing = Boolean(draft.id);
+    const n = editing ? usesOf(draft) : 0;
+    $("sheet-head").innerHTML = `<button type="button" class="btn icon-btn" data-back aria-label="Back to locations">${svg("chevL")}</button><h2>${editing ? "Edit location" : "New location"}</h2><button type="button" class="btn icon-btn" data-close-sheet aria-label="Close">${svg("x")}</button>`;
+    $("sheet-body").innerHTML = `
+      <div class="form">
+        ${pendingFor ? `<p class="sheet-intro">From GameChanger: “${esc(pendingFor)}”. Saving links every event at this place.</p>` : ""}
+        <label class="fld" id="name-fld"><span>Name</span><input id="loc-name" maxlength="80" placeholder="Central Park" value="${esc(draft.name)}"><span class="err-t hidden">Give the location a name.</span></label>
+        <div class="fld"><span>Address</span>
+          <div class="addr-row"><input id="loc-address" maxlength="160" placeholder="Street, city" value="${esc(draft.address)}" aria-label="Address"><button type="button" class="btn" data-check-maps>${svg("map", "ico ico-sm")}Check</button></div>
+          <small>Every event here gets an Open in Maps button.</small>
+        </div>
+        <div class="fld"><span>Fields or diamonds <em>(optional)</em></span>
+          <div class="tags" id="tags">${draft.fields.map((f, i) => `<span class="tag">${esc(f)}<button type="button" data-untag="${i}" aria-label="Remove ${esc(f)}">${svg("x", "ico ico-sm")}</button></span>`).join("")}<input id="tag-input" maxlength="30" placeholder="${draft.fields.length ? "Add another" : "Field 1, Varsity…"}" aria-label="Add a field"></div>
+          <small>Press Enter after each one. You pick the field when adding an event.</small>
+        </div>
+        <label class="fld"><span>Phone <em>(optional)</em></span><input id="loc-phone" maxlength="30" placeholder="Front desk or groundskeeper" value="${esc(draft.phone)}"></label>
+        <label class="fld"><span>${svg("car", "ico ico-sm")}Parking &amp; directions <em>· families see this</em></span><textarea id="loc-directions" maxlength="500" placeholder="Where to park, which entrance, how long the walk is">${esc(draft.directions)}</textarea></label>
+        <label class="fld staff"><span>${svg("lock", "ico ico-sm")}Staff notes <em>· only coaches and staff</em></span><textarea id="loc-staff" maxlength="500" placeholder="Gate codes, lock combinations, who has the key">${esc(draft.staff)}</textarea></label>
+        ${confirmDelete ? `<div class="confirm" role="alert"><p><b>Delete ${esc(draft.name)}?</b> ${n ? `${n} ${n === 1 ? "event keeps" : "events keep"} “${esc(draft.name)}” as plain text, without the map button or notes.` : "No events use it."}</p><div><button type="button" class="btn btn-danger btn-sm" data-delete-yes>Delete location</button><button type="button" class="btn btn-sm" data-delete-no>Keep it</button></div></div>` : ""}
+      </div>`;
+    $("sheet-foot").innerHTML = `${editing ? `<button type="button" class="btn-text danger grow" data-delete>${svg("trash", "ico ico-sm")} Delete</button>` : `<span class="grow"></span>`}
+      <button type="button" class="btn" data-back>Cancel</button><button type="button" class="btn btn-primary" data-save-venue>${editing ? "Save changes" : "Save location"}</button>`;
+  }
+  function readDraft() {
+    draft.name = $("loc-name").value; draft.address = $("loc-address").value; draft.phone = $("loc-phone").value;
+    draft.directions = $("loc-directions").value; draft.staff = $("loc-staff").value;
+  }
+  function saveVenue() {
+    readDraft();
+    if (!draft.name.trim()) {
+      $("name-fld").classList.add("err");
+      $("name-fld").querySelector(".err-t").classList.remove("hidden");
+      $("loc-name").focus();
+      return;
+    }
+    const pendingTag = $("tag-input").value.trim();
+    if (pendingTag) draft.fields.push(pendingTag);
+    const clean = { ...draft, name: draft.name.trim(), address: draft.address.trim() };
+    let msg;
+    if (clean.id) {
+      Object.assign(venues.find((v) => v.id === clean.id), clean);
+      msg = `Saved ${esc(clean.name)}. Its events show the change.`;
+    } else {
+      clean.id = "v" + nextId++;
+      venues.push(clean);
+      let linked = 0;
+      if (pendingFor) events.forEach((e) => { if (!e.venue && e.location === pendingFor) { e.venue = clean.id; e.location = ""; linked++; } });
+      msg = linked ? `Saved ${esc(clean.name)}. ${linked} ${linked === 1 ? "event now uses" : "events now use"} it.` : `Saved ${esc(clean.name)}.`;
+    }
+    flashId = clean.id;
+    pendingFor = null;
+    toast(msg);
+    state.sheet = "list";
+    renderAll();
+  }
+  function deleteVenue() {
+    const v = venues.find((x) => x.id === draft.id);
+    events.forEach((e) => { if (e.venue === v.id) { e.location = [v.name, e.field].filter(Boolean).join(" "); e.venue = null; e.field = ""; } });
+    venues.splice(venues.indexOf(v), 1);
+    toast(`Deleted ${esc(v.name)}.`);
+    state.sheet = "list";
+    renderAll();
+  }
+
+  // ---------- Add / edit event ----------
+  let pick = { venue: null, text: "", field: "", saveNew: true, address: "" }, active = -1, editingId = null, quietFocus = false;
+  function comboOptions() {
+    const q = pick.text.trim().toLowerCase();
+    const matches = venues.filter((v) => !q || `${v.name} ${v.address}`.toLowerCase().includes(q))
+      .sort((a, b) => usesOf(b) - usesOf(a));
+    const exact = venues.some((v) => v.name.toLowerCase() === q);
+    const opts = matches.map((v) => ({ kind: "venue", v }));
+    if (q && !exact) opts.push({ kind: "new" });
+    return opts;
+  }
+  const hl = (text) => {
+    const q = pick.text.trim();
+    if (!q) return esc(text);
+    const i = text.toLowerCase().indexOf(q.toLowerCase());
+    return i < 0 ? esc(text) : esc(text.slice(0, i)) + `<mark>${esc(text.slice(i, i + q.length))}</mark>` + esc(text.slice(i + q.length));
+  };
+  function renderCombo(open = false) {
+    const v = pick.venue ? venues.find((x) => x.id === pick.venue) : null;
+    const opts = comboOptions();
+    if (active >= opts.length) active = opts.length - 1;
+    $("combo").innerHTML = `
+      <div class="combo-input${v ? " linked" : ""}">${svg("pin", "ico ico-sm ico-pin")}
+        <input id="where" role="combobox" aria-expanded="${open}" aria-controls="where-list" aria-autocomplete="list" aria-labelledby="where-label" autocomplete="off" maxlength="120" placeholder="Search saved places or type an address" value="${esc(v ? v.name : pick.text)}">
+        ${v || pick.text ? `<button type="button" class="clear" data-clear aria-label="Clear location">${svg("x", "ico ico-sm")}</button>` : ""}
+      </div>
+      ${open ? `<div class="listbox" id="where-list" role="listbox">${opts.length && opts[0].kind === "venue" ? `<div class="opt-group">Saved locations</div>` : ""}${opts.map((o, i) => o.kind === "venue"
+        ? `<div class="opt" role="option" id="opt-${i}" data-opt="${i}" aria-selected="${i === active}">${svg("pin", "ico ico-sm")}<span><b>${hl(o.v.name)}</b><small>${hl([o.v.fields.length ? `${o.v.fields.length} fields` : "", o.v.address].filter(Boolean).join(" · "))}</small></span></div>`
+        : `${opts.length > 1 ? '<div class="opt-sep"></div>' : ""}<div class="opt" role="option" id="opt-${i}" data-opt="${i}" aria-selected="${i === active}">${svg("plus", "ico ico-sm")}<span><b>Use “${esc(pick.text.trim())}”</b><small>A new place. You can save it to Locations below.</small></span></div>`).join("")}</div>` : ""}`;
+    const input = $("where");
+    if (active >= 0) input.setAttribute("aria-activedescendant", `opt-${active}`);
+    renderWhereExtra();
+    return input;
+  }
+  function renderWhereExtra() {
+    const v = pick.venue ? venues.find((x) => x.id === pick.venue) : null;
+    let html = "";
+    if (v) {
+      html = `${v.fields.length ? `<label class="fld"><span>Field</span><select id="where-field"><option value="">Any / not set</option>${v.fields.map((f) => `<option${f === pick.field ? " selected" : ""}>${esc(f)}</option>`).join("")}</select></label>` : ""}
+        <p class="picked">${svg("map", "ico ico-sm")}${esc(v.address || "No address saved")}${v.directions ? " · parking notes included" : ""}</p>`;
+    } else if (pick.text.trim()) {
+      html = `<div class="newloc">
+        <label class="check"><input type="checkbox" id="save-new"${pick.saveNew ? " checked" : ""}> Save “${esc(pick.text.trim())}” to Locations</label>
+        ${pick.saveNew ? `<label class="fld"><span>Address <em>(optional)</em></span><input id="new-address" maxlength="160" placeholder="Street, city" value="${esc(pick.address)}"></label><small class="meta">Add fields and parking notes later from Locations.</small>` : `<small class="meta">It shows on this event only, still with an Open in Maps button.</small>`}
+      </div>`;
+    }
+    $("where-extra").innerHTML = html;
+  }
+  function choose(i) {
+    const o = comboOptions()[i];
+    if (!o) return;
+    if (o.kind === "venue") { pick.venue = o.v.id; pick.text = ""; pick.field = o.v.fields.includes(pick.field) ? pick.field : ""; }
+    else { pick.venue = null; pick.text = pick.text.trim(); }
+    active = -1;
+    quietFocus = true;
+    renderCombo(false);
+    (document.getElementById("where-field") || $("where")).focus();
+    quietFocus = false;
+  }
+  function openEventModal(id = null) {
+    closePop();
+    editingId = id;
+    const f = $("event-form");
+    f.reset();
+    const e = id ? events.find((x) => x.id === id) : null;
+    $("event-modal-title").textContent = e ? "Edit event" : "Add event";
+    if (e) {
+      f.team.value = e.team; f.type.value = e.type; f.title.value = e.title; f.date.value = e.date; f.start.value = e.start; f.end.value = e.end;
+      pick = { venue: e.venue, text: e.venue ? "" : e.location, field: e.field, saveNew: false, address: "" };
+    } else {
+      pick = { venue: null, text: "", field: "", saveNew: true, address: "" };
+    }
+    active = -1;
+    renderCombo(false);
+    $("event-modal").showModal();
+    f.title.focus();
+  }
+  function saveEvent(ev) {
+    ev.preventDefault();
+    const f = $("event-form");
+    const fieldSel = document.getElementById("where-field");
+    if (fieldSel) pick.field = fieldSel.value;
+    let venue = pick.venue, location = venue ? "" : pick.text.trim(), saved = "";
+    if (!venue && location && pick.saveNew) {
+      const v = { id: "v" + nextId++, name: location, address: (document.getElementById("new-address")?.value || "").trim(), fields: [], phone: "", directions: "", staff: "" };
+      venues.push(v); venue = v.id; location = ""; saved = ` and saved ${esc(v.name)} to Locations`;
+    }
+    const data = { team: f.team.value, type: f.type.value, title: f.title.value.trim() || TYPES[f.type.value], date: f.date.value, start: f.start.value, end: f.end.value, venue, field: venue ? pick.field : "", location };
+    if (editingId) Object.assign(events.find((x) => x.id === editingId), data);
+    else events.push({ id: "e" + nextId++, ...data });
+    $("event-modal").close();
+    const d = parseDate(data.date);
+    state.month = new Date(d.getFullYear(), d.getMonth(), 1);
+    toast(`${editingId ? "Saved" : "Added"} ${esc(data.title)}${saved}.`);
+    renderAll();
+  }
+
+  // ---------- Wiring ----------
+  function renderAll() {
+    renderToolbar();
+    renderCalendar();
+    if (state.sheet) renderSheet();
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    const save = t.closest("[data-save]");
+    if (save) {
+      e.stopPropagation();
+      const ev = events.find((x) => x.id === save.dataset.save);
+      pendingFor = ev.location;
+      const [name, ...rest] = ev.location.split(",");
+      openSheet("form", null, { name: name.trim(), address: rest.join(",").trim() });
+      pendingFor = ev.location;
+      renderSheet();
+      return;
+    }
+    const maps = t.closest("[data-maps]");
+    if (maps) return openMaps(maps.dataset.maps);
+    const call = t.closest("[data-call]");
+    if (call) return toast(`Calls ${esc(call.dataset.call)} on a phone.`);
+    const edit = t.closest("[data-edit]");
+    if (edit) return openEventModal(edit.dataset.edit);
+    const evEl = t.closest("[data-ev]");
+    if (evEl) return state.popFor === evEl.dataset.ev ? closePop() : openPop(evEl.dataset.ev, evEl);
+    if (t.closest("#pop-close")) return closePop();
+    if (!t.closest("#pop") && !$("pop").classList.contains("hidden")) closePop();
+
+    if (t.closest("[data-close-sheet]") || t === $("scrim")) return closeSheet();
+    if (t.closest("[data-back]")) { pendingFor = null; state.sheet = "list"; return renderSheet(); }
+    if (t.closest("[data-new-venue]")) return openSheet("form", null, { name: query.trim() });
+    const vi = t.closest("[data-venue]");
+    if (vi) return openSheet("form", venues.find((v) => v.id === vi.dataset.venue));
+    if (t.closest("[data-save-venue]")) return saveVenue();
+    if (t.closest("[data-delete]")) { readDraft(); confirmDelete = true; renderSheetForm(); return document.querySelector("[data-delete-yes]").focus(); }
+    if (t.closest("[data-delete-no]")) { confirmDelete = false; return renderSheetForm(); }
+    if (t.closest("[data-delete-yes]")) return deleteVenue();
+    if (t.closest("[data-check-maps]")) { readDraft(); return openMaps(draft.address || draft.name || "the address"); }
+    const untag = t.closest("[data-untag]");
+    if (untag) { readDraft(); draft.fields.splice(Number(untag.dataset.untag), 1); renderSheetForm(); return $("tag-input").focus(); }
+    if (t.closest("#tags") && !t.closest("button")) return $("tag-input").focus();
+
+    if (t.closest("[data-clear]")) { pick.venue = null; pick.text = ""; pick.field = ""; active = -1; return renderCombo(true).focus(); }
+    const opt = t.closest("[data-opt]");
+    if (opt) return choose(Number(opt.dataset.opt));
+    if (!t.closest("#combo") && document.getElementById("where-list")) renderCombo(false);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest?.("[data-ev]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return e.target.click(); }
+    if (e.target.id === "tag-input" && (e.key === "Enter" || e.key === ",")) {
+      e.preventDefault();
+      const v = e.target.value.trim();
+      if (v && !draft.fields.includes(v)) { readDraft(); draft.fields.push(v); renderSheetForm(); }
+      return $("tag-input").focus();
+    }
+    if (e.target.id === "tag-input" && e.key === "Backspace" && !e.target.value && draft.fields.length) { readDraft(); draft.fields.pop(); renderSheetForm(); return $("tag-input").focus(); }
+    if (e.target.id === "where") {
+      const opts = comboOptions();
+      const open = Boolean(document.getElementById("where-list"));
+      if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(opts.length - 1, active + 1); return keepCaret(renderCombo(true)); }
+      if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(0, active - 1); return keepCaret(renderCombo(true)); }
+      if (e.key === "Enter" && open) { e.preventDefault(); return choose(active >= 0 ? active : 0); }
+      if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); return keepCaret(renderCombo(false)); }
+    }
+    if (e.key === "Escape") {
+      if (!$("pop").classList.contains("hidden")) return closePop();
+      if (state.sheet && !$("event-modal").open) return closeSheet();
+    }
+  });
+  const keepCaret = (input) => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); };
+
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "loc-search") { query = e.target.value; const pos = e.target.selectionStart; renderSheetList(); const s = $("loc-search"); s.focus(); s.setSelectionRange(pos, pos); }
+    if (e.target.id === "loc-name") { $("name-fld").classList.remove("err"); $("name-fld").querySelector(".err-t").classList.add("hidden"); }
+    if (e.target.id === "where") { pick.venue = null; pick.text = e.target.value; active = e.target.value.trim() ? 0 : -1; keepCaret(renderCombo(true)); }
+    if (e.target.id === "new-address") pick.address = e.target.value;
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "save-new") { pick.saveNew = e.target.checked; renderWhereExtra(); }
+    if (e.target.id === "where-field") pick.field = e.target.value;
+  });
+  document.addEventListener("focusin", (e) => {
+    if (e.target.id === "where" && !quietFocus && !document.getElementById("where-list")) { active = -1; keepCaret(renderCombo(true)); }
+  });
+
+  $("open-locations").addEventListener("click", () => openSheet("list"));
+  $("add-event").addEventListener("click", () => openEventModal());
+  $("cancel-event").addEventListener("click", () => $("event-modal").close());
+  $("event-form").addEventListener("submit", saveEvent);
+  $("event-modal").addEventListener("click", (e) => { if (e.target === $("event-modal")) $("event-modal").close(); });
+  $("prev").addEventListener("click", () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); closePop(); renderCalendar(); });
+  $("next").addEventListener("click", () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); closePop(); renderCalendar(); });
+  $("today").addEventListener("click", () => { state.month = new Date(2026, 11, 1); closePop(); renderCalendar(); });
+  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.view; closePop(); renderCalendar(); }));
+  $("sync").addEventListener("click", () => {
+    const unsaved = new Set(events.filter((x) => x.gc && !x.venue && x.location).map((x) => x.location)).size;
+    toast(`Up to date with GameChanger. ${unsaved ? `${unsaved} ${unsaved === 1 ? "place isn't" : "places aren't"} saved yet; use Save location on those games.` : "Every game is at a saved location."}`);
+  });
+  document.querySelectorAll("[data-role]").forEach((b) => b.addEventListener("click", () => {
+    state.role = b.dataset.role;
+    document.querySelectorAll("[data-role]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+    closePop();
+    if (state.sheet) closeSheet();
+    renderAll();
+  }));
+  document.querySelectorAll(".pmode-btn").forEach((b) => b.addEventListener("click", () => {
+    document.documentElement.dataset.mode = b.dataset.mode;
+    document.querySelectorAll(".pmode-btn").forEach((x) => x.classList.toggle("on", x === b));
+    $("side-logo").innerHTML = b.dataset.mode === "light" ? LOGOS.light : LOGOS.dark;
+  }));
+  addEventListener("resize", closePop);
+
+  renderShell();
+  renderAll();
+})();
+</script>
+</body>
+</html>
