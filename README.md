@@ -367,6 +367,41 @@ Support → Activity shows each request, including ones that couldn't be sent
 because nothing is on file. The main coach password can't be reset this way;
 it is set where CutNine runs (see [Coach login](#coach-login)).
 
+### Two-step sign-in
+
+After the password, CutNine can ask for a 6-digit code from an authenticator
+app (Google Authenticator, Microsoft Authenticator, 1Password and similar).
+There are no text-message codes.
+
+- **Turn it on**: click your name at the bottom of the menu (**Your
+  account**), then **Turn on**. Scan the QR code, type the code, and save the
+  10 one-time **recovery codes** (shown only once; Copy, Download or Print).
+- **Signing in**: type the code from the app, or choose **Use a recovery
+  code**. **Email me a code** appears when the login has an email address and
+  email is set up (staff use their Contact email; players and parents their
+  family's). **Remember this device for 30 days** skips the code on that
+  browser until it expires, the password changes, or **Forget remembered
+  devices** is used.
+- **Who must use it**: Site Admin → **Sign-in security** chooses *Coach and
+  all staff*, *Site admins only* or *No one has to*. Families and players can
+  always turn it on for themselves; it's never required for them. People who
+  must use it set it up at their next sign-in, or right away in Your account
+  if they're already signed in. New organizations start with *Coach and all
+  staff*; organizations that existed before this setting start with *No one
+  has to*.
+- **Lost phone**: sign in with a recovery code. Otherwise a Site admin uses
+  **Reset** in Sign-in security, which turns it off and signs that login out
+  everywhere. The main coach login is reset on the host computer with
+  **Reset coach password** in the Host Console (or `--reset-coach-password`),
+  which also turns off its two-step sign-in.
+
+Each code works once, and a code is accepted up to 30 seconds early or late,
+so the computer and phones need their clocks set automatically. Five wrong
+codes end the sign-in, and wrong codes count toward the same lockout as wrong
+passwords. Secrets and hashed recovery codes are kept in the data file (and so
+in backups); a pending sign-in is kept only in memory for 10 minutes. Signing
+in from the CutNine website lands on the code step when one is needed.
+
 ### Use on your phone
 
 Phones and tablets on the same Wi-Fi as the computer running CutNine can use it
