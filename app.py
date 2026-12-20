@@ -19135,6 +19135,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             payload["password_setup"] = True
         if self.store.terms_needed(session):
             payload["terms_needed"] = True
+        if "password_setup" not in payload and self.store.two_step_needed(Store.two_step_account(session)) == "setup":
+            # Signed in without the second step (a one-time coach password, or
+            # before it became required): the app asks them to set it up now.
+            payload["two_step_due"] = True
         if session["role"] == "player" and session.get("player_id"):
             try:
                 player = self.store.get_player(session["player_id"])

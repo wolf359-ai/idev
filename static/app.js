@@ -9279,6 +9279,7 @@
       }, 60000);
     }
     startShell();
+    if (session.two_step_due) openAccount(true);
   }
 
   async function doLogin(body) {
@@ -9877,14 +9878,18 @@
   const accountModal = document.getElementById("account-modal");
   const account = { status: null, setup: null, ask: "", codes: null, error: "", busy: false };
 
-  async function openAccount() {
-    Object.assign(account, { status: null, setup: null, ask: "", codes: null, error: "", busy: false });
+  async function openAccount(due) {
+    Object.assign(account, { status: null, setup: null, ask: "", codes: null, error: "", busy: false, due: due === true });
     renderAccount();
     showDialog(accountModal);
     try {
       account.status = await request("/api/account/two-step");
     } catch (error) {
       account.error = error.message;
+    }
+    if (account.due && account.status && !account.status.on) {
+      const out = await accountAction("start");
+      if (out) account.setup = out;
     }
     renderAccount();
   }
@@ -9971,7 +9976,11 @@
           : "Add a code from an authenticator app on your phone to your password, so a stolen password alone can't open your account.",
       ),
     );
-    if (s.required) kids.push(el("p", { className: "meta" }, "Your organization requires two-step sign-in for your login."));
+    if (account.due && !s.on) {
+      kids.push(el("p", { className: "account-due", role: "note" }, el("strong", {}, "Your organization requires two-step sign-in. "), "Set it up now. It takes about a minute, and next time you sign in you'll be asked for a code."));
+    } else if (s.required) {
+      kids.push(el("p", { className: "meta" }, "Your organization requires two-step sign-in for your login."));
+    }
     if (account.codes) {
       kids.push(accountCodesView(account.codes));
     } else if (account.setup) {
@@ -10059,7 +10068,7 @@
     fill(body, ...kids);
   }
 
-  document.getElementById("me").addEventListener("click", openAccount);
+  document.getElementById("me").addEventListener("click", () => openAccount());
   document.getElementById("close-account").addEventListener("click", () => hideDialog(accountModal));
 
   logoutBtn.addEventListener("click", async () => {

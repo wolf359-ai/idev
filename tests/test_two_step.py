@@ -366,9 +366,23 @@ class TwoStepHttpTests(unittest.TestCase):
         self.store.set_two_step_policy("staff")
         self.store.require_new_admin_password()
         one_time = self.store.ensure_admin_password(None)
-        _s, payload, _ = self.client().call("POST", "/api/login", {"username": "coach", "password": one_time})
+        browser = self.client()
+        _s, payload, _ = browser.call("POST", "/api/login", {"username": "coach", "password": one_time})
         self.assertTrue(payload["authenticated"])
         self.assertTrue(payload["password_setup"])
+        self.assertNotIn("two_step_due", payload)
+        _s, payload, _ = browser.call("POST", "/api/password/setup", {"password": "Brand-New-Pass-9"})
+        self.assertTrue(payload["two_step_due"], "the app then asks the coach to set it up")
+
+    def test_signed_in_before_it_was_required(self) -> None:
+        browser = self.client()
+        browser.call("POST", "/api/login", {"username": "kim", "password": "staff-pass"})
+        _s, payload, _ = browser.call("GET", "/api/session")
+        self.assertNotIn("two_step_due", payload)
+        self.store.set_two_step_policy("staff")
+        _s, payload, _ = browser.call("GET", "/api/session")
+        self.assertTrue(payload["authenticated"], "sessions carry on")
+        self.assertTrue(payload["two_step_due"])
 
     def test_website_login_lands_on_the_code_step(self) -> None:
         account = "coach"

@@ -22266,3 +22266,10 @@ button.offer-ico:focus-visible {
 .security-act {
   text-align: right;
 }
+
+.account-due {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--amber, #fdcb0e);
+  background: color-mix(in srgb, var(--amber, #fdcb0e) 10%, transparent);
+}
