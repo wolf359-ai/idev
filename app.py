@@ -56,6 +56,7 @@ import letter_import
 import public_tunnel
 import qr_code
 import site_backup
+import two_step
 from app_identity import APP_NAME, DATA_DIR_NAME, LEGACY_DATA_DIR_NAME, setting
 from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
 from email.message import EmailMessage
@@ -856,6 +857,16 @@ RESET_MAX_ATTEMPTS = 5
 RESET_RESEND_SECONDS = 60
 RESET_MAX_PER_ACCOUNT = 5  # codes per account per hour
 RESET_MAX_PER_CLIENT = 10  # requests per address per hour
+# Two-step sign-in: after the password, a code from an authenticator app, an
+# emailed code or a recovery code. Who must use it is a Site Admin setting:
+# "staff" (the coach and every staff login), "admins" (the coach and Site
+# admins) or "none". Sites from before it existed start at "none".
+TWO_STEP_POLICIES = ("staff", "admins", "none")
+TWO_STEP_NEW_SITE_POLICY = "staff"
+TWO_STEP_COOKIE = "cn_signin"
+TWO_STEP_SECONDS = 10 * 60  # to finish the second step after the password
+TWO_STEP_MAX_TRIES = 5  # wrong codes before signing in starts over
+TWO_STEP_REMEMBER_DAYS = 30
 ADMIN_PASSWORD_ENV = setting("ADMIN_PASSWORD")
 # A fixed public address (a named Cloudflare tunnel or other proxy) for links
 # in emails and texts. Without it, a quick tunnel's address is used while one
@@ -4367,6 +4378,89 @@ class ResetCodeError(ValueError):
     """A password reset code that is wrong, used up or expired."""
 
 
+class TwoStepCodeError(ValueError):
+    """A two-step sign-in code that is wrong, used up or expired."""
+
+
+def mask_email(address: str) -> str:
+    """j•••@gmail.com: enough to recognize, not enough to collect."""
+    name, _, domain = address.partition("@")
+    return f"{name[:1]}•••@{domain}"
+
+
+class TwoStepSignIns:
+    """Sign-ins waiting for their second step, kept in memory and named by a
+    random token in a short-lived cookie. The password was right; nothing is
+    reachable until the code is too."""
+
+    def __init__(self, ttl: int = TWO_STEP_SECONDS, tries: int = TWO_STEP_MAX_TRIES):
+        self.ttl, self.tries = ttl, tries
+        self.lock = threading.Lock()
+        self.pending: dict[str, dict] = {}
+
+    def start(self, details: dict, account: str, mode: str, user_agent: str, how: str) -> str:
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        entry = {
+            "details": dict(details), "account": account, "mode": mode, "how": how,
+            "expires": now + self.ttl, "tries": 0,
+            "fingerprint": SessionManager._fingerprint(user_agent),
+            "secret": two_step.new_secret() if mode == "setup" else "",
+        }
+        with self.lock:
+            for old in [k for k, v in self.pending.items() if v["expires"] < now]:
+                self.pending.pop(old, None)
+            self.pending[token] = entry
+        return token
+
+    def get(self, token: str | None, user_agent: str) -> dict | None:
+        if not token:
+            return None
+        with self.lock:
+            entry = self.pending.get(token)
+            if not entry:
+                return None
+            if entry["expires"] < time.time() or not hmac.compare_digest(entry["fingerprint"], SessionManager._fingerprint(user_agent)):
+                self.pending.pop(token, None)
+                return None
+            return dict(entry)
+
+    def wrong(self, token: str) -> bool:
+        """Count a wrong code. True when that was the last try allowed."""
+        with self.lock:
+            entry = self.pending.get(token)
+            if not entry:
+                return True
+            entry["tries"] += 1
+            if entry["tries"] >= self.tries:
+                self.pending.pop(token, None)
+                return True
+            return False
+
+    def finish(self, token: str | None) -> None:
+        if token:
+            with self.lock:
+                self.pending.pop(token, None)
+
+    def begin_setup(self, sid: str) -> str:
+        """A new key for a signed-in person turning two-step on, kept until
+        they confirm it with a code from their app."""
+        secret = two_step.new_secret()
+        with self.lock:
+            self.pending[f"setup:{sid}"] = {"secret": secret, "expires": time.time() + self.ttl}
+        return secret
+
+    def setup_secret(self, sid: str, done: bool = False) -> str:
+        with self.lock:
+            entry = self.pending.get(f"setup:{sid}")
+            if not entry or entry["expires"] < time.time():
+                self.pending.pop(f"setup:{sid}", None)
+                return ""
+            if done:
+                self.pending.pop(f"setup:{sid}", None)
+            return entry["secret"]
+
+
 class PasswordResets:
     """One-time codes for resetting a forgotten password. Only a keyed hash of
     each code is kept, a code works once, and it is dropped after too many
@@ -4514,6 +4608,10 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC  # login page and static assets
         if path in ("/api/health", "/api/session", "/api/public/tryout", "/api/public/offer"):
             return PERM_PUBLIC
+        if path == "/api/account/two-step":
+            return PERM_AUTHED  # everyone manages their own two-step sign-in
+        if path == "/api/security":
+            return PERM_SITE_ADMIN
         if path == "/api/tryout-templates":
             return PERM_CONTENT
         if path == "/api/branding" or re.fullmatch(BRAND_IMAGE_PATH, path):
@@ -4567,6 +4665,15 @@ def required_permission(method: str, path: str):
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout", "/api/public/offer", WEBSITE_LOGIN_PATH):
         return PERM_PUBLIC
+    if method == "POST" and path in ("/api/login/two-step", "/api/login/two-step/email"):
+        return PERM_PUBLIC  # needs the sign-in cookie from a right password (handler)
+    if method == "POST" and path in (
+        "/api/account/two-step/start", "/api/account/two-step/confirm", "/api/account/two-step/recovery",
+        "/api/account/two-step/off", "/api/account/two-step/forget",
+    ):
+        return PERM_AUTHED
+    if (method == "PUT" and path == "/api/security") or (method == "POST" and path == "/api/security/two-step/reset"):
+        return PERM_SITE_ADMIN
     if method in ("POST", "PUT", "DELETE") and site_admin_write(path):
         return PERM_SITE_ADMIN
     if method in ("POST", "PUT", "DELETE") and path.startswith("/api/channel/"):
@@ -4748,6 +4855,7 @@ class Store:
         # also knows about a running tunnel.
         self.link_origin = lambda: PUBLIC_URL_ENV
         self.resets = PasswordResets()
+        self.two_step_codes = PasswordResets()
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
         self.notifier.configure(self.data["delivery"])
@@ -9058,6 +9166,7 @@ class Store:
         with self.lock:
             member = self._staff_unlocked(staff_id)
             member.pop("password_hash", None)
+            self._two_step_table_unlocked().pop(f"staff:{staff_id}", None)
             self._save()
             return public_staff(member)
 
@@ -9069,6 +9178,7 @@ class Store:
             ]
             if len(self.data["staff"]) == before:
                 raise KeyError("Staff member not found")
+            self._two_step_table_unlocked().pop(f"staff:{staff_id}", None)
             # Drop direct messages to this staff member, and take them off
             # messages sent to several staff.
             kept = []
@@ -17829,11 +17939,13 @@ class Store:
 
     def require_new_admin_password(self) -> None:
         """Make the next start issue a fresh one-time coach password, which
-        replaces the current one (the Host Console's Reset coach password)."""
+        replaces the current one (the Host Console's Reset coach password).
+        It also turns off the coach's two-step sign-in, for a lost phone."""
         with self.lock:
             auth = self.data.setdefault("auth", {})
             auth["admin_setup"] = True
             auth["admin_one_time"] = True
+            self._two_step_table_unlocked().pop("coach", None)
             self._save()
 
     def admin_password_weak(self) -> bool:
@@ -17985,6 +18097,323 @@ class Store:
         self.support.activity(account["name"] or account["username"], account["kind"], "Reset a forgotten password with a code")
         return {"kind": account["kind"], "id": account["id"], "username": account["username"]}
 
+    # -- two-step sign-in ------------------------------------------------------
+    # Each login's settings live in auth["two_step"] under its account key
+    # ("coach", "staff:<id>", "player:<id>" or "parent:<id>"), never on the
+    # staff, player or contact record, so no record listing can carry them.
+    @staticmethod
+    def two_step_account(details: dict) -> str:
+        """The account key for a session, or for sign-in details."""
+        if details.get("parent_contact_id"):
+            return f"parent:{details['parent_contact_id']}"
+        if details.get("role") == "staff":
+            return f"staff:{details.get('staff_id', '')}"
+        if details.get("role") == "player":
+            return f"player:{details.get('player_id', '')}"
+        return "coach"
+
+    def _two_step_table_unlocked(self) -> dict:
+        auth = self.data.setdefault("auth", {})
+        table = auth.get("two_step")
+        if not isinstance(table, dict):
+            table = auth["two_step"] = {}
+        return table
+
+    def _two_step_record_unlocked(self, account: str) -> dict | None:
+        record = self._two_step_table_unlocked().get(account)
+        return record if isinstance(record, dict) and record.get("secret") else None
+
+    def _account_record_unlocked(self, account: str) -> dict | None:
+        kind, _, ident = account.partition(":")
+        pool = {"staff": self.data["staff"], "player": self.data["players"], "parent": self.data["contacts"]}.get(kind)
+        return next((r for r in pool if r.get("id") == ident), None) if pool is not None else None
+
+    def _account_label_unlocked(self, account: str) -> tuple[str, str]:
+        """(name, role) for the activity log."""
+        if account == "coach":
+            return "Coach", "coach"
+        kind = account.partition(":")[0]
+        record = self._account_record_unlocked(account) or {}
+        return str(record.get("name") or record.get("username") or kind.title()), kind
+
+    def account_label(self, account: str) -> tuple[str, str]:
+        with self.lock:
+            return self._account_label_unlocked(account)
+
+    def two_step_policy(self) -> str:
+        with self.lock:
+            value = self.data.get("auth", {}).get("two_step_required")
+        return value if value in TWO_STEP_POLICIES else "none"
+
+    def set_two_step_policy(self, value: object, who: str = "", role: str = "") -> str:
+        if value not in TWO_STEP_POLICIES:
+            raise ValueError("Choose who must use two-step sign-in")
+        with self.lock:
+            self.data.setdefault("auth", {})["two_step_required"] = value
+            self._save()
+        if who:
+            wording = {"staff": "required for the coach and all staff", "admins": "required for the coach and Site admins", "none": "optional for everyone"}
+            self.support.activity(who, role, f"Set two-step sign-in to {wording[value]}")
+        return value
+
+    def _two_step_required_unlocked(self, account: str) -> bool:
+        policy = self.data.get("auth", {}).get("two_step_required")
+        if policy not in ("staff", "admins"):
+            return False
+        if account == "coach":
+            return True
+        if account.partition(":")[0] != "staff":
+            return False
+        return policy == "staff" or staff_is_site_admin(self._account_record_unlocked(account))
+
+    def two_step_needed(self, account: str) -> str:
+        """"code" when the login uses two-step sign-in, "setup" when it must
+        turn it on before going further, or "" when the password is enough."""
+        with self.lock:
+            if self._two_step_record_unlocked(account):
+                return "code"
+            return "setup" if self._two_step_required_unlocked(account) else ""
+
+    def _two_step_emails_unlocked(self, account: str) -> list[str]:
+        """Where an emailed sign-in code can go: a staff member's or parent's
+        own address, or a player's family. The main coach login has none."""
+        if not self.notifier.email_ready or account == "coach":
+            return []
+        kind, _, ident = account.partition(":")
+        record = self._account_record_unlocked(account)
+        if not record:
+            return []
+        if kind == "staff":
+            found = [staff_reach(record)[0]]
+        elif kind == "parent":
+            found = [record.get("email")]
+        else:
+            found = [
+                c.get("email") for c in self.data["contacts"]
+                if self._contact_kind(c) == "family" and ident in (c.get("player_ids") or [])
+            ]
+        out: list[str] = []
+        for email in found:
+            email = str(email or "").strip()
+            if EMAIL_RE.match(email) and email.casefold() not in [o.casefold() for o in out]:
+                out.append(email)
+        return out[:4]
+
+    def two_step_status(self, account: str) -> dict:
+        with self.lock:
+            record = self._two_step_record_unlocked(account) or {}
+            return {
+                "on": bool(record),
+                "since": record.get("since", ""),
+                "recovery_left": len(record.get("recovery") or []),
+                "required": self._two_step_required_unlocked(account),
+                "policy": self.data.get("auth", {}).get("two_step_required") if self.data.get("auth", {}).get("two_step_required") in TWO_STEP_POLICIES else "none",
+                "email_backup": bool(self._two_step_emails_unlocked(account)),
+                "remember_days": TWO_STEP_REMEMBER_DAYS,
+            }
+
+    def two_step_setup_link(self, account: str, secret: str) -> dict:
+        """What the setup screen shows: the QR code and the key to type in."""
+        with self.lock:
+            club = self._branding_name_unlocked() or APP_NAME
+            if account == "coach":
+                login = ADMIN_USERNAME
+            else:
+                record = self._account_record_unlocked(account) or {}
+                login = str(record.get("username") or record.get("name") or "")
+        uri = two_step.otpauth_uri(secret, login[:40], club[:40])
+        return {"qr": qr_rows(uri), "key": two_step.spaced(secret), "issuer": club[:40], "login": login[:40]}
+
+    def enable_two_step(self, account: str, secret: str, code: object) -> list[str]:
+        """Turn two-step sign-in on once `code` shows the app has the key.
+        Returns the recovery codes, which are only ever shown this once."""
+        step = two_step.check_code(secret, code)
+        if not step:
+            raise TwoStepCodeError("That code didn't match. Type the 6-digit code your app shows now.")
+        codes = two_step.new_recovery_codes()
+        with self.lock:
+            self._two_step_table_unlocked()[account] = {
+                "secret": secret,
+                "since": utc_now(),
+                "last_step": step,
+                "recovery": [two_step.recovery_digest(c) for c in codes],
+            }
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Turned on two-step sign-in")
+        return codes
+
+    def verify_two_step(self, account: str, code: object) -> str:
+        """"app" or "recovery" when `code` is right for the login (a recovery
+        code is then used up), else ""."""
+        with self.lock:
+            record = self._two_step_record_unlocked(account)
+            if not record:
+                return ""
+            step = two_step.check_code(record["secret"], code, int(record.get("last_step") or 0))
+            if step:
+                record["last_step"] = step
+                self._save()
+                return "app"
+            if two_step.looks_like_recovery(code):
+                digest = two_step.recovery_digest(code)
+                stored = [d for d in record.get("recovery") or [] if isinstance(d, str)]
+                left = [d for d in stored if not hmac.compare_digest(d, digest)]
+                if len(left) < len(stored):
+                    record["recovery"] = left
+                    self._save()
+                    return "recovery"
+        return ""
+
+    def new_two_step_recovery(self, account: str, code: object) -> list[str]:
+        if not self.verify_two_step(account, code):
+            raise TwoStepCodeError("That code didn't match. Type the 6-digit code your app shows now.")
+        codes = two_step.new_recovery_codes()
+        with self.lock:
+            record = self._two_step_record_unlocked(account)
+            if not record:
+                raise KeyError("Two-step sign-in isn't on for this login")
+            record["recovery"] = [two_step.recovery_digest(c) for c in codes]
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Made new two-step recovery codes")
+        return codes
+
+    def turn_off_two_step(self, account: str, code: object) -> None:
+        with self.lock:
+            if self._two_step_required_unlocked(account):
+                raise PermissionError("Your organization requires two-step sign-in for your login, so it stays on.")
+        if not self.verify_two_step(account, code):
+            raise TwoStepCodeError("That code didn't match. Type the 6-digit code your app shows now, or a recovery code.")
+        with self.lock:
+            self._two_step_table_unlocked().pop(account, None)
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Turned off two-step sign-in")
+
+    def forget_two_step_devices(self, account: str) -> None:
+        with self.lock:
+            record = self._two_step_record_unlocked(account)
+            if not record:
+                raise KeyError("Two-step sign-in isn't on for this login")
+            record["devices_since"] = f"{utc_now()} {secrets.token_hex(4)}"
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Forgot every remembered device for two-step sign-in")
+
+    def _device_key_unlocked(self) -> bytes:
+        auth = self.data.setdefault("auth", {})
+        key = auth.get("device_key")
+        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key):
+            key = auth["device_key"] = secrets.token_hex(32)
+            self._save()
+        return bytes.fromhex(key)
+
+    def _device_marker_unlocked(self, account: str) -> str:
+        """Changes when the password changes or two-step is set up again or
+        told to forget devices, which ends every remembered device."""
+        record = self._two_step_record_unlocked(account) or {}
+        password = self.data.get("auth", {}).get("admin") if account == "coach" else (self._account_record_unlocked(account) or {}).get("password_hash")
+        raw = json.dumps([password, record.get("since", ""), record.get("devices_since", "")], sort_keys=True, default=str)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def remember_device(self, account: str) -> tuple[str, str, int]:
+        """(cookie name, value, seconds) that skip the code on this browser."""
+        seconds = TWO_STEP_REMEMBER_DAYS * 24 * 3600
+        with self.lock:
+            key, marker = self._device_key_unlocked(), self._device_marker_unlocked(account)
+        return two_step.device_cookie_name(account), two_step.device_token(key, account, marker, int(time.time()) + seconds), seconds
+
+    def device_remembered(self, account: str, token: object) -> bool:
+        if not token:
+            return False
+        with self.lock:
+            if not self._two_step_record_unlocked(account):
+                return False
+            key, marker = self._device_key_unlocked(), self._device_marker_unlocked(account)
+        return two_step.device_ok(key, account, marker, token)
+
+    def send_two_step_email(self, account: str) -> list[str]:
+        """Email a sign-in code. Returns the addresses, partly hidden."""
+        with self.lock:
+            emails = self._two_step_emails_unlocked(account)
+            club = self._branding_name_unlocked() or APP_NAME
+            who, role = self._account_label_unlocked(account)
+        if not emails:
+            raise ValueError("There's no email address on file for this login. Use your authenticator app or a recovery code.")
+        code = self.two_step_codes.issue(account)
+        if not code:
+            raise ValueError("A code was sent a moment ago. Check your email, or wait a minute and send another.")
+        minutes = RESET_CODE_SECONDS // 60
+        subject = f"{club}: your sign-in code"
+        body = (
+            f"Your {club} sign-in code is {code}. It works for {minutes} minutes.\n\n"
+            "Someone signed in with your password and asked for this code. "
+            "If it wasn't you, change your password and tell your coach."
+        )
+        self.support.activity(who, role, "Asked for a two-step sign-in code by email")
+
+        def work() -> None:
+            for address in emails:
+                try:
+                    self.send_branded_email(address, subject, body)
+                    self.support.mark("email_sent")
+                except Exception as exc:  # one bad address must not stop the rest
+                    self.support.error("Email", f"Couldn't send a sign-in code to {address}: {delivery_error_text(exc)}")
+
+        if self.notify_async:
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            work()
+        return [mask_email(address) for address in emails]
+
+    def two_step_overview(self) -> dict:
+        """Site Admin → Sign-in security: the setting, and who uses two-step."""
+        with self.lock:
+            table = self._two_step_table_unlocked()
+
+            def row(account: str, name: str, kind: str, site_admin: bool = False) -> dict:
+                record = self._two_step_record_unlocked(account) or {}
+                return {
+                    "account": account, "name": name, "kind": kind, "site_admin": site_admin,
+                    "required": self._two_step_required_unlocked(account), "on": bool(record),
+                    "since": record.get("since", ""), "recovery_left": len(record.get("recovery") or []),
+                }
+
+            people = [row("coach", "Coach (main login)", "coach", True)]
+            for member in self.data["staff"]:
+                if member.get("password_hash"):
+                    people.append(row(f"staff:{member['id']}", member.get("name", "") or "Staff", "staff", staff_is_site_admin(member)))
+            for player in self.data["players"]:
+                if player.get("password_hash") and self._two_step_record_unlocked(f"player:{player['id']}"):
+                    people.append(row(f"player:{player['id']}", player.get("name", "") or "Player", "player"))
+            for contact in self.data["contacts"]:
+                if contact.get("password_hash") and self._two_step_record_unlocked(f"parent:{contact['id']}"):
+                    people.append(row(f"parent:{contact['id']}", contact.get("name", "") or "Parent", "parent"))
+            policy = self.data.get("auth", {}).get("two_step_required")
+            return {
+                "policy": policy if policy in TWO_STEP_POLICIES else "none",
+                "people": people,
+                "remember_days": TWO_STEP_REMEMBER_DAYS,
+                "turned_on": sum(1 for key in table if self._two_step_record_unlocked(key)),
+            }
+
+    def reset_two_step(self, account: str, who: str = "", role: str = "") -> None:
+        """A Site admin turns off someone's two-step sign-in (a lost phone).
+        They set it up again at their next sign-in if it's required."""
+        if account == "coach":
+            raise PermissionError(
+                "The main coach login's two-step sign-in is reset on the host computer, with Reset coach password in the Host Console."
+            )
+        if not re.fullmatch(rf"(?:staff|player|parent):{ID_RE}", account):
+            raise ValueError("Choose a login")
+        with self.lock:
+            if not self._two_step_table_unlocked().pop(account, None):
+                raise KeyError("That login doesn't use two-step sign-in")
+            self._save()
+            name, _kind = self._account_label_unlocked(account)
+        self.support.activity(who or "Site admin", role, "Reset two-step sign-in", name)
+
     def _terms_owner_unlocked(self, session: dict) -> dict | None:
         """The parent contact or player login a family session signed in as."""
         if session.get("parent_contact_id"):
@@ -18102,6 +18531,7 @@ class Store:
             contact = self._contact_unlocked(contact_id)
             contact.pop("username", None)
             contact.pop("password_hash", None)
+            self._two_step_table_unlocked().pop(f"parent:{contact_id}", None)
             self._save()
             return self._contact_public(contact)
 
@@ -18166,6 +18596,7 @@ class Store:
             player.pop("username", None)
             player.pop("password_hash", None)
             player.pop("access_code_hash", None)
+            self._two_step_table_unlocked().pop(f"player:{player_id}", None)
             self._save()
             return public_player(player)
 
@@ -18897,6 +19328,16 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 401, {"error": "Invalid sign-in details"})
             return
         self.rate_limiter.clear(key)
+        account, mode = self._second_step_mode(details)
+        if mode:
+            token = self.two_step_signins.start(details, account, mode, self.headers.get("User-Agent", ""), "Signed in")
+            send_json(
+                self,
+                200,
+                {"authenticated": False, "two_step": self._second_step_view(self.two_step_signins.get(token, self.headers.get("User-Agent", "")))},
+                extra_headers=[("Set-Cookie", self._signin_cookie_header(token))],
+            )
+            return
         sid, created = self._start_session(details)
         send_json(
             self,
@@ -18904,6 +19345,146 @@ class IdevHandler(BaseHTTPRequestHandler):
             self._session_payload(created),
             extra_headers=[("Set-Cookie", self._session_cookie_header(sid))],
         )
+
+    # -- two-step sign-in ----------------------------------------------------
+    def _cookie(self, name: str) -> str:
+        raw = self.headers.get("Cookie")
+        if not raw:
+            return ""
+        try:
+            jar = SimpleCookie()
+            jar.load(raw)
+        except CookieError:
+            return ""
+        morsel = jar.get(name)
+        return morsel.value if morsel else ""
+
+    def _cookie_header(self, name: str, value: str, max_age: int | None) -> str:
+        parts = [f"{name}={value}", "Path=/", "HttpOnly", "SameSite=Strict"]
+        if max_age is not None:
+            parts.append(f"Max-Age={max_age}")
+        if COOKIE_SECURE:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _signin_cookie_header(self, token: str) -> str:
+        return self._cookie_header(TWO_STEP_COOKIE, token, TWO_STEP_SECONDS if token else 0)
+
+    def _second_step_mode(self, details: dict) -> tuple[str, str]:
+        """The account and what it still needs after a right password: "code",
+        "setup" or "" (a remembered device, or two-step isn't used)."""
+        account = Store.two_step_account(details)
+        if account == "coach" and self.store.admin_setup_needed():
+            # The one-time password is only shown on the host computer, and
+            # the next step makes the coach choose their own.
+            return account, ""
+        mode = self.store.two_step_needed(account)
+        if mode == "code" and self.store.device_remembered(account, self._cookie(two_step.device_cookie_name(account))):
+            return account, ""
+        return account, mode
+
+    def _second_step_view(self, entry: dict | None) -> dict:
+        """What the sign-in page shows for the second step."""
+        if not entry:
+            return {}
+        view = {"mode": entry["mode"], "remember_days": TWO_STEP_REMEMBER_DAYS}
+        if entry["mode"] == "setup":
+            view.update(self.store.two_step_setup_link(entry["account"], entry["secret"]))
+        else:
+            view["email"] = self.store.two_step_status(entry["account"])["email_backup"]
+        return view
+
+    def _pending_second_step(self) -> tuple[str, dict | None]:
+        token = self._cookie(TWO_STEP_COOKIE)
+        return token, self.two_step_signins.get(token, self.headers.get("User-Agent", ""))
+
+    def _finish_second_step(self, token: str, entry: dict, extra: dict | None = None, remember: bool = False) -> None:
+        self.two_step_signins.finish(token)
+        sid, created = self._start_session(entry["details"], entry["how"])
+        headers = [("Set-Cookie", self._session_cookie_header(sid)), ("Set-Cookie", self._signin_cookie_header(""))]
+        if remember:
+            name, value, seconds = self.store.remember_device(entry["account"])
+            headers.append(("Set-Cookie", self._cookie_header(name, value, seconds)))
+        send_json(self, 200, {**self._session_payload(created), **(extra or {})}, extra_headers=headers)
+
+    def _handle_second_step(self) -> None:
+        key = self._client_key()
+        if self.rate_limiter.is_blocked(key):
+            self._reject(429, "Too many attempts. Wait a few minutes and try again.")
+            return
+        payload = json_body(self)
+        token, entry = self._pending_second_step()
+        if not entry:
+            send_json(self, 400, {"error": "Signing in timed out. Sign in again.", "restart": True},
+                      extra_headers=[("Set-Cookie", self._signin_cookie_header(""))])
+            return
+        account, code = entry["account"], payload.get("code")
+        remember = payload.get("remember") is True
+        if entry["mode"] == "setup":
+            try:
+                codes = self.store.enable_two_step(account, entry["secret"], code)
+            except TwoStepCodeError as exc:
+                self._second_step_wrong(key, token, str(exc))
+                return
+            self._finish_second_step(token, entry, {"recovery_codes": codes}, remember)
+            return
+        used = self.store.verify_two_step(account, code)
+        if not used and self.store.two_step_codes.check(account, code):
+            used = "email"
+        if not used:
+            self._second_step_wrong(key, token, "That code didn't work. Check it and try again.")
+            return
+        extra: dict = {}
+        if used == "recovery":
+            left = self.store.two_step_status(account)["recovery_left"]
+            extra["recovery_left"] = left
+            self.store.support.activity(*self.store.account_label(account), f"Signed in with a recovery code ({left} left)")
+        self._finish_second_step(token, entry, extra, remember)
+
+    def _account_two_step(self, session: dict, action: str, payload: dict) -> dict:
+        """Someone signed in turns their own two-step sign-in on or off."""
+        account = Store.two_step_account(session)
+        sid = self._cookie_sid() or ""
+        if action == "start":
+            if self.store.two_step_needed(account) == "code":
+                raise ValueError("Two-step sign-in is already on")
+            return self.store.two_step_setup_link(account, self.two_step_signins.begin_setup(sid))
+        if action == "confirm":
+            secret = self.two_step_signins.setup_secret(sid)
+            if not secret:
+                raise ValueError("Setting up took too long. Start again.")
+            codes = self.store.enable_two_step(account, secret, payload.get("code"))
+            self.two_step_signins.setup_secret(sid, done=True)
+            return {**self.store.two_step_status(account), "recovery_codes": codes}
+        if action == "recovery":
+            codes = self.store.new_two_step_recovery(account, payload.get("code"))
+            return {**self.store.two_step_status(account), "recovery_codes": codes}
+        if action == "off":
+            self.store.turn_off_two_step(account, payload.get("code"))
+            return self.store.two_step_status(account)
+        if action == "forget":
+            self.store.forget_two_step_devices(account)
+            return self.store.two_step_status(account)
+        raise KeyError("Not found")
+
+    def _second_step_wrong(self, key: str, token: str, message: str) -> None:
+        self.rate_limiter.record_failure(key)
+        if self.two_step_signins.wrong(token):
+            send_json(self, 400, {"error": "Too many wrong codes. Sign in again.", "restart": True},
+                      extra_headers=[("Set-Cookie", self._signin_cookie_header(""))])
+            return
+        send_json(self, 400, {"error": message})
+
+    def _handle_second_step_email(self) -> None:
+        if not self.store.two_step_codes.client_allowed(self._client_key()):
+            self._reject(429, "Too many requests. Wait a while and try again.")
+            return
+        json_body(self)
+        _token, entry = self._pending_second_step()
+        if not entry or entry["mode"] != "code":
+            send_json(self, 400, {"error": "Signing in timed out. Sign in again.", "restart": True})
+            return
+        send_json(self, 200, {"sent_to": self.store.send_two_step_email(entry["account"])})
 
     def _website_login_back(self, reason: str) -> None:
         """Send the visitor to this organization's own sign-in page with a short reason."""
@@ -18954,7 +19535,18 @@ class IdevHandler(BaseHTTPRequestHandler):
             self._website_login_back("failed")
             return
         self.rate_limiter.clear(key)
+        account = Store.two_step_account(details)
+        mode = "" if account == "coach" and self.store.admin_setup_needed() else self.store.two_step_needed(account)
+        if mode:
+            # A remembered device is checked once the browser is back on this
+            # address: its cookie isn't sent with a post from the website.
+            token = self.two_step_signins.start(details, account, mode, self.headers.get("User-Agent", ""), "Signed in (from the website)")
+            self._website_signin_page(self._signin_cookie_header(token))
+            return
         sid, _created = self._start_session(details, "Signed in (from the website)")
+        self._website_signin_page(self._session_cookie_header(sid))
+
+    def _website_signin_page(self, cookie: str) -> None:
         # Answer with a page that moves on by itself: that next step starts on
         # this organization's own address, so the browser sends the new
         # SameSite=Strict cookie with it even when the website is another site.
@@ -18973,7 +19565,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Set-Cookie", self._session_cookie_header(sid))
+        self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(body)
 
@@ -19005,11 +19597,12 @@ class IdevHandler(BaseHTTPRequestHandler):
         if session:
             self.store.support.activity(*self._support_who(session), "Signed out")
         self.session_manager.destroy(self._cookie_sid())
+        self.two_step_signins.finish(self._cookie(TWO_STEP_COOKIE))
         send_json(
             self,
             200,
             {"ok": True},
-            extra_headers=[("Set-Cookie", self._clear_cookie_header())],
+            extra_headers=[("Set-Cookie", self._clear_cookie_header()), ("Set-Cookie", self._signin_cookie_header(""))],
         )
 
     def do_GET(self) -> None:
@@ -19020,7 +19613,23 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             if path == "/api/session":
+                if not session:
+                    token, entry = self._pending_second_step()
+                    if entry:
+                        if entry["mode"] == "code" and self.store.device_remembered(
+                            entry["account"], self._cookie(two_step.device_cookie_name(entry["account"]))
+                        ):
+                            self._finish_second_step(token, entry)
+                            return
+                        send_json(self, 200, {**self._session_payload(None), "two_step": self._second_step_view(entry)})
+                        return
                 send_json(self, 200, self._session_payload(session))
+                return
+            if path == "/api/account/two-step":
+                send_json(self, 200, self.store.two_step_status(Store.two_step_account(session)))
+                return
+            if path == "/api/security":
+                send_json(self, 200, self.store.two_step_overview())
                 return
             if path == "/api/phone":
                 send_json(self, 200, phone_view(self.server.server_address[1], self.store.admin_password_weak(), self.tunnel))
@@ -19491,6 +20100,8 @@ class IdevHandler(BaseHTTPRequestHandler):
         action = support_action(self.command, path)
         if not action or path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/terms/accept"):
             return
+        if path.startswith(("/api/account/two-step/", "/api/security")):
+            return  # the store logs these in its own words
         match = re.match(rf"/api/players/({ID_RE})(?:/|$)", path)
         subject = self.__dict__.pop("_log_subject", "") or (self.store.support_player_name(match.group(1)) if match else "")
         self.store.support.activity(*self._support_who(session), action, subject)
@@ -20214,6 +20825,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == WEBSITE_LOGIN_PATH:
                 self._handle_website_login()
                 return
+            if path == "/api/login/two-step":
+                self._handle_second_step()
+                return
+            if path == "/api/login/two-step/email":
+                self._handle_second_step_email()
+                return
             if path == "/api/logout":
                 self._handle_logout()
                 return
@@ -20340,6 +20957,16 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/email/check":
                 send_json(self, 200, check_email_payload(payload))
+                return
+            if path.startswith("/api/account/two-step/"):
+                send_json(self, 200, self._account_two_step(session, path.rsplit("/", 1)[1], payload))
+                return
+            if path == "/api/security/two-step/reset":
+                account = str(payload.get("account") or "")
+                self.store.reset_two_step(account, *self._support_who(session))
+                kind, _, ident = account.partition(":")
+                self.session_manager.destroy_account(kind, ident)
+                send_json(self, 200, self.store.two_step_overview())
                 return
             if path == "/api/password/setup":
                 if session.get("role") != "coach":
@@ -20749,6 +21376,10 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             payload = json_body(self)
+            if path == "/api/security":
+                self.store.set_two_step_policy(payload.get("two_step_required"), *self._support_who(session))
+                send_json(self, 200, self.store.two_step_overview())
+                return
             if path == "/api/fees" or path.startswith("/api/fees/"):
                 self._handle_fees_write("PUT", path, payload, session)
                 return
@@ -21334,6 +21965,7 @@ def make_server(
     store.link_origin = lambda: public_link_origin(tunnel)
     IdevHandler.session_manager = session_manager or SessionManager()
     IdevHandler.rate_limiter = rate_limiter or LoginRateLimiter()
+    IdevHandler.two_step_signins = TwoStepSignIns()
     IdevHandler.protocol_version = "HTTP/1.1"
     return IdevServer((host, port), IdevHandler)
 
@@ -21446,6 +22078,7 @@ def main() -> None:
     new_site = not DATA_PATH.exists()
     store = Store(DATA_PATH)
     if new_site:
+        store.set_two_step_policy(TWO_STEP_NEW_SITE_POLICY)
         try:
             started = store.apply_starter_template()
             print(f"New site: started from the new organization template ({started['club_name']}).", flush=True)
