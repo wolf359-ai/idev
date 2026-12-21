@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac mini launch runbook | CutNine</title>
+<style>
+  :root {
+    --bg: #f8fafc; --panel: #ffffff; --ink: #11182a; --soft: #334155; --muted: #64748b;
+    --line: #e2e8f0; --navy: #11182a; --orange: #fb8b22; --code: #f1f5f9; --link: #b4232c;
+    --ok-bg: #e7f6ef; --ok-line: #abe3c9; --ok-ink: #0f5f43;
+    --warn-bg: #fff4db; --warn-line: #f3d9a4; --warn-ink: #5c3a00;
+    --info-bg: #eef3ff; --info-line: #c9d8fb; --info-ink: #1e3a8a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 1rem; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  a { color: var(--link); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; border-radius: 4px; }
+  .layout { max-width: 1180px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 3rem; }
+  nav.toc { position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.92rem; }
+  nav.toc b { display: block; color: var(--muted); font-size: 0.82rem; margin-bottom: 0.4rem; }
+  nav.toc ol { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.1rem; }
+  nav.toc a { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.6rem; border-radius: 6px; color: var(--soft); text-decoration: none; }
+  nav.toc a:hover { background: #eef2f6; color: var(--ink); }
+  nav.toc .count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.8rem; }
+  nav.toc .count.done { color: var(--ok-ink); font-weight: 700; }
+  .progress { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 0.7rem 0.8rem; margin-bottom: 1rem; }
+  .bar { height: 8px; border-radius: 99px; background: #e8edf3; overflow: hidden; margin-top: 0.4rem; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--orange); transition: width 0.2s; }
+  .tools { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  button { font: inherit; font-size: 0.85rem; padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: #94a3b8; }
+  article { max-width: 76ch; }
+  .eyebrow { margin: 0; color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  h1 { font-size: 2.2rem; line-height: 1.15; letter-spacing: -0.02em; margin: 0.3rem 0 0.8rem; text-wrap: balance; }
+  h2 { font-size: 1.45rem; line-height: 1.25; margin: 3rem 0 0.4rem; display: flex; align-items: center; gap: 0.6rem; }
+  h2 .num { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--navy); color: #fff; font-size: 0.95rem; }
+  h3 { font-size: 1.05rem; margin: 1.6rem 0 0.4rem; }
+  p, ul, ol { margin: 0 0 0.9rem; }
+  li { margin-bottom: 0.3rem; }
+  .lede { font-size: 1.1rem; color: var(--soft); }
+  .why { color: var(--soft); }
+  code, kbd { font: 0.88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code); border: 1px solid var(--line); padding: 0.05em 0.35em; border-radius: 5px; }
+  pre { margin: 0.4rem 0 0.8rem; padding: 0.75rem 0.9rem; background: var(--code); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font: 0.86rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre code { border: 0; padding: 0; background: none; }
+  table { width: 100%; border-collapse: collapse; margin: 0.4rem 0 1.2rem; font-size: 0.93rem; }
+  th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.65rem; border-bottom: 1px solid var(--line); }
+  th { background: #f1f5f9; color: #475569; font-size: 0.8rem; }
+  .note { border: 1px solid; border-radius: 10px; padding: 0.8rem 1rem; margin: 0.6rem 0 1.1rem; }
+  .note p:last-child, .note ul:last-child { margin-bottom: 0; }
+  .note.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+  .note.info { background: var(--info-bg); border-color: var(--info-line); color: var(--info-ink); }
+  .note.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-ink); }
+  ul.checks { list-style: none; padding: 0; margin: 0.4rem 0 1rem; }
+  ul.checks > li { position: relative; margin: 0; padding: 0.55rem 0.7rem 0.55rem 2.6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); margin-bottom: 0.5rem; }
+  ul.checks > li > input[type=checkbox] { position: absolute; left: 0.85rem; top: 0.85rem; width: 1.05rem; height: 1.05rem; accent-color: var(--ok-ink); cursor: pointer; }
+  ul.checks > li.done { background: #f6fbf8; border-color: var(--ok-line); }
+  ul.checks > li.done > label > strong:first-child { text-decoration: line-through; text-decoration-color: #7aa894; }
+  ul.checks > li > label { cursor: pointer; }
+  ul.checks > li ul, ul.checks > li ol { margin: 0.35rem 0 0.2rem 1.1rem; }
+  .sheet td:first-child { width: 42%; color: var(--soft); }
+  .sheet input { width: 100%; font: inherit; font-size: 0.93rem; padding: 0.3rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .flow { display: grid; grid-template-columns: repeat(5, auto); justify-content: start; align-items: center; gap: 0.5rem; font-size: 0.88rem; margin: 0.5rem 0 1.2rem; }
+  .flow .box { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 0.5rem 0.7rem; text-align: center; }
+  .flow span { color: var(--muted); font-weight: 700; }
+  .foot { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding: 1.5rem 1rem 4rem; }
+    table { display: block; overflow-x: auto; }
+    :not(pre) > code { overflow-wrap: anywhere; }
+    nav.toc { position: static; max-height: none; }
+    .flow { grid-template-columns: 1fr; }
+    .flow span { transform: rotate(90deg); justify-self: center; }
+    h1 { font-size: 1.8rem; }
+  }
+  @media print {
+    body { background: #fff; font-size: 11pt; }
+    nav.toc { display: none; }
+    .layout { display: block; padding: 0; }
+    article { max-width: none; }
+    ul.checks > li, .note, table, pre { break-inside: avoid; }
+    h2 { break-after: avoid; }
+    a { color: inherit; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" aria-label="Steps">
+    <div class="progress">
+      <b id="progress-text">0 of 0 steps done</b>
+      <div class="bar"><span id="progress-bar"></span></div>
+    </div>
+    <b>Steps</b>
+    <ol id="toc"></ol>
+    <div class="tools">
+      <button type="button" onclick="window.print()">Print</button>
+      <button type="button" id="reset">Clear ticks</button>
+    </div>
+  </nav>
+
+  <article>
+    <p class="eyebrow">CutNine site administrator runbook</p>
+    <h1>Launch CutNine on a new Mac mini, put it on Cloudflare, and train on Alpha</h1>
+    <p class="lede">Every step, in order, to turn a new Mac mini into the CutNine host computer: the Host Console and the Alpha organization running on it, <code>alpha.cutnine.app</code> and the <code>cutnine.app</code> website live through Cloudflare, and a live training session on the Alpha site.</p>
+    <p class="why">Tick each step as you finish it. Ticks and the record sheet are saved in this browser only, so you can close the file and come back. Nothing is sent anywhere.</p>
+
+    <h3>What you end up with</h3>
+    <div class="flow" aria-label="How the pieces connect">
+      <div class="box">A family opens<br><strong>alpha.cutnine.app</strong></div>
+      <span>→</span>
+      <div class="box">Cloudflare<br>(https, security)</div>
+      <span>→</span>
+      <div class="box">cloudflared on the Mac mini<br>→ <code>127.0.0.1:8766</code></div>
+    </div>
+    <table>
+      <tr><th>Address</th><th>What it is</th><th>Where it runs</th></tr>
+      <tr><td><code>cutnine.app</code>, <code>www.cutnine.app</code></td><td>The public website: landing page, Log In and Help Center</td><td>Cloudflare Pages (static files from the <code>website</code> folder)</td></tr>
+      <tr><td><code>alpha.cutnine.app</code></td><td>Alpha's CutNine site</td><td>The Mac mini, port 8766, started by the Host Console</td></tr>
+      <tr><td><code>http://127.0.0.1:8760</code></td><td>The Host Console</td><td>The Mac mini only (optionally <code>admin.cutnine.app</code> behind Cloudflare Access)</td></tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <section data-step="Before you start">
+    <h2><span class="num">0</span>Before you start</h2>
+    <p class="why">Gather these first so nothing stops you halfway.</p>
+    <ul class="checks">
+      <li><label><strong>The Mac mini</strong>, plugged in by Ethernet if possible, with a keyboard, mouse and screen for setup, and the Mac's administrator password.</label></li>
+      <li><label><strong>The computer that runs Alpha today</strong>, with Alpha running, and the Alpha coach password. If Alpha's backups are password protected, the <strong>backup password</strong> too.</label></li>
+      <li><label><strong>Cloudflare account access</strong> (the account that holds, or will hold, <code>cutnine.app</code>), and access to wherever <code>cutnine.app</code> was registered, in case the nameservers need changing.</label></li>
+      <li><label><strong>A password manager</strong> to store the new passwords you create: the Mac mini account, the Host Console administrator and the Cloudflare tunnel token.</label></li>
+      <li><label><strong>A phone</strong> to test from cellular data (Wi-Fi off), and a USB drive or AirDrop to move one backup file.</label></li>
+      <li><label><strong>Pick a quiet window for the move.</strong> Alpha is offline for families from the moment you close it on the old computer (step 5) until its address works on the Mac mini (step 6). Tell Alpha's coaches before you start.</label></li>
+    </ul>
+
+    <h3>Record sheet</h3>
+    <p class="why">Fill this in as you go. Don't type passwords here; keep them in your password manager.</p>
+    <table class="sheet">
+      <tr><td>Mac mini computer name</td><td><input data-field="mac-name" placeholder="cutnine-host"></td></tr>
+      <tr><td>Mac mini user account</td><td><input data-field="mac-user" placeholder="cutnine"></td></tr>
+      <tr><td>CutNine program folder</td><td><input data-field="program" placeholder="~/CutNine Program"></td></tr>
+      <tr><td>Host Console administrator username</td><td><input data-field="console-user" placeholder="admin"></td></tr>
+      <tr><td>Cloudflare tunnel name</td><td><input data-field="tunnel" placeholder="cutnine-host"></td></tr>
+      <tr><td>Alpha code and port</td><td><input data-field="alpha-port" placeholder="alpha, 8766"></td></tr>
+      <tr><td>Name of the Alpha backup you moved</td><td><input data-field="alpha-backup" placeholder="cutnine-backup-…"></td></tr>
+      <tr><td>Cloudflare Pages project name</td><td><input data-field="pages" placeholder="cutnine"></td></tr>
+      <tr><td>Training date, place and attendees</td><td><input data-field="training" placeholder=""></td></tr>
+    </table>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Prepare the Mac mini">
+    <h2><span class="num">1</span>Prepare the Mac mini</h2>
+    <p class="why">The Mac mini has to stay on, awake and online. Families can only reach CutNine while it is.</p>
+    <ul class="checks">
+      <li><label><strong>Finish macOS setup and update.</strong> Create the user account that will run CutNine (for example <code>cutnine</code>, an administrator). Then System Settings → General → Software Update, and install everything waiting.</label></li>
+      <li><label><strong>Name the computer.</strong> System Settings → General → Sharing → Local hostname → Edit, for example <code>cutnine-host</code>. The Host Console's top bar shows this name.</label></li>
+      <li><label><strong>Never sleep.</strong> System Settings → Energy:
+        <ul>
+          <li>Turn on <strong>Prevent automatic sleeping when the display is off</strong>.</li>
+          <li>Turn on <strong>Wake for network access</strong>.</li>
+          <li>Turn on <strong>Start up automatically after a power failure</strong>.</li>
+        </ul>
+        To be sure, also run this in Terminal:
+        <pre><code>sudo pmset -a sleep 0 disksleep 0</code></pre></label></li>
+      <li><label><strong>Sign in automatically after a restart.</strong> System Settings → Users &amp; Groups → <strong>Automatically log in as</strong> → your CutNine account. The Host Console starts when this account signs in (step 3), so without this, a power cut leaves Alpha down until someone signs in at the Mac mini.
+        <div class="note warn"><p>macOS only offers automatic login when FileVault is off (System Settings → Privacy &amp; Security → FileVault). That's a tradeoff: with FileVault off, someone who steals the Mac mini can read its disk. Keep it somewhere locked, and keep CutNine backups password protected. If you'd rather keep FileVault on, plan to sign in by hand after every restart. The Cloudflare tunnel starts either way.</p></div></label></li>
+      <li><label><strong>Stop surprise restarts.</strong> System Settings → General → Software Update → the ⓘ next to Automatic updates: leave <strong>Install Security Responses and system files</strong> on, and turn off <strong>Install macOS updates</strong>. Install macOS updates yourself when nobody is using CutNine.</label></li>
+      <li><label><strong>Turn on the firewall and remote access.</strong> System Settings → Network → Firewall: on. System Settings → General → Sharing → Screen Sharing: on, so you can manage the Mac mini from another Mac on the same network without a screen attached.</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Install the tools">
+    <h2><span class="num">2</span>Install Python, Homebrew and cloudflared</h2>
+    <ul class="checks">
+      <li><label><strong>Install Python 3</strong> from <a href="https://www.python.org/downloads/">python.org/downloads</a> (the macOS installer). CutNine needs nothing else from Python.</label></li>
+      <li><label><strong>Install Python's certificates.</strong> In Finder open Applications → <strong>Python 3.x</strong> and double-click <strong>Install Certificates.command</strong>. Without this, Python can't check certificates, so CutNine can't send email over a secure connection.</label></li>
+      <li><label><strong>Check Python</strong> in Terminal. It should print 3.10 or newer:
+        <pre><code>python3 --version</code></pre></label></li>
+      <li><label><strong>Install Homebrew</strong> (it installs the Apple command line tools too), following the two "Next steps" lines it prints at the end:
+        <pre><code>/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"</code></pre></label></li>
+      <li><label><strong>Install cloudflared</strong>, Cloudflare's tunnel program:
+        <pre><code>brew install cloudflared
+cloudflared --version</code></pre></label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="CutNine and the Host Console">
+    <h2><span class="num">3</span>Install CutNine and start the Host Console</h2>
+    <p class="why">The Host Console runs every organization on the Mac mini. It creates each one in <code>~/CutNine/&lt;code&gt;/</code>, restarts it if it stops, backs it up each night at 3:00 AM and keeps the website's Log In list up to date.</p>
+    <ul class="checks">
+      <li><label><strong>Download CutNine</strong>: <a href="https://github.com/wolf359-ai/idev/archive/refs/heads/main.zip">github.com/wolf359-ai/idev/archive/refs/heads/main.zip</a>. Unzip it, rename the folder to <code>CutNine Program</code>, and move it into your home folder. Don't put it inside <code>~/CutNine</code>; the console keeps organizations there.</label></li>
+      <li><label><strong>Let macOS run the launchers</strong> without the "unidentified developer" prompt:
+        <pre><code>xattr -dr com.apple.quarantine ~/"CutNine Program"</code></pre>
+        Or right-click (Control-click) each <code>.command</code> file the first time, choose Open, then Open again.</label></li>
+      <li><label><strong>Start the Host Console.</strong> Double-click <code>Start Host Console.command</code> in <code>CutNine Program</code>. Its window says <code>CutNine Host Console is running at http://127.0.0.1:8760</code> and prints a <strong>setup code</strong>. Leave the window open.</label></li>
+      <li><label><strong>Create the console administrator.</strong> Open <a href="http://127.0.0.1:8760">http://127.0.0.1:8760</a> on the Mac mini, type the setup code, and choose a username and a password of at least 10 characters. Save both in your password manager.</label></li>
+      <li><label><strong>Start the console at login.</strong> System Settings → General → Login Items &amp; Extensions → <strong>Open at Login</strong> → + → choose <code>Start Host Console.command</code> in <code>CutNine Program</code>. After a restart, the console opens in a Terminal window and starts every organization that was running.
+        <div class="note info"><p>Organizations keep running if you close the console window. If the whole Mac mini restarts, they come back when the console starts, and the console logs and alerts "stopped unexpectedly" for each. That's expected after a restart.</p></div></label></li>
+      <li><label><strong>If macOS asks</strong> whether Python may accept incoming connections, click <strong>Allow</strong>. That lets phones on the same Wi-Fi reach CutNine for testing. Cloudflare doesn't need it.</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Set up Cloudflare">
+    <h2><span class="num">4</span>Set up Cloudflare and the tunnel</h2>
+    <p class="why">One tunnel on the Mac mini publishes every organization. It connects out to Cloudflare, so nothing on the router is opened and no fixed IP address is needed.</p>
+    <ul class="checks">
+      <li><label><strong>Turn on two-factor sign-in</strong> for the Cloudflare account: My Profile → Authentication. Whoever controls this account controls every organization's address.</label></li>
+      <li><label><strong>Make sure <code>cutnine.app</code> is Active</strong> in the Cloudflare dashboard. If it isn't on Cloudflare yet: Add a domain → <code>cutnine.app</code> → Free plan → keep any existing email (MX) records → change the nameservers at the registrar to the two Cloudflare shows → wait for the "active" email (often under an hour, up to a day).</label></li>
+      <li><label><strong>HTTPS settings.</strong> Open <code>cutnine.app</code> → SSL/TLS → Edge Certificates:
+        <ul>
+          <li><strong>Always Use HTTPS</strong>: on</li>
+          <li><strong>Automatic HTTPS Rewrites</strong>: on</li>
+          <li><strong>Minimum TLS Version</strong>: TLS 1.2</li>
+        </ul>
+        Leave the encryption mode at its default. Don't set <code>CUTNINE_HTTPS</code> anywhere.</label></li>
+      <li><label><strong>Check for an old Alpha route.</strong> If <code>alpha.cutnine.app</code> already points somewhere (an older tunnel on the old computer, or a DNS record), note it now. You'll replace it in step 6, because one address can only have one route.</label></li>
+      <li><label><strong>Create the tunnel.</strong> Networking → Tunnels (older accounts: Zero Trust → Networks → Tunnels) → <strong>Create a tunnel</strong> → Cloudflared → name it after the computer, such as <code>cutnine-host</code> → choose <strong>macOS</strong>. Copy the install command it shows.</label></li>
+      <li><label><strong>Install the tunnel as a service</strong> on the Mac mini. Paste the command into Terminal and enter the Mac's password. It looks like this, with your own long token:
+        <pre><code>sudo cloudflared service install eyJh…</code></pre>
+        It starts with the computer, before anyone signs in, and restarts itself if it stops.
+        <div class="note warn"><p>Treat the token like a password. Don't paste it into email or chat. If it leaks, open the tunnel in the dashboard and refresh its token.</p></div></label></li>
+      <li><label><strong>Wait for Connected</strong> in the dashboard, then Continue. The tunnel should show <strong>Healthy</strong>. The Host Console's Host health tab also shows cloudflared as running.</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Move Alpha to the Mac mini">
+    <h2><span class="num">5</span>Move Alpha onto the Mac mini</h2>
+    <p class="why">You create a fresh Alpha organization in the Host Console, then restore Alpha's latest backup into it. Its teams, players, photos, messages, Theme Studio branding, logins and settings all come across, including the real coach password.</p>
+    <ul class="checks">
+      <li><label><strong>Onboard Alpha.</strong> In the Host Console click <strong>Onboard a team</strong>. Organization name <code>Alpha</code>, code <code>alpha</code>, keep the suggested port (8766 on a new console), and add the main contact. Click <strong>Create organization</strong> and wait for its steps to finish. Write the port on the record sheet.</label></li>
+      <li><label><strong>Sign in to the new site once.</strong> From the details panel, click Open its site. Sign in as <code>coach</code> with the one-time password the panel shows, and choose any password. The restore replaces it with Alpha's real one. If <strong>Your account</strong> opens asking you to set up two-step sign-in, click Close: new sites ask for it, and the restore turns it off again.</label></li>
+      <li><label><strong>On the old computer, make a fresh backup.</strong> In Alpha, open Site Admin → Backups and click <strong>Download a backup</strong>. Note the file name on the record sheet. If backups are password protected, have the backup password ready.</label></li>
+      <li><label><strong>Close the old Alpha.</strong> Press <kbd>Ctrl</kbd>+<kbd>C</kbd> in its window (or close the window), so nothing changes after the backup. Alpha is offline for families from now until step 6 is done.</label></li>
+      <li><label><strong>Copy the backup to the Mac mini</strong> by AirDrop or USB drive. Delete it from the USB drive afterward, because it holds every password hash and, if unprotected, the saved email passwords.</label></li>
+      <li><label><strong>Restore it into the new Alpha.</strong> On the Mac mini, in the new site: Site Admin → Backups → <strong>Restore from a file…</strong> → pick the file → type the backup password if asked → read the warning → <strong>Replace everything with this backup</strong>. The page reloads in a few seconds.</label></li>
+      <li><label><strong>Sign in with Alpha's real coach password</strong> and look around: Home, the Teams menu, Roster &amp; Logins (players, photos), Schedule, Messages, Resources and Theme Studio (Alpha's logo and colors).</label></li>
+      <li><label><strong>Set up Alpha's backup settings again.</strong> A restore keeps the site's own backup settings, not the old computer's. In Site Admin → Backups → Backup settings, add locations (this computer, plus OneDrive, Google Drive or a USB drive), a schedule such as Daily, and <strong>Password protect backups</strong>. Click <strong>Back up now</strong> to check. The console's nightly backups are separate and also run.</label></li>
+      <li><label><strong>Leave the old computer as it is</strong> for a few weeks. Don't start Alpha on it again unless you are falling back (see step 11).</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Give Alpha its address">
+    <h2><span class="num">6</span>Give Alpha its address: alpha.cutnine.app</h2>
+    <ul class="checks">
+      <li><label><strong>Remove any old Alpha route</strong> you found in step 4: delete it from the old tunnel's Routes tab, and delete a leftover <code>alpha</code> CNAME under <code>cutnine.app</code> → DNS → Records if there is one.</label></li>
+      <li><label><strong>Add the route.</strong> Networking → Tunnels → your tunnel → Routes → <strong>Add route</strong> → <strong>Published application</strong> (older accounts: Public Hostname → Add a public hostname):
+        <table>
+          <tr><th>Field</th><th>Enter</th></tr>
+          <tr><td>Subdomain</td><td><code>alpha</code></td></tr>
+          <tr><td>Domain</td><td><code>cutnine.app</code></td></tr>
+          <tr><td>Path</td><td>leave blank</td></tr>
+          <tr><td>Service</td><td><code>http://127.0.0.1:8766</code> (Alpha's port from the record sheet)</td></tr>
+        </table>
+        Use <code>127.0.0.1</code>, not <code>localhost</code>, which can give a 502 error.</label></li>
+      <li><label><strong>Check it in the console.</strong> On Alpha's details panel, under Finish setting up, click <strong>Check the address</strong>. The console visits <code>https://alpha.cutnine.app</code> through Cloudflare and ticks the step once it answers.</label></li>
+      <li><label><strong>Check it from a phone on cellular data</strong> (Wi-Fi off). Open <code>https://alpha.cutnine.app</code>: you should see Alpha's branded sign-in page with a padlock. Sign in as the coach.</label></li>
+      <li><label><strong>Check the links CutNine sends.</strong> In Site Admin → Use on your phone, the Public link card should show <code>https://alpha.cutnine.app</code>. The console wrote this into Alpha's <code>instance.json</code> as <code>public_url</code>. Make sure the temporary public link is off.</label></li>
+      <li><label><strong>Check email and texting.</strong> Site Admin → Email &amp; texting → send a test email (and a test text if Twilio is set up). Then send yourself a message from Messages and tap its link on the phone. It should open <code>alpha.cutnine.app</code>, not <code>127.0.0.1</code>.</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Publish the website">
+    <h2><span class="num">7</span>Publish the cutnine.app website</h2>
+    <p class="why">The website is plain files in the <code>website</code> folder: the landing page, the Log In page with the organization list, short links such as <code>cutnine.app/login/alpha/</code>, and the Help Center. Cloudflare Pages hosts it for free. Publish from the <strong>console's</strong> copy, <code>~/CutNine Program/website</code>, because that's the copy the console adds Alpha to.</p>
+    <ul class="checks">
+      <li><label><strong>Check the Log In list</strong> before every publish. In Terminal:
+        <pre><code>cd ~/"CutNine Program"
+python3 tools/organizations.py list
+python3 tools/organizations.py check</code></pre>
+        <code>list</code> should show <code>alpha</code> → <code>https://alpha.cutnine.app</code>. <code>check</code> must finish without an error.</label></li>
+      <li><label><strong>Create the Pages project</strong> (first time only). Cloudflare dashboard → Workers &amp; Pages → Create → <strong>Pages</strong> → <strong>Upload assets</strong> (Direct Upload). Project name <code>cutnine</code> → Create project → drag in the <code>website</code> folder from <code>CutNine Program</code> → <strong>Deploy site</strong>. You get a test address ending in <code>.pages.dev</code>; open it and check the landing page.</label></li>
+      <li><label><strong>Connect the domain.</strong> In the Pages project → Custom domains → Set up a custom domain → <code>cutnine.app</code> → Activate. Do it again for <code>www.cutnine.app</code>. Because <code>cutnine.app</code> is on Cloudflare, the DNS records are added for you. Don't add a tunnel route for bare <code>cutnine.app</code> or <code>www</code>.</label></li>
+      <li><label><strong>Tell the console it's published.</strong> On Alpha's details panel click <strong>I published it</strong>.</label></li>
+      <li><label><strong>Check it like a family would</strong>, from the phone on cellular data:
+        <ul>
+          <li><code>https://cutnine.app</code> shows the landing page, and <code>https://cutnine.app/guide/</code> the Help Center.</li>
+          <li>Log In → type <code>alpha</code> → Alpha's coach username and password → you land signed in on Alpha's Home.</li>
+          <li><code>https://cutnine.app/login/alpha/</code> opens Alpha's own sign-in page.</li>
+          <li>A wrong password lands on Alpha's sign-in page with a note saying why.</li>
+        </ul></label></li>
+      <li><label><strong>Know how to publish again.</strong> Whenever you onboard, pause or remove an organization, publish again: Pages project → <strong>Create deployment</strong> → upload the <code>website</code> folder. If you'd rather use one command, install Node (<code>brew install node</code>) and run this from <code>CutNine Program</code>:
+        <pre><code>npx wrangler pages deploy website --project-name cutnine</code></pre></label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Alerts, backups and remote access">
+    <h2><span class="num">8</span>Alerts, backups and remote console access</h2>
+    <ul class="checks">
+      <li><label><strong>Alerts.</strong> Host Console → Alerts → Send alerts to: your email and mobile number. Fill in the email server (your provider's SMTP server, port 587, and an app password) and, for texts, a Twilio account. Click Save, then <strong>Send a test alert</strong>, and check that it arrives.</label></li>
+      <li><label><strong>Choose what to be alerted about</strong>: an organization stops, an address stops answering, a nightly backup fails, the disk passes 85%, an update fails. Turn on the 7:00 AM daily summary if you want a sign of life each morning.</label></li>
+      <li><label><strong>Back up all now.</strong> On the Organizations tab, click <strong>Back up all now</strong>, then check Alpha's Backups list on its details panel.</label></li>
+      <li><label><strong>Finish Alpha's setup checklist.</strong> Click <strong>I sent it</strong>; Alpha's coach already has their password. Alpha should now show as <strong>Running</strong> with no "needs you" banner.</label></li>
+      <li><label><strong>Optional: reach the console from anywhere</strong> at <code>admin.cutnine.app</code>. Protect it <em>before</em> adding the route:
+        <ol>
+          <li>Cloudflare Zero Trust → Access → Applications → Add an application → Self-hosted → domain <code>admin.cutnine.app</code>, with a policy that allows only the administrators' email addresses (one-time email code).</li>
+          <li>Then add a tunnel route: subdomain <code>admin</code>, domain <code>cutnine.app</code>, service <code>http://127.0.0.1:8760</code>.</li>
+          <li>Open <code>https://admin.cutnine.app</code>: Cloudflare asks for an email code, then the console asks for its own password.</li>
+        </ol>
+        Never open port 8760 on the router.</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Restart test">
+    <h2><span class="num">9</span>Prove it survives a restart</h2>
+    <p class="why">Do this before the training, not during it.</p>
+    <ul class="checks">
+      <li><label><strong>Restart the Mac mini</strong> (Apple menu → Restart).</label></li>
+      <li><label><strong>Check it came back by itself</strong>: it signed in automatically, the Host Console window opened, and Alpha shows Running in the console. An alert saying Alpha stopped and was restarted is expected.</label></li>
+      <li><label><strong>Check from the phone on cellular data</strong> that <code>https://alpha.cutnine.app</code> and <code>https://cutnine.app</code> both open, and that the tunnel shows Healthy in Cloudflare.</label></li>
+      <li><label><strong>Optional: power-cut test.</strong> Pull the power cord, wait 10 seconds, plug it back in, and check the same three things.</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="Prepare the training">
+    <h2><span class="num">10</span>Prepare the live training on Alpha</h2>
+    <div class="note warn"><p><strong>Alpha is the real site.</strong> Messages, reminders, tryout letters and report emails go to real families. During training, only send to staff or to the practice player below. Avoid audiences such as Every team or All families.</p></div>
+    <h3>The day before</h3>
+    <ul class="checks">
+      <li><label><strong>Back up Alpha</strong> in the Host Console (Back up now), so you can undo anything the training changes. Note that restoring it would also undo real changes made after it.</label></li>
+      <li><label><strong>Check every trainee can sign in.</strong> Team &amp; Staff: each coach and staff member has a login and the right level (Full, Manager, Assistant or Read-only). Ask each to sign in once from <code>cutnine.app</code> → Log In → <code>alpha</code>.</label></li>
+      <li><label><strong>Add a practice player</strong> on one team, named clearly, such as <code>Practice Player</code>. Add a family contact with <strong>your own</strong> email and phone, and give the contact a parent login, so trainees can see exactly what a family sees.</label></li>
+      <li><label><strong>Send a test message</strong> to the practice player and confirm the email arrives and its link opens <code>alpha.cutnine.app</code>.</label></li>
+      <li><label><strong>Prepare the room</strong>: a screen or projector for the trainer's laptop, Wi-Fi details, and the short link <code>cutnine.app/login/alpha/</code> written up, or as a QR code from Site Admin → Use on your phone.</label></li>
+      <li><label><strong>Tell the Alpha coaches</strong> the time, and to bring a laptop and phone.</label></li>
+    </ul>
+
+    <h3>Training agenda</h3>
+    <p class="why">Each block names the Help Center article trainees can reread later at <code>cutnine.app/guide/</code>.</p>
+    <table>
+      <tr><th>Block</th><th>Show and have them try</th><th>Help Center</th></tr>
+      <tr><td>Signing in</td><td>Log In on <code>cutnine.app</code> with the code <code>alpha</code>, Remember me, Forgot password, and on a phone Share → Add to Home Screen</td><td>First sign-in, Use on a phone</td></tr>
+      <tr><td>Finding your way</td><td>Home, the side menu, the Teams menu (All teams, All softball teams, past seasons, search)</td><td>What is CutNine</td></tr>
+      <tr><td>Players</td><td>Roster &amp; Logins: Table and Cards, edit a player, season photos, give a family a login</td><td>Teams and players, Player and parent logins</td></tr>
+      <tr><td>Development</td><td>Rate players, notes, goals and check-ins, progress</td><td>Rate players, Goals and check-ins</td></tr>
+      <tr><td>Schedule</td><td>Add an event and a repeating practice, event locations, calendar sync</td><td>Schedule, Calendar sync</td></tr>
+      <tr><td>Messages</td><td>Send to the practice player, reply as the family (practice parent login), staff board, attachments</td><td>Messages, Reminders</td></tr>
+      <tr><td>Practice</td><td>Drills and resources (one team or all softball teams), build a practice plan</td><td>Resources, Practice plans</td></tr>
+      <tr><td>Reports</td><td>Player report and card for the practice player, print or send to yourself</td><td>Reports</td></tr>
+      <tr><td>Questions</td><td>Collect questions and requests in one list</td><td></td></tr>
+    </table>
+
+    <h3>During and after</h3>
+    <ul class="checks">
+      <li><label><strong>Keep the Host Console open</strong> on the Mac mini or at <code>admin.cutnine.app</code> during training, to see any problem as it happens.</label></li>
+      <li><label><strong>Clean up</strong>: delete the practice player, its contact and parent login, and any test events, messages or plans made during training.</label></li>
+      <li><label><strong>Review Site Admin → Support</strong>: health checks OK, no new errors, and the Activity log shows what happened.</label></li>
+      <li><label><strong>Back up Alpha again</strong>, and write up the questions and requests from the session.</label></li>
+      <li><label><strong>Turn on two-step sign-in.</strong> Alpha starts with no one required to use it, so the training isn't held up. Afterwards:
+        <ol>
+          <li>Turn it on for the coach login first: click your name at the bottom of the menu → <strong>Turn on</strong>, scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator or 1Password), type the code, and save the 10 recovery codes somewhere you can reach without your phone.</li>
+          <li>Sign out and back in once to see the code step. Tick <strong>Remember this device for 30 days</strong> only on your own computers.</li>
+          <li>Tell the staff it's coming and that they need an authenticator app on their phone.</li>
+          <li>Site Admin → <strong>Sign-in security</strong> → <strong>Coach and all staff</strong> → Save. Each staff member is shown how to set it up at their next sign-in. Families can turn it on for themselves; it's never required for them.</li>
+        </ol>
+        Help Center: Two-step sign-in.</label></li>
+    </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section data-step="If something goes wrong">
+    <h2><span class="num">11</span>If something goes wrong</h2>
+    <table>
+      <tr><th>You see</th><th>Likely cause</th><th>Do this</th></tr>
+      <tr><td>Cloudflare error 1033</td><td>The tunnel isn't connected</td><td>Check the Mac mini is on and awake. Restart it, or run <code>sudo launchctl kickstart -k system/com.cloudflare.cloudflared</code>.</td></tr>
+      <tr><td>502 Bad Gateway</td><td>Alpha isn't running, or the route has the wrong port or uses <code>localhost</code></td><td>Start or restart Alpha in the console. Compare the route's service with the port on Alpha's details panel.</td></tr>
+      <tr><td>A DNS error, or the site can't be reached</td><td>The domain isn't Active, or the route or custom domain wasn't saved</td><td>Check <code>cutnine.app</code> is Active, the route is on the tunnel's Routes tab, and the Pages custom domains are Active.</td></tr>
+      <tr><td>Log In can't find <code>alpha</code></td><td>The website wasn't published after onboarding</td><td>Run <code>python3 tools/organizations.py check</code>, then publish the <code>website</code> folder again.</td></tr>
+      <tr><td>Signing in on <code>cutnine.app</code> lands on Alpha's page with a note</td><td>Wrong password, too many tries, or sign-in from the website is turned off</td><td>Read the note. Ten wrong tries in five minutes lock that visitor out for five minutes.</td></tr>
+      <tr><td>Email links open <code>127.0.0.1</code> or <code>trycloudflare.com</code></td><td><code>public_url</code> is missing, or the temporary public link was on</td><td>Check Use on your phone shows <code>alpha.cutnine.app</code>, turn off the temporary link, and send again.</td></tr>
+      <tr><td>Emails don't send</td><td>Python certificates not installed, or the mailbox's app password</td><td>Run Install Certificates.command (step 2), restart Alpha, and send a test from Email &amp; texting.</td></tr>
+      <tr><td>Alpha's data looks wrong after the move</td><td>An older backup was restored</td><td>Restore the newest backup from the old computer again, or start the old Alpha (below).</td></tr>
+      <tr><td>Locked out of Alpha's coach login</td><td>Lost password, or lost the phone with the authenticator app and the recovery codes</td><td>Host Console → Alpha → <strong>Reset coach password</strong>, then sign in with the one-time password. This also turns off the coach's two-step sign-in, so set it up again afterwards.</td></tr>
+      <tr><td>A staff member lost their phone</td><td>Two-step sign-in with no recovery codes left</td><td>Site Admin → Sign-in security → <strong>Reset</strong> on their row. They set it up again at their next sign-in.</td></tr>
+      <tr><td>Two-step codes are refused for everyone</td><td>A clock is wrong; the codes depend on the time</td><td>Check System Settings → General → Date &amp; Time → Set time and date automatically on the Mac mini, and the same setting on the phones.</td></tr>
+    </table>
+    <h3>Falling back to the old computer</h3>
+    <p>If the Mac mini can't be fixed in time, Alpha's old copy is untouched. In the Host Console, Pause Alpha and choose <strong>Also stop the organization's app</strong>. Then start Alpha on the old computer as before. Coaches can use it there while you fix the Mac mini. <code>alpha.cutnine.app</code> only reaches the old computer if it has its own tunnel and route. Anything changed on the Mac mini after the move isn't on the old computer, so make a backup on the Mac mini first if you can.</p>
+    </section>
+
+    <p class="foot">CutNine site administrator runbook. Details for each part: the Administrator Guide (<code>docs/admin-guide/index.html</code>), the Cloudflare guide (<code>docs/cloudflare-setup.html</code>) and the Host Console guide (<code>docs/mockups/host-console-guide.html</code>), all in the CutNine program folder. Cloudflare renames dashboard menus from time to time; if a label doesn't match, search Cloudflare's docs for "Create a tunnel" or "Pages direct upload".</p>
+  </article>
+</div>
+
+<script>
+(function () {
+  var KEY = "cutnine-mac-mini-runbook";
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { saved = {}; }
+  saved.checks = saved.checks || {};
+  saved.fields = saved.fields || {};
+  function store() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
+
+  var sections = Array.prototype.slice.call(document.querySelectorAll("section[data-step]"));
+  var toc = document.getElementById("toc");
+  var all = [];
+  sections.forEach(function (section, s) {
+    section.id = "step-" + s;
+    var items = Array.prototype.slice.call(section.querySelectorAll("ul.checks > li"));
+    var link = document.createElement("a");
+    link.href = "#step-" + s;
+    link.innerHTML = "<span>" + s + ". " + section.dataset.step + "</span><span class=\"count\"></span>";
+    var li = document.createElement("li");
+    li.appendChild(link);
+    toc.appendChild(li);
+    items.forEach(function (item, i) {
+      var id = s + "-" + i;
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.id = "c" + id;
+      var label = item.querySelector("label");
+      label.setAttribute("for", box.id);
+      item.insertBefore(box, item.firstChild);
+      box.checked = Boolean(saved.checks[id]);
+      box.addEventListener("change", function () {
+        if (box.checked) saved.checks[id] = 1; else delete saved.checks[id];
+        store();
+        update();
+      });
+      all.push({ box: box, item: item, section: s });
+    });
+    section._count = link.querySelector(".count");
+    section._items = items.length;
+  });
+
+  function update() {
+    var done = 0;
+    var per = sections.map(function () { return 0; });
+    all.forEach(function (c) {
+      c.item.classList.toggle("done", c.box.checked);
+      if (c.box.checked) { done++; per[c.section]++; }
+    });
+    sections.forEach(function (section, s) {
+      if (!section._items) return;
+      section._count.textContent = per[s] + "/" + section._items;
+      section._count.classList.toggle("done", per[s] === section._items);
+    });
+    document.getElementById("progress-text").textContent = done + " of " + all.length + " steps done";
+    document.getElementById("progress-bar").style.width = (all.length ? 100 * done / all.length : 0) + "%";
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-field]"), function (input) {
+    var key = input.dataset.field;
+    input.value = saved.fields[key] || "";
+    input.addEventListener("input", function () { saved.fields[key] = input.value; store(); });
+  });
+
+  document.getElementById("reset").addEventListener("click", function () {
+    if (!confirm("Clear every tick? The record sheet is kept.")) return;
+    saved.checks = {};
+    store();
+    all.forEach(function (c) { c.box.checked = false; });
+    update();
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>
