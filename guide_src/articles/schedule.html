@@ -4,8 +4,8 @@ category: season
 order: 1
 level: Beginner
 minutes: 9
-summary: Add practices and games, switch between month and list views, filter by team and event type, and see RSVPs.
-keywords: schedule calendar event add practice game tournament rsvp going month list coming up all day location locations venue field address map directions parking notes
+summary: Add practices and games, set up repeating practices, switch between month and list views, filter by team and event type, and see RSVPs.
+keywords: schedule calendar event add practice game repeat repeating recurring weekly series every week tournament rsvp going month list coming up all day location locations venue field address map directions parking notes
 related: calendar-sync, practice-plans, reminders
 ---
 <p><strong>Schedule</strong> is the shared calendar for every team. Coaches, Full staff and Managers add and edit events. Everyone else sees them, and players and parents answer whether they will be there.</p>
@@ -26,10 +26,20 @@ related: calendar-sync, practice-plans, reminders
 </ol>
 {{shot:event-add|The Add event window with team, type, title, date, times, location and notes|The Add event window.}}
 
+<h2>Repeating events</h2>
+<p>For a practice that happens every week, set it up once instead of adding each one.</p>
+<ol class="steps">
+  <li>In <strong>Add event</strong>, set the <strong>Date</strong> of the first one, then tick <strong>Repeats weekly</strong>. Start time, End time and End date are replaced by the repeat settings.</li>
+  <li>Choose <strong>Every</strong> week or every 2 weeks, and the last date in <strong>Until</strong> (up to a year after the first date).</li>
+  <li>Click the days it happens on, for example Tuesday and Thursday. Each picked day gets its own start and end time, so a 6:00 PM Tuesday and a 5:30 PM Thursday can be one series. Tick <strong>All day</strong> to skip the times.</li>
+  <li>Check the line below the days, such as &ldquo;Creates 16 events, Tue, Jan 5 to Thu, Feb 25&rdquo;, then click <strong>Save event</strong>.</li>
+</ol>
+<p>Each date becomes its own event with its own RSVPs, and the popup shows a <strong>Repeats</strong> line. When you <strong>Edit</strong> or <strong>Delete</strong> one, CutNine asks whether to change <strong>Only this event</strong> or <strong>This and all later events in the series</strong>. Editing later events changes their title, type, team, location and notes, and the new times go to the later events on the same weekday, so a Thursday time stays as it was when you edit a Tuesday. A series can have up to 200 events.</p>
+
 <h2>Find your way around</h2>
 <ul>
   <li><strong>Month</strong> and <strong>List</strong> buttons switch views, and CutNine remembers your choice on that device. Month view shows up to three events a day, then <em>+N more</em> opens the list.</li>
-  <li>The chips above the calendar filter by <strong>event type</strong> and by <strong>team</strong>. On a phone they become <strong>Events</strong> and <strong>Teams</strong> menus.</li>
+  <li>The chips above the calendar filter by <strong>event type</strong>, and the <strong>Teams</strong> menu by team (type in its search box to find one when you have many). On a phone the event types become an <strong>Events</strong> menu too.</li>
   <li>Click any event to see its details. Coaches see <strong>Edit</strong>, <strong>Delete</strong> and, on practices, <strong>Plan this practice</strong> ({{a:practice-plans}}).</li>
 </ul>
 {{shot:event-popup|The event details popup for a practice with time, location, notes, attendance counts and buttons|Click an event to see details and attendance.}}
@@ -52,7 +62,6 @@ related: calendar-sync, practice-plans, reminders
 
 <h2>Things to know</h2>
 <ul>
-  <li>There are no repeating events yet. Add each practice separately.</li>
   <li>Changing an event&rsquo;s team clears its RSVPs.</li>
   <li>Players see only events for their own team. Staff limited to some teams can only add events for those teams.</li>
   <li>Home shows a <strong>Coming up</strong> week strip with a <strong>+</strong> button on each day, and an <strong>Add</strong> row with one button per event type.</li>

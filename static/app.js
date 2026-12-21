@@ -1,6 +1,6 @@
 (() => {
   // Keep in step with APP_NAME in app_identity.py.
-  const APP_NAME = "idev";
+  const APP_NAME = "CutNine";
   document.title = `${APP_NAME} — player development`;
   document.querySelectorAll(".app-name").forEach((node) => { node.textContent = APP_NAME; });
   const loginView = document.getElementById("login-view");
@@ -1587,9 +1587,26 @@
     ].filter(Boolean);
     const next = team.promoted_to ? teamById(team.promoted_to) : null;
     const snapshot = Array.isArray(team.roster_snapshot) ? team.roster_snapshot : [];
-    return el(
+    const row = el(
       "div",
-      { className: "team-row" + (team.archived ? " past" : "") },
+      {
+        className: "team-row" + (team.archived ? " past" : ""),
+        tabIndex: 0,
+        title: "Right-click for options",
+        onContextmenu: (e) => {
+          if (e.target.closest("button, summary")) return;
+          e.preventDefault();
+          teamRowMenu(team, next, row, e.clientX, e.clientY);
+        },
+        onKeydown: (e) => {
+          if (e.target !== row) return;
+          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            e.preventDefault();
+            const box = row.getBoundingClientRect();
+            teamRowMenu(team, next, row, box.left + 24, box.bottom);
+          }
+        },
+      },
       el(
         "div",
         {},
@@ -1657,6 +1674,41 @@
           : null,
       ),
     );
+    return row;
+  }
+
+  function teamRowMenu(team, next, row, x, y) {
+    const count = team.archived && Array.isArray(team.roster_snapshot) && team.roster_snapshot.length ? team.roster_snapshot.length : team.player_count || 0;
+    showContextMenu({
+      title: team.name,
+      sub: [team.sport, [team.season, team.year].filter(Boolean).join(" "), team.archived ? "Past season" : plural(count, "player")].filter(Boolean).join(" · "),
+      groups: [
+        {
+          label: "Players",
+          items: [{ label: `View ${team.archived ? "season roster" : "players"} in Roster & Logins`, icon: "users", action: () => showTeamRoster(team) }],
+        },
+        {
+          label: "Team",
+          items: [
+            { label: "Edit team", icon: "edit", action: () => openTeamModal(team) },
+            !team.archived ? { label: "Schedule", icon: "calendar", action: () => openGcScheduleModal(team) } : null,
+            !team.archived && team.player_count ? { label: "New season", icon: "upload", action: () => openPromoteModal(team) } : null,
+            team.archived && next && !next.promoted_to ? { label: "Undo new season", icon: "history", action: () => undoPromote(team, next) } : null,
+            shell.teams.length > 1 ? { label: "Delete team", icon: "delete", danger: true, action: () => removeTeam(team) } : null,
+          ].filter(Boolean),
+        },
+      ],
+      row,
+      x,
+      y,
+    });
+  }
+
+  function showTeamRoster(team) {
+    manageFilter.sport = "";
+    manageFilter.team = team.id;
+    openRoster();
+    renderManagePlayers();
   }
 
   async function undoPromote(team, next) {
@@ -5586,10 +5638,28 @@
     return d.join(" ");
   }
 
-  function playerPhotoUrl(player) {
-    return player && player.photo_version
-      ? `/api/players/${encodeURIComponent(player.id)}/photo?v=${encodeURIComponent(player.photo_version)}`
-      : "";
+  // Each season keeps its own photo. With a past season picked in the team
+  // switcher (or `team` given), a player shows as they looked that season.
+  function photoSeason(player, team) {
+    if (!player) return "";
+    const base = (state.players || []).find((p) => p.id === player.id) || player;
+    const season = team !== undefined ? team : snapshotSeasonFor(base);
+    return season && season !== base.team_id ? season : "";
+  }
+
+  function playerPhotoVersion(player, team) {
+    if (!player) return "";
+    const base = (state.players || []).find((p) => p.id === player.id) || player;
+    const season = photoSeason(player, team);
+    return season ? (base.season_photos || {})[season] || "" : base.photo_version || player.photo_version || "";
+  }
+
+  function playerPhotoUrl(player, opts = {}) {
+    const version = playerPhotoVersion(player, opts.team);
+    if (!version) return "";
+    const season = photoSeason(player, opts.team);
+    const query = [opts.download ? "download=1" : opts.full ? "full=1" : "", season ? `team=${encodeURIComponent(season)}` : "", `v=${encodeURIComponent(version)}`];
+    return `/api/players/${encodeURIComponent(player.id)}/photo?${query.filter(Boolean).join("&")}`;
   }
 
   // The original is uploaded untouched for websites and social posts; this
@@ -5629,10 +5699,10 @@
     });
   }
 
-  function uploadPlayerPhoto(playerId, file, thumb, onProgress) {
+  function uploadPlayerPhoto(playerId, file, thumb, onProgress, team) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", `/api/players/${encodeURIComponent(playerId)}/photo`);
+      xhr.open("POST", `/api/players/${encodeURIComponent(playerId)}/photo${team ? `?team=${encodeURIComponent(team)}` : ""}`);
       xhr.setRequestHeader("X-CSRF-Token", state.csrf || "");
       xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name || "photo"));
       xhr.setRequestHeader("X-Thumb-Length", String(thumb.blob.size));
@@ -5660,12 +5730,15 @@
   function applyPlayerPhoto(playerId, view) {
     const version = (view && view.photo_version) || "";
     const photo = (view && view.photo) || null;
+    const seasons = (view && view.season_photos) || null;
     [state.players.find((p) => p.id === playerId), state.detail && state.detail.id === playerId ? state.detail : null, state.player && state.player.id === playerId ? state.player : null]
       .filter(Boolean)
       .forEach((p) => {
         p.photo_version = version;
         if (photo) p.photo = photo;
         else delete p.photo;
+        if (seasons) p.season_photos = seasons;
+        else delete p.season_photos;
       });
     rep.cache = {};
     [rep.preview && rep.preview.report, rep.mine && rep.mine.report]
@@ -5682,6 +5755,15 @@
     return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
 
+  // Past seasons a player was on, newest first.
+  function pastSeasonsOf(player) {
+    return shell.teams
+      .filter((t) => t.archived && t.id !== player.team_id && (t.roster_snapshot || []).some((r) => r.player_id === player.id))
+      .sort((a, b) => String(b.promoted_at || "").localeCompare(String(a.promoted_at || "")));
+  }
+
+  let photoTarget = "";
+
   function renderEditPlayerPhoto(player) {
     const preview = document.getElementById("edit-player-photo-preview");
     const meta = document.getElementById("edit-player-photo-meta");
@@ -5691,14 +5773,23 @@
     const error = document.getElementById("edit-player-photo-error");
     if (!preview) return;
     error.classList.add("hidden");
-    const url = playerPhotoUrl(player);
+    const current = teamById(player.team_id);
+    const past = pastSeasonsOf(player);
+    document.getElementById("edit-player-photo-title").textContent = current && past.length ? `Photo · ${current.name}` : "Player photo";
+    const url = playerPhotoUrl(player, { team: "" });
     fill(preview, url ? el("img", { src: url, alt: `${player.name}'s photo` }) : el("span", { className: "edit-photo-empty" }, shellIcon("camera", "ico"), "No photo"));
     preview.classList.toggle("has-photo", Boolean(url));
     upload.textContent = url ? "Replace photo" : "Upload photo";
     download.classList.toggle("hidden", !url);
     remove.classList.toggle("hidden", !url);
+    const actions = upload.parentElement;
+    actions.querySelectorAll(".edit-photo-copy").forEach((node) => node.remove());
+    const lastWithPhoto = !url ? past.find((t) => playerPhotoVersion(player, t.id)) : null;
+    if (lastWithPhoto) {
+      actions.append(el("button", { type: "button", className: "btn btn-sm edit-photo-copy", onClick: () => copySeasonPhoto(player, lastWithPhoto.id, "") }, `Use ${lastWithPhoto.name} photo`));
+    }
     if (url) {
-      download.href = `/api/players/${encodeURIComponent(player.id)}/photo?download=1&v=${encodeURIComponent(player.photo_version)}`;
+      download.href = playerPhotoUrl(player, { team: "", download: true });
       const p = player.photo || {};
       const parts = [
         p.width && p.height ? `${p.width} × ${p.height}` : "",
@@ -5710,22 +5801,55 @@
     } else {
       fill(meta, el("span", {}, `Upload the full-size photo (JPEG, PNG or WebP, up to ${PLAYER_PHOTO_MAX_MB} MB). It's kept at full quality for websites and social posts, and saves as soon as it uploads.`));
     }
+    renderEditSeasons(player, past);
+  }
+
+  function renderEditSeasons(player, past) {
+    const box = document.getElementById("edit-player-seasons");
+    if (!box) return;
+    box.classList.toggle("hidden", !past.length);
+    if (!past.length) return box.replaceChildren();
+    fill(
+      box,
+      el("strong", { className: "edit-seasons-title" }, "Past seasons"),
+      el("p", { className: "meta edit-seasons-hint" }, "Each season keeps its own photo. Past seasons, report cards and baseball cards for that season use it."),
+      past.map((team) => {
+        const url = playerPhotoUrl(player, { team: team.id });
+        return el(
+          "div",
+          { className: "edit-season", dataset: { team: team.id } },
+          el("div", { className: "edit-season-thumb" + (url ? " has-photo" : "") }, url ? el("img", { src: url, alt: `${player.name}, ${team.name}` }) : shellIcon("camera", "ico ico-sm")),
+          el("div", { className: "edit-season-info" }, el("strong", {}, team.name), el("span", { className: "meta edit-season-meta" }, url ? "Past season" : "Past season · no photo")),
+          el(
+            "div",
+            { className: "edit-photo-actions" },
+            el("button", { type: "button", className: "btn btn-sm", onClick: () => { photoTarget = team.id; document.getElementById("edit-player-photo-file").click(); } }, url ? "Replace" : "Upload"),
+            url ? el("a", { className: "btn btn-sm", href: playerPhotoUrl(player, { team: team.id, download: true }), download: "" }, "Original") : null,
+            url ? el("button", { type: "button", className: "btn btn-sm", onClick: () => removeEditPlayerPhoto(team.id) }, "Remove") : null,
+          ),
+        );
+      }),
+    );
   }
 
   function editPhotoPlayer() {
     return state.players.find((p) => p.id === editTargetId) || null;
   }
 
-  async function handleEditPlayerPhoto(file) {
+  function editPhotoFail(message) {
+    const error = document.getElementById("edit-player-photo-error");
+    error.textContent = message;
+    error.classList.remove("hidden");
+  }
+
+  async function handleEditPlayerPhoto(file, team = "") {
     const player = editPhotoPlayer();
     const error = document.getElementById("edit-player-photo-error");
-    const meta = document.getElementById("edit-player-photo-meta");
+    const row = team ? document.querySelector(`.edit-season[data-team="${CSS.escape(team)}"] .edit-season-meta`) : null;
+    const meta = row || document.getElementById("edit-player-photo-meta");
     const upload = document.getElementById("edit-player-photo-upload");
     if (!player || !file) return;
-    const fail = (message) => {
-      error.textContent = message;
-      error.classList.remove("hidden");
-    };
+    const fail = editPhotoFail;
     error.classList.add("hidden");
     if (file.type && !PLAYER_PHOTO_TYPES.includes(file.type)) {
       fail("Use a JPEG, PNG or WebP photo. Ask the photographer for JPEG if you have HEIC, TIFF or RAW files.");
@@ -5737,9 +5861,9 @@
     }
     upload.disabled = true;
     try {
-      fill(meta, el("span", {}, "Preparing…"));
+      fill(meta, row ? "Preparing…" : el("span", {}, "Preparing…"));
       const thumb = await makePlayerThumb(file);
-      const view = await uploadPlayerPhoto(player.id, file, thumb, (pct) => fill(meta, el("span", {}, `Uploading… ${pct}%`)));
+      const view = await uploadPlayerPhoto(player.id, file, thumb, (pct) => fill(meta, row ? `Uploading… ${pct}%` : el("span", {}, `Uploading… ${pct}%`)), team);
       applyPlayerPhoto(player.id, view);
       renderEditPlayerPhoto(editPhotoPlayer() || view);
     } catch (err) {
@@ -5750,29 +5874,41 @@
     }
   }
 
-  async function removeEditPlayerPhoto() {
-    const player = editPhotoPlayer();
-    if (!player || !window.confirm(`Remove ${String(player.name || "this player").split(/\s+/)[0]}'s photo? Download it first if you don't have a copy.`)) return;
+  async function copySeasonPhoto(player, fromTeam, toTeam) {
     try {
-      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo`, { method: "DELETE" });
+      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo/copy`, { method: "POST", body: JSON.stringify({ from_team: fromTeam, to_team: toTeam }) });
       applyPlayerPhoto(player.id, view);
       renderEditPlayerPhoto(editPhotoPlayer() || view);
     } catch (err) {
-      const error = document.getElementById("edit-player-photo-error");
-      error.textContent = err.message;
-      error.classList.remove("hidden");
+      editPhotoFail(err.message);
+    }
+  }
+
+  async function removeEditPlayerPhoto(team = "") {
+    const player = editPhotoPlayer();
+    const season = team ? ` ${(teamById(team) || {}).name || "past season"}` : "";
+    if (!player || !window.confirm(`Remove ${String(player.name || "this player").split(/\s+/)[0]}'s${season} photo? Download it first if you don't have a copy.`)) return;
+    try {
+      const view = await request(`/api/players/${encodeURIComponent(player.id)}/photo${team ? `?team=${encodeURIComponent(team)}` : ""}`, { method: "DELETE" });
+      applyPlayerPhoto(player.id, view);
+      renderEditPlayerPhoto(editPhotoPlayer() || view);
+    } catch (err) {
+      editPhotoFail(err.message);
     }
   }
 
   if (document.getElementById("edit-player-photo-file")) {
     const photoInput = document.getElementById("edit-player-photo-file");
-    document.getElementById("edit-player-photo-upload").addEventListener("click", () => photoInput.click());
+    document.getElementById("edit-player-photo-upload").addEventListener("click", () => {
+      photoTarget = "";
+      photoInput.click();
+    });
     photoInput.addEventListener("change", () => {
       const file = photoInput.files && photoInput.files[0];
       photoInput.value = "";
-      handleEditPlayerPhoto(file);
+      handleEditPlayerPhoto(file, photoTarget);
     });
-    document.getElementById("edit-player-photo-remove").addEventListener("click", removeEditPlayerPhoto);
+    document.getElementById("edit-player-photo-remove").addEventListener("click", () => removeEditPlayerPhoto(""));
   }
 
   function renderHero(player, m) {
@@ -8171,6 +8307,8 @@
 
   // Lucide icon outlines (24x24, stroked); static markup only.
   const MENU_ICONS = {
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
     sms: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     accept: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
@@ -8331,20 +8469,31 @@
       );
     }
     if (teams.length > 1) {
+      const pickTeam = (id) => () => {
+        pickMenuOpen = "";
+        manageFilter.team = id;
+        renderManagePlayers();
+      };
+      const current = teams.filter((t) => !t.archived);
+      const past = teams.filter((t) => t.archived);
+      const teamOption = (team) => ({ key: team.id, label: team.name, checked: manageFilter.team === team.id, sub: String(teamCount(team)), onPick: pickTeam(team.id) });
+      const picked = teams.find((t) => t.id === manageFilter.team);
       rows.push(
         el(
           "div",
-          { className: "chips", role: "group", "aria-label": "Filter by team" },
+          { className: "chips manage-team-pick" },
           el("span", { className: "filter-label" }, "Team"),
-          filterChip("All teams", !manageFilter.team, pick("team", ""), undefined),
-          teams.map((team) => {
-            const chip = filterChip(team.name, manageFilter.team === team.id, pick("team", team.id), teamCount(team));
-            if (team.archived) {
-              chip.classList.add("chip-past");
-              chip.title = `${team.name} · past season`;
-              chip.insertBefore(el("span", { className: "chip-past-tag" }, "Past"), chip.lastChild);
-            }
-            return chip;
+          pickMenu({
+            key: "manage-team",
+            icon: "users",
+            title: "Teams",
+            labelled: true,
+            summary: picked ? picked.name : "All teams",
+            active: Boolean(picked),
+            label: "Filter by team",
+            searchable: teams.length > 6,
+            allOption: { key: "all", label: "All teams", checked: !picked, onPick: pickTeam("") },
+            options: [...current.map(teamOption), ...(past.length ? [{ heading: "Past seasons" }, ...past.map(teamOption)] : [])],
           }),
         ),
       );
@@ -8379,12 +8528,173 @@
     );
   }
 
+  // Card view: the team photo sheet, one block per team, each player with
+  // the photo from that team's season.
+  const rosterCards = { view: readStored("idev.rosterView", "table") === "cards" ? "cards" : "table", sort: readStored("idev.rosterCardSort", "class") };
+  const ROSTER_CARD_SORTS = [["class", "Class"], ["number", "Number"], ["name", "Name"]];
+
+  function renderManageToolbar() {
+    const view = document.getElementById("manage-view");
+    const tools = document.getElementById("manage-tools");
+    if (!view || !tools) return;
+    const setView = (mode) => () => {
+      rosterCards.view = mode;
+      writeStored("idev.rosterView", mode);
+      renderManagePlayers();
+    };
+    fill(
+      view,
+      ["table", "cards"].map((mode) =>
+        el(
+          "button",
+          { type: "button", className: "seg-btn" + (rosterCards.view === mode ? " on" : ""), "aria-pressed": String(rosterCards.view === mode), onClick: setView(mode) },
+          shellIcon(mode === "cards" ? "grid" : "list", "ico ico-sm"),
+          mode === "cards" ? "Cards" : "Table",
+        )),
+    );
+    if (rosterCards.view !== "cards") {
+      fill(tools, el("span", { className: "manage-hint" }, "Right-click a row for options"));
+      return;
+    }
+    fill(
+      tools,
+      el(
+        "label",
+        { className: "manage-sort" },
+        "Sort",
+        el(
+          "select",
+          { onChange: (e) => { rosterCards.sort = e.target.value; writeStored("idev.rosterCardSort", e.target.value); renderManagePlayers(); } },
+          ROSTER_CARD_SORTS.map(([value, label]) => el("option", { value, selected: rosterCards.sort === value }, label)),
+        ),
+      ),
+      el("button", { type: "button", className: "btn btn-sm", onClick: printRosterCards }, shellIcon("printer", "ico ico-sm"), "Print cards"),
+    );
+  }
+
+  // The teams the card view shows, each with its players as they were on it.
+  function rosterCardGroups(players) {
+    const picked = manageFilter.team ? teamById(manageFilter.team) : null;
+    const teams = picked
+      ? [picked]
+      : [...shell.teams].sort((a, b) => Boolean(a.archived) - Boolean(b.archived)).filter((t) => players.some((p) => p.team_id === t.id));
+    const byNumber = (p) => (p.number === null || p.number === undefined || p.number === "" ? 999 : Number(p.number));
+    const sorts = {
+      class: (a, b) => (Number(a.grad_year) || 9999) - (Number(b.grad_year) || 9999) || byNumber(a) - byNumber(b),
+      number: (a, b) => byNumber(a) - byNumber(b) || (a.name || "").localeCompare(b.name || ""),
+      name: (a, b) => (a.name || "").localeCompare(b.name || ""),
+    };
+    return teams.map((team) => {
+      const snapshot = team.archived && Array.isArray(team.roster_snapshot) ? team.roster_snapshot : [];
+      const list = players
+        .filter((p) => (picked ? onManageTeam(p, team) : p.team_id === team.id))
+        .map((p) => {
+          const then = snapshot.find((r) => r.player_id === p.id);
+          return then ? { ...p, number: then.number ?? p.number, position: then.position || p.position, card_team: team.id } : { ...p, card_team: team.id };
+        })
+        .sort(sorts[rosterCards.sort] || sorts.class);
+      return { team, players: list };
+    });
+  }
+
+  function rosterCardLine(p) {
+    const hasNumber = p.number !== null && p.number !== undefined && p.number !== "";
+    const pos = [p.position, p.secondary_position].filter(Boolean).map((x) => POSITION_ABBR[x] || x).join(" / ");
+    return [hasNumber ? `# ${p.number}` : "", pos].filter(Boolean).join(" · ");
+  }
+
+  function initialsOf(name) {
+    return String(name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  }
+
+  function rosterCard(p, opts = {}) {
+    const url = playerPhotoUrl(p, { team: p.card_team });
+    const base = state.players.find((x) => x.id === p.id) || p;
+    const kids = [
+      el("span", { className: "rcard-year" }, p.grad_year ? String(p.grad_year) : "\u00a0"),
+      el(
+        "span",
+        { className: "rcard-photo" + (url ? "" : " empty") },
+        url ? el("img", { src: url, alt: "", loading: opts.print ? "eager" : "lazy" }) : [el("b", {}, initialsOf(p.name)), opts.print ? null : el("span", {}, "No photo")],
+      ),
+      el("span", { className: "rcard-name" }, p.name || ""),
+      el("span", { className: "rcard-line" }, rosterCardLine(p) || "\u00a0"),
+    ];
+    if (opts.print) return el("div", { className: "rcard" }, kids);
+    const card = el(
+      "button",
+      {
+        type: "button",
+        className: "rcard",
+        title: `${p.name}. Click to edit and add photos; right-click for options.`,
+        onClick: () => editPlayer(base),
+        onContextmenu: (event) => {
+          event.preventDefault();
+          openPlayerMenu(base, card, event.clientX, event.clientY);
+        },
+      },
+      kids,
+    );
+    return card;
+  }
+
+  function renderRosterCards(players) {
+    const groups = rosterCardGroups(players);
+    managePlayerList.classList.add("roster-cards-mode");
+    managePlayerList.classList.remove("scroll-rows");
+    managePlayerList.style.maxHeight = "";
+    managePlayerList.replaceChildren(
+      ...groups.map(({ team, players: list }) => {
+        const missing = list.filter((p) => !playerPhotoUrl(p, { team: p.card_team })).length;
+        const bits = [team.sport, plural(list.length, "player"), missing ? `${missing} without a photo` : "", team.archived ? "past season" : ""].filter(Boolean);
+        return el(
+          "section",
+          { className: "rcard-team" },
+          el("div", { className: "rcard-team-bar" }, el("h3", {}, team.name), el("span", {}, bits.join(" · "))),
+          el("div", { className: "rcard-grid" }, list.map((p) => rosterCard(p))),
+        );
+      }),
+    );
+  }
+
+  function printRosterCards() {
+    const groups = rosterCardGroups(filteredManagePlayers()).filter((g) => g.players.length);
+    if (!groups.length) return;
+    const rows = (list) => {
+      const out = [];
+      for (let i = 0; i < list.length; i += 4) out.push(list.slice(i, i + 4));
+      return out;
+    };
+    fill(
+      document.getElementById("print-root"),
+      groups.map(({ team, players: list }) =>
+        el(
+          "section",
+          { className: "sheet-team roster-sheet" },
+          el("header", { className: "roster-sheet-head" }, el("h1", {}, team.name), el("p", {}, [team.sport, plural(list.length, "player")].filter(Boolean).join(" · "))),
+          rows(list).flatMap((row, i) => [
+            i ? el("hr", { className: "roster-sheet-rule" }) : null,
+            el("div", { className: "roster-sheet-row" }, row.map((p) => rosterCard(p, { print: true }))),
+          ]).filter(Boolean),
+        )),
+    );
+    document.body.classList.add("print-themed");
+    const clear = () => {
+      document.body.classList.remove("print-themed");
+      window.removeEventListener("afterprint", clear);
+    };
+    window.addEventListener("afterprint", clear);
+    runPrint();
+  }
+
   function renderManagePlayers() {
     if (!managePlayerList) {
       return;
     }
     closePlayerMenu();
     renderManageFilters();
+    renderManageToolbar();
+    managePlayerList.classList.remove("roster-cards-mode");
     const shownPlayers = filteredManagePlayers();
     if (managePlayerCount) {
       managePlayerCount.textContent = plural(shownPlayers.length, "player");
@@ -8398,6 +8708,11 @@
     if (!shownPlayers.length) {
       managePlayerList.replaceChildren(el("p", { className: "meta manage-empty" }, "No players match these filters."));
       fitManageListHeight();
+      return;
+    }
+    if (rosterCards.view === "cards") {
+      manageListResize.disconnect();
+      renderRosterCards(shownPlayers);
       return;
     }
     const head = el(
@@ -8847,6 +9162,8 @@
     forgot.form.classList.add("hidden");
     setupForm.classList.add("hidden");
     termsForm.classList.add("hidden");
+    twoStepForm.classList.add("hidden");
+    codesForm.classList.add("hidden");
     loginForm.classList.remove("hidden");
     loginView.classList.remove("hidden");
     loginFx.reset();
@@ -8876,7 +9193,7 @@
     loginFx.embers(true);
     loginError.textContent = "";
     forgotStatus("");
-    [loginForm, forgot.form, setupForm, termsForm].forEach((f) => f.classList.toggle("hidden", f !== form));
+    [loginForm, forgot.form, setupForm, termsForm, twoStepForm, codesForm].forEach((f) => f.classList.toggle("hidden", f !== form));
     form.reset();
     loginFx.enter(form);
   }
@@ -8962,6 +9279,7 @@
       }, 60000);
     }
     startShell();
+    if (session.two_step_due) openAccount(true);
   }
 
   async function doLogin(body) {
@@ -8988,6 +9306,10 @@
       // A fresh sign-in starts on Home, not wherever the last session left off.
       clearViewHash();
       if (loginForm) loginForm.reset();
+      if (payload.two_step) {
+        showTwoStep(payload.two_step);
+        return;
+      }
       loginFx.flash();
       loginFx.toast("Signed in");
       applySession(payload);
@@ -9021,6 +9343,10 @@
       const session = await request("/api/session");
       if (session && session.authenticated) {
         applySession(session);
+        return;
+      }
+      if (session && session.two_step && session.two_step.mode) {
+        showTwoStep(session.two_step);
         return;
       }
     } catch (_error) {
@@ -9348,6 +9674,402 @@
       showLogin();
     });
   }
+
+  // Two-step sign-in: after the password, a code from an authenticator app
+  // (or an emailed or recovery code). A login that must use it but hasn't
+  // set it up yet scans a QR code here first, then saves its recovery codes.
+  const twoStepForm = document.getElementById("two-step-form");
+  const codesForm = document.getElementById("codes-form");
+  const twoStep = { view: null, recovery: false, after: null };
+
+  function recoveryCodesText(codes) {
+    const club = brand.club_name || APP_NAME;
+    return [`${club} recovery codes`, "Each code signs you in once if you don't have your phone.", "", ...codes].join("\n");
+  }
+
+  function saveRecoveryCodes(codes) {
+    saveBlob(new Blob([recoveryCodesText(codes) + "\n"], { type: "text/plain" }), "recovery-codes.txt");
+  }
+
+  function printRecoveryCodes(codes) {
+    const win = window.open("", "_blank", "width=480,height=640");
+    if (!win) return showError("Allow pop-ups to print, or use Download instead.");
+    const doc = win.document;
+    doc.title = "Recovery codes";
+    const pre = doc.createElement("pre");
+    pre.textContent = recoveryCodesText(codes);
+    doc.body.append(pre);
+    win.focus();
+    win.print();
+  }
+
+  function copyRecoveryCodes(codes, btn) {
+    navigator.clipboard.writeText(recoveryCodesText(codes)).then(
+      () => {
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy"), 1500);
+      },
+      () => showError("Couldn't copy. Use Download instead."),
+    );
+  }
+
+  function twoStepAlert(message) {
+    const box = document.getElementById("two-step-alert");
+    box.textContent = message || "";
+    box.classList.toggle("hidden", !message);
+  }
+
+  function twoStepRecoveryMode(on) {
+    twoStep.recovery = on;
+    const input = document.getElementById("two-step-code");
+    input.value = "";
+    input.inputMode = on ? "text" : "numeric";
+    input.placeholder = on ? "xxxxx-xxxxx" : "6 digits";
+    input.autocomplete = on ? "off" : "one-time-code";
+    document.getElementById("two-step-code-label").textContent = on ? "Recovery code" : "Code";
+    document.getElementById("two-step-use-recovery").textContent = on ? "Use the code from my app" : "Use a recovery code";
+    loginFx.fieldError(input, "");
+    input.focus();
+  }
+
+  function showTwoStep(view) {
+    twoStep.view = view;
+    const setup = view.mode === "setup";
+    showSignInStep({}, twoStepForm);
+    twoStepAlert("");
+    document.getElementById("two-step-title").textContent = setup ? "Set up two-step sign-in" : "Enter your code";
+    document.getElementById("two-step-sub").textContent = setup
+      ? "Your organization asks for a code from your phone as well as your password. This takes about a minute."
+      : "Open your authenticator app and type the 6-digit code for this login.";
+    document.getElementById("two-step-setup").classList.toggle("hidden", !setup);
+    document.getElementById("two-step-other").classList.toggle("hidden", setup);
+    document.getElementById("two-step-help").classList.toggle("hidden", setup);
+    document.getElementById("two-step-email").classList.toggle("hidden", setup || !view.email);
+    document.getElementById("two-step-remember-text").textContent = `Remember this device for ${view.remember_days || 30} days`;
+    const qr = document.getElementById("two-step-qr");
+    qr.replaceChildren();
+    if (setup) {
+      qr.append(qrSvg(view.qr || [], `QR code to add ${view.login} to an authenticator app`));
+      document.getElementById("two-step-key").textContent = view.key || "";
+    }
+    loginFx.idle(document.getElementById("two-step-submit"), setup ? "Turn on and continue" : "Verify");
+    twoStepRecoveryMode(false);
+  }
+
+  function showRecoveryCodes(codes, after) {
+    twoStep.after = after;
+    twoStep.codes = codes;
+    showSignInStep({}, codesForm);
+    document.getElementById("codes-list").replaceChildren(...codes.map((code) => el("li", {}, el("code", {}, code))));
+    loginFx.fieldError(document.getElementById("codes-saved"), "");
+  }
+
+  async function twoStepPost(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = new Error(payload.error || "Something went wrong. Please try again.");
+      error.restart = Boolean(payload.restart);
+      throw error;
+    }
+    return payload;
+  }
+
+  function twoStepSignedIn(payload) {
+    clearViewHash();
+    loginFx.flash();
+    loginFx.toast("Signed in");
+    if (payload.recovery_left !== undefined && payload.recovery_left <= 3) {
+      window.setTimeout(() => showError(`You have ${payload.recovery_left} recovery code${payload.recovery_left === 1 ? "" : "s"} left. Make new ones from your name at the bottom of the menu.`), 400);
+    }
+    applySession(payload);
+  }
+
+  if (twoStepForm) {
+    const input = document.getElementById("two-step-code");
+    const submit = document.getElementById("two-step-submit");
+    const leave = async () => {
+      try {
+        await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+      } catch (_error) {
+        /* ignore */
+      }
+      showLogin();
+    };
+    twoStepForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const code = input.value.trim();
+      const ok = twoStep.recovery ? /^[A-Za-z0-9]{5}[\s-]?[A-Za-z0-9]{5}$/.test(code) : /^\d{3}\s?\d{3}$/.test(code);
+      loginFx.fieldError(input, ok ? "" : twoStep.recovery ? "Enter a recovery code, like abcde-12345." : "Enter the 6-digit code.");
+      if (!ok) return input.focus();
+      const setup = twoStep.view && twoStep.view.mode === "setup";
+      const label = setup ? "Turn on and continue" : "Verify";
+      twoStepAlert("");
+      loginFx.busy(submit, "Checking…");
+      try {
+        const payload = await twoStepPost("/api/login/two-step", { code, remember: document.getElementById("two-step-remember").checked });
+        loginFx.idle(submit, label);
+        if (payload.recovery_codes) showRecoveryCodes(payload.recovery_codes, () => twoStepSignedIn(payload));
+        else twoStepSignedIn(payload);
+      } catch (error) {
+        loginFx.idle(submit, label);
+        if (error.restart) {
+          showLogin();
+          loginFx.alert(error.message);
+          return;
+        }
+        loginFx.fieldError(input, error.message);
+        loginFx.shake(twoStepForm);
+        input.select();
+      }
+    });
+    document.getElementById("two-step-use-recovery").addEventListener("click", () => twoStepRecoveryMode(!twoStep.recovery));
+    document.getElementById("two-step-email").addEventListener("click", async (event) => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try {
+        const out = await twoStepPost("/api/login/two-step/email", {});
+        twoStepRecoveryMode(false);
+        twoStepAlert(`We emailed a code to ${out.sent_to.join(" and ")}. It works for 15 minutes.`);
+      } catch (error) {
+        if (error.restart) {
+          showLogin();
+          loginFx.alert(error.message);
+        } else twoStepAlert(error.message);
+      }
+      btn.disabled = false;
+    });
+    document.getElementById("two-step-key-copy").addEventListener("click", (event) => {
+      const btn = event.currentTarget;
+      navigator.clipboard.writeText(document.getElementById("two-step-key").textContent.replace(/\s/g, "")).then(() => {
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy key"), 1500);
+      }, () => {});
+    });
+    document.getElementById("two-step-signout").addEventListener("click", leave);
+  }
+
+  if (codesForm) {
+    const saved = document.getElementById("codes-saved");
+    saved.addEventListener("change", () => loginFx.fieldError(saved, ""));
+    document.getElementById("codes-copy").addEventListener("click", (event) => copyRecoveryCodes(twoStep.codes, event.currentTarget));
+    document.getElementById("codes-download").addEventListener("click", () => saveRecoveryCodes(twoStep.codes));
+    document.getElementById("codes-print").addEventListener("click", () => printRecoveryCodes(twoStep.codes));
+    codesForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!saved.checked) {
+        loginFx.fieldError(saved, "Save the codes first, then tick the box.");
+        return;
+      }
+      const after = twoStep.after;
+      twoStep.after = null;
+      twoStep.codes = [];
+      if (after) after();
+    });
+  }
+
+  // Your account: turn two-step sign-in on or off, make new recovery codes,
+  // forget remembered devices. Opened from your name at the bottom of the menu.
+  const accountModal = document.getElementById("account-modal");
+  const account = { status: null, setup: null, ask: "", codes: null, error: "", busy: false };
+
+  async function openAccount(due) {
+    Object.assign(account, { status: null, setup: null, ask: "", codes: null, error: "", busy: false, due: due === true });
+    renderAccount();
+    showDialog(accountModal);
+    try {
+      account.status = await request("/api/account/two-step");
+    } catch (error) {
+      account.error = error.message;
+    }
+    if (account.due && account.status && !account.status.on) {
+      const out = await accountAction("start");
+      if (out) account.setup = out;
+    }
+    renderAccount();
+  }
+
+  async function accountAction(action, body) {
+    account.busy = true;
+    account.error = "";
+    renderAccount();
+    try {
+      const out = await request(`/api/account/two-step/${action}`, { method: "POST", body: JSON.stringify(body || {}) });
+      account.busy = false;
+      return out;
+    } catch (error) {
+      account.busy = false;
+      account.error = error.message;
+      renderAccount();
+      return null;
+    }
+  }
+
+  function accountCodeForm(label, button, onCode, allowRecovery) {
+    const input = el("input", {
+      type: "text",
+      inputmode: allowRecovery ? "text" : "numeric",
+      autocomplete: "one-time-code",
+      maxlength: "14",
+      placeholder: allowRecovery ? "6-digit code or a recovery code" : "6 digits",
+      "aria-label": label,
+    });
+    const form = el(
+      "form",
+      {
+        className: "account-code",
+        onSubmit: (event) => {
+          event.preventDefault();
+          if (input.value.trim()) onCode(input.value.trim());
+        },
+      },
+      el("label", {}, label, input),
+      el("button", { type: "submit", className: "btn btn-primary", disabled: account.busy }, button),
+    );
+    window.setTimeout(() => input.focus(), 0);
+    return form;
+  }
+
+  function accountCodesView(codes) {
+    return el(
+      "div",
+      { className: "account-codes" },
+      el("p", {}, el("strong", {}, "Save these recovery codes. "), "If you lose your phone, each one signs you in once. They won't be shown again."),
+      el("ol", { className: "lp-codes" }, codes.map((code) => el("li", {}, el("code", {}, code)))),
+      el(
+        "div",
+        { className: "row" },
+        el("button", { type: "button", className: "btn", onClick: (event) => copyRecoveryCodes(codes, event.currentTarget) }, "Copy"),
+        el("button", { type: "button", className: "btn", onClick: () => saveRecoveryCodes(codes) }, "Download"),
+        el("button", { type: "button", className: "btn", onClick: () => printRecoveryCodes(codes) }, "Print"),
+        el("button", { type: "button", className: "btn btn-primary", onClick: () => { account.codes = null; renderAccount(); } }, "I saved them"),
+      ),
+    );
+  }
+
+  function renderAccount() {
+    const body = document.getElementById("account-modal-body");
+    const s = account.status;
+    const kids = [];
+    if (!s) {
+      kids.push(el("p", { className: "meta" }, account.error || "Loading…"));
+      return fill(body, ...kids);
+    }
+    const since = s.since ? new Date(s.since).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+    kids.push(
+      el(
+        "div",
+        { className: "account-head" },
+        el("h4", {}, "Two-step sign-in"),
+        el("span", { className: `account-pill ${s.on ? "on" : ""}` }, s.on ? "On" : "Off"),
+      ),
+      el(
+        "p",
+        { className: "meta" },
+        s.on
+          ? `Signing in asks for a code from your authenticator app${since ? ` (on since ${since})` : ""}. ${s.recovery_left} recovery code${s.recovery_left === 1 ? "" : "s"} left.`
+          : "Add a code from an authenticator app on your phone to your password, so a stolen password alone can't open your account.",
+      ),
+    );
+    if (account.due && !s.on) {
+      kids.push(el("p", { className: "account-due", role: "note" }, el("strong", {}, "Your organization requires two-step sign-in. "), "Set it up now. It takes about a minute, and next time you sign in you'll be asked for a code."));
+    } else if (s.required) {
+      kids.push(el("p", { className: "meta" }, "Your organization requires two-step sign-in for your login."));
+    }
+    if (account.codes) {
+      kids.push(accountCodesView(account.codes));
+    } else if (account.setup) {
+      kids.push(
+        el(
+          "ol",
+          { className: "lp-2s-steps account-setup" },
+          el("li", {}, "Install an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password."),
+          el(
+            "li",
+            {},
+            "In the app, add an account and scan this code.",
+            el("div", { className: "lp-2s-qr" }, qrSvg(account.setup.qr, `QR code to add ${account.setup.login} to an authenticator app`)),
+            el("details", { className: "lp-2s-key" }, el("summary", {}, "Can't scan it? Type this key instead"), el("code", {}, account.setup.key)),
+          ),
+          el("li", {}, "Type the 6-digit code the app shows."),
+        ),
+        accountCodeForm("Code from the app", "Turn on", async (code) => {
+          const out = await accountAction("confirm", { code });
+          if (!out) return;
+          account.setup = null;
+          account.codes = out.recovery_codes;
+          account.status = out;
+          renderAccount();
+        }),
+      );
+    } else if (account.ask) {
+      const asks = {
+        recovery: ["New recovery codes", "Make new codes", "Your old recovery codes stop working."],
+        off: ["Turn off two-step sign-in", "Turn off", "Signing in will only need your password."],
+      };
+      const [title, button, note] = asks[account.ask];
+      kids.push(
+        el("h4", { className: "account-ask" }, title),
+        el("p", { className: "meta" }, `${note} Type a code from your app to confirm.`),
+        accountCodeForm("Code", button, async (code) => {
+          const out = await accountAction(account.ask, { code });
+          if (!out) return;
+          account.ask = "";
+          account.status = out;
+          account.codes = out.recovery_codes || null;
+          renderAccount();
+        }, true),
+        el("button", { type: "button", className: "btn account-cancel", onClick: () => { account.ask = ""; account.error = ""; renderAccount(); } }, "Cancel"),
+      );
+    } else if (s.on) {
+      kids.push(
+        el(
+          "div",
+          { className: "row account-actions" },
+          el("button", { type: "button", className: "btn", onClick: () => { account.ask = "recovery"; renderAccount(); } }, "New recovery codes"),
+          el("button", {
+            type: "button",
+            className: "btn",
+            disabled: account.busy,
+            onClick: async () => {
+              const out = await accountAction("forget");
+              if (!out) return;
+              account.status = out;
+              renderAccount();
+              showError("Done. Every device, this one included, will ask for a code the next time you sign in.");
+            },
+          }, "Forget remembered devices"),
+          s.required ? null : el("button", { type: "button", className: "btn btn-danger", onClick: () => { account.ask = "off"; renderAccount(); } }, "Turn off"),
+        ),
+      );
+    } else {
+      kids.push(
+        el("div", { className: "row account-actions" },
+          el("button", {
+            type: "button",
+            className: "btn btn-primary",
+            disabled: account.busy,
+            onClick: async () => {
+              const out = await accountAction("start");
+              if (!out) return;
+              account.setup = out;
+              renderAccount();
+            },
+          }, "Turn on"),
+        ),
+      );
+    }
+    if (account.error) kids.push(el("p", { className: "form-error", role: "alert" }, account.error));
+    fill(body, ...kids);
+  }
+
+  document.getElementById("me").addEventListener("click", () => openAccount());
+  document.getElementById("close-account").addEventListener("click", () => hideDialog(accountModal));
 
   logoutBtn.addEventListener("click", async () => {
     try {
@@ -9962,6 +10684,7 @@
     collapseAll: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
     pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
@@ -10810,8 +11533,7 @@
 
   function teamChips(onChange) {
     if (isPlayerView() || shell.teams.length < 2) return null;
-    // CSS shows the chip row on wide screens and the pop-up menu on phones.
-    return el("div", { className: "team-filter" }, teamRow(onChange), teamPickMenu(onChange), pastSeasonNote(onChange));
+    return el("div", { className: "team-filter" }, teamPickMenu(onChange), pastSeasonNote(onChange));
   }
 
   function pastSeasonNote(onChange) {
@@ -10838,57 +11560,6 @@
     );
     document.body.append(node);
     setTimeout(() => node.remove(), 9000);
-  }
-
-  function teamRow(onChange) {
-    const all = !shell.teamSel.size;
-    const showSport = mixedSports();
-    const past = pastTeams();
-    const showPast = shell.showPast || pastPicked();
-    const chip = (team) => {
-      const on = !all && teamSelected(team.id);
-      return el(
-        "button",
-        {
-          type: "button",
-          className: "chip chip-team" + (on ? " on" : "") + (team.archived ? " chip-past" : ""),
-          "aria-pressed": String(on),
-          title: [team.name, team.sport, team.archived ? "Past season" : ""].filter(Boolean).join(" · "),
-          onClick: () => (all || team.archived || pastPicked() ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
-        },
-        el("span", { className: "chip-check" }, on ? shellIcon("check") : null),
-        team.name,
-        showSport ? el("span", { className: "chip-sport" }, team.sport) : null,
-      );
-    };
-    return el(
-      "div",
-      { className: "chips team-strip", role: "group", "aria-label": "Teams" },
-      el(
-        "button",
-        { type: "button", className: "chip chip-team chip-all-teams" + (all ? " on" : ""), "aria-pressed": String(all), onClick: () => selectAllTeams(onChange) },
-        "All teams",
-      ),
-      currentTeams().map(chip),
-      past.length
-        ? el(
-            "button",
-            {
-              type: "button",
-              className: "chip chip-past-toggle" + (showPast ? " open" : ""),
-              "aria-expanded": String(showPast),
-              disabled: pastPicked(),
-              onClick: () => {
-                shell.showPast = !shell.showPast;
-                onChange();
-              },
-            },
-            "Past seasons",
-            el("span", { className: "chip-count" }, String(past.length)),
-          )
-        : null,
-      showPast ? past.map(chip) : null,
-    );
   }
 
   function pickOnlyTeam(teamId, onChange) {
@@ -10921,30 +11592,76 @@
 
   // Phone-sized checklist pop-up. Options stay open while picking; the page
   // re-renders on each pick, so focus is restored to the same option.
-  function pickMenu({ key, icon, title, summary, active, label, allOption, options, footer }) {
+  const pickMenuQuery = {};
+
+  function filterPickMenu(pop, query) {
+    const q = query.trim().toLowerCase();
+    let shown = 0;
+    pop.querySelectorAll(".pick-menu-list .pick-menu-opt").forEach((opt) => {
+      const hit = !q || opt.dataset.name.includes(q);
+      opt.classList.toggle("hidden", !hit);
+      if (hit) shown += 1;
+    });
+    pop.querySelectorAll(".pick-menu-list .pick-menu-head").forEach((head) => head.classList.toggle("hidden", Boolean(q)));
+    const none = pop.querySelector(".pick-menu-none");
+    if (none) none.classList.toggle("hidden", shown > 0);
+  }
+
+  function pickMenu({ key, icon, title, summary, active, label, allOption, quick, options, footer, searchable, labelled }) {
     const open = pickMenuOpen === key;
     const refocus = (optKey) => {
       const target = document.querySelector(`.pick-menu.open [data-pick="${optKey}"]`);
       if (target) target.focus();
     };
     const option = (o) =>
+      o.heading
+        ? el("div", { className: "pick-menu-head" }, o.heading)
+        : el(
+            "label",
+            { className: "pick-menu-opt" + (o.checked ? " on" : ""), "data-name": String(o.label).toLowerCase() },
+            el("input", {
+              type: "checkbox",
+              checked: o.checked,
+              "data-pick": o.key,
+              onChange: () => {
+                o.onPick();
+                refocus(o.key);
+              },
+            }),
+            el("span", { className: "chip-check", "aria-hidden": "true" }, o.checked ? shellIcon("check") : null),
+            o.lead || null,
+            el("span", { className: "pick-menu-name" }, o.label),
+            o.sub != null ? el("span", { className: "pick-menu-sub" }, o.sub) : null,
+          );
+    const pop = el(
+      "div",
+      { className: "pick-menu-pop", role: "group", "aria-label": label },
+      searchable
+        ? el("input", {
+            type: "search",
+            className: "pick-menu-search",
+            placeholder: `Search ${title.toLowerCase()}`,
+            "aria-label": `Search ${title.toLowerCase()}`,
+            value: pickMenuQuery[key] || "",
+            onInput: (e) => {
+              pickMenuQuery[key] = e.target.value;
+              filterPickMenu(pop, e.target.value);
+            },
+          })
+        : null,
+      option(allOption),
+      quick && quick.length ? quick.map(option) : null,
+      el("div", { className: "pick-menu-sep" }),
       el(
-        "label",
-        { className: "pick-menu-opt" + (o.checked ? " on" : "") },
-        el("input", {
-          type: "checkbox",
-          checked: o.checked,
-          "data-pick": o.key,
-          onChange: () => {
-            o.onPick();
-            refocus(o.key);
-          },
-        }),
-        el("span", { className: "chip-check", "aria-hidden": "true" }, o.checked ? shellIcon("check") : null),
-        o.lead || null,
-        el("span", { className: "pick-menu-name" }, o.label),
-        o.sub != null ? el("span", { className: "pick-menu-sub" }, o.sub) : null,
-      );
+        "div",
+        { className: "pick-menu-list" },
+        options.map(option),
+        searchable ? el("p", { className: "pick-menu-none meta hidden" }, "No matches") : null,
+      ),
+      footer ? [el("div", { className: "pick-menu-sep" }), footer] : null,
+      el("button", { type: "button", className: "btn btn-sm pick-menu-done", onClick: closePickMenus }, "Done"),
+    );
+    if (searchable && pickMenuQuery[key]) filterPickMenu(pop, pickMenuQuery[key]);
     return el(
       "div",
       { className: "pick-menu" + (open ? " open" : "") },
@@ -10963,44 +11680,95 @@
               pickMenuOpen = key;
               wrap.classList.add("open");
               e.currentTarget.setAttribute("aria-expanded", "true");
+              const search = wrap.querySelector(".pick-menu-search");
+              if (search) search.focus();
             }
           },
         },
         icon ? shellIcon(icon, "ico ico-sm") : null,
-        el("span", { className: "pick-menu-label" }, el("span", { className: "meta" }, `${title}: `), summary),
+        el("span", { className: "pick-menu-label" }, labelled ? null : el("span", { className: "meta" }, `${title}: `), summary),
         shellIcon("chevD", "ico ico-sm pick-menu-caret"),
       ),
-      el(
-        "div",
-        { className: "pick-menu-pop", role: "group", "aria-label": label },
-        option(allOption),
-        el("div", { className: "pick-menu-sep" }),
-        options.map(option),
-        footer ? [el("div", { className: "pick-menu-sep" }), footer] : null,
-        el("button", { type: "button", className: "btn btn-sm pick-menu-done", onClick: closePickMenus }, "Done"),
-      ),
+      pop,
     );
   }
 
+  function pickSportTeams(sport, onChange) {
+    const current = currentTeams();
+    const ids = current.filter((t) => (t.sport || "Softball") === sport).map((t) => t.id);
+    shell.teamSel = ids.length === current.length ? new Set() : new Set(ids);
+    saveTeamSel();
+    teamSelectionChanged();
+    onChange();
+  }
+
+  // One menu for any number of teams: search once the list gets long, a
+  // shortcut per sport, and past seasons only when asked for.
   function teamPickMenu(onChange) {
     const all = !shell.teamSel.size;
-    const picked = shell.teams.filter((t) => teamSelected(t.id));
-    const showSport = mixedSports();
+    const current = currentTeams();
+    const past = pastTeams();
+    const sportOf = (t) => t.sport || "Softball";
+    const sports = [...new Set(current.map(sportOf))].sort();
+    const mixed = sports.length > 1;
+    const showPast = shell.showPast || pastPicked();
+    const sportIds = (sport) => current.filter((t) => sportOf(t) === sport).map((t) => t.id);
+    const sportPicked = (sport) => !all && shell.teamSel.size === sportIds(sport).length && sportIds(sport).every((id) => shell.teamSel.has(id));
+    const picked = shell.teams.filter((t) => !all && teamSelected(t.id));
+    const pickedSport = sports.find(sportPicked);
+    const teamOption = (team) => ({
+      key: team.id,
+      label: team.name,
+      checked: !all && teamSelected(team.id),
+      sub: team.archived ? team.sport || null : null,
+      onPick: () => (all || team.archived || pastPicked() ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
+    });
+    const options = mixed
+      ? sports.flatMap((sport) => [{ heading: sport }, ...current.filter((t) => sportOf(t) === sport).map(teamOption)])
+      : current.map(teamOption);
+    if (showPast && past.length) options.push({ heading: "Past seasons" }, ...past.map(teamOption));
     return pickMenu({
       key: "teams",
       icon: "users",
       title: "Teams",
-      summary: all ? "All teams" : picked.length === 1 ? picked[0].name : `${picked.length} of ${currentTeams().length} teams`,
+      summary: all
+        ? "All teams"
+        : mixed && pickedSport
+          ? `All ${pickedSport.toLowerCase()} teams`
+          : picked.length === 1
+            ? picked[0].name
+            : `${picked.length} of ${current.length} teams`,
       active: !all,
       label: "Show teams",
-      allOption: { key: "all", label: "All teams", checked: all, onPick: () => selectAllTeams(onChange) },
-      options: [...currentTeams(), ...pastTeams()].map((team) => ({
-        key: team.id,
-        label: team.name,
-        checked: !all && teamSelected(team.id),
-        sub: team.archived ? "Past season" : showSport ? team.sport : null,
-        onPick: () => (all || team.archived || pastPicked() ? pickOnlyTeam(team.id, onChange) : toggleTeamSel(team.id, onChange)),
-      })),
+      searchable: current.length + (showPast ? past.length : 0) > 6,
+      allOption: { key: "all", label: "All teams", checked: all, sub: String(current.length), onPick: () => selectAllTeams(onChange) },
+      quick: mixed
+        ? sports.map((sport) => ({
+            key: `sport-${sport}`,
+            label: `All ${sport.toLowerCase()} teams`,
+            checked: sportPicked(sport),
+            sub: String(sportIds(sport).length),
+            onPick: () => pickSportTeams(sport, onChange),
+          }))
+        : null,
+      options,
+      footer:
+        past.length && !pastPicked()
+          ? el(
+              "button",
+              {
+                type: "button",
+                className: "pick-menu-action",
+                "aria-expanded": String(showPast),
+                onClick: () => {
+                  shell.showPast = !shell.showPast;
+                  onChange();
+                },
+              },
+              shellIcon(showPast ? "chevU" : "chevD", "ico ico-sm"),
+              showPast ? "Hide past seasons" : `Show past seasons (${past.length})`,
+            )
+          : null,
     });
   }
 
@@ -12494,6 +13262,7 @@
       el("h3", { id: "event-pop-title", className: "pop-title" + (ev.cancelled ? " cancelled" : "") }, ev.title),
       el("p", { className: "pop-line" }, shellIcon("calendar", "ico ico-sm"), dateLine),
       el("p", { className: "pop-line" }, shellIcon("clock", "ico ico-sm"), eventTimeLabel(ev)),
+      ev.series_id ? el("p", { className: "pop-line" }, shellIcon("repeat", "ico ico-sm"), seriesNote(ev)) : null,
       team ? el("p", { className: "pop-line" }, shellIcon("users", "ico ico-sm"), `${team.name} · ${team.sport}`) : null,
       venueBlock(ev) ||
         (ev.location
@@ -12559,9 +13328,14 @@
   }
 
   async function removeEvent(ev) {
-    if (!window.confirm(`Delete "${ev.title}" from the schedule?`)) return;
+    let query = "";
+    if (ev.series_id) {
+      const choice = await askSeriesScope(`Delete "${ev.title}"`, "Delete");
+      if (!choice) return;
+      if (choice === "following") query = "?series=following";
+    } else if (!window.confirm(`Delete "${ev.title}" from the schedule?`)) return;
     try {
-      await request(`/api/events/${encodeURIComponent(ev.id)}`, { method: "DELETE" });
+      await request(`/api/events/${encodeURIComponent(ev.id)}${query}`, { method: "DELETE" });
       closeEventPop();
       hideDialog(eventModal);
       await loadEvents();
@@ -12587,10 +13361,163 @@
   });
   window.addEventListener("resize", closeEventPop);
 
+  // Resolves "one", "following", or null when cancelled.
+  function askSeriesScope(title, verb) {
+    return new Promise((resolve) => {
+      let picked = "one";
+      const option = (value, label) =>
+        el("label", { className: "check-row" },
+          el("input", { type: "radio", name: "series-scope", value, checked: value === picked, onChange: () => { picked = value; } }),
+          label);
+      const sheet = el("dialog", { className: "modal series-ask", "aria-labelledby": "series-ask-title" });
+      const done = (value) => { resolve(value); hideDialog(sheet); sheet.remove(); };
+      fill(sheet, el("form", { className: "form", onSubmit: (e) => { e.preventDefault(); done(picked); } },
+        el("h3", { className: "modal-title", id: "series-ask-title" }, title),
+        el("p", { className: "meta" }, "This event repeats."),
+        option("one", "Only this event"),
+        option("following", "This and all later events in the series"),
+        el("div", { className: "row modal-actions" },
+          el("button", { type: "submit", className: "btn " + (verb === "Delete" ? "btn-danger" : "btn-primary") }, verb),
+          el("button", { type: "button", className: "btn", onClick: () => done(null) }, "Cancel")),
+      ));
+      sheet.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
+      document.body.append(sheet);
+      showDialog(sheet);
+      sheet.querySelector("input").focus();
+    });
+  }
+
   // ----- Event dialog -----
+  const REPEAT_ORDER = [0, 1, 2, 3, 4, 5, 6]; // JS getDay(): Sunday first, like the calendar
+  const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const DAY_LETTER = ["S", "M", "T", "W", "T", "F", "S"];
+  const MAX_SERIES_EVENTS = 200;
+  const toServerDay = (jsDay) => (jsDay + 6) % 7;
+
+  function repeatDates(start, every, until, days) {
+    const out = [];
+    const first = parseYmd(start);
+    const last = parseYmd(until);
+    if (!first || !last || last < first) return out;
+    const week0 = addDays(first, -((first.getDay() + 6) % 7));
+    for (let day = first; day <= last && out.length <= MAX_SERIES_EVENTS; day = addDays(day, 1)) {
+      const weeks = Math.floor(Math.round((day - week0) / 86400000) / 7);
+      if (days.has(day.getDay()) && weeks % every === 0) out.push(day);
+    }
+    return out;
+  }
+
+  // Weekly repeat for a new event: weekday toggles, each picked day with its
+  // own times, every one or two weeks, until a last date.
+  function repeatEditor() {
+    const f = eventForm.elements;
+    const st = { on: false, every: 1, until: "", days: new Map() };
+    const node = el("div", { className: "repeat-box" });
+    const summary = el("p", { className: "meta repeat-summary", "aria-live": "polite" });
+    const timesBox = el("div", { className: "repeat-times" });
+    const dayBox = el("div", { className: "repeat-days", role: "group", "aria-label": "Repeat on" });
+
+    function defaultTimes() {
+      const last = [...st.days.values()].pop();
+      return last ? { ...last } : { start: f.start_time.value || "18:00", end: f.end_time.value || "" };
+    }
+    function renderDays() {
+      fill(dayBox, REPEAT_ORDER.map((d) =>
+        el("button", {
+          type: "button",
+          className: "repeat-day" + (st.days.has(d) ? " on" : ""),
+          "aria-pressed": String(st.days.has(d)),
+          "aria-label": DAY_SHORT[d],
+          title: DAY_SHORT[d],
+          onClick: () => {
+            if (st.days.has(d)) st.days.delete(d);
+            else st.days.set(d, defaultTimes());
+            renderDays();
+            renderTimes();
+            renderSummary();
+          },
+        }, DAY_LETTER[d])));
+    }
+    function renderTimes() {
+      const picked = REPEAT_ORDER.filter((d) => st.days.has(d));
+      timesBox.classList.toggle("hidden", f.all_day.checked || !picked.length);
+      fill(timesBox, picked.map((d) => {
+        const t = st.days.get(d);
+        return el("div", { className: "repeat-time" },
+          el("span", { className: "repeat-time-day" }, DAY_SHORT[d]),
+          el("input", { type: "time", value: t.start, required: !f.all_day.checked, "aria-label": `${DAY_SHORT[d]} start time`, onInput: (e) => { t.start = e.target.value; } }),
+          el("span", { className: "meta" }, "to"),
+          el("input", { type: "time", value: t.end, "aria-label": `${DAY_SHORT[d]} end time`, onInput: (e) => { t.end = e.target.value; } }));
+      }));
+    }
+    function renderSummary() {
+      const dates = repeatDates(f.date.value, st.every, st.until, new Set(st.days.keys()));
+      if (!st.days.size) summary.textContent = "Pick the days it happens on.";
+      else if (!dates.length) summary.textContent = "None of those days fall between the date and Until.";
+      else if (dates.length > MAX_SERIES_EVENTS) summary.textContent = `That's more than ${MAX_SERIES_EVENTS} events. Pick an earlier Until date.`;
+      else summary.textContent = `Creates ${plural(dates.length, "event")}, ${fmtDay(dates[0])} to ${fmtDay(dates[dates.length - 1])}.`;
+    }
+    function sync() {
+      eventTimes.classList.toggle("hidden", st.on || f.all_day.checked);
+      f.start_time.required = !st.on && !f.all_day.checked;
+      document.getElementById("event-end-date-wrap").classList.toggle("hidden", st.on);
+      if (st.on) f.end_date.value = "";
+    }
+    function render() {
+      const toggle = el("label", { className: "check-row" },
+        el("input", { type: "checkbox", checked: st.on, onChange: (e) => {
+          st.on = e.target.checked;
+          if (st.on && !st.days.size && f.date.value) st.days.set(parseYmd(f.date.value).getDay(), defaultTimes());
+          if (st.on && !st.until && f.date.value) st.until = ymd(addDays(parseYmd(f.date.value), 7 * 8 - 1));
+          render();
+        } }),
+        "Repeats weekly");
+      sync();
+      if (!st.on) return fill(node, toggle);
+      renderDays();
+      renderTimes();
+      renderSummary();
+      fill(node, toggle,
+        el("div", { className: "form-grid-2" },
+          el("label", {}, "Every",
+            el("select", { onChange: (e) => { st.every = Number(e.target.value); renderSummary(); } },
+              el("option", { value: "1", selected: st.every === 1 }, "Week"),
+              el("option", { value: "2", selected: st.every === 2 }, "2 weeks"))),
+          el("label", {}, "Until",
+            el("input", { type: "date", value: st.until, required: true, min: f.date.value, onInput: (e) => { st.until = e.target.value; renderSummary(); } }))),
+        el("div", { className: "repeat-label" }, "On these days, each with its own time"),
+        dayBox,
+        timesBox,
+        summary);
+    }
+    render();
+    return {
+      node,
+      refresh() { if (st.on) { renderTimes(); renderSummary(); node.querySelector("input[type=date]").min = f.date.value; } sync(); },
+      read() {
+        if (!st.on) return null;
+        return {
+          every: st.every,
+          until: st.until,
+          days: [...st.days.entries()].map(([d, t]) => ({ day: toServerDay(d), start_time: f.all_day.checked ? "" : t.start, end_time: f.all_day.checked ? "" : t.end })),
+        };
+      },
+    };
+  }
+
+  function seriesNote(ev) {
+    const r = ev.repeat || {};
+    const days = (r.days || []).map((d) => DAY_SHORT[(d.day + 1) % 7]).join(", ");
+    const until = r.until ? ` until ${fmtDay(parseYmd(r.until))}` : "";
+    return `Repeats ${r.every === 2 ? "every 2 weeks" : "weekly"}${days ? ` on ${days}` : ""}${until}`;
+  }
+
+  let eventRepeat = null;
+
   function syncAllDay() {
     eventTimes.classList.toggle("hidden", eventAllDay.checked);
     eventForm.elements.start_time.required = !eventAllDay.checked;
+    if (eventRepeat) eventRepeat.refresh();
   }
 
   function editableTeams() {
@@ -12628,6 +13555,12 @@
     }
     eventLocation = locationPicker(ev || {}, "Location");
     fill(document.getElementById("event-location-slot"), eventLocation.node);
+    document.getElementById("event-end-date-wrap").classList.remove("hidden");
+    eventRepeat = ev ? null : repeatEditor();
+    fill(
+      document.getElementById("event-repeat-slot"),
+      eventRepeat ? eventRepeat.node : ev && ev.series_id ? el("p", { className: "meta repeat-note" }, shellIcon("repeat", "ico ico-sm"), seriesNote(ev)) : null,
+    );
     deleteEventBtn.classList.toggle("hidden", !ev);
     syncAllDay();
     showDialog(eventModal);
@@ -12635,6 +13568,7 @@
   }
 
   if (eventAllDay) eventAllDay.addEventListener("change", syncAllDay);
+  eventForm.elements.date.addEventListener("input", () => { if (eventRepeat) eventRepeat.refresh(); });
   document.getElementById("cancel-event").addEventListener("click", () => hideDialog(eventModal));
   eventModal.addEventListener("click", (event) => {
     if (event.target === eventModal) hideDialog(eventModal);
@@ -12658,6 +13592,18 @@
       ...eventLocation.read(),
       notes: f.notes.value,
     };
+    const repeat = eventRepeat ? eventRepeat.read() : null;
+    if (repeat) {
+      if (!repeat.days.length) return showError("Pick at least one day for the event to repeat on.");
+      const first = repeat.days[0];
+      Object.assign(body, { repeat, end_date: body.date, start_time: first.start_time, end_time: first.end_time });
+    }
+    const editing = shell.events.find((item) => item.id === shell.editingEventId);
+    if (editing && editing.series_id) {
+      const choice = await askSeriesScope("Save changes", "Save");
+      if (!choice) return;
+      if (choice === "following") body.apply = "following";
+    }
     try {
       if (shell.editingEventId) {
         await request(`/api/events/${encodeURIComponent(shell.editingEventId)}`, { method: "PUT", body: JSON.stringify(body) });
@@ -14309,7 +15255,7 @@
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["delivery", "Email & texting"], ["fees", "Payments & fees"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["phone", "Use on your phone"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["fees", "Payments & fees"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["security", "Sign-in security"], ["phone", "Use on your phone"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -14325,6 +15271,7 @@
               if (id === "backups") loadBackups();
               if (id === "calendars") loadCalendars();
               if (id === "phone") loadPhone();
+              if (id === "security") loadSecurity();
               if (id === "fees" && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderSiteAdmin());
               renderSiteAdmin();
             },
@@ -15026,7 +15973,7 @@
       saveBar,
     );
 
-    const fileInput = el("input", { type: "file", accept: ".idevbackup,.zip", className: "hidden" });
+    const fileInput = el("input", { type: "file", accept: ".cutninebackup,.idevbackup,.zip", className: "hidden" });
     fileInput.addEventListener("change", () => pickRestoreFile(fileInput.files[0]));
     const r = siteAdmin.restore;
     const restorePanel = r
@@ -15409,6 +16356,137 @@
     );
   }
 
+  const TWO_STEP_POLICY_CHOICES = [
+    ["staff", "Coach and all staff", "Everyone who signs in as the coach or a staff member must use it. Families and players can turn it on for themselves."],
+    ["admins", "Site admins only", "The coach and Site admins must use it. Everyone else can choose."],
+    ["none", "No one has to", "Anyone can still turn it on for their own login from their name at the bottom of the menu."],
+  ];
+  const LOGIN_KINDS = { coach: "Coach", staff: "Staff", player: "Player", parent: "Family" };
+
+  async function loadSecurity() {
+    try {
+      siteAdmin.security = await request("/api/security");
+      siteAdmin.securityPick = siteAdmin.security.policy;
+      siteAdmin.securityError = "";
+    } catch (err) {
+      siteAdmin.securityError = err.message;
+    }
+    if (siteAdmin.tab === "security") renderSiteAdmin();
+  }
+
+  async function saveSecurity(call) {
+    siteAdmin.securityBusy = true;
+    renderSiteAdmin();
+    try {
+      siteAdmin.security = await call();
+      siteAdmin.securityPick = siteAdmin.security.policy;
+      siteAdmin.securityError = "";
+    } catch (err) {
+      siteAdmin.securityError = err.message;
+    }
+    siteAdmin.securityBusy = false;
+    renderSiteAdmin();
+  }
+
+  function renderSecurityTab() {
+    const head = el(
+      "div",
+      { className: "site-admin-head" },
+      siteAdminTabs(),
+      el("p", { className: "meta" }, "Two-step sign-in asks for a 6-digit code from an authenticator app on the person's phone after their password, so a stolen or guessed password isn't enough to get in."),
+    );
+    const v = siteAdmin.security;
+    if (!v) {
+      if (!siteAdmin.securityError) loadSecurity();
+      fill(pageView, pageTop("Site Admin", []), head, siteAdmin.securityError ? el("p", { className: "error", role: "alert" }, siteAdmin.securityError) : el("p", { className: "meta" }, "Loading…"));
+      return;
+    }
+    const pick = siteAdmin.securityPick || v.policy;
+    const policy = el(
+      "section",
+      { className: "card security-card" },
+      el("h2", {}, "Who must use two-step sign-in"),
+      el(
+        "div",
+        { className: "security-choices", role: "radiogroup", "aria-label": "Who must use two-step sign-in" },
+        TWO_STEP_POLICY_CHOICES.map(([id, label, note]) =>
+          el(
+            "label",
+            { className: "security-choice" + (pick === id ? " on" : "") },
+            el("input", { type: "radio", name: "two-step-policy", value: id, checked: pick === id, onChange: () => { siteAdmin.securityPick = id; renderSiteAdmin(); } }),
+            el("span", {}, el("strong", {}, label), el("span", { className: "meta" }, note)),
+          ),
+        ),
+      ),
+      el(
+        "p",
+        { className: "meta" },
+        `People who must use it and haven't set it up are shown how at their next sign-in. Anyone already signed in carries on until they sign out. A device can be remembered for ${v.remember_days} days so it doesn't ask every time.`,
+      ),
+      el(
+        "div",
+        { className: "row" },
+        el("button", {
+          type: "button",
+          className: "btn btn-primary",
+          disabled: siteAdmin.securityBusy || pick === v.policy,
+          onClick: () => saveSecurity(() => request("/api/security", { method: "PUT", body: JSON.stringify({ two_step_required: pick }) })),
+        }, "Save"),
+      ),
+    );
+    const rows = v.people.map((p) =>
+      el(
+        "tr",
+        {},
+        el("td", {}, p.name, p.site_admin && p.kind !== "coach" ? el("span", { className: "tab-tag" }, "Site admin") : null),
+        el("td", {}, LOGIN_KINDS[p.kind] || p.kind),
+        el("td", {}, p.on ? "On" : p.required ? el("span", { className: "security-due" }, "Sets up at next sign-in") : "Off"),
+        el("td", { className: "num" }, p.on ? String(p.recovery_left) : "–"),
+        el(
+          "td",
+          { className: "security-act" },
+          !p.on
+            ? null
+            : p.kind === "coach"
+              ? el("span", { className: "meta" }, "Reset on the host computer: Host Console → Reset coach password")
+              : el("button", {
+                  type: "button",
+                  className: "btn btn-sm",
+                  disabled: siteAdmin.securityBusy,
+                  onClick: () => {
+                    if (!window.confirm(`Reset two-step sign-in for ${p.name}? Use this when they've lost their phone and recovery codes. They'll be signed out, and ${p.required ? "will set it up again at their next sign-in" : "can sign in with just their password"}.`)) return;
+                    saveSecurity(() => request("/api/security/two-step/reset", { method: "POST", body: JSON.stringify({ account: p.account }) }));
+                  },
+                }, "Reset"),
+        ),
+      ),
+    );
+    const people = el(
+      "section",
+      { className: "card security-card" },
+      el("h2", {}, `Logins (${v.turned_on} using two-step)`),
+      el("p", { className: "meta" }, "The coach and every staff login, plus any family or player login that turned it on."),
+      el(
+        "div",
+        { className: "table-wrap" },
+        el(
+          "table",
+          { className: "data-table security-table" },
+          el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Login"), el("th", {}, "Two-step"), el("th", { className: "num" }, "Recovery codes left"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+          el("tbody", {}, rows),
+        ),
+      ),
+    );
+    fill(
+      pageView,
+      pageTop("Site Admin", []),
+      head,
+      siteAdmin.securityError ? el("p", { className: "error", role: "alert" }, siteAdmin.securityError) : null,
+      policy,
+      people,
+    );
+  }
+
   async function loadPhone() {
     try {
       siteAdmin.phone = await request("/api/phone");
@@ -15463,7 +16541,7 @@
     } }, menuIcon("copy"), siteAdmin.phoneCopied === url ? "Copied" : "Copy");
     let body;
     if (pub.fixed_url) {
-      body = [el("p", { className: "meta" }, "Links in emails and texts use the public address set in IDEV_PUBLIC_URL."), el("div", { className: "phone-url" }, el("code", {}, pub.fixed_url), copy(pub.fixed_url))];
+      body = [el("p", { className: "meta" }, "Links in emails and texts use the public address set in CUTNINE_PUBLIC_URL."), el("div", { className: "phone-url" }, el("code", {}, pub.fixed_url), copy(pub.fixed_url))];
     } else if (pub.status === "on") {
       body = [
         el("p", { className: "meta" }, "Open this from any phone or network. Accept and Decline buttons in letters sent now use it. It changes each time the link starts."),
@@ -15476,7 +16554,7 @@
         el("p", { className: "meta" }, "Gives this computer a temporary https address through a free Cloudflare quick tunnel, so phones on cellular data and families tapping Accept in an email can reach it. No Cloudflare account is needed."),
         pub.installed ? null : el("p", { className: "meta" }, `The first time, ${APP_NAME} downloads Cloudflare's cloudflared program (about 40 MB) into its data folder.`),
         pub.status === "error" ? el("p", { className: "error", role: "alert" }, pub.error) : null,
-        v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's set to 123 with IDEV_ADMIN_PASSWORD, and with a public link anyone on the internet could try it.") : null,
+        v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), "It's set to 123 with CUTNINE_ADMIN_PASSWORD, and with a public link anyone on the internet could try it.") : null,
         el(
           "button",
           { type: "button", className: "btn btn-primary", disabled: busy || v.default_password, onClick: () => tunnelAction("start") },
@@ -15508,8 +16586,8 @@
     }
     const refresh = el("button", { type: "button", className: "btn btn-sm", dataset: { roOk: "1" }, onClick: () => { siteAdmin.phone = null; renderSiteAdmin(); } }, "Refresh");
     const warnings = [
-      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), `IDEV_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start ${APP_NAME} (see Coach login in the setup guide).`) : null,
-      v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, `Phones can't reach ${APP_NAME} right now. `), `It's only listening on this computer because IDEV_HOST is set to 127.0.0.1. Remove IDEV_HOST, or set it to 0.0.0.0, and start ${APP_NAME} again.`) : null,
+      v.default_password ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, "Change the coach password first. "), `CUTNINE_ADMIN_PASSWORD sets it to 123, so anyone on this Wi-Fi who opens the address could sign in as coach. Choose a harder one when you start ${APP_NAME} (see Coach login in the setup guide).`) : null,
+      v.local_only ? el("p", { className: "phone-warn", role: "alert" }, el("strong", {}, `Phones can't reach ${APP_NAME} right now. `), `It's only listening on this computer because CUTNINE_HOST (or the older IDEV_HOST) is set to 127.0.0.1. Remove it, or set it to 0.0.0.0, and start ${APP_NAME} again.`) : null,
     ];
     const many = v.addresses.length > 1;
     const cards = v.addresses.map((a, i) =>
@@ -15839,6 +16917,10 @@
     }
     if (siteAdmin.tab === "phone") {
       renderPhoneTab();
+      return;
+    }
+    if (siteAdmin.tab === "security") {
+      renderSecurityTab();
       return;
     }
     if (siteAdmin.tab === "fees") {
@@ -17979,7 +19061,7 @@
       tagline: (s.taglines || {})[p.id] || "",
       grad: p.grad_year || "",
       stats: p.stats || {},
-      photo: p.photo_version ? `/api/players/${encodeURIComponent(p.id)}/photo?full=1&v=${encodeURIComponent(p.photo_version)}` : "",
+      photo: playerPhotoUrl(p, { full: true, team: p.team_id }),
     };
   }
 
@@ -19103,7 +20185,7 @@
             el("td", {}, el("strong", {}, p.name)),
             el("td", {}, p.position || "—"),
             el("td", {}, teamShort(p.team_id)),
-            el("td", {}, p.photo_version ? el("span", { className: "rep-up" }, "Yes") : el("span", { className: "meta" }, "None")),
+            el("td", {}, playerPhotoUrl(p) ? el("span", { className: "rep-up" }, "Yes") : el("span", { className: "meta" }, "None")),
             el("td", {}, cards.saved[p.id] ? el("span", { className: "rep-up" }, savedCardDate(cards.saved[p.id])) : el("span", { className: "meta" }, "—")),
             keys.map((k) => el("td", { className: "num" }, cardStatText(k, p.stats))),
           )) : el("tr", {}, el("td", { colspan: String(7 + keys.length), className: "meta" }, "No players match."))),
@@ -19278,9 +20360,9 @@
     if (!b.supported && b.ready) {
       intro = "Reading bounces from Outlook or Microsoft 365 isn't available yet. Bounced mail still lands in that mailbox.";
     } else if (!b.ready) {
-      intro = "Once email is set up with an app password, idev reads the sending mailbox every hour for “couldn't deliver” replies.";
+      intro = `Once email is set up with an app password, ${APP_NAME} reads the sending mailbox every hour for “couldn't deliver” replies.`;
     } else {
-      intro = `Every hour idev reads ${b.host} for “couldn't deliver” replies to the email it sent, using the same app password. It only reads: bounces stay in the mailbox, unread. An address that bounces is skipped on later sends until it's changed on the contact or allowed again here.`;
+      intro = `Every hour ${APP_NAME} reads ${b.host} for “couldn't deliver” replies to the email it sent, using the same app password. It only reads: bounces stay in the mailbox, unread. An address that bounces is skipped on later sends until it's changed on the contact or allowed again here.`;
     }
     const status = b.error
       ? el("p", { className: "meta delivery-result bad" }, `Last check ${formatSyncTime(b.checked_at)}: ${b.error}`)
@@ -19613,7 +20695,7 @@
         el(
           "aside",
           { className: "ev-side" },
-          el("div", { className: "ev-photo-band" }, el("div", { className: "ev-photo" }, p.photo_version ? el("img", { src: playerPhotoUrl(p), alt: "" }) : svgEl("svg", { viewBox: "0 0 120 130", width: "120", height: "130", "aria-hidden": "true" }, svgEl("circle", { cx: "60", cy: "46", r: "26", fill: "#8a8a8a" }), svgEl("path", { d: "M8 130c0-34 22-48 52-48s52 14 52 48z", fill: "#8a8a8a" })))),
+          el("div", { className: "ev-photo-band" }, el("div", { className: "ev-photo" }, playerPhotoUrl(p) ? el("img", { src: playerPhotoUrl(p), alt: "" }) : svgEl("svg", { viewBox: "0 0 120 130", width: "120", height: "130", "aria-hidden": "true" }, svgEl("circle", { cx: "60", cy: "46", r: "26", fill: "#8a8a8a" }), svgEl("path", { d: "M8 130c0-34 22-48 52-48s52 14 52 48z", fill: "#8a8a8a" })))),
           el(
             "div",
             { className: "ev-side-body" },
@@ -19766,7 +20848,7 @@
       el(
         "header",
         { className: "rep-card-head" },
-        p.photo_version ? el("img", { className: "rep-card-photo", src: playerPhotoUrl(p), alt: "" }) : null,
+        playerPhotoUrl(p) ? el("img", { className: "rep-card-photo", src: playerPhotoUrl(p), alt: "" }) : null,
         el(
           "div",
           { className: "rep-card-title" },
@@ -20049,8 +21131,26 @@
     renderResources();
   }
 
+  function teamSport(teamId) {
+    const team = teamById(teamId);
+    return team ? team.sport || "Softball" : "";
+  }
+
+  function resourceFitsTeam(item, teamId) {
+    if (item.team_id) return item.team_id === teamId;
+    return !item.sport || !teamId || teamSport(teamId) === item.sport;
+  }
+
+  function resourceAudience(item) {
+    const team = item.team_id ? teamById(item.team_id) : null;
+    if (team) return team.name;
+    return item.sport ? `All ${item.sport.toLowerCase()} teams` : "All teams";
+  }
+
   function resourceInScope(item) {
-    return !item.team_id || isPlayerView() || teamSelected(item.team_id);
+    if (isPlayerView()) return true;
+    if (item.team_id) return teamSelected(item.team_id);
+    return !item.sport || shell.teams.some((t) => teamSelected(t.id) && resourceFitsTeam(item, t.id));
   }
 
   function resourceMatches(item) {
@@ -20157,11 +21257,10 @@
     previewingFile = null;
     fill(document.getElementById("resource-preview-badge"), resourceBadge(item));
     document.getElementById("resource-preview-title").textContent = item.title;
-    const team = item.team_id ? teamById(item.team_id) : null;
     document.getElementById("resource-preview-meta").textContent = [
       resourceCategory(item.category).one,
       item.kind === "link" ? resourceHost(item.url) : [String(item.file_ext || "").toUpperCase(), fmtBytes(item.file_size)].filter(Boolean).join(" · "),
-      !isPlayerView() && shell.teams.length > 1 ? (team ? team.name : "All teams") : "",
+      !isPlayerView() && shell.teams.length > 1 ? resourceAudience(item) : "",
     ].filter(Boolean).join(" · ");
     const notes = document.getElementById("resource-preview-notes");
     notes.textContent = item.notes || "";
@@ -20294,10 +21393,9 @@
 
   function resourceRow(item) {
     const player = isPlayerView();
-    const team = item.team_id ? teamById(item.team_id) : null;
     const facts = [
       item.kind === "link" ? resourceHost(item.url) : [String(item.file_ext || "").toUpperCase(), fmtBytes(item.file_size)].filter(Boolean).join(" · "),
-      !player && shell.teams.length > 1 ? (team ? team.name : "All teams") : "",
+      !player && shell.teams.length > 1 ? resourceAudience(item) : "",
       `Added ${formatDay(item.created_at)}${!player && item.created_by ? ` by ${item.created_by}` : ""}`,
     ].filter(Boolean);
     const row = el(
@@ -20993,15 +22091,18 @@
     resourceError("");
     const teamSelect = document.getElementById("resource-team");
     const limited = state.role === "staff" && !canAdmin();
+    const drills = res.library === "drills";
+    const sports = [...new Set(shell.teams.map((t) => t.sport || "Softball"))].sort();
+    const bySport = !limited && (sports.length > 1 || Boolean(item && item.sport));
     fill(
       teamSelect,
       limited ? null : el("option", { value: "" }, "All teams"),
+      bySport ? [...new Set([...sports, ...(item && item.sport ? [item.sport] : [])])].map((sport) => el("option", { value: `sport:${sport}` }, `All ${sport.toLowerCase()} teams`)) : null,
       shell.teams.filter((t) => !t.archived || (item && item.team_id === t.id)).map((t) => el("option", { value: t.id }, t.name)),
     );
     document.getElementById("resource-team-label").classList.toggle("hidden", shell.teams.length < 2 && !limited);
     fillCategorySelect();
     showNewCategory(false);
-    const drills = res.library === "drills";
     document.getElementById("resource-title").placeholder = drills ? "e.g. Soft toss drill" : "e.g. 2027 USA Softball rule book";
     resourceForm.querySelector(".resource-kind").classList.toggle("hidden", Boolean(item));
     document.getElementById("resource-modal-title").textContent = item
@@ -21012,7 +22113,7 @@
     if (item) {
       document.getElementById("resource-title").value = item.title;
       document.getElementById("resource-category").value = item.category;
-      teamSelect.value = item.team_id || "";
+      teamSelect.value = item.team_id || (item.sport ? `sport:${item.sport}` : "");
       document.getElementById("resource-notes").value = item.notes || "";
       document.getElementById("resource-url").value = item.url || "";
       setResourceKind(item.kind);
@@ -21193,10 +22294,12 @@
     resourceError("");
     const save = document.getElementById("resource-save");
     const label = save.textContent;
+    const audience = document.getElementById("resource-team").value;
     const body = {
       title: document.getElementById("resource-title").value.trim(),
       category: document.getElementById("resource-category").value,
-      team_id: document.getElementById("resource-team").value,
+      team_id: audience.startsWith("sport:") ? "" : audience,
+      sport: audience.startsWith("sport:") ? audience.slice(6) : "",
       notes: document.getElementById("resource-notes").value,
       library: res.library,
     };
@@ -21235,7 +22338,7 @@
     res.sharingProgram = Boolean(program);
     resourceShareForm.reset();
     const roster = state.players
-      .filter((p) => (item.team_id ? p.team_id === item.team_id : teamSelected(p.team_id)))
+      .filter((p) => (item.team_id ? p.team_id === item.team_id : teamSelected(p.team_id) && resourceFitsTeam(item, p.team_id)))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const team = item.team_id ? teamById(item.team_id) : null;
     document.getElementById("resource-share-title").textContent = `Send "${item.title}"`;
@@ -22336,7 +23439,7 @@
 
 
   function planLibraryFiles(ev) {
-    return libraries.drills.items.filter((r) => !r.team_id || r.team_id === ev.team_id);
+    return libraries.drills.items.filter((r) => resourceFitsTeam(r, ev.team_id));
   }
 
   function planLibraryOptions(ev, option) {
@@ -22441,7 +23544,7 @@
     }
     const d = planUi.draft;
     const rerender = () => renderPlanPage();
-    const drills = (libraries.drills.items || []).filter((r) => !r.deleted_at && (!r.team_id || !plan.team_id || r.team_id === plan.team_id)).sort((a, b) => a.title.localeCompare(b.title));
+    const drills = (libraries.drills.items || []).filter((r) => !r.deleted_at && (!plan.team_id || resourceFitsTeam(r, plan.team_id))).sort((a, b) => a.title.localeCompare(b.title));
     const coaches = [...new Set((state.staff || []).map((s) => s.name).filter(Boolean))];
     const textInput = (obj, key, attrs) => el("input", { type: "text", value: obj[key] || "", onInput: (e) => (obj[key] = e.target.value), ...attrs });
     const drillSelect = (obj) =>
@@ -22937,7 +24040,7 @@
 
   function programFits(item) {
     const team = document.getElementById("program-team").value;
-    return !item.team_id || item.team_id === team;
+    return item.team_id ? item.team_id === team : resourceFitsTeam(item, team);
   }
 
   function renderProgramBuilder() {

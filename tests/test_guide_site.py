@@ -19,8 +19,8 @@ ADMIN = ROOT / "docs" / "admin-guide"
 
 # Hosting the program is the administrators' job, so none of this may appear on the public site.
 HOSTING_TERMS = (
-    "instance.json", "Start idev", "launcher", "trycloudflare", "cloudflared", "Documents/idev",
-    "IDEV_", "support bundle", "127.0.0.1", "python3 app.py", "Cloudflare Tunnel",
+    "instance.json", "Start CutNine", "Start idev", "launcher", "trycloudflare", "cloudflared", "Documents/CutNine", "Documents/idev",
+    "IDEV_", "CUTNINE_", "support bundle", "127.0.0.1", "python3 app.py", "Cloudflare Tunnel",
 )
 
 

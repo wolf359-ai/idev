@@ -105,7 +105,7 @@ class BackupStoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.data_dir = self.root / "idev data"
+        self.data_dir = self.root / "CutNine data"
         self.store = app.Store(self.data_dir / "data.json")
         self.store.seed_demo_if_empty()
         self.onedrive = self.root / "OneDrive"
@@ -130,14 +130,14 @@ class BackupStoreTests(unittest.TestCase):
         self.store.remove_backup_location(local)
 
     def test_each_organization_gets_its_own_backup_folders(self) -> None:
-        with mock.patch.object(app, "BACKUP_FOLDER_NAME", "idev backups - Foothill"):
+        with mock.patch.object(app, "BACKUP_FOLDER_NAME", "CutNine backups - Foothill"):
             self.store.add_backup_location({"kind": "onedrive"})
             paths = [l["path"] for l in self.store.backup_view()["locations"]]
-        self.assertEqual(paths, [str(self.root / "idev backups - Foothill"), str(self.onedrive / "idev backups - Foothill")])
+        self.assertEqual(paths, [str(self.root / "CutNine backups - Foothill"), str(self.onedrive / "CutNine backups - Foothill")])
 
     def test_view_and_locations(self) -> None:
         view = self.store.backup_view()
-        self.assertEqual([(l["kind"], l["path"]) for l in view["locations"]], [("local", str(self.root / "idev backups"))])
+        self.assertEqual([(l["kind"], l["path"]) for l in view["locations"]], [("local", str(self.root / "CutNine backups"))])
         self.assertTrue(view["choices"]["local"]["added"])
         self.assertTrue(view["choices"]["onedrive"]["found"])
         self.assertFalse(view["choices"]["google"]["found"])
@@ -152,18 +152,18 @@ class BackupStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already go to OneDrive"):
             self.store.add_backup_location({"kind": "onedrive"})
         with self.assertRaisesRegex(ValueError, "already go to"):
-            self.store.add_backup_location({"kind": "folder", "folder": str(self.onedrive / "idev backups")})
+            self.store.add_backup_location({"kind": "folder", "folder": str(self.onedrive / "CutNine backups")})
         with self.assertRaisesRegex(ValueError, "Google Drive isn't set up"):
             self.store.add_backup_location({"kind": "google"})
         entry = self.store.run_backup()
         self.assertTrue(entry["ok"], entry)
         self.assertEqual(len(entry["copies"]), 3)
-        for folder in (self.root / "idev backups", self.onedrive / "idev backups", usb):
+        for folder in (self.root / "CutNine backups", self.onedrive / "CutNine backups", usb):
             self.assertTrue((folder / entry["name"]).is_file(), folder)
         files = self.store.backup_view()["files"]
         self.assertEqual(sorted(f["location_label"] for f in files), sorted(["This computer", "OneDrive", str(usb)]))
         onedrive_id = view["locations"][1]["id"]
-        self.assertEqual(self.store.backup_file(entry["name"], onedrive_id), self.onedrive / "idev backups" / entry["name"])
+        self.assertEqual(self.store.backup_file(entry["name"], onedrive_id), self.onedrive / "CutNine backups" / entry["name"])
 
         # A copy that can't be written doesn't stop the others.
         self.store.cloud_finder = lambda: {"onedrive": None, "google": None}
@@ -176,7 +176,7 @@ class BackupStoreTests(unittest.TestCase):
         # Removing a location keeps its backups but stops using it.
         view = self.store.remove_backup_location(onedrive_id)
         self.assertEqual(len(view["locations"]), 2)
-        self.assertTrue((self.onedrive / "idev backups" / entry["name"]).is_file())
+        self.assertTrue((self.onedrive / "CutNine backups" / entry["name"]).is_file())
         with self.assertRaises(KeyError):
             self.store.remove_backup_location(onedrive_id)
         self.store.remove_backup_location(view["locations"][1]["id"])
@@ -195,7 +195,7 @@ class BackupStoreTests(unittest.TestCase):
         entry = self.store.run_backup("manual", "Coach")
         self.assertTrue(entry["ok"], entry)
         self.assertTrue(entry["name"].endswith(".zip"))
-        path = self.root / "idev backups" / entry["name"]
+        path = self.root / "CutNine backups" / entry["name"]
         with zipfile.ZipFile(path) as archive:
             names = set(archive.namelist())
             data = json.loads(archive.read("data.json"))
@@ -215,8 +215,8 @@ class BackupStoreTests(unittest.TestCase):
         self.assertNotIn("encrypt", json.dumps(view))
         entry = self.store.run_backup()
         self.assertTrue(entry["protected"])
-        path = self.onedrive / "idev backups" / entry["name"]
-        self.assertTrue(path.name.endswith(".idevbackup"))
+        path = self.onedrive / "CutNine backups" / entry["name"]
+        self.assertTrue(path.name.endswith(".cutninebackup"))
         self.assertTrue(site_backup.is_encrypted(path))
         out = self.root / "open.zip"
         site_backup.decrypt_file(path, out, PASSWORD)
@@ -233,7 +233,7 @@ class BackupStoreTests(unittest.TestCase):
             self.settings(protect=True, password="short")
         with self.assertRaisesRegex(ValueError, "time"):
             self.settings(frequency="daily", time="25:00")
-        with self.assertRaisesRegex(ValueError, "other than the idev data folder"):
+        with self.assertRaisesRegex(ValueError, "other than the CutNine data folder"):
             self.store.add_backup_location({"kind": "folder", "folder": str(self.data_dir)})
         usb = self.root / "USB" / "idev"
         view = self.store.add_backup_location({"kind": "folder", "folder": str(usb)})
@@ -248,16 +248,34 @@ class BackupStoreTests(unittest.TestCase):
 
     def test_keeps_newest(self) -> None:
         self.settings(keep=5)
-        folder = self.root / "idev backups"
+        folder = self.root / "CutNine backups"
         folder.mkdir()
         for day in range(1, 9):
-            (folder / f"idev-backup-2026-01-0{day}-020000.zip").write_bytes(b"old")
+            (folder / f"cutnine-backup-2026-01-0{day}-020000.zip").write_bytes(b"old")
         (folder / "notes.txt").write_text("not a backup")
         self.assertTrue(self.store.run_backup()["ok"])
         names = sorted(p.name for p in folder.iterdir())
-        self.assertEqual(len([n for n in names if n.startswith("idev-backup-")]), 5)
+        self.assertEqual(len([n for n in names if n.startswith("cutnine-backup-")]), 5)
         self.assertIn("notes.txt", names)
-        self.assertNotIn("idev-backup-2026-01-01-020000.zip", names)
+        self.assertNotIn("cutnine-backup-2026-01-01-020000.zip", names)
+
+    def test_old_backup_folder_and_names_are_kept_in_order(self) -> None:
+        self.settings(keep=5)
+        old = self.root / "idev backups"
+        old.mkdir()
+        for day in range(1, 6):
+            (old / f"idev-backup-2026-01-0{day}-020000.zip").write_bytes(b"old")
+        (old / "idev-backup-2026-01-06-020000.idevbackup").write_bytes(b"old")
+        self.assertTrue(self.store.run_backup()["ok"])
+        folder = self.root / "CutNine backups"
+        self.assertFalse(old.exists())
+        names = [p.name for p in site_backup.list_backups(folder)]
+        self.assertEqual(len(names), 5)
+        self.assertTrue(names[0].startswith("cutnine-backup-"))
+        self.assertEqual(names[1], "idev-backup-2026-01-06-020000.idevbackup")
+        self.assertEqual(names[-1], "idev-backup-2026-01-03-020000.zip")
+        listed = {b["name"]: b for b in self.store.backup_view()["files"]}
+        self.assertTrue(listed["idev-backup-2026-01-06-020000.idevbackup"]["protected"])
 
     def test_schedule_runs_when_due_and_retries_failures(self) -> None:
         view = self.settings(frequency="daily", time="03:00")
@@ -319,7 +337,7 @@ class BackupStoreTests(unittest.TestCase):
     def test_restore_rejects_bad_archives(self) -> None:
         junk = self.root / "junk.zip"
         junk.write_bytes(b"not a zip")
-        with self.assertRaisesRegex(ValueError, "isn't an idev backup"):
+        with self.assertRaisesRegex(ValueError, "isn't a CutNine backup"):
             self.store.restore_backup(junk)
         evil = self.root / "evil.zip"
         with zipfile.ZipFile(evil, "w") as archive:

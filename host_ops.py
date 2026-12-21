@@ -43,7 +43,7 @@ from typing import Callable
 
 import instance_config
 import site_backup
-from app_identity import APP_NAME
+from app_identity import APP_NAME, DATA_DIR_NAME, LEGACY_DATA_DIR_NAME
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -174,10 +174,13 @@ def copy_program(source: Path, target: Path) -> None:
         return {n for n in names if n in PROGRAM_SKIP or n.endswith((".pyc", ".docx"))}
 
     shutil.copytree(source, target, ignore=ignore, dirs_exist_ok=True)
-    for name in ("Start idev.command", "Start Host Console.command"):
+    for name in ("Start CutNine.command", "Start Host Console.command"):
         launcher = target / name
         if launcher.exists():
             launcher.chmod(0o755)
+    for old in ("Start idev.command", "Start idev.bat"):
+        if (target / old).exists():
+            (target / old).unlink()
 
 
 def program_sha(folder: Path) -> str:
@@ -478,7 +481,14 @@ class Console:
         return Path(org["app_dir"]) if org.get("app_dir") else self.folder(org) / "app"
 
     def data_dir(self, org: dict) -> Path:
-        return Path(org["data_dir"]) if org.get("data_dir") else self.folder(org) / "data"
+        if not org.get("data_dir"):
+            return self.folder(org) / "data"
+        folder = Path(org["data_dir"])
+        if folder.name.startswith(LEGACY_DATA_DIR_NAME) and not folder.exists():
+            renamed = folder.with_name(DATA_DIR_NAME + folder.name[len(LEGACY_DATA_DIR_NAME):])
+            if renamed.is_dir():
+                return renamed
+        return folder
 
     def backup_dir(self, org: dict) -> Path:
         return self.folder(org) / "backups"
@@ -1119,11 +1129,15 @@ class Console:
             data_file = Path(settings["data_folder"]) / "data.json"
         else:
             home = Path.home()
-            data_file = home / f"idev data - {name}" / "data.json"
+            parent = home
             for documents in (home / "Documents", home / "OneDrive" / "Documents"):
                 if documents.is_dir():
-                    data_file = documents / f"idev data - {name}" / "data.json"
+                    parent = documents
                     break
+            data_file = parent / f"{DATA_DIR_NAME} - {name}" / "data.json"
+            old_file = parent / f"{LEGACY_DATA_DIR_NAME} - {name}" / "data.json"
+            if not data_file.parent.exists() and old_file.parent.is_dir():
+                data_file = old_file
         org = {"code": code, "name": name, "instance": name, "port": port,
                "public_url": settings.get("public_url") or f"https://{code}.{DOMAIN}",
                "app_dir": str(folder), "data_dir": str(data_file.parent), "contact": self.clean_contact(raw.get("contact")),

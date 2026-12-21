@@ -1,0 +1,67 @@
+---
+title: Two-step sign-in
+category: people
+order: 6
+level: Beginner
+minutes: 4
+summary: Add a code from an authenticator app on your phone to your password, save your recovery codes, and choose who in your organization must use it.
+keywords: two-step two factor 2fa mfa authenticator app code google authenticator microsoft authenticator 1password recovery codes lost phone security sign in remember this device
+related: first-sign-in, staff, player-parent-logins, troubleshooting
+---
+<p>Two-step sign-in asks for a 6-digit code from an app on your phone after your password. Someone who steals or guesses your password still can&rsquo;t get in without your phone. The codes come from an <strong>authenticator app</strong>, such as Google Authenticator, Microsoft Authenticator or 1Password. They change every 30 seconds and work without a phone signal.</p>
+
+<h2>Turn it on</h2>
+<ol class="steps">
+  <li>Install an authenticator app on your phone, if you don&rsquo;t have one.</li>
+  <li>In CutNine, click your name at the bottom of the menu. <strong>Your account</strong> opens.</li>
+  <li>Under <strong>Two-step sign-in</strong>, click <strong>Turn on</strong>.</li>
+  <li>In the authenticator app, add an account and scan the QR code. If you can&rsquo;t scan it, open <strong>Can&rsquo;t scan it?</strong> and type the key into the app instead.</li>
+  <li>Type the 6-digit code the app shows and click <strong>Turn on</strong>.</li>
+  <li>Save your 10 <strong>recovery codes</strong> with <strong>Download</strong>, <strong>Print</strong> or <strong>Copy</strong>, then click <strong>I saved them</strong>.</li>
+</ol>
+
+<div class="note warn"><span class="label">Save the recovery codes</span>They are shown only once. Each one signs you in a single time if you don&rsquo;t have your phone. Keep them somewhere you can reach without your phone, such as a password manager or a printed copy at home.</div>
+
+<h2>If your organization requires it</h2>
+<p>If a Site admin has made two-step sign-in required for your login, the sign-in page shows <strong>Set up two-step sign-in</strong> right after your password. Follow the same steps there: scan the QR code, type the code, then save your recovery codes. You go straight into CutNine afterwards.</p>
+
+<h2>Signing in</h2>
+<ol class="steps">
+  <li>Sign in with your username and password as usual.</li>
+  <li>On <strong>Enter your code</strong>, type the 6-digit code from your authenticator app and click <strong>Verify</strong>.</li>
+  <li>Tick <strong>Remember this device for 30 days</strong> on your own phone or computer so it doesn&rsquo;t ask every time. Don&rsquo;t tick it on a shared computer.</li>
+</ol>
+<ul>
+  <li><strong>Email me a code</strong> appears when your login has an email address and the organization has email set up. The emailed code works for 15 minutes.</li>
+  <li><strong>Use a recovery code</strong> lets you type one of your saved recovery codes instead.</li>
+  <li>Each code works only once. If a code is refused, wait for the app to show the next one.</li>
+</ul>
+
+<h2>Lost your phone?</h2>
+<ul>
+  <li>Sign in with one of your recovery codes, then open <strong>Your account</strong>. Click <strong>Turn off</strong> or set up your new phone.</li>
+  <li>No recovery codes either? Ask a Site admin to reset two-step sign-in for your login (below).</li>
+  <li>For the main <strong>coach</strong> login, the person who runs CutNine on its computer resets it with <strong>Reset coach password</strong> in the Host Console. That also clears two-step sign-in for the coach login.</li>
+</ul>
+
+<h2>Manage it</h2>
+<p>From <strong>Your account</strong>:</p>
+<ul>
+  <li><strong>New recovery codes</strong> makes a fresh set of 10. The old ones stop working.</li>
+  <li><strong>Forget remembered devices</strong> makes every device ask for a code at its next sign-in. Use it if you ticked Remember on a computer you no longer use.</li>
+  <li><strong>Turn off</strong> goes back to password only. It isn&rsquo;t offered when your organization requires two-step sign-in for your login.</li>
+</ul>
+
+<h2>For Site admins: choose who must use it</h2>
+<ol class="steps">
+  <li>Open <strong>Site Admin</strong> and choose the <strong>Sign-in security</strong> tab.</li>
+  <li>Under <strong>Who must use two-step sign-in</strong>, choose <strong>Coach and all staff</strong>, <strong>Site admins only</strong> or <strong>No one has to</strong>, then click <strong>Save</strong>.</li>
+</ol>
+<ul>
+  <li>Families and players can always turn it on for themselves. It is never required for them.</li>
+  <li>People who must use it are shown how to set it up at their next sign-in. Anyone already signed in carries on until they sign out.</li>
+  <li>The <strong>Logins</strong> table shows who has it on and how many recovery codes they have left. <strong>Reset</strong> turns it off for someone who lost their phone and recovery codes, and signs them out everywhere. If it&rsquo;s required for them, they set it up again at their next sign-in.</li>
+  <li>New organizations start with <strong>Coach and all staff</strong>. Organizations that were already running before this setting existed start with <strong>No one has to</strong>, so nobody is surprised by a new step.</li>
+</ul>
+
+<div class="note tip"><span class="label">Tip</span>Before you make it required, turn it on for your own login first and walk through a sign-in on your phone. Then tell your staff it&rsquo;s coming and that they&rsquo;ll need an authenticator app.</div>

@@ -696,7 +696,7 @@
     $("#drawer-title").textContent = "Add an organization that's already set up";
     $("#drawer-sub").textContent = "For one that runs from its own program folder with an instance.json. It stays in that folder; the console looks after it from now on.";
     $("#drawer-body").innerHTML = '<form id="ex-form" novalidate>' +
-      '<label class="field"><span>Program folder</span><input id="ex-folder" placeholder="/home/you/idev-alpha" autocomplete="off" spellcheck="false"><small>The full path of the folder with app.py and instance.json in it.</small></label>' +
+      '<label class="field"><span>Program folder</span><input id="ex-folder" placeholder="/home/you/cutnine-alpha" autocomplete="off" spellcheck="false"><small>The full path of the folder with app.py and instance.json in it.</small></label>' +
       '<label class="field"><span>Code</span><input id="ex-code" placeholder="alpha" autocomplete="off" spellcheck="false" maxlength="40"><small id="ex-code-help">Lowercase letters, numbers and hyphens. Use the code it already has on the Log In list, if it has one.</small></label>' +
       '<label class="field"><span>Main contact (optional)</span><input id="ex-contact" autocomplete="off"></label>' +
       '<label class="field"><span>Contact email (optional)</span><input id="ex-email" type="email" autocomplete="off"></label>' +

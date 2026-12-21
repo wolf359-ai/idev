@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Update idev to the latest version on GitHub, then start it.
+"""Update CutNine to the latest version on GitHub, then start it.
 
-Double-click "Start idev.command" (Mac) or "Start idev.bat" (Windows), or run:
+Double-click "Start CutNine.command" (Mac) or "Start CutNine.bat" (Windows), or run:
 
     python3 start.py
 
 Your data (data.json and data_backups/) is never replaced by an update.
-If the computer is offline, idev starts with the version you already have.
+If the computer is offline, CutNine starts with the version you already have.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import zipfile
 from pathlib import Path
 
 import instance_config
-from app_identity import APP_NAME
+from app_identity import APP_NAME, setting
 
 REPO = "wolf359-ai/idev"
 BRANCH = "main"
@@ -40,6 +40,7 @@ ZIP_URL = f"https://github.com/{REPO}/archive/refs/heads/{BRANCH}.zip"
 
 ROOT = Path(__file__).resolve().parent
 VERSION_FILE = ROOT / ".idev_version"
+OLD_LAUNCHERS = {"Start idev.command": "Start CutNine.command", "Start idev.bat": "Start CutNine.bat"}
 DATA_FILE = ROOT / "data.json"
 BACKUP_DIR = ROOT / "data_backups"
 # Never overwritten by an update: the coach's data and local-only files.
@@ -61,8 +62,8 @@ try:
     INSTANCE_ERROR = ""
 except instance_config.InstanceError as exc:
     INSTANCE, INSTANCE_ERROR = {}, str(exc)
-INSTANCE_NAME = os.environ.get("IDEV_INSTANCE", "").strip()
-PORT = int(os.environ.get("IDEV_PORT", "8765"))
+INSTANCE_NAME = setting("INSTANCE", "").strip()
+PORT = int(setting("PORT", "8765"))
 URL = f"http://127.0.0.1:{PORT}"
 
 
@@ -125,10 +126,28 @@ def install_zip(payload: bytes) -> None:
                 shutil.copytree(item, target, dirs_exist_ok=True)
             else:
                 shutil.copy2(item, target)
-    for name in ("Start idev.command", "Start Host Console.command"):
+
+
+def prepare_launchers() -> None:
+    """Make the Mac launchers runnable, and remove the ones from before the
+    program was called CutNine once the new ones are in place. Removing the
+    one that is running is fine: Mac keeps the open file, and Windows just
+    skips its closing pause once."""
+    for name in ("Start CutNine.command", "Start Host Console.command"):
         launcher = ROOT / name
         if launcher.exists():
-            launcher.chmod(0o755)
+            try:
+                launcher.chmod(0o755)
+            except OSError:
+                pass
+    for old, new in OLD_LAUNCHERS.items():
+        if (ROOT / new).exists() and (ROOT / old).exists():
+            try:
+                (ROOT / old).unlink()
+            except OSError:
+                pass
+            else:
+                print(f'"{old}" is now "{new}". Double-click that one from now on.')
 
 
 def update_with_git() -> None:
@@ -210,6 +229,7 @@ def main() -> int:
         webbrowser.open(URL)
         return 0
     update()
+    prepare_launchers()
     threading.Timer(1.5, webbrowser.open, args=(URL,)).start()
     try:
         return subprocess.call([sys.executable, str(ROOT / "app.py")], cwd=ROOT)

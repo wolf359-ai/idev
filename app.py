@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""idev — a tiny local web app for softball player development.
+"""CutNine — a tiny local web app for softball player development.
 
 No packages to install. From this folder run:
 
@@ -56,7 +56,8 @@ import letter_import
 import public_tunnel
 import qr_code
 import site_backup
-from app_identity import APP_NAME
+import two_step
+from app_identity import APP_NAME, DATA_DIR_NAME, LEGACY_DATA_DIR_NAME, setting
 from drill_library import DRILL_CATEGORIES, DRILL_CATEGORY_LABELS
 from email.message import EmailMessage
 
@@ -534,8 +535,8 @@ MAX_SOCIAL_SECRET_LEN = 2000
 SOCIAL_POST_TIMEOUT = 20
 X_TEXT_LIMIT = 280
 X_LINK_LEN = 23
-FACEBOOK_GRAPH_VERSION = os.environ.get("IDEV_FACEBOOK_GRAPH_VERSION", "v23.0")
-LINKEDIN_API_VERSION = os.environ.get("IDEV_LINKEDIN_VERSION", "202610")
+FACEBOOK_GRAPH_VERSION = setting("FACEBOOK_GRAPH_VERSION", "v23.0")
+LINKEDIN_API_VERSION = setting("LINKEDIN_VERSION", "202610")
 # AI-written report summaries. "chat" providers are free websites: the app
 # builds the prompt and the coach pastes the reply back. "api" providers are
 # called by the server with a key saved in AI settings (Ollama needs no key).
@@ -642,7 +643,7 @@ MAX_RESOURCE_TITLE_LEN = 120
 MAX_RESOURCE_NOTES_LEN = 1000
 MAX_RESOURCE_URL_LEN = 2000
 MAX_FLAG_NOTE_LEN = 300
-MAX_RESOURCE_BYTES = int(float(os.environ.get("IDEV_MAX_UPLOAD_MB", "100")) * 1024 * 1024)
+MAX_RESOURCE_BYTES = int(float(setting("MAX_UPLOAD_MB", "100")) * 1024 * 1024)
 # Only types a browser can't run as script in this site's origin; HTML and SVG
 # are deliberately absent. The flag says whether to open in the browser.
 RESOURCE_FILE_TYPES = {
@@ -687,6 +688,9 @@ EVENT_TYPES = ("practice", "game", "tournament", "training", "scrimmage")
 EVENT_RSVP = ("yes", "no")
 MAX_EVENTS = 5000
 MAX_EVENT_DAYS = 14
+MAX_SERIES_EVENTS = 200
+MAX_SERIES_DAYS = 366
+WEEKDAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MAX_EVENT_TITLE_LEN = 100
 MAX_EVENT_LOCATION_LEN = 120
 MAX_LOCATIONS = 200
@@ -706,12 +710,12 @@ MAX_CALENDAR_URL_LEN = 2000
 MAX_CALENDAR_BYTES = 2 * 1024 * 1024
 MAX_CALENDAR_EVENTS = 1000
 CALENDAR_FETCH_TIMEOUT = 20
-CALENDAR_SYNC_HOURS = float(os.environ.get("IDEV_CALENDAR_SYNC_HOURS", "3"))
+CALENDAR_SYNC_HOURS = float(setting("CALENDAR_SYNC_HOURS", "3"))
 CALENDAR_HOUR_CHOICES = (0, 1, 3, 6, 12, 24)
 CALENDAR_SCHEDULER_SECONDS = 60
 MAX_CALENDARS = 100
 MAX_CALENDAR_NAME = 80
-CALENDAR_ALLOW_PRIVATE = os.environ.get("IDEV_CALENDAR_ALLOW_PRIVATE") == "1"
+CALENDAR_ALLOW_PRIVATE = setting("CALENDAR_ALLOW_PRIVATE") == "1"
 # Fundraiser logos are looked up on the fundraiser's site in the background.
 LOGO_FETCH_TIMEOUT = 5
 LOGO_MAX_REDIRECTS = 3
@@ -721,7 +725,7 @@ LOGO_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "i
               "image/x-icon": ".ico"}
 # Test-only: lets the logo lookup reach loopback/private hosts so browser tests
 # can serve a fixture site locally. Never set this on a real install.
-LOGO_ALLOW_PRIVATE = os.environ.get("IDEV_ALLOW_PRIVATE_FETCH") == "1"
+LOGO_ALLOW_PRIVATE = setting("ALLOW_PRIVATE_FETCH") == "1"
 # Numeric performance metrics that track a personal record (PR). "higher_better"
 # marks speed/velocity (a new max is a PR); time metrics improve as they drop.
 PR_METRICS = {
@@ -738,9 +742,9 @@ MAX_CUSTOM_METRIC_VALUE = 100000
 MAX_TESTING_ROWS = 200
 # Keep this many timestamped snapshots in data_backups/ so an accidental
 # deletion or corruption of the data file never loses the roster.
-MAX_BACKUPS = int(os.environ.get("IDEV_MAX_BACKUPS", "40"))
+MAX_BACKUPS = int(setting("MAX_BACKUPS", "40"))
 # Largest backup file Site Admin → Backups accepts for a restore upload.
-MAX_RESTORE_BYTES = int(float(os.environ.get("IDEV_MAX_RESTORE_MB", "4096")) * 1024 * 1024)
+MAX_RESTORE_BYTES = int(float(setting("MAX_RESTORE_MB", "4096")) * 1024 * 1024)
 BACKUP_SCHEDULER_SECONDS = 60
 BACKUP_LOCATION_NAMES = {"local": "This computer", "onedrive": "OneDrive", "google": "Google Drive", "folder": "Another folder"}
 MAX_BACKUP_LOCATIONS = 6
@@ -754,14 +758,17 @@ try:
 except instance_config.InstanceError as exc:
     raise SystemExit(str(exc)) from exc
 # Which organization this copy is for (from instance.json); "" for a single copy.
-INSTANCE_NAME = os.environ.get("IDEV_INSTANCE", "").strip()
-HOST = os.environ.get("IDEV_HOST", "0.0.0.0")
-PORT = int(os.environ.get("IDEV_PORT", "8765"))
-DATA_DIR_NAME = "idev data"
+INSTANCE_NAME = setting("INSTANCE", "").strip()
+HOST = setting("HOST", "0.0.0.0")
+PORT = int(setting("PORT", "8765"))
 # The ready-made backup folders (this computer, OneDrive, Google Drive) are
 # per organization too, so two copies never share one restore list.
 BACKUP_FOLDER_NAME = (
     f"{site_backup.BACKUP_FOLDER_NAME} - {INSTANCE_NAME}" if INSTANCE_NAME else site_backup.BACKUP_FOLDER_NAME
+)
+LEGACY_BACKUP_FOLDER_NAME = (
+    f"{site_backup.LEGACY_BACKUP_FOLDER_NAME} - {INSTANCE_NAME}" if INSTANCE_NAME
+    else site_backup.LEGACY_BACKUP_FOLDER_NAME
 )
 # Where data lived before it moved out of the program folder; moved on first run.
 LEGACY_DATA_PATH = ROOT / "data.json"
@@ -779,6 +786,28 @@ def default_data_path(home: Path | None = None, instance: str = "") -> Path:
     return home / folder / "data.json"
 
 
+def rename_old_data_folder(target: Path) -> Path:
+    """Rename the data folder from before the program was called CutNine
+    ("idev data") to its new name, the first time only. Returns the data file
+    to use: the old one when another copy holds that folder or it can't be renamed."""
+    new_dir = target.parent
+    if not new_dir.name.startswith(DATA_DIR_NAME):
+        return target
+    old_dir = new_dir.with_name(LEGACY_DATA_DIR_NAME + new_dir.name[len(DATA_DIR_NAME):])
+    if new_dir.exists() or not old_dir.is_dir():
+        return target
+    old_target = old_dir / target.name
+    claim = instance_config.lock_data_folder(old_dir)
+    if claim is None:
+        return old_target
+    claim.close()
+    try:
+        old_dir.rename(new_dir)
+    except OSError:
+        return old_target
+    return target
+
+
 def migrate_legacy_data(target: Path, legacy: Path = LEGACY_DATA_PATH) -> bool:
     """Copy data.json and data_backups/ from the program folder to `target`'s
     folder, the first time only. The old file is renamed, not deleted."""
@@ -793,17 +822,17 @@ def migrate_legacy_data(target: Path, legacy: Path = LEGACY_DATA_PATH) -> bool:
     return True
 
 
-DATA_FROM_ENV = bool(os.environ.get("IDEV_DATA"))
-DATA_PATH = Path(os.environ["IDEV_DATA"]) if DATA_FROM_ENV else default_data_path(instance=INSTANCE_NAME)
+DATA_FROM_ENV = bool(setting("DATA"))
+DATA_PATH = Path(setting("DATA")) if DATA_FROM_ENV else default_data_path(instance=INSTANCE_NAME)
 
 # --- Authentication / session configuration --------------------------------
-# The session cookie is not marked Secure by default because idev is served
+# The session cookie is not marked Secure by default because CutNine is served
 # over plain HTTP on localhost, where browsers refuse Secure cookies and login
-# would silently break. Set IDEV_HTTPS=1 when serving behind TLS to add Secure.
+# would silently break. Set CUTNINE_HTTPS=1 when serving behind TLS to add Secure.
 SESSION_COOKIE = "id"
 SESSION_IDLE_SECONDS = 30 * 60
 SESSION_ABSOLUTE_SECONDS = 8 * 60 * 60
-COOKIE_SECURE = os.environ.get("IDEV_HTTPS", "").strip().lower() in {"1", "true", "yes", "on"}
+COOKIE_SECURE = setting("HTTPS", "").strip().lower() in {"1", "true", "yes", "on"}
 # Human-chosen coach password: slow, salted KDF (PBKDF2-HMAC-SHA256, >=600k).
 PBKDF2_ALGO = "pbkdf2_sha256"
 PBKDF2_ITERATIONS = 600_000
@@ -822,17 +851,27 @@ LOGIN_MAX_FAILURES = 10
 LOGIN_WINDOW_SECONDS = 5 * 60
 LOGIN_BLOCK_SECONDS = 5 * 60
 # Forgot password: a six-digit code sent by email or text. Codes live only in
-# memory, so restarting idev cancels any that are outstanding.
+# memory, so restarting CutNine cancels any that are outstanding.
 RESET_CODE_SECONDS = 15 * 60
 RESET_MAX_ATTEMPTS = 5
 RESET_RESEND_SECONDS = 60
 RESET_MAX_PER_ACCOUNT = 5  # codes per account per hour
 RESET_MAX_PER_CLIENT = 10  # requests per address per hour
-ADMIN_PASSWORD_ENV = os.environ.get("IDEV_ADMIN_PASSWORD")
+# Two-step sign-in: after the password, a code from an authenticator app, an
+# emailed code or a recovery code. Who must use it is a Site Admin setting:
+# "staff" (the coach and every staff login), "admins" (the coach and Site
+# admins) or "none". Sites from before it existed start at "none".
+TWO_STEP_POLICIES = ("staff", "admins", "none")
+TWO_STEP_NEW_SITE_POLICY = "staff"
+TWO_STEP_COOKIE = "cn_signin"
+TWO_STEP_SECONDS = 10 * 60  # to finish the second step after the password
+TWO_STEP_MAX_TRIES = 5  # wrong codes before signing in starts over
+TWO_STEP_REMEMBER_DAYS = 30
+ADMIN_PASSWORD_ENV = setting("ADMIN_PASSWORD")
 # A fixed public address (a named Cloudflare tunnel or other proxy) for links
 # in emails and texts. Without it, a quick tunnel's address is used while one
-# runs, and otherwise the address the coach opened idev at.
-PUBLIC_URL_ENV = os.environ.get("IDEV_PUBLIC_URL", "").strip().rstrip("/")
+# runs, and otherwise the address the coach opened CutNine at.
+PUBLIC_URL_ENV = setting("PUBLIC_URL", "").strip().rstrip("/")
 # Web addresses whose Log In form may sign people in here (the CutNine
 # website). "off" turns signing in from the website off.
 WEBSITE_ORIGINS_DEFAULT = "https://cutnine.app https://www.cutnine.app"
@@ -850,10 +889,10 @@ def website_origins(raw: str | None) -> frozenset[str]:
     return frozenset(origins)
 
 
-WEBSITE_ORIGINS = website_origins(os.environ.get("IDEV_WEBSITE_ORIGINS"))
+WEBSITE_ORIGINS = website_origins(setting("WEBSITE_ORIGINS"))
 WEBSITE_LOGIN_PATH = "/login/website"
 # The coach signs in with this username plus the admin password.
-ADMIN_USERNAME = os.environ.get("IDEV_ADMIN_USERNAME", "coach").strip() or "coach"
+ADMIN_USERNAME = setting("ADMIN_USERNAME", "coach").strip() or "coach"
 
 PERM_PUBLIC = "public"
 PERM_COACH = "coach"
@@ -1318,8 +1357,8 @@ def clean_ai_text(text: object) -> str:
 
 # Canva Connect API. Brand templates and autofill need a Canva Enterprise
 # team; the hosts can be pointed at a fake server for tests.
-CANVA_AUTH_URL = os.environ.get("IDEV_CANVA_AUTH_URL", "https://www.canva.com/api/oauth/authorize")
-CANVA_API = os.environ.get("IDEV_CANVA_API", "https://api.canva.com/rest").rstrip("/")
+CANVA_AUTH_URL = setting("CANVA_AUTH_URL", "https://www.canva.com/api/oauth/authorize")
+CANVA_API = setting("CANVA_API", "https://api.canva.com/rest").rstrip("/")
 CANVA_SCOPES = (
     "profile:read asset:read asset:write design:meta:read design:content:write "
     "brandtemplate:meta:read brandtemplate:content:read"
@@ -1559,18 +1598,18 @@ class Notifier:
     def __init__(self, env: dict | None = None):
         env = os.environ if env is None else env
         try:
-            port = int(env.get("IDEV_SMTP_PORT", "587") or 587)
+            port = int(setting("SMTP_PORT", "587", env) or 587)
         except ValueError:
             port = 587
         self._env = {
-            "smtp_host": env.get("IDEV_SMTP_HOST", "").strip(),
+            "smtp_host": setting("SMTP_HOST", "", env).strip(),
             "smtp_port": port,
-            "smtp_user": env.get("IDEV_SMTP_USER", "").strip(),
-            "smtp_password": env.get("IDEV_SMTP_PASSWORD", ""),
-            "smtp_from": env.get("IDEV_SMTP_FROM", "").strip(),
-            "twilio_sid": env.get("IDEV_TWILIO_SID", "").strip(),
-            "twilio_token": env.get("IDEV_TWILIO_TOKEN", ""),
-            "twilio_from": env.get("IDEV_TWILIO_FROM", "").strip(),
+            "smtp_user": setting("SMTP_USER", "", env).strip(),
+            "smtp_password": setting("SMTP_PASSWORD", "", env),
+            "smtp_from": setting("SMTP_FROM", "", env).strip(),
+            "twilio_sid": setting("TWILIO_SID", "", env).strip(),
+            "twilio_token": setting("TWILIO_TOKEN", "", env),
+            "twilio_from": setting("TWILIO_FROM", "", env).strip(),
         }
         self.configure({})
 
@@ -2702,6 +2741,66 @@ def parse_event(payload: object) -> dict:
     }
 
 
+def parse_repeat(payload: dict, fields: dict) -> dict | None:
+    """A weekly repeat for a new event: which weekdays (Monday is 0), each
+    with its own times, every one or two weeks, until a last date."""
+    raw = payload.get("repeat")
+    if not raw:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("Repeat must be an object")
+    every = raw.get("every", 1)
+    if every not in (1, 2):
+        raise ValueError("Repeat every week or every two weeks")
+    if fields["end_date"] != fields["date"]:
+        raise ValueError("Repeating events have to start and end on the same day")
+    until = parse_event_date(raw.get("until"), "Repeat until")
+    first = datetime.strptime(fields["date"], "%Y-%m-%d")
+    last = datetime.strptime(until, "%Y-%m-%d")
+    if last < first:
+        raise ValueError("Repeat until can't be before the start date")
+    if (last - first).days > MAX_SERIES_DAYS:
+        raise ValueError("A repeating event can run for at most a year")
+    days_raw = raw.get("days")
+    if not isinstance(days_raw, list) or not days_raw:
+        raise ValueError("Pick at least one day to repeat on")
+    days = []
+    for item in days_raw:
+        if not isinstance(item, dict) or not isinstance(item.get("day"), int) or isinstance(item.get("day"), bool) or not 0 <= item["day"] <= 6:
+            raise ValueError("Repeat days must be Monday (0) to Sunday (6)")
+        if any(d["day"] == item["day"] for d in days):
+            raise ValueError("Each day can only be picked once")
+        name = WEEKDAY_NAMES[item["day"]]
+        if fields["all_day"]:
+            start_time = end_time = ""
+        else:
+            start_time = parse_event_time(item.get("start_time"), f"{name} start time")
+            end_time = parse_event_time(item.get("end_time"), f"{name} end time")
+            if not start_time:
+                raise ValueError(f"{name} needs a start time")
+            if end_time and end_time < start_time:
+                raise ValueError(f"{name} end time can't be before its start time")
+        days.append({"day": item["day"], "start_time": start_time, "end_time": end_time})
+    days.sort(key=lambda d: d["day"])
+    return {"every": every, "until": until, "days": days}
+
+
+def repeat_dates(date: str, repeat: dict) -> list[tuple[str, dict]]:
+    """(date, day settings) for each occurrence. Weeks count from the week
+    (Monday to Sunday) holding the start date."""
+    first = datetime.strptime(date, "%Y-%m-%d")
+    last = datetime.strptime(repeat["until"], "%Y-%m-%d")
+    week0 = first - timedelta(days=first.weekday())
+    by_day = {d["day"]: d for d in repeat["days"]}
+    out = []
+    day = first
+    while day <= last:
+        if day.weekday() in by_day and ((day - week0).days // 7) % repeat["every"] == 0:
+            out.append((day.strftime("%Y-%m-%d"), by_day[day.weekday()]))
+        day += timedelta(days=1)
+    return out
+
+
 def parse_calendar_url(value: object) -> str:
     """A calendar subscription link; webcal:// (what GameChanger hands out) is
     the same feed over https."""
@@ -3804,6 +3903,9 @@ def public_player(player: dict) -> dict:
             "by": photo.get("by", ""),
             "at": photo.get("at", ""),
         }
+    seasons = player.get("season_photos")
+    if isinstance(seasons, dict) and seasons:
+        view["season_photos"] = {tid: rec.get("version", "") for tid, rec in seasons.items() if isinstance(rec, dict)}
     return view
 
 
@@ -4276,6 +4378,89 @@ class ResetCodeError(ValueError):
     """A password reset code that is wrong, used up or expired."""
 
 
+class TwoStepCodeError(ValueError):
+    """A two-step sign-in code that is wrong, used up or expired."""
+
+
+def mask_email(address: str) -> str:
+    """j•••@gmail.com: enough to recognize, not enough to collect."""
+    name, _, domain = address.partition("@")
+    return f"{name[:1]}•••@{domain}"
+
+
+class TwoStepSignIns:
+    """Sign-ins waiting for their second step, kept in memory and named by a
+    random token in a short-lived cookie. The password was right; nothing is
+    reachable until the code is too."""
+
+    def __init__(self, ttl: int = TWO_STEP_SECONDS, tries: int = TWO_STEP_MAX_TRIES):
+        self.ttl, self.tries = ttl, tries
+        self.lock = threading.Lock()
+        self.pending: dict[str, dict] = {}
+
+    def start(self, details: dict, account: str, mode: str, user_agent: str, how: str) -> str:
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        entry = {
+            "details": dict(details), "account": account, "mode": mode, "how": how,
+            "expires": now + self.ttl, "tries": 0,
+            "fingerprint": SessionManager._fingerprint(user_agent),
+            "secret": two_step.new_secret() if mode == "setup" else "",
+        }
+        with self.lock:
+            for old in [k for k, v in self.pending.items() if v["expires"] < now]:
+                self.pending.pop(old, None)
+            self.pending[token] = entry
+        return token
+
+    def get(self, token: str | None, user_agent: str) -> dict | None:
+        if not token:
+            return None
+        with self.lock:
+            entry = self.pending.get(token)
+            if not entry:
+                return None
+            if entry["expires"] < time.time() or not hmac.compare_digest(entry["fingerprint"], SessionManager._fingerprint(user_agent)):
+                self.pending.pop(token, None)
+                return None
+            return dict(entry)
+
+    def wrong(self, token: str) -> bool:
+        """Count a wrong code. True when that was the last try allowed."""
+        with self.lock:
+            entry = self.pending.get(token)
+            if not entry:
+                return True
+            entry["tries"] += 1
+            if entry["tries"] >= self.tries:
+                self.pending.pop(token, None)
+                return True
+            return False
+
+    def finish(self, token: str | None) -> None:
+        if token:
+            with self.lock:
+                self.pending.pop(token, None)
+
+    def begin_setup(self, sid: str) -> str:
+        """A new key for a signed-in person turning two-step on, kept until
+        they confirm it with a code from their app."""
+        secret = two_step.new_secret()
+        with self.lock:
+            self.pending[f"setup:{sid}"] = {"secret": secret, "expires": time.time() + self.ttl}
+        return secret
+
+    def setup_secret(self, sid: str, done: bool = False) -> str:
+        with self.lock:
+            entry = self.pending.get(f"setup:{sid}")
+            if not entry or entry["expires"] < time.time():
+                self.pending.pop(f"setup:{sid}", None)
+                return ""
+            if done:
+                self.pending.pop(f"setup:{sid}", None)
+            return entry["secret"]
+
+
 class PasswordResets:
     """One-time codes for resetting a forgotten password. Only a keyed hash of
     each code is kept, a code works once, and it is dropped after too many
@@ -4423,6 +4608,10 @@ def required_permission(method: str, path: str):
             return PERM_PUBLIC  # login page and static assets
         if path in ("/api/health", "/api/session", "/api/public/tryout", "/api/public/offer"):
             return PERM_PUBLIC
+        if path == "/api/account/two-step":
+            return PERM_AUTHED  # everyone manages their own two-step sign-in
+        if path == "/api/security":
+            return PERM_SITE_ADMIN
         if path == "/api/tryout-templates":
             return PERM_CONTENT
         if path == "/api/branding" or re.fullmatch(BRAND_IMAGE_PATH, path):
@@ -4476,6 +4665,15 @@ def required_permission(method: str, path: str):
         return PERM_VIEW
     if method == "POST" and path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/public/tryout", "/api/public/offer", WEBSITE_LOGIN_PATH):
         return PERM_PUBLIC
+    if method == "POST" and path in ("/api/login/two-step", "/api/login/two-step/email"):
+        return PERM_PUBLIC  # needs the sign-in cookie from a right password (handler)
+    if method == "POST" and path in (
+        "/api/account/two-step/start", "/api/account/two-step/confirm", "/api/account/two-step/recovery",
+        "/api/account/two-step/off", "/api/account/two-step/forget",
+    ):
+        return PERM_AUTHED
+    if (method == "PUT" and path == "/api/security") or (method == "POST" and path == "/api/security/two-step/reset"):
+        return PERM_SITE_ADMIN
     if method in ("POST", "PUT", "DELETE") and site_admin_write(path):
         return PERM_SITE_ADMIN
     if method in ("POST", "PUT", "DELETE") and path.startswith("/api/channel/"):
@@ -4546,7 +4744,7 @@ def required_permission(method: str, path: str):
             # A player may log activity (e.g. opening a drill link) on their own
             # profile; a coach or content staff may log it for anyone.
             return (PERM_PLAYER_OWN, act_match.group(1))
-        photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
+        photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo(?:/copy)?", path)
         if photo_match:
             # A player (or parent) may set her own photo; content staff anyone's.
             return (PERM_PLAYER_OWN, photo_match.group(1))
@@ -4657,6 +4855,7 @@ class Store:
         # also knows about a running tunnel.
         self.link_origin = lambda: PUBLIC_URL_ENV
         self.resets = PasswordResets()
+        self.two_step_codes = PasswordResets()
         self._logo_pending: dict[str, str] = {}
         self.data = self._load()
         self.notifier.configure(self.data["delivery"])
@@ -5040,7 +5239,34 @@ class Store:
                 changed = True
         if self._migrate_calendars_unlocked():
             changed = True
+        if self._migrate_season_photos_unlocked():
+            changed = True
         return changed
+
+    def _past_team_ids_unlocked(self, player: dict) -> list[str]:
+        """Past seasons a player was on, newest first."""
+        pid = player.get("id")
+        past = [
+            t for t in self.data["teams"]
+            if t.get("archived") and t.get("id") != player.get("team_id")
+            and any(r.get("player_id") == pid for r in t.get("roster_snapshot") or [])
+        ]
+        past.sort(key=lambda t: str(t.get("promoted_at") or ""), reverse=True)
+        return [t["id"] for t in past]
+
+    def _migrate_season_photos_unlocked(self) -> bool:
+        """Photos used to be one per player. Each season now keeps its own, and
+        a photo taken before this counts as the player's latest past season's."""
+        if self.data.get("season_photos_ready"):
+            return False
+        self.data["season_photos_ready"] = True
+        for player in self.data["players"]:
+            if not player.get("photo"):
+                continue
+            past = self._past_team_ids_unlocked(player)
+            if past:
+                player.setdefault("season_photos", {})[past[0]] = player.pop("photo")
+        return True
 
     def _team_unlocked(self, team_id: str) -> dict:
         for team in self.data["teams"]:
@@ -5181,6 +5407,8 @@ class Store:
                             }
                         )
                     player["stats"] = empty_stat_counts()
+                if player.get("photo"):
+                    player.setdefault("season_photos", {})[team_id] = player.pop("photo")
                 player["team_id"] = team["id"]
                 moved += 1
             if copy_staff:
@@ -5208,6 +5436,7 @@ class Store:
                 raise ValueError(f"Undo {target.get('name', 'the newer season')} first")
             moved_at = source.get("promoted_at")
             moved = 0
+            dropped: list = []
             for player in self.data["players"]:
                 if player.get("team_id") != new_id_:
                     continue
@@ -5224,6 +5453,12 @@ class Store:
                         history.remove(saved)
                         if not history:
                             player.pop("stats_history", None)
+                seasons = player.get("season_photos")
+                if isinstance(seasons, dict) and team_id in seasons:
+                    dropped.append(player.get("photo"))
+                    player["photo"] = seasons.pop(team_id)
+                    if not seasons:
+                        player.pop("season_photos", None)
                 player["team_id"] = team_id
                 moved += 1
             for event in self.data["events"]:
@@ -5247,7 +5482,10 @@ class Store:
             for key in ("archived", "promoted_to", "promoted_at", "roster_snapshot"):
                 source.pop(key, None)
             self._save()
-            return self._team_public_unlocked(source, moved)
+            view = self._team_public_unlocked(source, moved)
+        for photo in dropped:
+            self._remove_player_photo(photo)
+        return view
 
     def delete_team(self, team_id: str) -> None:
         with self.lock:
@@ -5267,8 +5505,17 @@ class Store:
             for member in self.data["staff"]:
                 if isinstance(member.get("team_ids"), list):
                     member["team_ids"] = [t for t in member["team_ids"] if t != team_id]
+            gone_photos = []
+            for player in self.data["players"]:
+                seasons = player.get("season_photos")
+                if isinstance(seasons, dict) and team_id in seasons:
+                    gone_photos.append(seasons.pop(team_id))
+                    if not seasons:
+                        player.pop("season_photos", None)
             self._save()
         self._remove_message_files(gone_posts)
+        for photo in gone_photos:
+            self._remove_player_photo(photo)
 
     def team_scope(self, session: dict | None) -> set | None:
         """Teams a session may see: None means every team (the coach and
@@ -6617,19 +6864,44 @@ class Store:
         return events
 
     def add_event(self, payload: object, scope: set | None) -> dict:
+        """Add one event, or with `repeat` one event per occurrence, linked by
+        a shared series_id. Returns the first event, with `series_count`."""
         fields = parse_event(payload)
+        repeat = parse_repeat(payload, fields)
+        occurrences = repeat_dates(fields["date"], repeat) if repeat else []
+        if repeat and not occurrences:
+            raise ValueError("None of the picked days fall between the start date and Repeat until")
+        if len(occurrences) > MAX_SERIES_EVENTS:
+            raise ValueError(f"That repeats {len(occurrences)} times; one series can have at most {MAX_SERIES_EVENTS} events")
         with self.lock:
             team_id = self._team_id_for_unlocked(payload.get("team_id"))
             if scope is not None and team_id not in scope:
                 raise PermissionError("You can only schedule events for your teams")
-            if len(self.data["events"]) >= MAX_EVENTS:
+            if len(self.data["events"]) + max(1, len(occurrences)) > MAX_EVENTS:
                 raise ValueError("The schedule is full; delete old events first")
             resolved = self._resolve_location_unlocked(payload, fields["location"])
-            event = {"id": new_id("event"), "team_id": team_id, **fields, "rsvps": {}, "created_at": utc_now()}
-            self._apply_location_unlocked(event, resolved)
-            self.data["events"].append(event)
+            now = utc_now()
+            if not repeat:
+                event = {"id": new_id("event"), "team_id": team_id, **fields, "rsvps": {}, "created_at": now}
+                self._apply_location_unlocked(event, resolved)
+                self.data["events"].append(event)
+                self._save()
+                return self._event_view(event, None)
+            series_id = new_id("series")
+            created = []
+            for index, (day, times) in enumerate(occurrences):
+                event = {
+                    "id": new_id("event"), "team_id": team_id, **fields,
+                    "date": day, "end_date": day,
+                    "start_time": times["start_time"], "end_time": times["end_time"],
+                    "series_id": series_id, "repeat": repeat,
+                    "rsvps": {}, "created_at": now,
+                }
+                self._apply_location_unlocked(event, resolved if index == 0 else (resolved[0], resolved[1], None))
+                created.append(event)
+            self.data["events"].extend(created)
             self._save()
-            return self._event_view(event, None)
+            return {**self._event_view(created[0], None), "series_count": len(created)}
 
     def _event_unlocked(self, event_id: str) -> dict:
         for event in self.data["events"]:
@@ -6638,7 +6910,13 @@ class Store:
         raise KeyError("Event not found")
 
     def update_event(self, event_id: str, payload: object, scope: set | None) -> dict:
+        """With apply="following" on a repeating event, also change the later
+        events in its series: everything but their dates, and the new times on
+        the ones that fall on the same weekday as this one."""
         fields = parse_event(payload)
+        following = payload.get("apply") == "following"
+        if following and fields["end_date"] != fields["date"]:
+            raise ValueError("Repeating events have to start and end on the same day")
         with self.lock:
             event = self._event_unlocked(event_id)
             if scope is not None and event.get("team_id") not in scope:
@@ -6653,19 +6931,54 @@ class Store:
                 if team_id != event.get("team_id"):
                     event["rsvps"] = {}
                 event["team_id"] = team_id
+            old_weekday = datetime.strptime(event["date"], "%Y-%m-%d").weekday()
             event.update(fields)
             self._apply_location_unlocked(event, resolved)
+            changed = 0
+            if following and event.get("series_id"):
+                shared = {k: fields[k] for k in ("type", "title", "all_day", "location", "notes")}
+                for other in self._series_after_unlocked(event):
+                    if other.get("team_id") != event["team_id"]:
+                        other["rsvps"] = {}
+                    other["team_id"] = event["team_id"]
+                    other.update(shared)
+                    if datetime.strptime(other["date"], "%Y-%m-%d").weekday() == old_weekday:
+                        other["start_time"] = fields["start_time"]
+                        other["end_time"] = fields["end_time"]
+                    elif fields["all_day"]:
+                        other["start_time"] = other["end_time"] = ""
+                    self._link_location_unlocked(other, self._find_location_unlocked(event.get("location_id")), event.get("field", ""))
+                    changed += 1
             self._save()
-            return self._event_view(event, None)
+            view = self._event_view(event, None)
+            if following:
+                view["series_changed"] = changed
+            return view
 
-    def delete_event(self, event_id: str, scope: set | None) -> None:
+    def _series_after_unlocked(self, event: dict) -> list[dict]:
+        """The other events in this event's series on or after its date."""
+        sid = event.get("series_id")
+        if not sid:
+            return []
+        return [
+            e for e in self.data["events"]
+            if e is not event and e.get("series_id") == sid and e.get("date", "") >= event.get("date", "")
+        ]
+
+    def delete_event(self, event_id: str, scope: set | None, following: bool = False) -> int:
+        """Delete an event, or with `following` it and the later events in
+        its series. Returns how many were deleted."""
         with self.lock:
             event = self._event_unlocked(event_id)
             if scope is not None and event.get("team_id") not in scope:
                 raise KeyError("Event not found")
-            self.data["events"] = [e for e in self.data["events"] if e.get("id") != event_id]
-            self.data["practice_plans"] = [p for p in self._plans_unlocked() if p.get("event_id") != event_id]
+            gone = {event_id}
+            if following:
+                gone |= {e.get("id") for e in self._series_after_unlocked(event)}
+            self.data["events"] = [e for e in self.data["events"] if e.get("id") not in gone]
+            self.data["practice_plans"] = [p for p in self._plans_unlocked() if p.get("event_id") not in gone]
             self._save()
+            return len(gone)
 
     # -- saved locations -----------------------------------------------------
     # Fields and venues the teams use. Events and tryouts keep the place's
@@ -8367,11 +8680,30 @@ class Store:
             raise
         return stored
 
+    def _photo_slot_unlocked(self, player: dict, team_id: object) -> tuple[dict, str]:
+        """Where a season's photo lives: `photo` for the player's current team,
+        `season_photos[team]` for a past season they were on."""
+        tid = str(team_id or "")
+        if not tid or tid == player.get("team_id"):
+            return player, "photo"
+        if tid not in self._past_team_ids_unlocked(player):
+            raise KeyError("That player wasn't on that team")
+        seasons = player.get("season_photos")
+        if not isinstance(seasons, dict):
+            seasons = player["season_photos"] = {}
+        return seasons, tid
+
+    @staticmethod
+    def _tidy_season_photos(player: dict) -> None:
+        if not player.get("season_photos"):
+            player.pop("season_photos", None)
+
     def set_player_photo(
         self, player_id: str, data: bytes, by: str = "", thumb: bytes = b"", file_name: object = "",
-        width: object = 0, height: object = 0,
+        width: object = 0, height: object = 0, team_id: object = "",
     ) -> dict:
-        """Attach (or replace) a player's photo. The original is kept untouched
+        """Attach (or replace) a player's photo for a season (their current
+        team unless `team_id` names a past one). The original is kept untouched
         for websites and social posts; `thumb` is a small copy for the app."""
         if not data:
             raise ValueError("The file is empty")
@@ -8393,11 +8725,12 @@ class Store:
             dims.append(number if 0 < number <= 100_000 else 0)
         with self.lock:
             player = self._player_unlocked(player_id)
+            box, key = self._photo_slot_unlocked(player, team_id)
             self.player_photo_dir.mkdir(parents=True, exist_ok=True)
             stored = self._write_player_photo_file(data, kind)
             thumb_stored = self._write_player_photo_file(thumb, thumb_kind) if thumb else ""
-            old = player.get("photo")
-            player["photo"] = {
+            old = box.get(key)
+            box[key] = {
                 "stored": stored,
                 "type": kind,
                 "size": len(data),
@@ -8415,22 +8748,57 @@ class Store:
         self._remove_player_photo(old)
         return view
 
-    def remove_player_photo(self, player_id: str) -> dict:
+    def remove_player_photo(self, player_id: str, team_id: object = "") -> dict:
         with self.lock:
             player = self._player_unlocked(player_id)
-            old = player.pop("photo", None)
+            box, key = self._photo_slot_unlocked(player, team_id)
+            old = box.pop(key, None)
+            self._tidy_season_photos(player)
             if old:
                 self._save()
             view = public_player(player)
         self._remove_player_photo(old)
         return view
 
-    def player_photo(self, player_id: str, full: bool = False) -> tuple[Path, str, dict]:
+    def copy_player_photo(self, player_id: str, from_team: object, to_team: object = "") -> dict:
+        """Use one season's photo for another (copied, so each can change on its own)."""
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            src_box, src_key = self._photo_slot_unlocked(player, from_team)
+            source = dict(src_box.get(src_key) or {})
+            self._tidy_season_photos(player)
+        if not source.get("stored"):
+            raise ValueError("That season has no photo to copy")
+        files = {}
+        for key in ("stored", "thumb_stored"):
+            if source.get(key):
+                path = self.player_photo_dir / Path(source[key]).name
+                if not path.is_file():
+                    raise ValueError("The photo is missing from the player_photos folder")
+                files[key] = path.read_bytes()
+        with self.lock:
+            player = self._player_unlocked(player_id)
+            box, key = self._photo_slot_unlocked(player, to_team)
+            copy = dict(source, version=uuid.uuid4().hex[:12])
+            copy["stored"] = self._write_player_photo_file(files["stored"], source.get("type", ""))
+            copy["thumb_stored"] = (
+                self._write_player_photo_file(files["thumb_stored"], source.get("thumb_type", "")) if "thumb_stored" in files else ""
+            )
+            old = box.get(key)
+            box[key] = copy
+            self._save()
+            view = public_player(player)
+        self._remove_player_photo(old)
+        return view
+
+    def player_photo(self, player_id: str, full: bool = False, team_id: object = "") -> tuple[Path, str, dict]:
         """The photo file, its content type and the photo record. Without
         `full`, the small copy is used when there is one."""
         with self.lock:
             player = self._player_unlocked(player_id)
-            photo = dict(player.get("photo") or {})
+            box, key = self._photo_slot_unlocked(player, team_id)
+            photo = dict(box.get(key) or {})
+            self._tidy_season_photos(player)
             photo["player_name"] = player.get("name", "")
         if not photo.get("stored"):
             raise KeyError("No photo yet")
@@ -8444,7 +8812,10 @@ class Store:
 
     def delete_player(self, player_id: str) -> None:
         with self.lock:
-            self._remove_player_photo(self._player_unlocked(player_id).get("photo"))
+            doomed = self._player_unlocked(player_id)
+            self._remove_player_photo(doomed.get("photo"))
+            for old in (doomed.get("season_photos") or {}).values():
+                self._remove_player_photo(old)
             self._remove_saved_card_files(self._cards_unlocked()["saved"].pop(player_id, None))
             self.data["players"] = [
                 player for player in self.data["players"] if player.get("id") != player_id
@@ -8795,6 +9166,7 @@ class Store:
         with self.lock:
             member = self._staff_unlocked(staff_id)
             member.pop("password_hash", None)
+            self._two_step_table_unlocked().pop(f"staff:{staff_id}", None)
             self._save()
             return public_staff(member)
 
@@ -8806,6 +9178,7 @@ class Store:
             ]
             if len(self.data["staff"]) == before:
                 raise KeyError("Staff member not found")
+            self._two_step_table_unlocked().pop(f"staff:{staff_id}", None)
             # Drop direct messages to this staff member, and take them off
             # messages sent to several staff.
             kept = []
@@ -13329,7 +13702,7 @@ class Store:
                 "Fix the address, or allow it again in Site Admin → Email & texting"
             )
         domain = (getattr(self.notifier, "smtp_from", "") or "").rpartition("@")[2].strip(" >") or "idev.local"
-        message_id = email.utils.make_msgid(APP_NAME, domain=domain)
+        message_id = email.utils.make_msgid(APP_NAME.lower(), domain=domain)
         copies = {k: v for k, v in copies.items() if v}
         extra = {"reply_to": reply_to} if reply_to else {}
         if files:
@@ -13477,7 +13850,7 @@ class Store:
 
     def _apply_bounce_unlocked(self, bounce: bounce_check.Bounce) -> dict | None:
         """Match a bounce to the email it answers and record it. Bounces for
-        mail idev didn't send (the mailbox may be someone's own) are ignored."""
+        mail CutNine didn't send (the mailbox may be someone's own) are ignored."""
         ids = set(bounce.message_ids)
         recipient = bounce.recipient.casefold()
         guess_after = (datetime.now(timezone.utc) - timedelta(days=BOUNCE_GUESS_DAYS)).isoformat()
@@ -14091,13 +14464,18 @@ class Store:
             raise PermissionError("You can only add resources for your teams")
         return team_id
 
+    def _resource_sport_fits(self, item: dict, team_id: object) -> bool:
+        """An item for every team of one sport fits only that sport's teams."""
+        sport = item.get("sport")
+        return not sport or self._team_sports_unlocked().get(team_id) == sport
+
     def _resource_players_unlocked(self, item: dict, scope: set | None) -> list[dict]:
         team_id = item.get("team_id")
         return [
             p
             for p in self.data["players"]
             if (team_id and p.get("team_id") == team_id)
-            or (not team_id and (scope is None or p.get("team_id") in scope))
+            or (not team_id and (scope is None or p.get("team_id") in scope) and self._resource_sport_fits(item, p.get("team_id")))
         ]
 
     def _resource_reaches_player(self, item: dict, player: dict) -> bool:
@@ -14105,7 +14483,9 @@ class Store:
             return False
         shared = item.get("shared")
         if shared == "team":
-            return not item.get("team_id") or item.get("team_id") == player.get("team_id")
+            if item.get("team_id"):
+                return item.get("team_id") == player.get("team_id")
+            return self._resource_sport_fits(item, player.get("team_id"))
         if shared == "players":
             return player.get("id") in (item.get("shared_player_ids") or [])
         return False
@@ -14127,7 +14507,7 @@ class Store:
 
     def _resource_player_view(self, item: dict, player_id: str) -> dict:
         keep = ("id", "library", "title", "category", "kind", "url", "file_name", "file_ext", "file_size",
-                "notes", "team_id", "pinned", "shared_at", "created_at", "updated_at")
+                "notes", "team_id", "sport", "pinned", "shared_at", "created_at", "updated_at")
         view = {k: item.get(k) for k in keep if k in item}
         view["seen"] = player_id in (item.get("seen_by") or [])
         return view
@@ -14305,7 +14685,11 @@ class Store:
                     for item in self.data["resources"]
                     if not item.get("deleted_at")
                     and resource_library(item) == library
-                    and (scope is None or not item.get("team_id") or item.get("team_id") in scope)
+                    and (
+                        scope is None
+                        or item.get("team_id") in scope
+                        or (not item.get("team_id") and (not item.get("sport") or any(self._resource_sport_fits(item, t) for t in scope)))
+                    )
                 ]
         items.sort(key=lambda r: (not r.get("pinned"), r.get("title", "").casefold()))
         return items
@@ -14319,8 +14703,19 @@ class Store:
             "title": clean_text(payload.get("title"), "Title", MAX_RESOURCE_TITLE_LEN),
             "category": category,
             "notes": parse_optional_notes(payload.get("notes"))[:MAX_RESOURCE_NOTES_LEN],
-            "team_id": self._resource_team_unlocked(payload.get("team_id"), scope),
+            **self._resource_audience_unlocked(payload, scope),
         }
+
+    def _resource_audience_unlocked(self, payload: dict, scope: set | None) -> dict:
+        """One team, every team of one sport, or every team."""
+        team_id = self._resource_team_unlocked(payload.get("team_id"), scope)
+        sport = " ".join(str(payload.get("sport") or "").split())
+        if team_id or not sport:
+            return {"team_id": team_id, "sport": ""}
+        for known in SPORTS:
+            if sport.casefold() == known.casefold():
+                return {"team_id": "", "sport": known}
+        raise ValueError("Choose softball, baseball, or every team")
 
     def _new_resource_unlocked(self, fields: dict, by: str) -> dict:
         if self._active_resource_count(fields.get("library", "resources")) >= MAX_RESOURCES:
@@ -14437,7 +14832,7 @@ class Store:
             fields = self._resource_fields(payload, scope, resource_library(item))
             if item.get("kind") == "link":
                 fields["url"] = parse_resource_url(payload.get("url", item.get("url")))
-            if fields["team_id"] != item.get("team_id"):
+            if fields["team_id"] != item.get("team_id") or fields["sport"] != (item.get("sport") or ""):
                 item["shared_player_ids"] = []
                 if item.get("shared") == "players":
                     item["shared"] = "none"
@@ -15681,7 +16076,7 @@ class Store:
         elif version["source"] == "git":
             add("updates", "Updates", "ok", f"Pulled from GitHub each time {APP_NAME} starts", version["updated_at"], "Last update")
         else:
-            add("updates", "Updates", "warn", f"Start {APP_NAME} with Start idev to get updates automatically")
+            add("updates", "Updates", "warn", f"Start {APP_NAME} with its Start {APP_NAME} launcher to get updates automatically")
         return checks
 
     def support_overview(self) -> dict:
@@ -15753,8 +16148,12 @@ class Store:
     def _backup_locations(self) -> dict:
         """Folder per kind of location; None when that cloud app isn't on this computer."""
         found = self.cloud_finder()
-        cloud = {key: (Path(found[key]) / BACKUP_FOLDER_NAME if found.get(key) else None) for key in ("onedrive", "google")}
-        return {"local": self.path.parent.parent / BACKUP_FOLDER_NAME, **cloud, "_roots": found}
+
+        def folder(parent: Path) -> Path:
+            return site_backup.adopt_old_folder(parent / BACKUP_FOLDER_NAME, LEGACY_BACKUP_FOLDER_NAME)
+
+        cloud = {key: (folder(Path(found[key])) if found.get(key) else None) for key in ("onedrive", "google")}
+        return {"local": folder(self.path.parent.parent), **cloud, "_roots": found}
 
     def _backup_location_records_unlocked(self) -> list[dict]:
         """The places backups go. Settings from before there could be more
@@ -15821,7 +16220,7 @@ class Store:
                     "size": stat.st_size,
                     "size_label": human_size(stat.st_size),
                     "at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).replace(microsecond=0).isoformat(),
-                    "protected": path.suffix == site_backup.ENCRYPTED_SUFFIX,
+                    "protected": path.suffix in site_backup.ENCRYPTED_SUFFIXES,
                 })
         files.sort(key=lambda f: (f["at"], f["name"]), reverse=True)
         data_dir = self.path.parent.resolve()
@@ -16134,12 +16533,12 @@ class Store:
             manifest, raw = site_backup.read_archive(archive)
             restored = self._normalize(raw)
             if restored is None:
-                raise ValueError(f"This file isn't an {APP_NAME} backup")
+                raise ValueError(f"This file isn't a {APP_NAME} backup")
             staged = work / "files"
             files = site_backup.extract_files(archive, staged)
 
             self.backup_dir.mkdir(parents=True, exist_ok=True)
-            safety = site_backup.backup_filename(datetime.now(), False, self.backup_dir).replace("idev-backup-", "before-restore-")
+            safety = site_backup.backup_filename(datetime.now(), False, self.backup_dir).replace("cutnine-backup-", "before-restore-")
             self._write_site_archive(self.backup_dir, {}, safety)
             for old in sorted(self.backup_dir.glob("before-restore-*.zip"), reverse=True)[BEFORE_RESTORE_KEEP:]:
                 old.unlink(missing_ok=True)
@@ -17540,11 +17939,13 @@ class Store:
 
     def require_new_admin_password(self) -> None:
         """Make the next start issue a fresh one-time coach password, which
-        replaces the current one (the Host Console's Reset coach password)."""
+        replaces the current one (the Host Console's Reset coach password).
+        It also turns off the coach's two-step sign-in, for a lost phone."""
         with self.lock:
             auth = self.data.setdefault("auth", {})
             auth["admin_setup"] = True
             auth["admin_one_time"] = True
+            self._two_step_table_unlocked().pop("coach", None)
             self._save()
 
     def admin_password_weak(self) -> bool:
@@ -17696,6 +18097,323 @@ class Store:
         self.support.activity(account["name"] or account["username"], account["kind"], "Reset a forgotten password with a code")
         return {"kind": account["kind"], "id": account["id"], "username": account["username"]}
 
+    # -- two-step sign-in ------------------------------------------------------
+    # Each login's settings live in auth["two_step"] under its account key
+    # ("coach", "staff:<id>", "player:<id>" or "parent:<id>"), never on the
+    # staff, player or contact record, so no record listing can carry them.
+    @staticmethod
+    def two_step_account(details: dict) -> str:
+        """The account key for a session, or for sign-in details."""
+        if details.get("parent_contact_id"):
+            return f"parent:{details['parent_contact_id']}"
+        if details.get("role") == "staff":
+            return f"staff:{details.get('staff_id', '')}"
+        if details.get("role") == "player":
+            return f"player:{details.get('player_id', '')}"
+        return "coach"
+
+    def _two_step_table_unlocked(self) -> dict:
+        auth = self.data.setdefault("auth", {})
+        table = auth.get("two_step")
+        if not isinstance(table, dict):
+            table = auth["two_step"] = {}
+        return table
+
+    def _two_step_record_unlocked(self, account: str) -> dict | None:
+        record = self._two_step_table_unlocked().get(account)
+        return record if isinstance(record, dict) and record.get("secret") else None
+
+    def _account_record_unlocked(self, account: str) -> dict | None:
+        kind, _, ident = account.partition(":")
+        pool = {"staff": self.data["staff"], "player": self.data["players"], "parent": self.data["contacts"]}.get(kind)
+        return next((r for r in pool if r.get("id") == ident), None) if pool is not None else None
+
+    def _account_label_unlocked(self, account: str) -> tuple[str, str]:
+        """(name, role) for the activity log."""
+        if account == "coach":
+            return "Coach", "coach"
+        kind = account.partition(":")[0]
+        record = self._account_record_unlocked(account) or {}
+        return str(record.get("name") or record.get("username") or kind.title()), kind
+
+    def account_label(self, account: str) -> tuple[str, str]:
+        with self.lock:
+            return self._account_label_unlocked(account)
+
+    def two_step_policy(self) -> str:
+        with self.lock:
+            value = self.data.get("auth", {}).get("two_step_required")
+        return value if value in TWO_STEP_POLICIES else "none"
+
+    def set_two_step_policy(self, value: object, who: str = "", role: str = "") -> str:
+        if value not in TWO_STEP_POLICIES:
+            raise ValueError("Choose who must use two-step sign-in")
+        with self.lock:
+            self.data.setdefault("auth", {})["two_step_required"] = value
+            self._save()
+        if who:
+            wording = {"staff": "required for the coach and all staff", "admins": "required for the coach and Site admins", "none": "optional for everyone"}
+            self.support.activity(who, role, f"Set two-step sign-in to {wording[value]}")
+        return value
+
+    def _two_step_required_unlocked(self, account: str) -> bool:
+        policy = self.data.get("auth", {}).get("two_step_required")
+        if policy not in ("staff", "admins"):
+            return False
+        if account == "coach":
+            return True
+        if account.partition(":")[0] != "staff":
+            return False
+        return policy == "staff" or staff_is_site_admin(self._account_record_unlocked(account))
+
+    def two_step_needed(self, account: str) -> str:
+        """"code" when the login uses two-step sign-in, "setup" when it must
+        turn it on before going further, or "" when the password is enough."""
+        with self.lock:
+            if self._two_step_record_unlocked(account):
+                return "code"
+            return "setup" if self._two_step_required_unlocked(account) else ""
+
+    def _two_step_emails_unlocked(self, account: str) -> list[str]:
+        """Where an emailed sign-in code can go: a staff member's or parent's
+        own address, or a player's family. The main coach login has none."""
+        if not self.notifier.email_ready or account == "coach":
+            return []
+        kind, _, ident = account.partition(":")
+        record = self._account_record_unlocked(account)
+        if not record:
+            return []
+        if kind == "staff":
+            found = [staff_reach(record)[0]]
+        elif kind == "parent":
+            found = [record.get("email")]
+        else:
+            found = [
+                c.get("email") for c in self.data["contacts"]
+                if self._contact_kind(c) == "family" and ident in (c.get("player_ids") or [])
+            ]
+        out: list[str] = []
+        for email in found:
+            email = str(email or "").strip()
+            if EMAIL_RE.match(email) and email.casefold() not in [o.casefold() for o in out]:
+                out.append(email)
+        return out[:4]
+
+    def two_step_status(self, account: str) -> dict:
+        with self.lock:
+            record = self._two_step_record_unlocked(account) or {}
+            return {
+                "on": bool(record),
+                "since": record.get("since", ""),
+                "recovery_left": len(record.get("recovery") or []),
+                "required": self._two_step_required_unlocked(account),
+                "policy": self.data.get("auth", {}).get("two_step_required") if self.data.get("auth", {}).get("two_step_required") in TWO_STEP_POLICIES else "none",
+                "email_backup": bool(self._two_step_emails_unlocked(account)),
+                "remember_days": TWO_STEP_REMEMBER_DAYS,
+            }
+
+    def two_step_setup_link(self, account: str, secret: str) -> dict:
+        """What the setup screen shows: the QR code and the key to type in."""
+        with self.lock:
+            club = self._branding_name_unlocked() or APP_NAME
+            if account == "coach":
+                login = ADMIN_USERNAME
+            else:
+                record = self._account_record_unlocked(account) or {}
+                login = str(record.get("username") or record.get("name") or "")
+        uri = two_step.otpauth_uri(secret, login[:40], club[:40])
+        return {"qr": qr_rows(uri), "key": two_step.spaced(secret), "issuer": club[:40], "login": login[:40]}
+
+    def enable_two_step(self, account: str, secret: str, code: object) -> list[str]:
+        """Turn two-step sign-in on once `code` shows the app has the key.
+        Returns the recovery codes, which are only ever shown this once."""
+        step = two_step.check_code(secret, code)
+        if not step:
+            raise TwoStepCodeError("That code didn't match. Type the 6-digit code your app shows now.")
+        codes = two_step.new_recovery_codes()
+        with self.lock:
+            self._two_step_table_unlocked()[account] = {
+                "secret": secret,
+                "since": utc_now(),
+                "last_step": step,
+                "recovery": [two_step.recovery_digest(c) for c in codes],
+            }
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Turned on two-step sign-in")
+        return codes
+
+    def verify_two_step(self, account: str, code: object) -> str:
+        """"app" or "recovery" when `code` is right for the login (a recovery
+        code is then used up), else ""."""
+        with self.lock:
+            record = self._two_step_record_unlocked(account)
+            if not record:
+                return ""
+            step = two_step.check_code(record["secret"], code, int(record.get("last_step") or 0))
+            if step:
+                record["last_step"] = step
+                self._save()
+                return "app"
+            if two_step.looks_like_recovery(code):
+                digest = two_step.recovery_digest(code)
+                stored = [d for d in record.get("recovery") or [] if isinstance(d, str)]
+                left = [d for d in stored if not hmac.compare_digest(d, digest)]
+                if len(left) < len(stored):
+                    record["recovery"] = left
+                    self._save()
+                    return "recovery"
+        return ""
+
+    def new_two_step_recovery(self, account: str, code: object) -> list[str]:
+        if not self.verify_two_step(account, code):
+            raise TwoStepCodeError("That code didn't match. Type the 6-digit code your app shows now.")
+        codes = two_step.new_recovery_codes()
+        with self.lock:
+            record = self._two_step_record_unlocked(account)
+            if not record:
+                raise KeyError("Two-step sign-in isn't on for this login")
+            record["recovery"] = [two_step.recovery_digest(c) for c in codes]
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Made new two-step recovery codes")
+        return codes
+
+    def turn_off_two_step(self, account: str, code: object) -> None:
+        with self.lock:
+            if self._two_step_required_unlocked(account):
+                raise PermissionError("Your organization requires two-step sign-in for your login, so it stays on.")
+        if not self.verify_two_step(account, code):
+            raise TwoStepCodeError("That code didn't match. Type the 6-digit code your app shows now, or a recovery code.")
+        with self.lock:
+            self._two_step_table_unlocked().pop(account, None)
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Turned off two-step sign-in")
+
+    def forget_two_step_devices(self, account: str) -> None:
+        with self.lock:
+            record = self._two_step_record_unlocked(account)
+            if not record:
+                raise KeyError("Two-step sign-in isn't on for this login")
+            record["devices_since"] = f"{utc_now()} {secrets.token_hex(4)}"
+            self._save()
+            who, role = self._account_label_unlocked(account)
+        self.support.activity(who, role, "Forgot every remembered device for two-step sign-in")
+
+    def _device_key_unlocked(self) -> bytes:
+        auth = self.data.setdefault("auth", {})
+        key = auth.get("device_key")
+        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key):
+            key = auth["device_key"] = secrets.token_hex(32)
+            self._save()
+        return bytes.fromhex(key)
+
+    def _device_marker_unlocked(self, account: str) -> str:
+        """Changes when the password changes or two-step is set up again or
+        told to forget devices, which ends every remembered device."""
+        record = self._two_step_record_unlocked(account) or {}
+        password = self.data.get("auth", {}).get("admin") if account == "coach" else (self._account_record_unlocked(account) or {}).get("password_hash")
+        raw = json.dumps([password, record.get("since", ""), record.get("devices_since", "")], sort_keys=True, default=str)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def remember_device(self, account: str) -> tuple[str, str, int]:
+        """(cookie name, value, seconds) that skip the code on this browser."""
+        seconds = TWO_STEP_REMEMBER_DAYS * 24 * 3600
+        with self.lock:
+            key, marker = self._device_key_unlocked(), self._device_marker_unlocked(account)
+        return two_step.device_cookie_name(account), two_step.device_token(key, account, marker, int(time.time()) + seconds), seconds
+
+    def device_remembered(self, account: str, token: object) -> bool:
+        if not token:
+            return False
+        with self.lock:
+            if not self._two_step_record_unlocked(account):
+                return False
+            key, marker = self._device_key_unlocked(), self._device_marker_unlocked(account)
+        return two_step.device_ok(key, account, marker, token)
+
+    def send_two_step_email(self, account: str) -> list[str]:
+        """Email a sign-in code. Returns the addresses, partly hidden."""
+        with self.lock:
+            emails = self._two_step_emails_unlocked(account)
+            club = self._branding_name_unlocked() or APP_NAME
+            who, role = self._account_label_unlocked(account)
+        if not emails:
+            raise ValueError("There's no email address on file for this login. Use your authenticator app or a recovery code.")
+        code = self.two_step_codes.issue(account)
+        if not code:
+            raise ValueError("A code was sent a moment ago. Check your email, or wait a minute and send another.")
+        minutes = RESET_CODE_SECONDS // 60
+        subject = f"{club}: your sign-in code"
+        body = (
+            f"Your {club} sign-in code is {code}. It works for {minutes} minutes.\n\n"
+            "Someone signed in with your password and asked for this code. "
+            "If it wasn't you, change your password and tell your coach."
+        )
+        self.support.activity(who, role, "Asked for a two-step sign-in code by email")
+
+        def work() -> None:
+            for address in emails:
+                try:
+                    self.send_branded_email(address, subject, body)
+                    self.support.mark("email_sent")
+                except Exception as exc:  # one bad address must not stop the rest
+                    self.support.error("Email", f"Couldn't send a sign-in code to {address}: {delivery_error_text(exc)}")
+
+        if self.notify_async:
+            threading.Thread(target=work, daemon=True).start()
+        else:
+            work()
+        return [mask_email(address) for address in emails]
+
+    def two_step_overview(self) -> dict:
+        """Site Admin → Sign-in security: the setting, and who uses two-step."""
+        with self.lock:
+            table = self._two_step_table_unlocked()
+
+            def row(account: str, name: str, kind: str, site_admin: bool = False) -> dict:
+                record = self._two_step_record_unlocked(account) or {}
+                return {
+                    "account": account, "name": name, "kind": kind, "site_admin": site_admin,
+                    "required": self._two_step_required_unlocked(account), "on": bool(record),
+                    "since": record.get("since", ""), "recovery_left": len(record.get("recovery") or []),
+                }
+
+            people = [row("coach", "Coach (main login)", "coach", True)]
+            for member in self.data["staff"]:
+                if member.get("password_hash"):
+                    people.append(row(f"staff:{member['id']}", member.get("name", "") or "Staff", "staff", staff_is_site_admin(member)))
+            for player in self.data["players"]:
+                if player.get("password_hash") and self._two_step_record_unlocked(f"player:{player['id']}"):
+                    people.append(row(f"player:{player['id']}", player.get("name", "") or "Player", "player"))
+            for contact in self.data["contacts"]:
+                if contact.get("password_hash") and self._two_step_record_unlocked(f"parent:{contact['id']}"):
+                    people.append(row(f"parent:{contact['id']}", contact.get("name", "") or "Parent", "parent"))
+            policy = self.data.get("auth", {}).get("two_step_required")
+            return {
+                "policy": policy if policy in TWO_STEP_POLICIES else "none",
+                "people": people,
+                "remember_days": TWO_STEP_REMEMBER_DAYS,
+                "turned_on": sum(1 for key in table if self._two_step_record_unlocked(key)),
+            }
+
+    def reset_two_step(self, account: str, who: str = "", role: str = "") -> None:
+        """A Site admin turns off someone's two-step sign-in (a lost phone).
+        They set it up again at their next sign-in if it's required."""
+        if account == "coach":
+            raise PermissionError(
+                "The main coach login's two-step sign-in is reset on the host computer, with Reset coach password in the Host Console."
+            )
+        if not re.fullmatch(rf"(?:staff|player|parent):{ID_RE}", account):
+            raise ValueError("Choose a login")
+        with self.lock:
+            if not self._two_step_table_unlocked().pop(account, None):
+                raise KeyError("That login doesn't use two-step sign-in")
+            self._save()
+            name, _kind = self._account_label_unlocked(account)
+        self.support.activity(who or "Site admin", role, "Reset two-step sign-in", name)
+
     def _terms_owner_unlocked(self, session: dict) -> dict | None:
         """The parent contact or player login a family session signed in as."""
         if session.get("parent_contact_id"):
@@ -17813,6 +18531,7 @@ class Store:
             contact = self._contact_unlocked(contact_id)
             contact.pop("username", None)
             contact.pop("password_hash", None)
+            self._two_step_table_unlocked().pop(f"parent:{contact_id}", None)
             self._save()
             return self._contact_public(contact)
 
@@ -17877,6 +18596,7 @@ class Store:
             player.pop("username", None)
             player.pop("password_hash", None)
             player.pop("access_code_hash", None)
+            self._two_step_table_unlocked().pop(f"player:{player_id}", None)
             self._save()
             return public_player(player)
 
@@ -18361,7 +19081,7 @@ class IdevHandler(BaseHTTPRequestHandler):
     def _client_key(self) -> str:
         address = self.client_address[0] if self.client_address else "unknown"
         # Everyone arriving through a tunnel (the quick public link, or a
-        # permanent one behind IDEV_PUBLIC_URL) connects from this computer;
+        # permanent one behind CUTNINE_PUBLIC_URL) connects from this computer;
         # Cloudflare passes on who they really are.
         visitor = str(self.headers.get("CF-Connecting-IP") or "").strip()
         tunneled = bool(PUBLIC_URL_ENV) or (self.tunnel is not None and bool(self.tunnel.public_url()))
@@ -18415,6 +19135,10 @@ class IdevHandler(BaseHTTPRequestHandler):
             payload["password_setup"] = True
         if self.store.terms_needed(session):
             payload["terms_needed"] = True
+        if "password_setup" not in payload and self.store.two_step_needed(Store.two_step_account(session)) == "setup":
+            # Signed in without the second step (a one-time coach password, or
+            # before it became required): the app asks them to set it up now.
+            payload["two_step_due"] = True
         if session["role"] == "player" and session.get("player_id"):
             try:
                 player = self.store.get_player(session["player_id"])
@@ -18608,6 +19332,16 @@ class IdevHandler(BaseHTTPRequestHandler):
             send_json(self, 401, {"error": "Invalid sign-in details"})
             return
         self.rate_limiter.clear(key)
+        account, mode = self._second_step_mode(details)
+        if mode:
+            token = self.two_step_signins.start(details, account, mode, self.headers.get("User-Agent", ""), "Signed in")
+            send_json(
+                self,
+                200,
+                {"authenticated": False, "two_step": self._second_step_view(self.two_step_signins.get(token, self.headers.get("User-Agent", "")))},
+                extra_headers=[("Set-Cookie", self._signin_cookie_header(token))],
+            )
+            return
         sid, created = self._start_session(details)
         send_json(
             self,
@@ -18615,6 +19349,146 @@ class IdevHandler(BaseHTTPRequestHandler):
             self._session_payload(created),
             extra_headers=[("Set-Cookie", self._session_cookie_header(sid))],
         )
+
+    # -- two-step sign-in ----------------------------------------------------
+    def _cookie(self, name: str) -> str:
+        raw = self.headers.get("Cookie")
+        if not raw:
+            return ""
+        try:
+            jar = SimpleCookie()
+            jar.load(raw)
+        except CookieError:
+            return ""
+        morsel = jar.get(name)
+        return morsel.value if morsel else ""
+
+    def _cookie_header(self, name: str, value: str, max_age: int | None) -> str:
+        parts = [f"{name}={value}", "Path=/", "HttpOnly", "SameSite=Strict"]
+        if max_age is not None:
+            parts.append(f"Max-Age={max_age}")
+        if COOKIE_SECURE:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _signin_cookie_header(self, token: str) -> str:
+        return self._cookie_header(TWO_STEP_COOKIE, token, TWO_STEP_SECONDS if token else 0)
+
+    def _second_step_mode(self, details: dict) -> tuple[str, str]:
+        """The account and what it still needs after a right password: "code",
+        "setup" or "" (a remembered device, or two-step isn't used)."""
+        account = Store.two_step_account(details)
+        if account == "coach" and self.store.admin_setup_needed():
+            # The one-time password is only shown on the host computer, and
+            # the next step makes the coach choose their own.
+            return account, ""
+        mode = self.store.two_step_needed(account)
+        if mode == "code" and self.store.device_remembered(account, self._cookie(two_step.device_cookie_name(account))):
+            return account, ""
+        return account, mode
+
+    def _second_step_view(self, entry: dict | None) -> dict:
+        """What the sign-in page shows for the second step."""
+        if not entry:
+            return {}
+        view = {"mode": entry["mode"], "remember_days": TWO_STEP_REMEMBER_DAYS}
+        if entry["mode"] == "setup":
+            view.update(self.store.two_step_setup_link(entry["account"], entry["secret"]))
+        else:
+            view["email"] = self.store.two_step_status(entry["account"])["email_backup"]
+        return view
+
+    def _pending_second_step(self) -> tuple[str, dict | None]:
+        token = self._cookie(TWO_STEP_COOKIE)
+        return token, self.two_step_signins.get(token, self.headers.get("User-Agent", ""))
+
+    def _finish_second_step(self, token: str, entry: dict, extra: dict | None = None, remember: bool = False) -> None:
+        self.two_step_signins.finish(token)
+        sid, created = self._start_session(entry["details"], entry["how"])
+        headers = [("Set-Cookie", self._session_cookie_header(sid)), ("Set-Cookie", self._signin_cookie_header(""))]
+        if remember:
+            name, value, seconds = self.store.remember_device(entry["account"])
+            headers.append(("Set-Cookie", self._cookie_header(name, value, seconds)))
+        send_json(self, 200, {**self._session_payload(created), **(extra or {})}, extra_headers=headers)
+
+    def _handle_second_step(self) -> None:
+        key = self._client_key()
+        if self.rate_limiter.is_blocked(key):
+            self._reject(429, "Too many attempts. Wait a few minutes and try again.")
+            return
+        payload = json_body(self)
+        token, entry = self._pending_second_step()
+        if not entry:
+            send_json(self, 400, {"error": "Signing in timed out. Sign in again.", "restart": True},
+                      extra_headers=[("Set-Cookie", self._signin_cookie_header(""))])
+            return
+        account, code = entry["account"], payload.get("code")
+        remember = payload.get("remember") is True
+        if entry["mode"] == "setup":
+            try:
+                codes = self.store.enable_two_step(account, entry["secret"], code)
+            except TwoStepCodeError as exc:
+                self._second_step_wrong(key, token, str(exc))
+                return
+            self._finish_second_step(token, entry, {"recovery_codes": codes}, remember)
+            return
+        used = self.store.verify_two_step(account, code)
+        if not used and self.store.two_step_codes.check(account, code):
+            used = "email"
+        if not used:
+            self._second_step_wrong(key, token, "That code didn't work. Check it and try again.")
+            return
+        extra: dict = {}
+        if used == "recovery":
+            left = self.store.two_step_status(account)["recovery_left"]
+            extra["recovery_left"] = left
+            self.store.support.activity(*self.store.account_label(account), f"Signed in with a recovery code ({left} left)")
+        self._finish_second_step(token, entry, extra, remember)
+
+    def _account_two_step(self, session: dict, action: str, payload: dict) -> dict:
+        """Someone signed in turns their own two-step sign-in on or off."""
+        account = Store.two_step_account(session)
+        sid = self._cookie_sid() or ""
+        if action == "start":
+            if self.store.two_step_needed(account) == "code":
+                raise ValueError("Two-step sign-in is already on")
+            return self.store.two_step_setup_link(account, self.two_step_signins.begin_setup(sid))
+        if action == "confirm":
+            secret = self.two_step_signins.setup_secret(sid)
+            if not secret:
+                raise ValueError("Setting up took too long. Start again.")
+            codes = self.store.enable_two_step(account, secret, payload.get("code"))
+            self.two_step_signins.setup_secret(sid, done=True)
+            return {**self.store.two_step_status(account), "recovery_codes": codes}
+        if action == "recovery":
+            codes = self.store.new_two_step_recovery(account, payload.get("code"))
+            return {**self.store.two_step_status(account), "recovery_codes": codes}
+        if action == "off":
+            self.store.turn_off_two_step(account, payload.get("code"))
+            return self.store.two_step_status(account)
+        if action == "forget":
+            self.store.forget_two_step_devices(account)
+            return self.store.two_step_status(account)
+        raise KeyError("Not found")
+
+    def _second_step_wrong(self, key: str, token: str, message: str) -> None:
+        self.rate_limiter.record_failure(key)
+        if self.two_step_signins.wrong(token):
+            send_json(self, 400, {"error": "Too many wrong codes. Sign in again.", "restart": True},
+                      extra_headers=[("Set-Cookie", self._signin_cookie_header(""))])
+            return
+        send_json(self, 400, {"error": message})
+
+    def _handle_second_step_email(self) -> None:
+        if not self.store.two_step_codes.client_allowed(self._client_key()):
+            self._reject(429, "Too many requests. Wait a while and try again.")
+            return
+        json_body(self)
+        _token, entry = self._pending_second_step()
+        if not entry or entry["mode"] != "code":
+            send_json(self, 400, {"error": "Signing in timed out. Sign in again.", "restart": True})
+            return
+        send_json(self, 200, {"sent_to": self.store.send_two_step_email(entry["account"])})
 
     def _website_login_back(self, reason: str) -> None:
         """Send the visitor to this organization's own sign-in page with a short reason."""
@@ -18665,7 +19539,18 @@ class IdevHandler(BaseHTTPRequestHandler):
             self._website_login_back("failed")
             return
         self.rate_limiter.clear(key)
+        account = Store.two_step_account(details)
+        mode = "" if account == "coach" and self.store.admin_setup_needed() else self.store.two_step_needed(account)
+        if mode:
+            # A remembered device is checked once the browser is back on this
+            # address: its cookie isn't sent with a post from the website.
+            token = self.two_step_signins.start(details, account, mode, self.headers.get("User-Agent", ""), "Signed in (from the website)")
+            self._website_signin_page(self._signin_cookie_header(token))
+            return
         sid, _created = self._start_session(details, "Signed in (from the website)")
+        self._website_signin_page(self._session_cookie_header(sid))
+
+    def _website_signin_page(self, cookie: str) -> None:
         # Answer with a page that moves on by itself: that next step starts on
         # this organization's own address, so the browser sends the new
         # SameSite=Strict cookie with it even when the website is another site.
@@ -18684,7 +19569,7 @@ class IdevHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Set-Cookie", self._session_cookie_header(sid))
+        self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(body)
 
@@ -18716,11 +19601,12 @@ class IdevHandler(BaseHTTPRequestHandler):
         if session:
             self.store.support.activity(*self._support_who(session), "Signed out")
         self.session_manager.destroy(self._cookie_sid())
+        self.two_step_signins.finish(self._cookie(TWO_STEP_COOKIE))
         send_json(
             self,
             200,
             {"ok": True},
-            extra_headers=[("Set-Cookie", self._clear_cookie_header())],
+            extra_headers=[("Set-Cookie", self._clear_cookie_header()), ("Set-Cookie", self._signin_cookie_header(""))],
         )
 
     def do_GET(self) -> None:
@@ -18731,7 +19617,23 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             if path == "/api/session":
+                if not session:
+                    token, entry = self._pending_second_step()
+                    if entry:
+                        if entry["mode"] == "code" and self.store.device_remembered(
+                            entry["account"], self._cookie(two_step.device_cookie_name(entry["account"]))
+                        ):
+                            self._finish_second_step(token, entry)
+                            return
+                        send_json(self, 200, {**self._session_payload(None), "two_step": self._second_step_view(entry)})
+                        return
                 send_json(self, 200, self._session_payload(session))
+                return
+            if path == "/api/account/two-step":
+                send_json(self, 200, self.store.two_step_status(Store.two_step_account(session)))
+                return
+            if path == "/api/security":
+                send_json(self, 200, self.store.two_step_overview())
                 return
             if path == "/api/phone":
                 send_json(self, 200, phone_view(self.server.server_address[1], self.store.admin_password_weak(), self.tunnel))
@@ -18756,7 +19658,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == "/api/support/bundle":
                 stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
                 send_json(self, 200, self.store.support_bundle(), extra_headers=[
-                    ("Content-Disposition", f'attachment; filename="idev-support-{stamp}.json"'),
+                    ("Content-Disposition", f'attachment; filename="cutnine-support-{stamp}.json"'),
                 ])
                 return
             brand_image = re.fullmatch(BRAND_IMAGE_PATH, path)
@@ -18880,6 +19782,7 @@ class IdevHandler(BaseHTTPRequestHandler):
                     self._photo_player_id(session, photo_match.group(1)),
                     full="full" in query or "download" in query,
                     download="download" in query,
+                    team_id=self._photo_team(session, query),
                 )
                 return
             measure_match = re.fullmatch(rf"/api/players/({ID_RE})/measurements", path)
@@ -19201,6 +20104,8 @@ class IdevHandler(BaseHTTPRequestHandler):
         action = support_action(self.command, path)
         if not action or path in ("/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset", "/api/terms/accept"):
             return
+        if path.startswith(("/api/account/two-step/", "/api/security")):
+            return  # the store logs these in its own words
         match = re.match(rf"/api/players/({ID_RE})(?:/|$)", path)
         subject = self.__dict__.pop("_log_subject", "") or (self.store.support_player_name(match.group(1)) if match else "")
         self.store.support.activity(*self._support_who(session), action, subject)
@@ -19625,8 +20530,16 @@ class IdevHandler(BaseHTTPRequestHandler):
             raise KeyError("Player not found")
         return player_id
 
-    def _send_player_photo(self, player_id: str, full: bool = False, download: bool = False) -> None:
-        path, kind, photo = self.store.player_photo(player_id, full)
+    @staticmethod
+    def _photo_team(session: dict | None, query: dict) -> str:
+        """`?team=` picks a past season's photo; families only reach the current one."""
+        team_id = (query.get("team") or [""])[0]
+        if team_id and (session or {}).get("role") == "player":
+            raise PermissionError("Only staff can see past seasons' photos")
+        return team_id
+
+    def _send_player_photo(self, player_id: str, full: bool = False, download: bool = False, team_id: str = "") -> None:
+        path, kind, photo = self.store.player_photo(player_id, full, team_id)
         etag = f'"{photo.get("version") or path.stem}{"-full" if full else ""}"'
         if not download and etag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
             self.send_response(304)
@@ -19792,6 +20705,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             self.store.set_player_photo(
                 self._photo_player_id(session, player_id), data[thumb_length:], by, data[:thumb_length], name,
                 self.headers.get("X-Photo-Width"), self.headers.get("X-Photo-Height"),
+                self._photo_team(session, parse_qs(urlparse(self.path).query)),
             ),
         )
 
@@ -19829,7 +20743,7 @@ class IdevHandler(BaseHTTPRequestHandler):
             length = -1
         if length > MAX_RESTORE_BYTES or length <= 0:
             self.close_connection = True
-            raise ValueError(f"Choose an {APP_NAME} backup file to restore")
+            raise ValueError(f"Choose a {APP_NAME} backup file to restore")
         password = unquote(self.headers.get("X-Backup-Password", ""))
         try:
             result = self.store.restore_uploaded_backup(self.rfile, length, password, self._actor(session))
@@ -19915,6 +20829,12 @@ class IdevHandler(BaseHTTPRequestHandler):
             if path == WEBSITE_LOGIN_PATH:
                 self._handle_website_login()
                 return
+            if path == "/api/login/two-step":
+                self._handle_second_step()
+                return
+            if path == "/api/login/two-step/email":
+                self._handle_second_step_email()
+                return
             if path == "/api/logout":
                 self._handle_logout()
                 return
@@ -19978,6 +20898,18 @@ class IdevHandler(BaseHTTPRequestHandler):
             if photo_match:
                 self._handle_player_photo_upload(session, photo_match.group(1))
                 return
+            copy_match = re.fullmatch(rf"/api/players/({ID_RE})/photo/copy", path)
+            if copy_match:
+                if session.get("role") == "player":
+                    send_json(self, 403, {"error": "Only staff can copy photos between seasons"})
+                    return
+                payload = json_body(self)
+                if not isinstance(payload, dict):
+                    raise ValueError("Send which seasons to copy between")
+                send_json(self, 200, self.store.copy_player_photo(
+                    self._photo_player_id(session, copy_match.group(1)), payload.get("from_team"), payload.get("to_team"),
+                ))
+                return
             if path == "/api/cards/templates":
                 self._handle_card_template_upload()
                 return
@@ -20029,6 +20961,16 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/email/check":
                 send_json(self, 200, check_email_payload(payload))
+                return
+            if path.startswith("/api/account/two-step/"):
+                send_json(self, 200, self._account_two_step(session, path.rsplit("/", 1)[1], payload))
+                return
+            if path == "/api/security/two-step/reset":
+                account = str(payload.get("account") or "")
+                self.store.reset_two_step(account, *self._support_who(session))
+                kind, _, ident = account.partition(":")
+                self.session_manager.destroy_account(kind, ident)
+                send_json(self, 200, self.store.two_step_overview())
                 return
             if path == "/api/password/setup":
                 if session.get("role") != "coach":
@@ -20438,6 +21380,10 @@ class IdevHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             payload = json_body(self)
+            if path == "/api/security":
+                self.store.set_two_step_policy(payload.get("two_step_required"), *self._support_who(session))
+                send_json(self, 200, self.store.two_step_overview())
+                return
             if path == "/api/fees" or path.startswith("/api/fees/"):
                 self._handle_fees_write("PUT", path, payload, session)
                 return
@@ -20805,8 +21751,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             event_match = re.fullmatch(rf"/api/events/({ID_RE})", path)
             if event_match:
-                self.store.delete_event(event_match.group(1), self.store.team_scope(session))
-                send_json(self, 200, {"ok": True})
+                following = parse_qs(parsed.query).get("series", [""])[0] == "following"
+                removed = self.store.delete_event(event_match.group(1), self.store.team_scope(session), following)
+                send_json(self, 200, {"ok": True, "deleted": removed})
                 return
             location_match = re.fullmatch(rf"/api/locations/({ID_RE})", path)
             if location_match:
@@ -20847,7 +21794,9 @@ class IdevHandler(BaseHTTPRequestHandler):
                 return
             photo_match = re.fullmatch(rf"/api/players/({ID_RE})/photo", path)
             if photo_match:
-                send_json(self, 200, self.store.remove_player_photo(self._photo_player_id(session, photo_match.group(1))))
+                send_json(self, 200, self.store.remove_player_photo(
+                    self._photo_player_id(session, photo_match.group(1)), self._photo_team(session, parse_qs(parsed.query)),
+                ))
                 return
             image_match = re.fullmatch(rf"/api/store/({ID_RE})/image", path)
             if image_match:
@@ -20930,7 +21879,7 @@ for _name in ("do_GET", "do_POST", "do_PUT", "do_DELETE"):
 
 def start_backup_scheduler(store: Store, seconds: float = BACKUP_SCHEDULER_SECONDS) -> threading.Thread:
     """Run Site Admin → Backups on its schedule. A run missed while the
-    computer was off happens the next time idev starts."""
+    computer was off happens the next time CutNine starts."""
 
     def loop() -> None:
         while True:
@@ -21020,13 +21969,14 @@ def make_server(
     store.link_origin = lambda: public_link_origin(tunnel)
     IdevHandler.session_manager = session_manager or SessionManager()
     IdevHandler.rate_limiter = rate_limiter or LoginRateLimiter()
+    IdevHandler.two_step_signins = TwoStepSignIns()
     IdevHandler.protocol_version = "HTTP/1.1"
     return IdevServer((host, port), IdevHandler)
 
 
 def start_report_scheduler(store: Store, seconds: float = REPORT_SCHEDULER_SECONDS) -> threading.Thread:
     """Send scheduled progress reports. A send missed while the computer was
-    off goes out the next time idev starts."""
+    off goes out the next time CutNine starts."""
 
     def loop() -> None:
         while True:
@@ -21104,6 +22054,11 @@ def start_store_scheduler(store: Store, seconds: float = STORE_SCHEDULER_SECONDS
 
 
 def main() -> None:
+    global DATA_PATH
+    if not DATA_FROM_ENV and not DATA_PATH.parent.exists():
+        DATA_PATH = rename_old_data_folder(DATA_PATH)
+        if DATA_PATH.parent.is_dir() and DATA_PATH.parent.name.startswith(DATA_DIR_NAME):
+            print(f"Renamed your data folder to {DATA_PATH.parent}", flush=True)
     if not DATA_FROM_ENV and migrate_legacy_data(DATA_PATH):
         print(f"Moved your data to {DATA_PATH.parent}", flush=True)
     elif not DATA_FROM_ENV and LEGACY_DATA_PATH.is_file():
@@ -21127,6 +22082,7 @@ def main() -> None:
     new_site = not DATA_PATH.exists()
     store = Store(DATA_PATH)
     if new_site:
+        store.set_two_step_policy(TWO_STEP_NEW_SITE_POLICY)
         try:
             started = store.apply_starter_template()
             print(f"New site: started from the new organization template ({started['club_name']}).", flush=True)

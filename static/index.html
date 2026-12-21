@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>idev — player development</title>
+  <title>CutNine — player development</title>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="icon" href="/static/logo.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="apple-mobile-web-app-title" content="idev">
+  <meta name="apple-mobile-web-app-title" content="CutNine">
   <meta name="theme-color" content="#070709">
 </head>
 <body>
@@ -90,7 +90,7 @@
           <button type="button" id="forgot-back" class="lp-link">Back to sign in</button>
           <button type="button" id="forgot-resend" class="lp-link hidden">Send a new code</button>
         </div>
-        <p class="lp-note">No email or phone on file, or no code after a few minutes? Ask your coach to reset your password. The main coach password is set where <span class="app-name">idev</span> is installed (see Coach login in the setup guide).</p>
+        <p class="lp-note">No email or phone on file, or no code after a few minutes? Ask your coach to reset your password. The main coach password is set where <span class="app-name">CutNine</span> is installed (see Coach login in the setup guide).</p>
       </form>
       <form id="setup-form" class="lp-form hidden" novalidate>
         <h1 class="lp-title">Choose your password</h1>
@@ -132,6 +132,55 @@
           <button type="button" id="terms-signout" class="lp-link">Sign out</button>
         </div>
       </form>
+      <form id="two-step-form" class="lp-form hidden" novalidate>
+        <h1 class="lp-title" id="two-step-title">Enter your code</h1>
+        <p class="lp-sub" id="two-step-sub">Open your authenticator app and type the 6-digit code for this login.</p>
+        <p class="lp-alert hidden" id="two-step-alert" role="alert"></p>
+        <ol class="lp-2s-steps hidden" id="two-step-setup">
+          <li>Install an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password.</li>
+          <li>In the app, add an account and scan this code.
+            <div class="lp-2s-qr" id="two-step-qr"></div>
+            <details class="lp-2s-key"><summary>Can't scan it? Type this key instead</summary>
+              <code id="two-step-key"></code>
+              <button type="button" class="lp-link" id="two-step-key-copy">Copy key</button>
+            </details>
+          </li>
+          <li>Type the 6-digit code the app shows.</li>
+        </ol>
+        <div class="lp-group">
+          <label for="two-step-code" id="two-step-code-label">Code</label>
+          <div class="lp-field" data-field="two-step-code"><div class="lp-field-in">
+            <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>
+            <input id="two-step-code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="14" placeholder="6 digits" aria-describedby="two-step-code-err">
+          </div></div>
+          <p class="lp-err" id="two-step-code-err"></p>
+        </div>
+        <div class="lp-row">
+          <label class="lp-check"><input type="checkbox" id="two-step-remember"><span class="lp-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span id="two-step-remember-text">Remember this device for 30 days</span></label>
+        </div>
+        <button type="submit" class="lp-btn" id="two-step-submit"><span>Verify</span></button>
+        <div class="lp-row lp-row-split" id="two-step-other">
+          <button type="button" id="two-step-use-recovery" class="lp-link">Use a recovery code</button>
+          <button type="button" id="two-step-email" class="lp-link hidden">Email me a code</button>
+        </div>
+        <div class="lp-row lp-row-split">
+          <button type="button" id="two-step-signout" class="lp-link">Sign out</button>
+        </div>
+        <p class="lp-note" id="two-step-help">Lost your phone? Use one of your recovery codes, or ask a Site admin to reset two-step sign-in for your login.</p>
+      </form>
+      <form id="codes-form" class="lp-form hidden" novalidate>
+        <h1 class="lp-title">Save your recovery codes</h1>
+        <p class="lp-sub">If you lose your phone, each of these codes signs you in once. Keep them somewhere safe. They won't be shown again.</p>
+        <ol class="lp-codes" id="codes-list"></ol>
+        <div class="lp-row lp-row-split">
+          <button type="button" class="lp-link" id="codes-copy">Copy</button>
+          <button type="button" class="lp-link" id="codes-download">Download</button>
+          <button type="button" class="lp-link" id="codes-print">Print</button>
+        </div>
+        <label class="lp-check lp-terms-check"><input type="checkbox" id="codes-saved"><span class="lp-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>I've saved my recovery codes</label>
+        <p class="lp-err" id="codes-saved-err"></p>
+        <button type="submit" class="lp-btn" id="codes-submit"><span>Continue</span></button>
+      </form>
       <p id="forgot-status" class="lp-status hidden" role="status" aria-live="polite"></p>
       <p id="login-error" class="lp-err lp-err-main" role="alert" aria-live="polite"></p>
     </div>
@@ -158,13 +207,13 @@
       <nav class="side-nav" id="side-nav" aria-label="Pages"></nav>
       <div class="side-foot">
         <div class="next-card hidden" id="next-card"></div>
-        <div class="me" id="me">
+        <button type="button" class="me" id="me" aria-haspopup="dialog">
           <span class="me-avatar" id="me-avatar" aria-hidden="true"></span>
           <span class="me-text">
             <span class="me-hi">Welcome back</span>
             <span class="me-name" id="me-name"></span>
           </span>
-        </div>
+        </button>
       </div>
     </aside>
     <button type="button" class="side-scrim" id="side-scrim" aria-label="Close menu" tabindex="-1"></button>
@@ -221,7 +270,7 @@
           <div class="admin-section-head">
             <div>
               <h4>Teams</h4>
-              <p class="meta">Each team has its own players, staff and schedule. Softball and baseball teams can live side by side.</p>
+              <p class="meta">Each team has its own players, staff and schedule. Softball and baseball teams can live side by side. Right-click a team to see its players in Roster &amp; Logins.</p>
             </div>
             <button type="button" id="open-team-info" class="btn btn-primary">Add team</button>
           </div>
@@ -270,8 +319,11 @@
           </div>
           <div id="manage-filters" class="manage-filters" hidden></div>
           <div class="manage-toolbar" hidden>
-            <span id="manage-player-count" class="manage-count"></span>
-            <span class="manage-hint">Right-click a row for options</span>
+            <div class="manage-toolbar-side">
+              <div id="manage-view" class="seg" role="group" aria-label="Roster view"></div>
+              <span id="manage-player-count" class="manage-count"></span>
+            </div>
+            <div id="manage-tools" class="manage-toolbar-side"></div>
           </div>
           <div id="manage-player-list" class="table-wrap"></div>
         </div>
@@ -320,7 +372,7 @@
             Date
             <input id="event-date" name="date" type="date" required>
           </label>
-          <label>
+          <label id="event-end-date-wrap">
             End date <span class="meta">(multi-day)</span>
             <input id="event-end-date" name="end_date" type="date">
           </label>
@@ -339,6 +391,7 @@
             <input id="event-end" name="end_time" type="time">
           </label>
         </div>
+        <div id="event-repeat-slot"></div>
         <div id="event-location-slot"></div>
         <label>
           Notes
@@ -1132,6 +1185,14 @@
       </form>
     </dialog>
 
+    <dialog id="account-modal" class="modal modal-account" aria-labelledby="account-modal-title">
+      <div class="admin-modal-head">
+        <h3 class="modal-title" id="account-modal-title">Your account</h3>
+        <button type="button" id="close-account" class="btn">Close</button>
+      </div>
+      <div id="account-modal-body"></div>
+    </dialog>
+
     <dialog id="family-modal" class="modal modal-family" aria-labelledby="family-modal-title">
       <div class="admin-modal-head">
         <h3 class="modal-title" id="family-modal-title">Family</h3>
@@ -1447,7 +1508,7 @@
         <div class="edit-photo">
           <div class="edit-photo-preview" id="edit-player-photo-preview"></div>
           <div class="edit-photo-info">
-            <strong>Player photo</strong>
+            <strong id="edit-player-photo-title">Player photo</strong>
             <p class="meta edit-photo-meta" id="edit-player-photo-meta" role="status"></p>
             <div class="edit-photo-actions">
               <button type="button" class="btn btn-sm" id="edit-player-photo-upload">Upload photo</button>
@@ -1458,6 +1519,7 @@
           </div>
           <input type="file" id="edit-player-photo-file" class="hidden" accept="image/jpeg,image/png,image/webp" aria-label="Player photo file">
         </div>
+        <div class="edit-seasons hidden" id="edit-player-seasons"></div>
         <label>
           Name
           <input id="edit-player-name" name="name" maxlength="80" required>

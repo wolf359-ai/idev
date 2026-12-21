@@ -12,9 +12,9 @@ others on the same computer:
     }
 
 Only "name" is required. Without "data_folder" the data goes in
-Documents/idev data - <name>. A folder with no instance.json runs exactly as
-before (port 8765, Documents/idev data). IDEV_ settings set by hand still win
-over the file.
+Documents/CutNine data - <name>. A folder with no instance.json runs exactly as
+before (port 8765, Documents/CutNine data). CUTNINE_ settings set by hand (or the
+older IDEV_ ones) still win over the file.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ import os
 import re
 from pathlib import Path
 from typing import IO, MutableMapping
+
+from app_identity import SETTING_PREFIX, has_setting
 
 FILE_NAME = "instance.json"
 FIELDS = ("name", "port", "data_folder", "public_url")
@@ -76,16 +78,19 @@ def load(root: Path) -> dict:
 
 
 def apply(settings: dict, environ: MutableMapping[str, str] = os.environ) -> None:
-    """Fill in the IDEV_ settings the program reads, leaving any already set."""
+    """Fill in the CUTNINE_ settings the program reads, leaving any already set."""
     if not settings:
         return
-    environ.setdefault("IDEV_INSTANCE", settings["name"])
+    values = {"INSTANCE": settings["name"]}
     if "port" in settings:
-        environ.setdefault("IDEV_PORT", str(settings["port"]))
+        values["PORT"] = str(settings["port"])
     if "data_folder" in settings:
-        environ.setdefault("IDEV_DATA", str(settings["data_folder"] / "data.json"))
+        values["DATA"] = str(settings["data_folder"] / "data.json")
     if "public_url" in settings:
-        environ.setdefault("IDEV_PUBLIC_URL", settings["public_url"])
+        values["PUBLIC_URL"] = settings["public_url"]
+    for name, value in values.items():
+        if not has_setting(name, environ):
+            environ[SETTING_PREFIX + name] = value
 
 
 def lock_data_folder(folder: Path) -> IO | None:
