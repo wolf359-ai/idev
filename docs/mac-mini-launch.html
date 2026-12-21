@@ -234,7 +234,7 @@ cloudflared --version</code></pre></label></li>
     <p class="why">You create a fresh Alpha organization in the Host Console, then restore Alpha's latest backup into it. Its teams, players, photos, messages, Theme Studio branding, logins and settings all come across, including the real coach password.</p>
     <ul class="checks">
       <li><label><strong>Onboard Alpha.</strong> In the Host Console click <strong>Onboard a team</strong>. Organization name <code>Alpha</code>, code <code>alpha</code>, keep the suggested port (8766 on a new console), and add the main contact. Click <strong>Create organization</strong> and wait for its steps to finish. Write the port on the record sheet.</label></li>
-      <li><label><strong>Sign in to the new site once.</strong> From the details panel, click Open its site. Sign in as <code>coach</code> with the one-time password the panel shows, and choose any password. The restore replaces it with Alpha's real one.</label></li>
+      <li><label><strong>Sign in to the new site once.</strong> From the details panel, click Open its site. Sign in as <code>coach</code> with the one-time password the panel shows, and choose any password. The restore replaces it with Alpha's real one. If <strong>Your account</strong> opens asking you to set up two-step sign-in, click Close: new sites ask for it, and the restore turns it off again.</label></li>
       <li><label><strong>On the old computer, make a fresh backup.</strong> In Alpha, open Site Admin → Backups and click <strong>Download a backup</strong>. Note the file name on the record sheet. If backups are password protected, have the backup password ready.</label></li>
       <li><label><strong>Close the old Alpha.</strong> Press <kbd>Ctrl</kbd>+<kbd>C</kbd> in its window (or close the window), so nothing changes after the backup. Alpha is offline for families from now until step 6 is done.</label></li>
       <li><label><strong>Copy the backup to the Mac mini</strong> by AirDrop or USB drive. Delete it from the USB drive afterward, because it holds every password hash and, if unprotected, the saved email passwords.</label></li>
@@ -356,6 +356,14 @@ python3 tools/organizations.py check</code></pre>
       <li><label><strong>Clean up</strong>: delete the practice player, its contact and parent login, and any test events, messages or plans made during training.</label></li>
       <li><label><strong>Review Site Admin → Support</strong>: health checks OK, no new errors, and the Activity log shows what happened.</label></li>
       <li><label><strong>Back up Alpha again</strong>, and write up the questions and requests from the session.</label></li>
+      <li><label><strong>Turn on two-step sign-in.</strong> Alpha starts with no one required to use it, so the training isn't held up. Afterwards:
+        <ol>
+          <li>Turn it on for the coach login first: click your name at the bottom of the menu → <strong>Turn on</strong>, scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator or 1Password), type the code, and save the 10 recovery codes somewhere you can reach without your phone.</li>
+          <li>Sign out and back in once to see the code step. Tick <strong>Remember this device for 30 days</strong> only on your own computers.</li>
+          <li>Tell the staff it's coming and that they need an authenticator app on their phone.</li>
+          <li>Site Admin → <strong>Sign-in security</strong> → <strong>Coach and all staff</strong> → Save. Each staff member is shown how to set it up at their next sign-in. Families can turn it on for themselves; it's never required for them.</li>
+        </ol>
+        Help Center: Two-step sign-in.</label></li>
     </ul>
     </section>
 
@@ -372,7 +380,9 @@ python3 tools/organizations.py check</code></pre>
       <tr><td>Email links open <code>127.0.0.1</code> or <code>trycloudflare.com</code></td><td><code>public_url</code> is missing, or the temporary public link was on</td><td>Check Use on your phone shows <code>alpha.cutnine.app</code>, turn off the temporary link, and send again.</td></tr>
       <tr><td>Emails don't send</td><td>Python certificates not installed, or the mailbox's app password</td><td>Run Install Certificates.command (step 2), restart Alpha, and send a test from Email &amp; texting.</td></tr>
       <tr><td>Alpha's data looks wrong after the move</td><td>An older backup was restored</td><td>Restore the newest backup from the old computer again, or start the old Alpha (below).</td></tr>
-      <tr><td>Locked out of Alpha's coach login</td><td>Lost password</td><td>Host Console → Alpha → <strong>Reset coach password</strong>, then sign in with the one-time password.</td></tr>
+      <tr><td>Locked out of Alpha's coach login</td><td>Lost password, or lost the phone with the authenticator app and the recovery codes</td><td>Host Console → Alpha → <strong>Reset coach password</strong>, then sign in with the one-time password. This also turns off the coach's two-step sign-in, so set it up again afterwards.</td></tr>
+      <tr><td>A staff member lost their phone</td><td>Two-step sign-in with no recovery codes left</td><td>Site Admin → Sign-in security → <strong>Reset</strong> on their row. They set it up again at their next sign-in.</td></tr>
+      <tr><td>Two-step codes are refused for everyone</td><td>A clock is wrong; the codes depend on the time</td><td>Check System Settings → General → Date &amp; Time → Set time and date automatically on the Mac mini, and the same setting on the phones.</td></tr>
     </table>
     <h3>Falling back to the old computer</h3>
     <p>If the Mac mini can't be fixed in time, Alpha's old copy is untouched. In the Host Console, Pause Alpha and choose <strong>Also stop the organization's app</strong>. Then start Alpha on the old computer as before. Coaches can use it there while you fix the Mac mini. <code>alpha.cutnine.app</code> only reaches the old computer if it has its own tunnel and route. Anything changed on the Mac mini after the move isn't on the old computer, so make a backup on the Mac mini first if you can.</p>
