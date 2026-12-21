@@ -9162,6 +9162,8 @@
     forgot.form.classList.add("hidden");
     setupForm.classList.add("hidden");
     termsForm.classList.add("hidden");
+    twoStepForm.classList.add("hidden");
+    codesForm.classList.add("hidden");
     loginForm.classList.remove("hidden");
     loginView.classList.remove("hidden");
     loginFx.reset();
@@ -9191,7 +9193,7 @@
     loginFx.embers(true);
     loginError.textContent = "";
     forgotStatus("");
-    [loginForm, forgot.form, setupForm, termsForm].forEach((f) => f.classList.toggle("hidden", f !== form));
+    [loginForm, forgot.form, setupForm, termsForm, twoStepForm, codesForm].forEach((f) => f.classList.toggle("hidden", f !== form));
     form.reset();
     loginFx.enter(form);
   }
@@ -9277,6 +9279,7 @@
       }, 60000);
     }
     startShell();
+    if (session.two_step_due) openAccount(true);
   }
 
   async function doLogin(body) {
@@ -9303,6 +9306,10 @@
       // A fresh sign-in starts on Home, not wherever the last session left off.
       clearViewHash();
       if (loginForm) loginForm.reset();
+      if (payload.two_step) {
+        showTwoStep(payload.two_step);
+        return;
+      }
       loginFx.flash();
       loginFx.toast("Signed in");
       applySession(payload);
@@ -9336,6 +9343,10 @@
       const session = await request("/api/session");
       if (session && session.authenticated) {
         applySession(session);
+        return;
+      }
+      if (session && session.two_step && session.two_step.mode) {
+        showTwoStep(session.two_step);
         return;
       }
     } catch (_error) {
@@ -9663,6 +9674,402 @@
       showLogin();
     });
   }
+
+  // Two-step sign-in: after the password, a code from an authenticator app
+  // (or an emailed or recovery code). A login that must use it but hasn't
+  // set it up yet scans a QR code here first, then saves its recovery codes.
+  const twoStepForm = document.getElementById("two-step-form");
+  const codesForm = document.getElementById("codes-form");
+  const twoStep = { view: null, recovery: false, after: null };
+
+  function recoveryCodesText(codes) {
+    const club = brand.club_name || APP_NAME;
+    return [`${club} recovery codes`, "Each code signs you in once if you don't have your phone.", "", ...codes].join("\n");
+  }
+
+  function saveRecoveryCodes(codes) {
+    saveBlob(new Blob([recoveryCodesText(codes) + "\n"], { type: "text/plain" }), "recovery-codes.txt");
+  }
+
+  function printRecoveryCodes(codes) {
+    const win = window.open("", "_blank", "width=480,height=640");
+    if (!win) return showError("Allow pop-ups to print, or use Download instead.");
+    const doc = win.document;
+    doc.title = "Recovery codes";
+    const pre = doc.createElement("pre");
+    pre.textContent = recoveryCodesText(codes);
+    doc.body.append(pre);
+    win.focus();
+    win.print();
+  }
+
+  function copyRecoveryCodes(codes, btn) {
+    navigator.clipboard.writeText(recoveryCodesText(codes)).then(
+      () => {
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy"), 1500);
+      },
+      () => showError("Couldn't copy. Use Download instead."),
+    );
+  }
+
+  function twoStepAlert(message) {
+    const box = document.getElementById("two-step-alert");
+    box.textContent = message || "";
+    box.classList.toggle("hidden", !message);
+  }
+
+  function twoStepRecoveryMode(on) {
+    twoStep.recovery = on;
+    const input = document.getElementById("two-step-code");
+    input.value = "";
+    input.inputMode = on ? "text" : "numeric";
+    input.placeholder = on ? "xxxxx-xxxxx" : "6 digits";
+    input.autocomplete = on ? "off" : "one-time-code";
+    document.getElementById("two-step-code-label").textContent = on ? "Recovery code" : "Code";
+    document.getElementById("two-step-use-recovery").textContent = on ? "Use the code from my app" : "Use a recovery code";
+    loginFx.fieldError(input, "");
+    input.focus();
+  }
+
+  function showTwoStep(view) {
+    twoStep.view = view;
+    const setup = view.mode === "setup";
+    showSignInStep({}, twoStepForm);
+    twoStepAlert("");
+    document.getElementById("two-step-title").textContent = setup ? "Set up two-step sign-in" : "Enter your code";
+    document.getElementById("two-step-sub").textContent = setup
+      ? "Your organization asks for a code from your phone as well as your password. This takes about a minute."
+      : "Open your authenticator app and type the 6-digit code for this login.";
+    document.getElementById("two-step-setup").classList.toggle("hidden", !setup);
+    document.getElementById("two-step-other").classList.toggle("hidden", setup);
+    document.getElementById("two-step-help").classList.toggle("hidden", setup);
+    document.getElementById("two-step-email").classList.toggle("hidden", setup || !view.email);
+    document.getElementById("two-step-remember-text").textContent = `Remember this device for ${view.remember_days || 30} days`;
+    const qr = document.getElementById("two-step-qr");
+    qr.replaceChildren();
+    if (setup) {
+      qr.append(qrSvg(view.qr || [], `QR code to add ${view.login} to an authenticator app`));
+      document.getElementById("two-step-key").textContent = view.key || "";
+    }
+    loginFx.idle(document.getElementById("two-step-submit"), setup ? "Turn on and continue" : "Verify");
+    twoStepRecoveryMode(false);
+  }
+
+  function showRecoveryCodes(codes, after) {
+    twoStep.after = after;
+    twoStep.codes = codes;
+    showSignInStep({}, codesForm);
+    document.getElementById("codes-list").replaceChildren(...codes.map((code) => el("li", {}, el("code", {}, code))));
+    loginFx.fieldError(document.getElementById("codes-saved"), "");
+  }
+
+  async function twoStepPost(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = new Error(payload.error || "Something went wrong. Please try again.");
+      error.restart = Boolean(payload.restart);
+      throw error;
+    }
+    return payload;
+  }
+
+  function twoStepSignedIn(payload) {
+    clearViewHash();
+    loginFx.flash();
+    loginFx.toast("Signed in");
+    if (payload.recovery_left !== undefined && payload.recovery_left <= 3) {
+      window.setTimeout(() => showError(`You have ${payload.recovery_left} recovery code${payload.recovery_left === 1 ? "" : "s"} left. Make new ones from your name at the bottom of the menu.`), 400);
+    }
+    applySession(payload);
+  }
+
+  if (twoStepForm) {
+    const input = document.getElementById("two-step-code");
+    const submit = document.getElementById("two-step-submit");
+    const leave = async () => {
+      try {
+        await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+      } catch (_error) {
+        /* ignore */
+      }
+      showLogin();
+    };
+    twoStepForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const code = input.value.trim();
+      const ok = twoStep.recovery ? /^[A-Za-z0-9]{5}[\s-]?[A-Za-z0-9]{5}$/.test(code) : /^\d{3}\s?\d{3}$/.test(code);
+      loginFx.fieldError(input, ok ? "" : twoStep.recovery ? "Enter a recovery code, like abcde-12345." : "Enter the 6-digit code.");
+      if (!ok) return input.focus();
+      const setup = twoStep.view && twoStep.view.mode === "setup";
+      const label = setup ? "Turn on and continue" : "Verify";
+      twoStepAlert("");
+      loginFx.busy(submit, "Checking…");
+      try {
+        const payload = await twoStepPost("/api/login/two-step", { code, remember: document.getElementById("two-step-remember").checked });
+        loginFx.idle(submit, label);
+        if (payload.recovery_codes) showRecoveryCodes(payload.recovery_codes, () => twoStepSignedIn(payload));
+        else twoStepSignedIn(payload);
+      } catch (error) {
+        loginFx.idle(submit, label);
+        if (error.restart) {
+          showLogin();
+          loginFx.alert(error.message);
+          return;
+        }
+        loginFx.fieldError(input, error.message);
+        loginFx.shake(twoStepForm);
+        input.select();
+      }
+    });
+    document.getElementById("two-step-use-recovery").addEventListener("click", () => twoStepRecoveryMode(!twoStep.recovery));
+    document.getElementById("two-step-email").addEventListener("click", async (event) => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try {
+        const out = await twoStepPost("/api/login/two-step/email", {});
+        twoStepRecoveryMode(false);
+        twoStepAlert(`We emailed a code to ${out.sent_to.join(" and ")}. It works for 15 minutes.`);
+      } catch (error) {
+        if (error.restart) {
+          showLogin();
+          loginFx.alert(error.message);
+        } else twoStepAlert(error.message);
+      }
+      btn.disabled = false;
+    });
+    document.getElementById("two-step-key-copy").addEventListener("click", (event) => {
+      const btn = event.currentTarget;
+      navigator.clipboard.writeText(document.getElementById("two-step-key").textContent.replace(/\s/g, "")).then(() => {
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy key"), 1500);
+      }, () => {});
+    });
+    document.getElementById("two-step-signout").addEventListener("click", leave);
+  }
+
+  if (codesForm) {
+    const saved = document.getElementById("codes-saved");
+    saved.addEventListener("change", () => loginFx.fieldError(saved, ""));
+    document.getElementById("codes-copy").addEventListener("click", (event) => copyRecoveryCodes(twoStep.codes, event.currentTarget));
+    document.getElementById("codes-download").addEventListener("click", () => saveRecoveryCodes(twoStep.codes));
+    document.getElementById("codes-print").addEventListener("click", () => printRecoveryCodes(twoStep.codes));
+    codesForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!saved.checked) {
+        loginFx.fieldError(saved, "Save the codes first, then tick the box.");
+        return;
+      }
+      const after = twoStep.after;
+      twoStep.after = null;
+      twoStep.codes = [];
+      if (after) after();
+    });
+  }
+
+  // Your account: turn two-step sign-in on or off, make new recovery codes,
+  // forget remembered devices. Opened from your name at the bottom of the menu.
+  const accountModal = document.getElementById("account-modal");
+  const account = { status: null, setup: null, ask: "", codes: null, error: "", busy: false };
+
+  async function openAccount(due) {
+    Object.assign(account, { status: null, setup: null, ask: "", codes: null, error: "", busy: false, due: due === true });
+    renderAccount();
+    showDialog(accountModal);
+    try {
+      account.status = await request("/api/account/two-step");
+    } catch (error) {
+      account.error = error.message;
+    }
+    if (account.due && account.status && !account.status.on) {
+      const out = await accountAction("start");
+      if (out) account.setup = out;
+    }
+    renderAccount();
+  }
+
+  async function accountAction(action, body) {
+    account.busy = true;
+    account.error = "";
+    renderAccount();
+    try {
+      const out = await request(`/api/account/two-step/${action}`, { method: "POST", body: JSON.stringify(body || {}) });
+      account.busy = false;
+      return out;
+    } catch (error) {
+      account.busy = false;
+      account.error = error.message;
+      renderAccount();
+      return null;
+    }
+  }
+
+  function accountCodeForm(label, button, onCode, allowRecovery) {
+    const input = el("input", {
+      type: "text",
+      inputmode: allowRecovery ? "text" : "numeric",
+      autocomplete: "one-time-code",
+      maxlength: "14",
+      placeholder: allowRecovery ? "6-digit code or a recovery code" : "6 digits",
+      "aria-label": label,
+    });
+    const form = el(
+      "form",
+      {
+        className: "account-code",
+        onSubmit: (event) => {
+          event.preventDefault();
+          if (input.value.trim()) onCode(input.value.trim());
+        },
+      },
+      el("label", {}, label, input),
+      el("button", { type: "submit", className: "btn btn-primary", disabled: account.busy }, button),
+    );
+    window.setTimeout(() => input.focus(), 0);
+    return form;
+  }
+
+  function accountCodesView(codes) {
+    return el(
+      "div",
+      { className: "account-codes" },
+      el("p", {}, el("strong", {}, "Save these recovery codes. "), "If you lose your phone, each one signs you in once. They won't be shown again."),
+      el("ol", { className: "lp-codes" }, codes.map((code) => el("li", {}, el("code", {}, code)))),
+      el(
+        "div",
+        { className: "row" },
+        el("button", { type: "button", className: "btn", onClick: (event) => copyRecoveryCodes(codes, event.currentTarget) }, "Copy"),
+        el("button", { type: "button", className: "btn", onClick: () => saveRecoveryCodes(codes) }, "Download"),
+        el("button", { type: "button", className: "btn", onClick: () => printRecoveryCodes(codes) }, "Print"),
+        el("button", { type: "button", className: "btn btn-primary", onClick: () => { account.codes = null; renderAccount(); } }, "I saved them"),
+      ),
+    );
+  }
+
+  function renderAccount() {
+    const body = document.getElementById("account-modal-body");
+    const s = account.status;
+    const kids = [];
+    if (!s) {
+      kids.push(el("p", { className: "meta" }, account.error || "Loading…"));
+      return fill(body, ...kids);
+    }
+    const since = s.since ? new Date(s.since).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+    kids.push(
+      el(
+        "div",
+        { className: "account-head" },
+        el("h4", {}, "Two-step sign-in"),
+        el("span", { className: `account-pill ${s.on ? "on" : ""}` }, s.on ? "On" : "Off"),
+      ),
+      el(
+        "p",
+        { className: "meta" },
+        s.on
+          ? `Signing in asks for a code from your authenticator app${since ? ` (on since ${since})` : ""}. ${s.recovery_left} recovery code${s.recovery_left === 1 ? "" : "s"} left.`
+          : "Add a code from an authenticator app on your phone to your password, so a stolen password alone can't open your account.",
+      ),
+    );
+    if (account.due && !s.on) {
+      kids.push(el("p", { className: "account-due", role: "note" }, el("strong", {}, "Your organization requires two-step sign-in. "), "Set it up now. It takes about a minute, and next time you sign in you'll be asked for a code."));
+    } else if (s.required) {
+      kids.push(el("p", { className: "meta" }, "Your organization requires two-step sign-in for your login."));
+    }
+    if (account.codes) {
+      kids.push(accountCodesView(account.codes));
+    } else if (account.setup) {
+      kids.push(
+        el(
+          "ol",
+          { className: "lp-2s-steps account-setup" },
+          el("li", {}, "Install an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password."),
+          el(
+            "li",
+            {},
+            "In the app, add an account and scan this code.",
+            el("div", { className: "lp-2s-qr" }, qrSvg(account.setup.qr, `QR code to add ${account.setup.login} to an authenticator app`)),
+            el("details", { className: "lp-2s-key" }, el("summary", {}, "Can't scan it? Type this key instead"), el("code", {}, account.setup.key)),
+          ),
+          el("li", {}, "Type the 6-digit code the app shows."),
+        ),
+        accountCodeForm("Code from the app", "Turn on", async (code) => {
+          const out = await accountAction("confirm", { code });
+          if (!out) return;
+          account.setup = null;
+          account.codes = out.recovery_codes;
+          account.status = out;
+          renderAccount();
+        }),
+      );
+    } else if (account.ask) {
+      const asks = {
+        recovery: ["New recovery codes", "Make new codes", "Your old recovery codes stop working."],
+        off: ["Turn off two-step sign-in", "Turn off", "Signing in will only need your password."],
+      };
+      const [title, button, note] = asks[account.ask];
+      kids.push(
+        el("h4", { className: "account-ask" }, title),
+        el("p", { className: "meta" }, `${note} Type a code from your app to confirm.`),
+        accountCodeForm("Code", button, async (code) => {
+          const out = await accountAction(account.ask, { code });
+          if (!out) return;
+          account.ask = "";
+          account.status = out;
+          account.codes = out.recovery_codes || null;
+          renderAccount();
+        }, true),
+        el("button", { type: "button", className: "btn account-cancel", onClick: () => { account.ask = ""; account.error = ""; renderAccount(); } }, "Cancel"),
+      );
+    } else if (s.on) {
+      kids.push(
+        el(
+          "div",
+          { className: "row account-actions" },
+          el("button", { type: "button", className: "btn", onClick: () => { account.ask = "recovery"; renderAccount(); } }, "New recovery codes"),
+          el("button", {
+            type: "button",
+            className: "btn",
+            disabled: account.busy,
+            onClick: async () => {
+              const out = await accountAction("forget");
+              if (!out) return;
+              account.status = out;
+              renderAccount();
+              showError("Done. Every device, this one included, will ask for a code the next time you sign in.");
+            },
+          }, "Forget remembered devices"),
+          s.required ? null : el("button", { type: "button", className: "btn btn-danger", onClick: () => { account.ask = "off"; renderAccount(); } }, "Turn off"),
+        ),
+      );
+    } else {
+      kids.push(
+        el("div", { className: "row account-actions" },
+          el("button", {
+            type: "button",
+            className: "btn btn-primary",
+            disabled: account.busy,
+            onClick: async () => {
+              const out = await accountAction("start");
+              if (!out) return;
+              account.setup = out;
+              renderAccount();
+            },
+          }, "Turn on"),
+        ),
+      );
+    }
+    if (account.error) kids.push(el("p", { className: "form-error", role: "alert" }, account.error));
+    fill(body, ...kids);
+  }
+
+  document.getElementById("me").addEventListener("click", () => openAccount());
+  document.getElementById("close-account").addEventListener("click", () => hideDialog(accountModal));
 
   logoutBtn.addEventListener("click", async () => {
     try {
@@ -14848,7 +15255,7 @@
     return el(
       "div",
       { className: "contact-tabs site-admin-tabs", role: "tablist", "aria-label": "Site Admin sections" },
-      [["support", "Support"], ["delivery", "Email & texting"], ["fees", "Payments & fees"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["phone", "Use on your phone"]].map(([id, label]) =>
+      [["support", "Support"], ["delivery", "Email & texting"], ["fees", "Payments & fees"], ["calendars", "Calendar sync"], ["backups", "Backups"], ["security", "Sign-in security"], ["phone", "Use on your phone"]].map(([id, label]) =>
         el(
           "button",
           {
@@ -14864,6 +15271,7 @@
               if (id === "backups") loadBackups();
               if (id === "calendars") loadCalendars();
               if (id === "phone") loadPhone();
+              if (id === "security") loadSecurity();
               if (id === "fees" && feeAccess() !== "none") loadFees().then(() => shell.view === "site-admin" && siteAdmin.tab === "fees" && renderSiteAdmin());
               renderSiteAdmin();
             },
@@ -15948,6 +16356,137 @@
     );
   }
 
+  const TWO_STEP_POLICY_CHOICES = [
+    ["staff", "Coach and all staff", "Everyone who signs in as the coach or a staff member must use it. Families and players can turn it on for themselves."],
+    ["admins", "Site admins only", "The coach and Site admins must use it. Everyone else can choose."],
+    ["none", "No one has to", "Anyone can still turn it on for their own login from their name at the bottom of the menu."],
+  ];
+  const LOGIN_KINDS = { coach: "Coach", staff: "Staff", player: "Player", parent: "Family" };
+
+  async function loadSecurity() {
+    try {
+      siteAdmin.security = await request("/api/security");
+      siteAdmin.securityPick = siteAdmin.security.policy;
+      siteAdmin.securityError = "";
+    } catch (err) {
+      siteAdmin.securityError = err.message;
+    }
+    if (siteAdmin.tab === "security") renderSiteAdmin();
+  }
+
+  async function saveSecurity(call) {
+    siteAdmin.securityBusy = true;
+    renderSiteAdmin();
+    try {
+      siteAdmin.security = await call();
+      siteAdmin.securityPick = siteAdmin.security.policy;
+      siteAdmin.securityError = "";
+    } catch (err) {
+      siteAdmin.securityError = err.message;
+    }
+    siteAdmin.securityBusy = false;
+    renderSiteAdmin();
+  }
+
+  function renderSecurityTab() {
+    const head = el(
+      "div",
+      { className: "site-admin-head" },
+      siteAdminTabs(),
+      el("p", { className: "meta" }, "Two-step sign-in asks for a 6-digit code from an authenticator app on the person's phone after their password, so a stolen or guessed password isn't enough to get in."),
+    );
+    const v = siteAdmin.security;
+    if (!v) {
+      if (!siteAdmin.securityError) loadSecurity();
+      fill(pageView, pageTop("Site Admin", []), head, siteAdmin.securityError ? el("p", { className: "error", role: "alert" }, siteAdmin.securityError) : el("p", { className: "meta" }, "Loading…"));
+      return;
+    }
+    const pick = siteAdmin.securityPick || v.policy;
+    const policy = el(
+      "section",
+      { className: "card security-card" },
+      el("h2", {}, "Who must use two-step sign-in"),
+      el(
+        "div",
+        { className: "security-choices", role: "radiogroup", "aria-label": "Who must use two-step sign-in" },
+        TWO_STEP_POLICY_CHOICES.map(([id, label, note]) =>
+          el(
+            "label",
+            { className: "security-choice" + (pick === id ? " on" : "") },
+            el("input", { type: "radio", name: "two-step-policy", value: id, checked: pick === id, onChange: () => { siteAdmin.securityPick = id; renderSiteAdmin(); } }),
+            el("span", {}, el("strong", {}, label), el("span", { className: "meta" }, note)),
+          ),
+        ),
+      ),
+      el(
+        "p",
+        { className: "meta" },
+        `People who must use it and haven't set it up are shown how at their next sign-in. Anyone already signed in carries on until they sign out. A device can be remembered for ${v.remember_days} days so it doesn't ask every time.`,
+      ),
+      el(
+        "div",
+        { className: "row" },
+        el("button", {
+          type: "button",
+          className: "btn btn-primary",
+          disabled: siteAdmin.securityBusy || pick === v.policy,
+          onClick: () => saveSecurity(() => request("/api/security", { method: "PUT", body: JSON.stringify({ two_step_required: pick }) })),
+        }, "Save"),
+      ),
+    );
+    const rows = v.people.map((p) =>
+      el(
+        "tr",
+        {},
+        el("td", {}, p.name, p.site_admin && p.kind !== "coach" ? el("span", { className: "tab-tag" }, "Site admin") : null),
+        el("td", {}, LOGIN_KINDS[p.kind] || p.kind),
+        el("td", {}, p.on ? "On" : p.required ? el("span", { className: "security-due" }, "Sets up at next sign-in") : "Off"),
+        el("td", { className: "num" }, p.on ? String(p.recovery_left) : "–"),
+        el(
+          "td",
+          { className: "security-act" },
+          !p.on
+            ? null
+            : p.kind === "coach"
+              ? el("span", { className: "meta" }, "Reset on the host computer: Host Console → Reset coach password")
+              : el("button", {
+                  type: "button",
+                  className: "btn btn-sm",
+                  disabled: siteAdmin.securityBusy,
+                  onClick: () => {
+                    if (!window.confirm(`Reset two-step sign-in for ${p.name}? Use this when they've lost their phone and recovery codes. They'll be signed out, and ${p.required ? "will set it up again at their next sign-in" : "can sign in with just their password"}.`)) return;
+                    saveSecurity(() => request("/api/security/two-step/reset", { method: "POST", body: JSON.stringify({ account: p.account }) }));
+                  },
+                }, "Reset"),
+        ),
+      ),
+    );
+    const people = el(
+      "section",
+      { className: "card security-card" },
+      el("h2", {}, `Logins (${v.turned_on} using two-step)`),
+      el("p", { className: "meta" }, "The coach and every staff login, plus any family or player login that turned it on."),
+      el(
+        "div",
+        { className: "table-wrap" },
+        el(
+          "table",
+          { className: "data-table security-table" },
+          el("thead", {}, el("tr", {}, el("th", {}, "Name"), el("th", {}, "Login"), el("th", {}, "Two-step"), el("th", { className: "num" }, "Recovery codes left"), el("th", {}, el("span", { className: "sr-only" }, "Actions")))),
+          el("tbody", {}, rows),
+        ),
+      ),
+    );
+    fill(
+      pageView,
+      pageTop("Site Admin", []),
+      head,
+      siteAdmin.securityError ? el("p", { className: "error", role: "alert" }, siteAdmin.securityError) : null,
+      policy,
+      people,
+    );
+  }
+
   async function loadPhone() {
     try {
       siteAdmin.phone = await request("/api/phone");
@@ -16378,6 +16917,10 @@
     }
     if (siteAdmin.tab === "phone") {
       renderPhoneTab();
+      return;
+    }
+    if (siteAdmin.tab === "security") {
+      renderSecurityTab();
       return;
     }
     if (siteAdmin.tab === "fees") {
