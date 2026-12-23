@@ -199,6 +199,30 @@ that started from it, Reset → Start over in Theme Studio returns to the templa
 `template.json` and the images in the repository to change how new organizations
 start (updates replace the folder).
 
+## Maintenance page (Cloudflare Worker)
+
+`ops/maintenance-worker.js` is a standalone Cloudflare Worker that sits in front
+of each organization's address (`alpha.cutnine.app/*`). It doesn't change the
+CutNine app. Normally it passes every request straight through. It answers in
+place (HTTP 503 with `Retry-After`, never a redirect) with a self-contained,
+CutNine-branded page in two cases:
+
+- **Automatically**, when the host computer doesn't answer (502, 504,
+  Cloudflare's 52x and 530 tunnel errors, or no connection at all). The page
+  says the organization will be right back and retries every minute.
+- **Planned work**, when the Worker's `MAINTENANCE` variable is `on`. It shows
+  a Scheduled Maintenance badge and the `MAINT_ETA` estimate.
+
+`/api` requests and JSON requests get
+`{"maintenance": true, "message": …, "error": …, "retryAfterSeconds": …}`, so
+the app shows the message. The `BYPASS_TOKEN` secret lets you through, either
+as the `X-Maintenance-Bypass` header or by opening the address once with
+`?maint_bypass=<token>`, which sets a 12-hour cookie. `ORG_NAMES` (like
+`alpha=Alpha Softball`) names each address. Setup and the on/off steps are in
+`docs/cloudflare-setup.html` under Maintenance page. Run its tests with
+`node --test tests/maintenance_worker.test.mjs`. They also run with the Python
+suite when Node is installed.
+
 ## Help Center, Administrator Guide and website
 
 `website/` is the public cutnine.app site: the landing page (`website/index.html`)
