@@ -139,3 +139,61 @@ test("names the organization from its address", async () => {
   assert.match(await names("127.0.0.1:8788"), /^This site is down/);
   assert.match(await names("[::1]:8788"), /^This site is down/);
 });
+
+function withConsole(answer) {
+  const statusCalls = [];
+  const appFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (typeof input === "string") {
+      statusCalls.push(input);
+      return answer(input, init);
+    }
+    return appFetch(input, init);
+  };
+  return statusCalls;
+}
+
+function statusJson(sites) {
+  return () => new Response(JSON.stringify({ version: 1, sites }), { headers: { "Content-Type": "application/json" } });
+}
+
+test("Host Console: a paused address shows the planned page with its message", async () => {
+  const env = { STATUS_URL: "https://admin.cutnine.app/maintenance.json?t=paused" };
+  const statusCalls = withConsole(statusJson({ "alpha.cutnine.app": { message: "Back by 9 pm <tonight>." } }));
+  const res = await worker.fetch(req("/", { headers: { Accept: "text/html" } }), env);
+  assert.equal(res.status, 503);
+  const html = await res.text();
+  assert.ok(html.includes("Scheduled Maintenance"));
+  assert.ok(html.includes("Back by 9 pm &lt;tonight&gt;."), "the console's message is shown, escaped");
+  assert.ok(!html.includes("about 15 minutes"));
+  assert.equal(calls.length, 0, "the app isn't asked");
+  const api = await (await worker.fetch(req("/api/x"), env)).json();
+  assert.equal(api.message, "Alpha is down for scheduled maintenance. Back by 9 pm <tonight>.");
+  assert.equal(statusCalls.length, 1, "the status is read once, then reused");
+  assert.equal(statusCalls[0], env.STATUS_URL);
+});
+
+test("Host Console: other addresses, no message, and a console that can't be reached", async () => {
+  const env = { STATUS_URL: "https://admin.cutnine.app/maintenance.json?t=other" };
+  withConsole(statusJson({ "rays.cutnine.app": { message: "" } }));
+  assert.equal((await worker.fetch(req("/"), env)).status, 200, "only the paused address is affected");
+  const rays = await worker.fetch(new Request("https://rays.cutnine.app/", { headers: { Accept: "text/html" } }), env);
+  assert.equal(rays.status, 503);
+  assert.ok((await rays.text()).includes("about 15 minutes"), "without a message the ETA shows");
+
+  const downEnv = { STATUS_URL: "https://admin.cutnine.app/maintenance.json?t=down" };
+  withConsole(() => { throw new TypeError("connection refused"); });
+  assert.equal((await worker.fetch(req("/"), downEnv)).status, 200, "an unreachable console doesn't block the site");
+
+  const badEnv = { STATUS_URL: "https://admin.cutnine.app/maintenance.json?t=bad" };
+  withConsole(() => new Response("<html>sign in</html>", { status: 200 }));
+  assert.equal((await worker.fetch(req("/"), badEnv)).status, 200, "an answer that isn't the status is ignored");
+});
+
+test("Host Console: the bypass still gets through", async () => {
+  const env = { BYPASS_TOKEN: TOKEN, STATUS_URL: "https://admin.cutnine.app/maintenance.json?t=bypass" };
+  const statusCalls = withConsole(statusJson({ "alpha.cutnine.app": { message: "" } }));
+  const res = await worker.fetch(req("/", { headers: { "X-Maintenance-Bypass": TOKEN } }), env);
+  assert.equal(res.status, 200);
+  assert.equal(statusCalls.length, 0);
+});

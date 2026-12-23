@@ -11,6 +11,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -251,6 +252,19 @@ class HttpTests(TempHost):
         self.assertEqual(status, 200)
         self.assertIn("Secure", headers["Set-Cookie"])
 
+    def test_maintenance_status_is_public(self) -> None:
+        self.console.config["orgs"] = [
+            {"code": "alpha", "name": "Alpha", "public_url": "https://Alpha.cutnine.app", "paused": {"how": "maintenance", "message": "Back at 9"}},
+            {"code": "rays", "name": "Rays", "public_url": "https://rays.cutnine.app", "paused": {"how": "stop", "message": ""}},
+            {"code": "foot", "name": "Foot", "public_url": "https://foot.cutnine.app", "paused": {"how": "message", "message": "Closed"}},
+            {"code": "old", "name": "Old", "public_url": "https://old.cutnine.app", "paused": {"how": "stop"}, "archived": {"when": "x"}},
+            {"code": "west", "name": "West", "public_url": "https://west.cutnine.app"},
+        ]
+        status, body, headers = self.call("GET", "/maintenance.json")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(body, {"version": 1, "sites": {"alpha.cutnine.app": {"message": "Back at 9"}, "rays.cutnine.app": {"message": ""}}})
+
     def test_large_body_refused(self) -> None:
         status, body, _ = self.call("POST", "/api/login", {"username": "x" * (host_console.MAX_BODY + 10), "password": ""})
         self.assertEqual(status, 400)
@@ -326,8 +340,21 @@ class LifecycleTests(TempHost):
         listed = json.loads((self.website / "organizations.json").read_text())["organizations"][0]
         self.assertEqual((listed["status"], listed["message"]), ("paused", "Back in March"))
         self.assertTrue(c.is_running(org))
+        self.assertEqual(c.maintenance_status()["sites"], {})
         c.action("westfield", "resume", {}, "admin")
         self.assertEqual(json.loads((self.website / "organizations.json").read_text())["organizations"][0]["status"], "active")
+
+        # Pause with the maintenance page keeps it running and lists its address for the Worker.
+        c.action("westfield", "pause", {"how": "maintenance", "message": "Back by 9 pm"}, "admin")
+        self.assertTrue(c.is_running(org))
+        self.assertEqual(c.status(org)[2], "Maintenance page")
+        host = urllib.parse.urlparse(org["public_url"]).hostname
+        self.assertEqual(c.maintenance_status()["sites"], {host: {"message": "Back by 9 pm"}})
+        with mock.patch.object(c, "check_address") as check:
+            c.check_addresses()
+        check.assert_not_called()
+        c.action("westfield", "resume", {}, "admin")
+        self.assertEqual(c.maintenance_status()["sites"], {})
 
         # An update installs, keeps instance.json and data, and can be rolled back.
         sha = "f" * 40

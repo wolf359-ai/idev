@@ -45,14 +45,14 @@ related: organization-login, multiple-organizations, phone-and-public-link, trou
 </ul>
 
 <h2>Maintenance page (optional)</h2>
-<p>When the host restarts, loses power or the tunnel drops, families normally see Cloudflare&rsquo;s error 1033 or 502 page. The Cloudflare Worker in <code>ops/maintenance-worker.js</code> shows a CutNine page instead, at the same address, saying the organization will be right back and that accounts and team information are safe. Set its <code>MAINTENANCE</code> variable to <code>on</code> for planned work. Everyone then sees a <strong>Scheduled Maintenance</strong> page with your time estimate, and you get in with a private bypass link. Set it up in the Worker dashboard with one route per organization, such as <code>alpha.cutnine.app/*</code>. Never add routes for <code>cutnine.app</code>, <code>www</code> or <code>admin</code>. Step-by-step instructions are in <em>Maintenance page</em> in <code>docs/cloudflare-setup.html</code>.</p>
+<p>When the host restarts, loses power or the tunnel drops, families normally see Cloudflare&rsquo;s error 1033 or 502 page. The Cloudflare Worker in <code>ops/maintenance-worker.js</code> shows a CutNine page instead, at the same address, saying the organization will be right back and that accounts and team information are safe. For planned work, pause the organization in the Host Console and choose <strong>Show the maintenance page</strong>. Visitors then see a <strong>Scheduled Maintenance</strong> page with your message, and you get in with a private bypass link. (Setting the Worker&rsquo;s <code>MAINTENANCE</code> variable to <code>on</code> does the same for every organization at once.) Set it up in the Worker dashboard with one route per organization, such as <code>alpha.cutnine.app/*</code>. Never add routes for <code>cutnine.app</code>, <code>www</code> or <code>admin</code>. Step-by-step instructions are in <em>Maintenance page</em> in <code>docs/cloudflare-setup.html</code>.</p>
 
 <h2>If it does not work</h2>
 <table>
   <thead><tr><th>You see</th><th>Likely cause</th></tr></thead>
   <tbody>
     <tr><td>A DNS error</td><td>The domain is not Active yet, or the route was not saved.</td></tr>
-    <tr><td>The CutNine maintenance page shows</td><td>The Worker&rsquo;s <code>MAINTENANCE</code> is <code>on</code>, or that organization isn&rsquo;t running. Use the bypass link to see the real error.</td></tr>
+    <tr><td>The CutNine maintenance page shows</td><td>It&rsquo;s paused in the Host Console, the Worker&rsquo;s <code>MAINTENANCE</code> is <code>on</code>, or that organization isn&rsquo;t running. Use the bypass link to see the real error.</td></tr>
     <tr><td>Cloudflare error 1033</td><td>The tunnel is not connected. Check that the host is awake and restart the service.</td></tr>
     <tr><td>502 Bad Gateway</td><td>That organization is not running, or the route uses the wrong port or <code>localhost</code>.</td></tr>
     <tr><td>The wrong organization opens</td><td>Two routes have swapped ports.</td></tr>

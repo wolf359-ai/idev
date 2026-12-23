@@ -172,7 +172,8 @@ What it does on its own:
 - Restarts an organization that stops, and gives up (with an alert) if it stops
   five times in ten minutes.
 - Backs up every organization at 3:00 AM and keeps nightly backups for 30 days.
-- Checks each public address every 5 minutes, and for updates every 6 hours.
+- Checks each public address every 5 minutes (except while it shows the
+  maintenance page), and for updates every 6 hours.
 - Sends alerts by email and text when you fill in the Alerts tab.
 
 Updates are staged: try the new version on one organization, then update the
@@ -210,8 +211,16 @@ CutNine-branded page in two cases:
 - **Automatically**, when the host computer doesn't answer (502, 504,
   Cloudflare's 52x and 530 tunnel errors, or no connection at all). The page
   says the organization will be right back and retries every minute.
-- **Planned work**, when the Worker's `MAINTENANCE` variable is `on`. It shows
-  a Scheduled Maintenance badge and the `MAINT_ETA` estimate.
+- **Planned work**, when the organization is paused in the Host Console with
+  **Show the maintenance page** (or its app stopped), or for every address when
+  the Worker's `MAINTENANCE` variable is `on`. It shows a Scheduled Maintenance
+  badge and the pause message, or the `MAINT_ETA` estimate.
+
+With `STATUS_URL` set to `https://admin.cutnine.app/maintenance.json`, the
+Worker reads that public list from the Host Console (at most every 15 seconds,
+keeping the last answer for 5 minutes if the console can't be reached). It holds
+only the addresses paused for maintenance and their messages. If the console is
+behind Cloudflare Access, give that one path a Bypass policy.
 
 `/api` requests and JSON requests get
 `{"maintenance": true, "message": …, "error": …, "retryAfterSeconds": …}`, so

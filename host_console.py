@@ -270,6 +270,9 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self.error(404, "Not found")
             return
+        if path == "/maintenance.json":
+            self.json(200, self.console.maintenance_status())
+            return
         if path == "/api/session":
             user = self.auth.user(self.token())
             self.json(200, {"signed_in": bool(user), "username": user or "", "setup_needed": not self.auth.account()})
