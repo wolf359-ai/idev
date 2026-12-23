@@ -1,12 +1,15 @@
 // CutNine maintenance page: a standalone Cloudflare Worker that sits in front
 // of the organization sites (alpha.cutnine.app and the like). It never touches
 // the CutNine app. Normally it passes every request through. It answers in
-// place with a 503 maintenance page when MAINTENANCE is "on" (planned work),
+// place with a 503 maintenance page for planned work (MAINTENANCE is "on", or
+// the organization is paused in the Host Console with the maintenance page),
 // or automatically when the Mac mini can't be reached (a restart, a power cut
 // or the tunnel dropping). Setup: docs/cloudflare-setup.html, "Maintenance page".
 //
 // Variables (Settings -> Variables and Secrets):
-//   MAINTENANCE                "on" to show the page to everyone; anything else is off
+//   MAINTENANCE                "on" to show the page on every address; anything else is off
+//   STATUS_URL                 optional, https://admin.cutnine.app/maintenance.json, so
+//                              pausing in the Host Console turns the page on per address
 //   BYPASS_TOKEN               secret, at least 16 characters; lets you through while it's on
 //   RETRY_AFTER_SECONDS        planned work, default "900"
 //   AUTO_RETRY_AFTER_SECONDS   when the Mac mini doesn't answer, default "60"
@@ -18,6 +21,12 @@ const BYPASS_COOKIE = "maint_bypass";
 const BYPASS_PARAM = "maint_bypass";
 const BYPASS_SECONDS = 12 * 60 * 60;
 const MIN_TOKEN_LENGTH = 16;
+// The Host Console status is read at most every 15 seconds per Worker copy.
+// If the console can't be reached, the last answer is kept for 5 minutes.
+const STATUS_SECONDS = 15;
+const STATUS_KEEP_SECONDS = 300;
+const STATUS_TIMEOUT_MS = 2000;
+let statusCache = { url: "", checked: 0, good: 0, sites: {} };
 // Statuses that mean Cloudflare couldn't get an answer from the Mac mini:
 // 502/504 (the app isn't running or is too slow) and Cloudflare's 52x and
 // 530 (tunnel down, error 1033). The app's own errors pass through untouched.
@@ -38,6 +47,10 @@ export default {
     }
     if (settings.on) {
       return maintenance(request, url, settings, "planned");
+    }
+    const paused = await consolePause(settings.statusUrl, url.hostname);
+    if (paused) {
+      return maintenance(request, url, settings, "planned", paused.message);
     }
     let response;
     try {
@@ -62,7 +75,34 @@ function readSettings(env) {
     retryAuto: seconds(e.AUTO_RETRY_AFTER_SECONDS, 60),
     eta: String(e.MAINT_ETA || "").trim().slice(0, 80) || "about 15 minutes",
     orgNames: parseOrgNames(e.ORG_NAMES),
+    statusUrl: String(e.STATUS_URL || "").trim(),
   };
+}
+
+async function consolePause(statusUrl, hostname) {
+  if (!statusUrl) return null;
+  const now = Date.now();
+  if (statusCache.url !== statusUrl) statusCache = { url: statusUrl, checked: 0, good: 0, sites: {} };
+  if (now - statusCache.checked >= STATUS_SECONDS * 1000) {
+    statusCache.checked = now;
+    try {
+      const response = await fetch(statusUrl, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+        cf: { cacheTtl: STATUS_SECONDS, cacheEverything: true },
+      });
+      const data = response.ok ? await response.json() : null;
+      if (!data || typeof data.sites !== "object" || !data.sites) throw new Error("bad status");
+      statusCache.sites = data.sites;
+      statusCache.good = now;
+    } catch (_error) {
+      if (now - statusCache.good > STATUS_KEEP_SECONDS * 1000) statusCache.sites = {};
+    }
+  }
+  const entry = Object.prototype.hasOwnProperty.call(statusCache.sites, hostname.toLowerCase())
+    ? statusCache.sites[hostname.toLowerCase()] : null;
+  if (!entry || typeof entry !== "object") return null;
+  return { message: String(entry.message || "").trim().slice(0, 200) };
 }
 
 function seconds(value, fallback) {
@@ -155,17 +195,18 @@ function wantsJson(request, url) {
   return json > 0 && json >= html;
 }
 
-function messageFor(kind, org, eta) {
+function messageFor(kind, org, eta, note) {
   const site = org || "This site";
+  if (kind === "planned" && note) return `${site} is down for scheduled maintenance. ${note}`;
   return kind === "planned"
     ? `${site} is down for scheduled maintenance. It should be back in ${eta}.`
     : `${site} is taking a short break and should be back shortly.`;
 }
 
-function maintenance(request, url, settings, kind) {
+function maintenance(request, url, settings, kind, note = "") {
   const retry = kind === "planned" ? settings.retryPlanned : settings.retryAuto;
   const org = orgName(url, settings.orgNames);
-  const message = messageFor(kind, org, settings.eta);
+  const message = messageFor(kind, org, settings.eta, note);
   const headers = new Headers({
     "Cache-Control": "no-store",
     "Retry-After": String(retry),
@@ -180,7 +221,7 @@ function maintenance(request, url, settings, kind) {
   } else {
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-    body = page({ kind, org, eta: settings.eta, retry });
+    body = page({ kind, org, eta: settings.eta, retry, note });
   }
   return new Response(request.method === "HEAD" ? null : body, { status: 503, headers });
 }
@@ -189,12 +230,14 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-function page({ kind, org, eta, retry }) {
+function page({ kind, org, eta, retry, note }) {
   const planned = kind === "planned";
   const name = escapeHtml(org || "CutNine");
   const title = planned ? `${name} is down for maintenance` : `${name} will be right back`;
   const badge = planned ? "Scheduled Maintenance" : "Back shortly";
-  const lead = planned
+  const lead = planned && note
+    ? `We're making some improvements. ${escapeHtml(note)}`
+    : planned
     ? `We're making some improvements. ${name} should be back in <strong>${escapeHtml(eta)}</strong>.`
     : `${name} can't be reached for a moment, usually because it's restarting. It should be back in a minute or two.`;
   return `<!doctype html>

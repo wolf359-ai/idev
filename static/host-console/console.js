@@ -521,7 +521,7 @@
       "<dt>Program folder</dt><dd>" + esc(o.app_dir) + "</dd>" +
       "<dt>Data folder</dt><dd>" + esc(o.data_dir) + "</dd>" +
       (o.added ? "<dt>Added</dt><dd>" + esc(when(o.added, true)) + "</dd>" : "") +
-      (o.paused ? "<dt>Log In message</dt><dd>" + esc(o.paused.message || "Standard message") + "</dd>" : "") +
+      (o.paused ? "<dt>Visitor message</dt><dd>" + esc(o.paused.message || "Standard message") + "</dd>" : "") +
       "</dl>" + (!archived && (o.update_waiting || o.previous_version) ? '<div class="quick" style="margin-top:0.75rem">' +
         (o.update_waiting ? btn("update1", o.code, "refresh", "Update to " + esc(short(S.latest.sha))) : "") +
         (o.previous_version ? btn("rollback", o.code, "restart", "Roll back to " + esc(o.previous_version)) : "") + "</div>" : "") + "</div>";
@@ -730,7 +730,9 @@
     if (this.returnValue !== "ok" || !pauseOrg) return;
     var o = pauseOrg, how = $("#pause-form").how.value;
     doAction(o, "pause", { how: how, message: $("#pause-msg").value.trim() }).then(function () {
-      toast(how === "stop" ? o.name + " is paused and its app is stopped." : o.name + " is paused. Publish the website folder so the Log In page shows it.");
+      toast(how === "stop" ? o.name + " is paused and its app is stopped."
+        : how === "maintenance" ? o.name + " is paused. Its maintenance page shows within a minute."
+        : o.name + " is paused. Publish the website folder so the Log In page shows it.");
     }, function () {});
   });
 

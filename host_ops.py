@@ -87,6 +87,7 @@ MAX_ALERTS = 200
 MAX_ACTIVITY = 2000
 LOG_ROTATE_BYTES = 5 * 1024 * 1024
 MESSAGE_MAX = registry.MESSAGE_MAX
+PAUSE_HOW = {"message": "Log In message only", "maintenance": "Maintenance page", "stop": "App stopped"}
 CONTACT_MAX = 120
 BACKUP_RE = re.compile(r"^backup-(\d{8}-\d{6})(?:-([a-z-]+))?\.zip$")
 BACKUP_LABELS = {
@@ -770,7 +771,8 @@ class Console:
         with self.lock:
             orgs = [o for o in self.config["orgs"]
                     if not o.get("archived") and o.get("want_running") and o.get("public_url")
-                    and (o.get("setup", {}).get("route") or o.get("added_existing")) and not o.get("route_fix")]
+                    and (o.get("setup", {}).get("route") or o.get("added_existing")) and not o.get("route_fix")
+                    and (o.get("paused") or {}).get("how") != "maintenance"]
         for org in orgs:
             ok = self.check_address(org)
             with self.lock:
@@ -1206,7 +1208,7 @@ class Console:
             self.log(f"Restarted {org['name']}", [org], who)
         elif name == "pause":
             how = raw.get("how")
-            if how not in ("message", "stop"):
+            if how not in PAUSE_HOW:
                 raise OpError("Choose how far the pause goes.")
             message = str(raw.get("message") or "").strip()
             if len(message) > MESSAGE_MAX:
@@ -1216,7 +1218,7 @@ class Console:
             if how == "stop":
                 org["want_running"] = False
                 self._stop(org)
-            self.log(f"Paused {org['name']}" + (" and stopped its app" if how == "stop" else " (Log In message only)"), [org], who)
+            self.log(f"Paused {org['name']} ({PAUSE_HOW[how]})", [org], who)
         elif name == "resume":
             org.pop("paused", None)
             self._registry_add(org)
@@ -1555,7 +1557,7 @@ class Console:
         if problem and running and problem.get("when", "")[:10] == now().date().isoformat():
             return "problem", "Needs attention", problem["text"]
         if org.get("paused"):
-            return "paused", "Paused", "App stopped" if org["paused"]["how"] == "stop" else "Log In message only"
+            return "paused", "Paused", PAUSE_HOW.get(org["paused"].get("how"), "")
         if not running:
             return "stopped", "Stopped", ""
         setup = org.get("setup", {})
@@ -1623,6 +1625,20 @@ class Console:
                 "activity": self.activity[:400],
                 "domain": DOMAIN, "home": str(self.home),
             }
+
+    def maintenance_status(self) -> dict:
+        """What the Cloudflare maintenance Worker reads (ops/maintenance-worker.js, STATUS_URL).
+
+        Public, so it lists only the addresses paused with the maintenance page
+        or with the app stopped, and their visitor messages."""
+        sites = {}
+        with self.lock:
+            for org in self.config["orgs"]:
+                paused = org.get("paused") or {}
+                host = (urllib.parse.urlparse(org.get("public_url") or "").hostname or "").lower()
+                if host and not org.get("archived") and paused.get("how") in ("maintenance", "stop"):
+                    sites[host] = {"message": paused.get("message", "")}
+        return {"version": 1, "sites": sites}
 
     def org_details(self, code: str) -> dict:
         org = self.org(code)

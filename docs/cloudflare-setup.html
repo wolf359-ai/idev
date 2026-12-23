@@ -285,7 +285,7 @@
     <p>Without this, families see Cloudflare's own error page (1033 or 502) whenever the host computer restarts, loses power or the tunnel drops. A small Cloudflare Worker, <code>ops/maintenance-worker.js</code> in the CutNine program folder, shows a CutNine-branded page instead. It works in two ways:</p>
     <ul>
       <li><strong>Automatically:</strong> when the host computer doesn't answer, visitors see <em>"Alpha will be right back"</em>, and the page tries again every minute.</li>
-      <li><strong>Planned work:</strong> set <code>MAINTENANCE</code> to <code>on</code> and everyone sees <em>"Alpha is down for maintenance"</em> with a <strong>Scheduled Maintenance</strong> badge and your time estimate. You can still get in with the bypass link.</li>
+      <li><strong>Planned work:</strong> pause the organization in the Host Console and choose <strong>Show the maintenance page</strong>, and visitors see <em>"Alpha is down for maintenance"</em> with a <strong>Scheduled Maintenance</strong> badge and your message. To cover every organization at once, set the Worker's <code>MAINTENANCE</code> to <code>on</code> instead. You can still get in with the bypass link.</li>
     </ul>
     <p>Either way, the address stays the same (there's no redirect), the page answers with a 503 and <code>Retry-After</code> so search engines don't treat it as the real site, and anyone already signed in sees the maintenance message the next time CutNine loads or saves something. Nothing on the host computer changes.</p>
     <h3>Set it up once</h3>
@@ -298,6 +298,7 @@
           <tbody>
             <tr><td><code>MAINTENANCE</code></td><td>Text</td><td><code>off</code></td></tr>
             <tr><td><code>BYPASS_TOKEN</code></td><td>Secret</td><td>A long random value (at least 16 characters), for example from a password manager</td></tr>
+            <tr><td><code>STATUS_URL</code></td><td>Text</td><td><code>https://admin.cutnine.app/maintenance.json</code>, so the Host Console&rsquo;s Pause can turn the page on. Needs step 6 below.</td></tr>
             <tr><td><code>ORG_NAMES</code></td><td>Text</td><td>Optional: how to name each address, like <code>alpha=Alpha Softball, westside=Westside Wolves</code>. Without it, <code>alpha</code> shows as <em>Alpha</em>.</td></tr>
             <tr><td><code>MAINT_ETA</code></td><td>Text</td><td>Optional: shown during planned work. Default <code>about 15 minutes</code>.</td></tr>
             <tr><td><code>RETRY_AFTER_SECONDS</code></td><td>Text</td><td>Optional: how long planned work tells browsers to wait. Default <code>900</code>.</td></tr>
@@ -306,15 +307,22 @@
         </table>
       </li>
       <li>In <strong>Settings → Domains &amp; Routes</strong>, choose <strong>Add → Route</strong>. Zone <code>cutnine.app</code>, route <code>alpha.cutnine.app/*</code>, and failure mode <strong>Fail open</strong> so visitors go straight to the site if the Worker ever can't run. Add one route for each organization.</li>
+      <li>Let the Worker read the Host Console&rsquo;s status. It only learns which addresses are paused for maintenance and their visitor messages, never anything else from the console.
+        <ul>
+          <li><strong>If the console is already at <code>admin.cutnine.app</code> behind Cloudflare Access:</strong> in Zero Trust → Access → Applications, add a Self-hosted application for domain <code>admin.cutnine.app</code> with path <code>maintenance.json</code>, and give it one policy with action <strong>Bypass</strong> and include <strong>Everyone</strong>. The rest of the console still asks for the email code.</li>
+          <li><strong>If it isn't:</strong> in your tunnel, add a public hostname <code>admin.cutnine.app</code> with path <code>^/maintenance\.json$</code> and service <code>http://127.0.0.1:8760</code>. Only that one address of the console is reachable.</li>
+        </ul>
+        Open <code>https://admin.cutnine.app/maintenance.json</code> from a phone. You should see <code>{"version": 1, "sites": {}}</code>.</li>
       <li>Check it: on the host computer, stop that organization for a moment (or Pause it with its app stopped in the Host Console), then open its address from a phone. You should see the CutNine "right back" page. Start it again and choose <strong>Try again</strong>.</li>
     </ol>
     <div class="note warn"><p><strong>Don't add routes for <code>cutnine.app</code>, <code>www</code> or <code>admin</code>.</strong> The website and Help Center are on Cloudflare Pages and stay up anyway, and you need the Host Console at <code>admin.cutnine.app</code> during maintenance.</p></div>
     <h3>Planned maintenance</h3>
     <ol>
-      <li>In the Worker's <strong>Settings → Variables and Secrets</strong>, change <code>MAINTENANCE</code> to <code>on</code> (and <code>MAINT_ETA</code> if you like), then <strong>Deploy</strong>. It takes effect within a few seconds.</li>
+      <li>In the Host Console, choose <strong>Pause</strong> on the organization, pick <strong>Show the maintenance page</strong>, and add a message such as <em>Back by 9 pm.</em> The page shows within about a minute. The app keeps running. (If you also stop the app, the same page shows.)</li>
       <li>To get in yourself, open <code>https://alpha.cutnine.app/?maint_bypass=</code> followed by your <code>BYPASS_TOKEN</code>. That browser skips the maintenance page for 12 hours, and the token is removed from the address bar. Don't share that link.</li>
-      <li>When you're done, change <code>MAINTENANCE</code> back to <code>off</code> and <strong>Deploy</strong>.</li>
+      <li>When you're done, choose <strong>Resume</strong>. The page goes away within about a minute.</li>
     </ol>
+    <p>For every organization at once, or if the Host Console isn't reachable, change the Worker's <code>MAINTENANCE</code> to <code>on</code> in <strong>Settings → Variables and Secrets</strong> (and <code>MAINT_ETA</code> if you like), then <strong>Deploy</strong>. Change it back to <code>off</code> and <strong>Deploy</strong> when you're done. If the Host Console can't be reached for more than 5 minutes, the Worker stops showing the planned page for organizations paused there. If the whole host is down, the automatic page shows anyway.</p>
     <div class="note info"><p>The free Workers plan covers 100,000 requests a day, which is far more than a club uses. Each organization's address counts toward it, because every visit passes through the Worker. If it's ever exceeded, <strong>Fail open</strong> sends visitors straight to the site.</p></div>
   </section>
 
@@ -324,7 +332,7 @@
       <thead><tr><th>What you see</th><th>What it usually means</th><th>What to do</th></tr></thead>
       <tbody>
         <tr><td>“This site can't be reached” or DNS error</td><td>The domain isn't active on Cloudflare yet, or the route wasn't saved.</td><td>Check that <code>cutnine.app</code> shows Active and the route exists on the tunnel's Routes tab.</td></tr>
-        <tr><td>The maintenance page shows when it shouldn't</td><td><code>MAINTENANCE</code> is still <code>on</code>, or the organization's copy isn't running (the page then says "right back").</td><td>Set <code>MAINTENANCE</code> to <code>off</code> and deploy, or start that organization. To see the real error behind the page, use the bypass link.</td></tr>
+        <tr><td>The maintenance page shows when it shouldn't</td><td>The organization is still paused in the Host Console, <code>MAINTENANCE</code> is still <code>on</code>, or the organization's copy isn't running (the page then says "right back").</td><td>Resume it in the Host Console, set <code>MAINTENANCE</code> to <code>off</code> and deploy, or start that organization. To see the real error behind the page, use the bypass link.</td></tr>
         <tr><td>Cloudflare error <strong>1033</strong></td><td>The tunnel isn't connected.</td><td>Make sure the host computer is on and awake. Restart the <code>cloudflared</code> service (Windows: Services app; Mac: restart the computer).</td></tr>
         <tr><td><strong>502 Bad Gateway</strong></td><td>The tunnel is up, but that organization's copy of CutNine isn't running, or the port is wrong.</td><td>Start that organization's copy. Check that the route's port matches its <code>instance.json</code>, and that it uses <code>127.0.0.1</code>, not <code>localhost</code>.</td></tr>
         <tr><td>The wrong organization opens</td><td>Two routes point at the same port, or the ports in two <code>instance.json</code> files were swapped.</td><td>Compare each route with each folder's <code>instance.json</code>.</td></tr>

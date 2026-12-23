@@ -151,8 +151,9 @@
       <h2 id="pause-title">Pause</h2>
       <p>Choose how far the pause goes. Resume puts everything back.</p>
       <label class="choice"><input type="radio" name="how" value="message" checked><div><b>Show a message on the Log In page</b><span>The organization keeps running. Anyone with its address can still sign in.</span></div></label>
-      <label class="choice"><input type="radio" name="how" value="stop"><div><b>Also stop the organization&rsquo;s app</b><span>Nobody can sign in, and texts and emails it schedules wait until you resume.</span></div></label>
-      <label class="field"><span>Message for visitors (optional)</span><textarea id="pause-msg" maxlength="200" placeholder="Registration opens March 1."></textarea><small><span id="pause-count">0</span> of 200 characters. Without one, visitors see a standard message.</small></label>
+      <label class="choice"><input type="radio" name="how" value="maintenance"><div><b>Show the maintenance page</b><span>Its address shows CutNine&rsquo;s Scheduled Maintenance page. The app keeps running, so you can still get in with the bypass link. Needs the maintenance Worker.</span></div></label>
+      <label class="choice"><input type="radio" name="how" value="stop"><div><b>Also stop the organization&rsquo;s app</b><span>Nobody can sign in, and texts and emails it schedules wait until you resume. The maintenance page shows if you use it.</span></div></label>
+      <label class="field"><span>Message for visitors (optional)</span><textarea id="pause-msg" maxlength="200" placeholder="Registration opens March 1."></textarea><small><span id="pause-count">0</span> of 200 characters. Shown on the Log In page and the maintenance page. Without one, visitors see a standard message.</small></label>
     </div>
     <div class="dlg-foot"><button class="btn btn-outline" value="cancel">Cancel</button><button class="btn btn-primary" value="ok"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg>Pause</button></div>
   </form>
