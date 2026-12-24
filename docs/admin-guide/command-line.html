@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manage the host from Terminal | CutNine Administrator Guide</title>
+<meta name="description" content="When the Host Console page won&#x27;t open, reach the host computer over SSH and use host_cli.py to check, start, stop, pause, back up, restore and update organizations, or reset a forgotten password.">
+<meta name="theme-color" content="#11182A">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-light.svg">
+<link rel="icon" type="image/svg+xml" href="assets/brand/cutnine-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/brand/cutnine-mark-light-512.png">
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the guide</a>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-light.svg" width="170" height="40" alt="CutNine">
+        <span class="brand-label">Administrator Guide</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide">
+        <a href="index.html">Overview</a>
+        <a href="videos.html">Videos</a>
+        <a href="https://cutnine.app/guide/index.html">Public Help Center</a>
+      </nav>
+      <div class="nav-actions"><span class="chip advanced">Internal</span></div>
+    </div>
+  </header>
+  <div class="g-band"><div class="g-band-inner">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Administrator Guide</a><span class="sep" aria-hidden="true">/</span><span>Run and maintain</span></nav>
+    <form class="g-search" role="search" action="search.html" method="get"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><button type="submit">Search</button><div class="g-suggest" hidden></div></form>
+  </div></div>
+  <div class="g-shell">
+    <nav class="g-side" aria-label="Guide sections">
+<button type="button" class="g-side-toggle" aria-expanded="false" aria-controls="g-side-list">Browse the guide</button>
+<div class="g-side-list" id="g-side-list">
+<h2>Set up an instance</h2><ul>
+<li><a href="overview.html">What an administrator manages</a></li>
+<li><a href="install.html">Install and start CutNine on Windows or Mac</a></li>
+<li><a href="first-sign-in.html">Sign in to a new instance and choose the coach password</a></li>
+<li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li>
+<li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li>
+<li><a href="phone-and-public-link.html">Use CutNine on a phone, and share a link outside your Wi-Fi</a></li>
+<li><a href="organization-login.html">List an organization on the Log In page</a></li>
+</ul>
+<h2>Run and maintain</h2><ul>
+<li><a href="backups.html">Back up your data and restore it</a></li>
+<li><a href="updates-support.html">Updates, the Support tab and getting help</a></li>
+<li><a href="privacy-terms.html">The Privacy Policy and Terms of Use</a></li>
+<li><a href="command-line.html" aria-current="page">Manage the host from Terminal</a></li>
+</ul>
+<h2>Help</h2><ul>
+<li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li>
+</ul>
+</div></nav>
+    <main id="main" class="g-main">
+      <article>
+        <h1>Manage the host from Terminal</h1>
+        <p class="g-lede">When the Host Console page won&#x27;t open, reach the host computer over SSH and use host_cli.py to check, start, stop, pause, back up, restore and update organizations, or reset a forgotten password.</p>
+        <div class="g-meta"><span class="chip advanced">Advanced</span><span>9 min read</span><span aria-hidden="true">&middot;</span><span>Reviewed December 2026</span></div>
+        <div class="prose">
+<p>The Host Console page is the easy way to run organizations. When it won&rsquo;t open, because the tunnel is down, Cloudflare Access isn&rsquo;t letting you in, or the console itself has stopped, you can do the same jobs from Terminal on the host computer with <code>host_cli.py</code>. Organizations keep running whether or not the console is.</p>
+
+<h2 id="set-up-remote-access-before-you-need-it">Set up remote access before you need it</h2>
+<p>Terminal commands only help if you can reach the host. Set this up on a calm day and test it once. These steps are for a Mac; on Windows, turn on OpenSSH Server under Settings &rarr; System &rarr; Optional features.</p>
+<ol>
+  <li><strong>Turn on Remote Login.</strong> System Settings &rarr; General &rarr; Sharing &rarr; <strong>Remote Login</strong>. Click &#9432; and allow only the account that runs CutNine.</li>
+  <li><strong>Give the host a fixed address.</strong> In your router, reserve its local address. In UniFi Network: Client Devices &rarr; the host &rarr; Settings &rarr; <strong>Fixed IP Address</strong>.</li>
+  <li><strong>Use a key instead of a password.</strong> On your laptop run <code>ssh-keygen -t ed25519</code> once, then <code>ssh-copy-id you@192.168.1.20</code> (your account and the host&rsquo;s address).</li>
+  <li><strong>From away, use a VPN.</strong> Either works, and having both gives you a spare:
+    <ul>
+      <li><strong>Your UniFi VPN</strong> (Teleport in the WiFiman app, or the WireGuard or OpenVPN server under Settings &rarr; VPN). Connect, then use the host&rsquo;s local address as if you were home.</li>
+      <li><strong>Tailscale</strong>, a free private network. Install it on the host and your laptop, sign in to the same account, and turn on <strong>Launch at login</strong> on the host. Then <code>ssh you@</code> followed by the host&rsquo;s Tailscale name. It doesn&rsquo;t depend on the UniFi gateway or the Cloudflare tunnel.</li>
+    </ul>
+  </li>
+  <li><strong>Test it.</strong> From a phone hotspot, connect the VPN, then run <code>ssh you@192.168.1.20</code> and <code>cd ~/"CutNine Program" &amp;&amp; python3 host_cli.py status</code>.</li>
+</ol>
+<div class="note warn"><span class="label">Important</span>Never forward port 22 (SSH) or 8760 (the console) on your router. Reach them only over the local network or a VPN.</div>
+
+<h2 id="open-the-console-page-through-ssh">Open the console page through SSH</h2>
+<p>If the console is running but <code>admin.cutnine.app</code> won&rsquo;t open, carry the page over SSH instead:</p>
+<pre><code>ssh -L 8760:127.0.0.1:8760 you@192.168.1.20</code></pre>
+<p>Leave that window open and browse to <code>http://127.0.0.1:8760</code> on your laptop. It&rsquo;s the full console, with the usual sign-in.</p>
+
+<h2 id="use-host-cli-py">Use host_cli.py</h2>
+<p>Run it from the CutNine program folder on the host, as the account that runs the console:</p>
+<pre><code>cd ~/"CutNine Program"
+python3 host_cli.py status</code></pre>
+<p>If the console is running, the command asks it to do the work, so the page and the command always agree. If the console isn&rsquo;t running, the command does the work itself, and the console picks it up when it starts. The activity list shows these changes as made by <strong>Terminal</strong>.</p>
+<table>
+  <thead><tr><th>To do this</th><th>Type</th></tr></thead>
+  <tbody>
+    <tr><td>See every organization and its status</td><td><code>python3 host_cli.py status</code></td></tr>
+    <tr><td>See one in detail, with its last log lines</td><td><code>python3 host_cli.py status alpha</code></td></tr>
+    <tr><td>Show the end of its log</td><td><code>python3 host_cli.py log alpha -n 100</code></td></tr>
+    <tr><td>Start, stop or restart it</td><td><code>python3 host_cli.py restart alpha</code></td></tr>
+    <tr><td>Show the maintenance page (the app keeps running)</td><td><code>python3 host_cli.py pause alpha --maintenance --message "Back by 9 pm."</code></td></tr>
+    <tr><td>Show a message on the Log In page only</td><td><code>python3 host_cli.py pause alpha --message "Closed until March 1."</code></td></tr>
+    <tr><td>Pause and stop its app</td><td><code>python3 host_cli.py pause alpha --stop</code></td></tr>
+    <tr><td>Undo a pause</td><td><code>python3 host_cli.py resume alpha</code></td></tr>
+    <tr><td>Back up one, or all</td><td><code>python3 host_cli.py backup alpha</code> or <code>backup --all</code></td></tr>
+    <tr><td>List backups, then restore one</td><td><code>python3 host_cli.py backups alpha</code>, then <code>restore alpha backup-20261223-030000-nightly.zip</code></td></tr>
+    <tr><td>Check for and install an update</td><td><code>python3 host_cli.py check-updates</code>, then <code>update alpha</code> or <code>update --all</code></td></tr>
+    <tr><td>Go back to the version before the update</td><td><code>python3 host_cli.py rollback alpha</code></td></tr>
+    <tr><td>Give the coach a new one-time password</td><td><code>python3 host_cli.py reset-coach-password alpha</code></td></tr>
+    <tr><td>Set a new console username and password</td><td><code>python3 host_cli.py console-login</code></td></tr>
+  </tbody>
+</table>
+<p>Restoring asks you to type the organization&rsquo;s code first, and makes a backup of how it is now. <code>python3 host_cli.py --help</code> lists everything.</p>
+
+<h2 id="if-the-console-itself-has-stopped">If the console itself has stopped</h2>
+<ul>
+  <li>Start it in its usual window on the host&rsquo;s screen: <code>open ~/"CutNine Program/Start Host Console.command"</code></li>
+  <li>Or start it from your SSH session, so it keeps running after you disconnect: <code>nohup python3 host_console.py &gt;&gt; ~/CutNine/console.log 2&gt;&amp;1 &amp;</code></li>
+  <li>Check it answers: <code>curl -s http://127.0.0.1:8760/api/session</code></li>
+</ul>
+<p>If it says it&rsquo;s already running, another copy is open, or <code>host_cli.py</code> is in the middle of something. Wait a moment and try again.</p>
+
+<h2 id="other-useful-commands">Other useful commands</h2>
+<table>
+  <thead><tr><th>To do this</th><th>Type</th></tr></thead>
+  <tbody>
+    <tr><td>Restart the Cloudflare tunnel (Mac)</td><td><code>sudo launchctl kickstart -k system/com.cloudflare.cloudflared</code></td></tr>
+    <tr><td>See whether the tunnel is running</td><td><code>pgrep -l cloudflared</code></td></tr>
+    <tr><td>See free disk space</td><td><code>df -h ~</code></td></tr>
+    <tr><td>Restart the host</td><td><code>sudo shutdown -r now</code> (only if it signs in automatically, so the console starts again)</td></tr>
+  </tbody>
+</table>
+<p>Each organization lives in <code>~/CutNine/&lt;code&gt;/</code>, with <code>app</code> (the program), <code>data</code>, <code>backups</code> and <code>logs</code>. Don&rsquo;t edit <code>~/CutNine/console.json</code> while the console is running. It keeps its own copy and saves over your changes.</p>
+<div class="note tip"><span class="label">Tip</span>While the host is unreachable, families see the CutNine maintenance page rather than Cloudflare&rsquo;s error if you set up the maintenance Worker in <a href="cloudflare-address.html">Give each organization its own cutnine.app address</a>.</div>
+        </div>
+      </article>
+      <section class="related" aria-labelledby="rel-h"><h2 id="rel-h">Related guides</h2><ul><li><a href="multiple-organizations.html">Run more than one organization on one computer</a></li><li><a href="cloudflare-address.html">Give each organization its own cutnine.app address</a></li><li><a href="backups.html">Back up your data and restore it</a></li><li><a href="troubleshooting.html">Troubleshooting a hosted instance</a></li></ul></section>
+      <nav class="pager" aria-label="More guides"><a class="prev" href="privacy-terms.html"><span class="dir">Previous</span><span class="ttl">The Privacy Policy and Terms of Use</span></a><a class="next" href="troubleshooting.html"><span class="dir">Next</span><span class="ttl">Troubleshooting a hosted instance</span></a></nav>
+      <p class="g-foot-help"><strong>Something here doesn't match your screen?</strong> CutNine updates itself each time it starts, so a button may have moved. Check the version under Site Admin → Support, then see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+    </main>
+    <aside class="g-toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#set-up-remote-access-before-you-need-it">Set up remote access before you need it</a></li><li><a href="#open-the-console-page-through-ssh">Open the console page through SSH</a></li><li><a href="#use-host-cli-py">Use host_cli.py</a></li><li><a href="#if-the-console-itself-has-stopped">If the console itself has stopped</a></li><li><a href="#other-useful-commands">Other useful commands</a></li></ul></aside>
+  </div>
+  <footer class="footer">
+    <div class="footer-inner">
+      <a href="index.html" class="brand-lockup" aria-label="CutNine Administrator Guide home">
+        <img class="brand-logo" src="assets/brand/cutnine-logo-dark.svg" width="153" height="36" alt="CutNine">
+      </a>
+      <div class="footer-links">
+        <a href="index.html">Administrator Guide</a>
+        <a href="install.html">Install</a>
+        <a href="backups.html">Backups</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </div>
+      <div>For the people who host and manage CutNine. Not for public use.</div>
+    </div>
+  </footer>
+  <script src="assets/search-index.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

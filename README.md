@@ -167,6 +167,19 @@ Each organization lives in `~/CutNine/<code>/` with `app/` (the program),
 `activity.json`. `CUTNINE_HOST_HOME` changes the folder and
 `CUTNINE_CONSOLE_PORT` the port.
 
+From Terminal, `python3 host_cli.py` does the same jobs when the page isn't
+available (over SSH is fine): `status`, `start`/`stop`/`restart`, `pause`
+(`--maintenance`, `--stop`, `--message`), `resume`, `backup`, `backups`,
+`restore`, `check-updates`, `update`, `rollback`, `reset-coach-password`, `log`
+and `console-login` (a forgotten console password). When the console is
+running, the command asks it to do the work. It signs in with
+`~/CutNine/terminal.token`, a new random key the console writes at each start
+that only its user can read and that requests through the tunnel can't use.
+When the console isn't running, the command does the work itself. A lock on
+`~/CutNine` keeps the two from changing organizations at the same time. Remote
+access (Remote Login over a VPN or Tailscale) and the commands are in the
+Administrator Guide's *Manage the host from Terminal*.
+
 What it does on its own:
 
 - Restarts an organization that stops, and gives up (with an alert) if it stops
