@@ -5,7 +5,7 @@ order: 1
 level: Beginner
 minutes: 7
 summary: Fixes for the most common problems with installing, starting, signing in, addresses, email and updates on a host computer.
-keywords: troubleshooting problem error cannot open python port locked out password forgot 502 1033 email not sending text phone page won't load update stuck
+keywords: host console won't open terminal ssh host_cli troubleshooting problem error cannot open python port locked out password forgot 502 1033 email not sending text phone page won't load update stuck
 related: install, first-sign-in, updates-support
 ---
 <p>Find the symptom below. If your problem is not here, download the support bundle ({{a:updates-support}}) and send it to whoever develops CutNine.</p>
@@ -53,6 +53,7 @@ related: install, first-sign-in, updates-support
 <ul>
   <li><strong>Where is my data?</strong> In <code>Documents/CutNine data</code> (the launcher prints the exact path). Deleting or replacing the program folder does not touch it.</li>
   <li><strong>It did not update.</strong> It checks at start. Offline? It carries on with the version you have. Start it with the launcher, not <code>python3 app.py</code>.</li>
+  <li><strong>The Host Console page won&rsquo;t open.</strong> Reach the host over SSH and use <code>host_cli.py</code>, or carry the page over SSH ({{a:command-line}}).</li>
   <li><strong>I made a mistake and want yesterday back.</strong> Restore a backup ({{a:backups}}). CutNine saves your current data first, so you can put it back.</li>
   <li><strong>A synced game cannot be edited.</strong> Games from GameChanger are read-only. Change them in GameChanger ({{pub:calendar-sync}}).</li>
 </ul>

@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import host_ops
+import instance_config
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static" / "host-console"
@@ -52,6 +53,11 @@ MIN_PASSWORD = 10
 PBKDF2_ITERATIONS = 600_000
 MAX_BODY = 64 * 1024
 CSRF_HEADER = "X-Console"
+# host_cli.py signs in by reading this file, which only the console's own user
+# can read. A new token is written each time the console starts.
+TERMINAL_TOKEN_FILE = "terminal.token"
+TERMINAL_HEADER = "X-Console-Terminal"
+TERMINAL_USER = "Terminal"
 SECURITY_HEADERS = [
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),
@@ -151,6 +157,19 @@ class Auth:
             self.sessions = {k: v for k, v in self.sessions.items() if v["user"] != username}
         self.console.log("Changed the administrator password", who=username)
 
+    def set_account(self, username: str, password: str, who: str) -> None:
+        """Replace the administrator sign-in (from Terminal, when it's forgotten)."""
+        username = str(username or "").strip()
+        if not 3 <= len(username) <= 40 or not username.replace(".", "").replace("_", "").replace("-", "").isalnum():
+            raise host_ops.OpError("Use 3 to 40 letters, numbers, dots, dashes or underscores for the username.")
+        self._check_password(password, username)
+        with self.lock:
+            self.console.config["admin"] = {"username": username, "password": hash_password(password)}
+            self.console.save()
+            self.sessions.clear()
+            self.setup_code = ""
+        self.console.log(f"Set the administrator sign-in to {username}", who=who)
+
     def _new_session(self, username: str) -> str:
         token = secrets.token_urlsafe(32)
         with self.lock:
@@ -206,6 +225,15 @@ class Handler(BaseHTTPRequestHandler):
             if name == SESSION_COOKIE:
                 return value
         return None
+
+    def current_user(self) -> str | None:
+        """The signed-in administrator, or Terminal for host_cli.py on this computer."""
+        given = self.headers.get(TERMINAL_HEADER)
+        if given is not None:
+            local = self.client_address[0] in ("127.0.0.1", "::1") and not self.headers.get("CF-Connecting-IP")
+            token = self.server.terminal_token  # type: ignore[attr-defined]
+            return TERMINAL_USER if local and token and hmac.compare_digest(given, token) else None
+        return self.auth.user(self.token())
 
     def secure(self) -> bool:
         return self.headers.get("X-Forwarded-Proto", "").lower() == "https" or os.environ.get("CUTNINE_CONSOLE_HTTPS") == "1"
@@ -277,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
             user = self.auth.user(self.token())
             self.json(200, {"signed_in": bool(user), "username": user or "", "setup_needed": not self.auth.account()})
             return
-        user = self.auth.user(self.token())
+        user = self.current_user()
         if not path.startswith("/api/"):
             self.error(404, "Not found")
             return
@@ -341,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.auth.logout(self.token())
                 self.json(200, {"ok": True}, [("Set-Cookie", self.cookie("", 0))])
                 return
-            user = self.auth.user(self.token())
+            user = self.current_user()
             if not user:
                 self.error(401, "Sign in first.")
                 return
@@ -378,6 +406,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/password":
             self.auth.change_password(user, data.get("current"), data.get("new"))
             return None
+        if path == "/api/terminal/console-login":
+            if user != TERMINAL_USER:
+                raise host_ops.OpError("Only host_cli.py on this computer can do that.")
+            self.auth.set_account(data.get("username"), data.get("password"), user)
+            return None
         if len(parts) == 4 and parts[1] == "alerts" and parts[3] == "handled":
             c.handle_alert(parts[2], user)
             return None
@@ -405,11 +438,35 @@ class Server(ThreadingHTTPServer):
         super().__init__(address, Handler)
         self.console = console
         self.auth = Auth(console)
+        self.terminal_token = secrets.token_urlsafe(32)
+        self.terminal_path = console.home / TERMINAL_TOKEN_FILE
+        write_private(self.terminal_path, json.dumps({"port": self.server_address[1], "token": self.terminal_token}))
+
+    def server_close(self) -> None:
+        super().server_close()
+        try:
+            if json.loads(self.terminal_path.read_text()).get("token") == self.terminal_token:
+                self.terminal_path.unlink()
+        except (OSError, ValueError):
+            pass
+
+
+def write_private(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.replace(tmp, path)
 
 
 def main() -> int:
     host = os.environ.get("CUTNINE_CONSOLE_HOST", "127.0.0.1")
     port = host_ops.console_port()
+    claim = instance_config.lock_data_folder(host_ops.host_home().expanduser())
+    if claim is None:
+        print("The Host Console is already running, or host_cli.py is busy with an organization. Try again in a moment.")
+        return 1
     try:
         console = host_ops.Console()
     except host_ops.OpError as exc:
@@ -440,6 +497,7 @@ def main() -> int:
     finally:
         console.shutdown()
         server.server_close()
+        claim.close()
     return 0
 
 

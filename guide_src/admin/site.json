@@ -72,6 +72,7 @@
         "backups",
         "updates-support",
         "privacy-terms",
+        "command-line",
         "troubleshooting"
       ]
     }
@@ -94,6 +95,11 @@
         "backups",
         "Back up before anything risky",
         "Scheduled backups to a place that is not only the host computer."
+      ],
+      [
+        "command-line",
+        "The Host Console page won't open",
+        "Reach the host over SSH and manage organizations with host_cli.py."
       ]
     ]
   }

@@ -1,0 +1,79 @@
+---
+title: Manage the host from Terminal
+category: run
+order: 4
+level: Advanced
+minutes: 9
+summary: When the Host Console page won't open, reach the host computer over SSH and use host_cli.py to check, start, stop, pause, back up, restore and update organizations, or reset a forgotten password.
+keywords: command line terminal ssh remote login tailscale unifi vpn teleport wireguard host_cli.py host console down unreachable admin.cutnine.app restart start stop pause maintenance backup restore update rollback log console password coach password launchctl cloudflared
+related: multiple-organizations, cloudflare-address, backups, troubleshooting
+---
+<p>The Host Console page is the easy way to run organizations. When it won&rsquo;t open, because the tunnel is down, Cloudflare Access isn&rsquo;t letting you in, or the console itself has stopped, you can do the same jobs from Terminal on the host computer with <code>host_cli.py</code>. Organizations keep running whether or not the console is.</p>
+
+<h2>Set up remote access before you need it</h2>
+<p>Terminal commands only help if you can reach the host. Set this up on a calm day and test it once. These steps are for a Mac; on Windows, turn on OpenSSH Server under Settings &rarr; System &rarr; Optional features.</p>
+<ol>
+  <li><strong>Turn on Remote Login.</strong> System Settings &rarr; General &rarr; Sharing &rarr; <strong>Remote Login</strong>. Click &#9432; and allow only the account that runs CutNine.</li>
+  <li><strong>Give the host a fixed address.</strong> In your router, reserve its local address. In UniFi Network: Client Devices &rarr; the host &rarr; Settings &rarr; <strong>Fixed IP Address</strong>.</li>
+  <li><strong>Use a key instead of a password.</strong> On your laptop run <code>ssh-keygen -t ed25519</code> once, then <code>ssh-copy-id you@192.168.1.20</code> (your account and the host&rsquo;s address).</li>
+  <li><strong>From away, use a VPN.</strong> Either works, and having both gives you a spare:
+    <ul>
+      <li><strong>Your UniFi VPN</strong> (Teleport in the WiFiman app, or the WireGuard or OpenVPN server under Settings &rarr; VPN). Connect, then use the host&rsquo;s local address as if you were home.</li>
+      <li><strong>Tailscale</strong>, a free private network. Install it on the host and your laptop, sign in to the same account, and turn on <strong>Launch at login</strong> on the host. Then <code>ssh you@</code> followed by the host&rsquo;s Tailscale name. It doesn&rsquo;t depend on the UniFi gateway or the Cloudflare tunnel.</li>
+    </ul>
+  </li>
+  <li><strong>Test it.</strong> From a phone hotspot, connect the VPN, then run <code>ssh you@192.168.1.20</code> and <code>cd ~/"CutNine Program" &amp;&amp; python3 host_cli.py status</code>.</li>
+</ol>
+<div class="note warn"><span class="label">Important</span>Never forward port 22 (SSH) or 8760 (the console) on your router. Reach them only over the local network or a VPN.</div>
+
+<h2>Open the console page through SSH</h2>
+<p>If the console is running but <code>admin.cutnine.app</code> won&rsquo;t open, carry the page over SSH instead:</p>
+<pre><code>ssh -L 8760:127.0.0.1:8760 you@192.168.1.20</code></pre>
+<p>Leave that window open and browse to <code>http://127.0.0.1:8760</code> on your laptop. It&rsquo;s the full console, with the usual sign-in.</p>
+
+<h2>Use host_cli.py</h2>
+<p>Run it from the CutNine program folder on the host, as the account that runs the console:</p>
+<pre><code>cd ~/"CutNine Program"
+python3 host_cli.py status</code></pre>
+<p>If the console is running, the command asks it to do the work, so the page and the command always agree. If the console isn&rsquo;t running, the command does the work itself, and the console picks it up when it starts. The activity list shows these changes as made by <strong>Terminal</strong>.</p>
+<table>
+  <thead><tr><th>To do this</th><th>Type</th></tr></thead>
+  <tbody>
+    <tr><td>See every organization and its status</td><td><code>python3 host_cli.py status</code></td></tr>
+    <tr><td>See one in detail, with its last log lines</td><td><code>python3 host_cli.py status alpha</code></td></tr>
+    <tr><td>Show the end of its log</td><td><code>python3 host_cli.py log alpha -n 100</code></td></tr>
+    <tr><td>Start, stop or restart it</td><td><code>python3 host_cli.py restart alpha</code></td></tr>
+    <tr><td>Show the maintenance page (the app keeps running)</td><td><code>python3 host_cli.py pause alpha --maintenance --message "Back by 9 pm."</code></td></tr>
+    <tr><td>Show a message on the Log In page only</td><td><code>python3 host_cli.py pause alpha --message "Closed until March 1."</code></td></tr>
+    <tr><td>Pause and stop its app</td><td><code>python3 host_cli.py pause alpha --stop</code></td></tr>
+    <tr><td>Undo a pause</td><td><code>python3 host_cli.py resume alpha</code></td></tr>
+    <tr><td>Back up one, or all</td><td><code>python3 host_cli.py backup alpha</code> or <code>backup --all</code></td></tr>
+    <tr><td>List backups, then restore one</td><td><code>python3 host_cli.py backups alpha</code>, then <code>restore alpha backup-20261223-030000-nightly.zip</code></td></tr>
+    <tr><td>Check for and install an update</td><td><code>python3 host_cli.py check-updates</code>, then <code>update alpha</code> or <code>update --all</code></td></tr>
+    <tr><td>Go back to the version before the update</td><td><code>python3 host_cli.py rollback alpha</code></td></tr>
+    <tr><td>Give the coach a new one-time password</td><td><code>python3 host_cli.py reset-coach-password alpha</code></td></tr>
+    <tr><td>Set a new console username and password</td><td><code>python3 host_cli.py console-login</code></td></tr>
+  </tbody>
+</table>
+<p>Restoring asks you to type the organization&rsquo;s code first, and makes a backup of how it is now. <code>python3 host_cli.py --help</code> lists everything.</p>
+
+<h2>If the console itself has stopped</h2>
+<ul>
+  <li>Start it in its usual window on the host&rsquo;s screen: <code>open ~/"CutNine Program/Start Host Console.command"</code></li>
+  <li>Or start it from your SSH session, so it keeps running after you disconnect: <code>nohup python3 host_console.py &gt;&gt; ~/CutNine/console.log 2&gt;&amp;1 &amp;</code></li>
+  <li>Check it answers: <code>curl -s http://127.0.0.1:8760/api/session</code></li>
+</ul>
+<p>If it says it&rsquo;s already running, another copy is open, or <code>host_cli.py</code> is in the middle of something. Wait a moment and try again.</p>
+
+<h2>Other useful commands</h2>
+<table>
+  <thead><tr><th>To do this</th><th>Type</th></tr></thead>
+  <tbody>
+    <tr><td>Restart the Cloudflare tunnel (Mac)</td><td><code>sudo launchctl kickstart -k system/com.cloudflare.cloudflared</code></td></tr>
+    <tr><td>See whether the tunnel is running</td><td><code>pgrep -l cloudflared</code></td></tr>
+    <tr><td>See free disk space</td><td><code>df -h ~</code></td></tr>
+    <tr><td>Restart the host</td><td><code>sudo shutdown -r now</code> (only if it signs in automatically, so the console starts again)</td></tr>
+  </tbody>
+</table>
+<p>Each organization lives in <code>~/CutNine/&lt;code&gt;/</code>, with <code>app</code> (the program), <code>data</code>, <code>backups</code> and <code>logs</code>. Don&rsquo;t edit <code>~/CutNine/console.json</code> while the console is running. It keeps its own copy and saves over your changes.</p>
+<div class="note tip"><span class="label">Tip</span>While the host is unreachable, families see the CutNine maintenance page rather than Cloudflare&rsquo;s error if you set up the maintenance Worker in {{a:cloudflare-address}}.</div>
